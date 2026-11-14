@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('rps', {
     ipcRenderer.on('app:requestClose', h);
     return () => ipcRenderer.removeListener('app:requestClose', h);
   },
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (s) => ipcRenderer.invoke('settings:set', s),
+  chooseDirectory: (defaultPath) => ipcRenderer.invoke('dialog:chooseDir', defaultPath),
+  writeExport: (req) => ipcRenderer.invoke('export:write', req),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file) || null;

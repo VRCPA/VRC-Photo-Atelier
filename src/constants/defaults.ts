@@ -10,21 +10,21 @@ import {
   PresetItem,
 } from '../types/editor';
 
+import { t, hasKey, DictKey } from '../i18n';
 export const HSL_BANDS: Array<{
   key: HSLColorBand;
-  label: string;
   short: string;
   color: string;
   hueCenter: number;
 }> = [
-  { key: 'red', label: '红', short: 'R', color: '#ff4d4f', hueCenter: 0 },
-  { key: 'orange', label: '橙', short: 'O', color: '#ff8c38', hueCenter: 30 },
-  { key: 'yellow', label: '黄', short: 'Y', color: '#fadb14', hueCenter: 60 },
-  { key: 'green', label: '绿', short: 'G', color: '#52c41a', hueCenter: 120 },
-  { key: 'aqua', label: '浅绿', short: 'A', color: '#13c2c2', hueCenter: 180 },
-  { key: 'blue', label: '蓝', short: 'B', color: '#1677ff', hueCenter: 240 },
-  { key: 'purple', label: '紫', short: 'P', color: '#9254de', hueCenter: 270 },
-  { key: 'magenta', label: '洋红', short: 'M', color: '#eb2f96', hueCenter: 300 },
+  { key: 'red', short: 'R', color: '#ff4d4f', hueCenter: 0 },
+  { key: 'orange', short: 'O', color: '#ff8c38', hueCenter: 30 },
+  { key: 'yellow', short: 'Y', color: '#fadb14', hueCenter: 60 },
+  { key: 'green', short: 'G', color: '#52c41a', hueCenter: 120 },
+  { key: 'aqua', short: 'A', color: '#13c2c2', hueCenter: 180 },
+  { key: 'blue', short: 'B', color: '#1677ff', hueCenter: 240 },
+  { key: 'purple', short: 'P', color: '#9254de', hueCenter: 270 },
+  { key: 'magenta', short: 'M', color: '#eb2f96', hueCenter: 300 },
 ];
 
 export function createDefaultHSL(): HSLSettings {
@@ -186,45 +186,26 @@ export function createMaskComponent(
   };
 }
 
-export const AI_MASK_LABELS: Record<AiMaskKind, string> = {
-  subject: '主体',
-  background: '背景',
-  sky: '天空',
-  person: '人物',
-  faceSkin: '面部皮肤',
-  bodySkin: '身体皮肤',
-  hair: '头发',
-  clothes: '衣服',
-  eyebrows: '眉毛',
-  sclera: '眼白',
-  iris: '虹膜和瞳孔',
-  lips: '嘴唇',
-  teeth: '牙齿',
-  vegetation: '植被',
-  water: '水体',
-  mountain: '山地',
-  architecture: '建筑',
-  ground: '地面',
-};
+/** AI 部件名称（随界面语言变化） */
+export const aiMaskLabel = (k: AiMaskKind): string => t(`ai.${k}` as DictKey);
 
-export const COMPONENT_LABELS: Record<MaskComponentType, string> = {
-  linear: '线性渐变',
-  radial: '径向渐变',
-  brush: '画笔',
-  ai: 'AI',
-  colorRange: '颜色范围',
-  lumRange: '亮度范围',
+const COMPONENT_KEYS: Record<Exclude<MaskComponentType, 'ai'>, DictKey> = {
+  linear: 'mask.linear',
+  radial: 'mask.radial',
+  brush: 'mask.brush',
+  colorRange: 'mask.colorRange',
+  lumRange: 'mask.lumRange',
 };
 
 export function componentLabel(c: MaskComponent): string {
-  if (c.type === 'ai' && c.aiKind) return AI_MASK_LABELS[c.aiKind];
-  return COMPONENT_LABELS[c.type];
+  if (c.type === 'ai') return c.aiKind ? aiMaskLabel(c.aiKind) : 'AI';
+  return t(COMPONENT_KEYS[c.type]);
 }
 
 export function createMask(component: MaskComponent, index: number, name?: string): MaskLayer {
   return {
     id: uid('mask'),
-    name: name ?? `蒙版 ${index} · ${componentLabel(component)}`,
+    name: name ?? t('mask.name', { n: index, label: componentLabel(component) }),
     enabled: true,
     inverted: false,
     amount: 100,
@@ -311,7 +292,7 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     name: '奶油柔焦写真',
     category: 'portrait',
     categoryLabel: '人像',
-    badge: '人像',
+    badge: 'SOFT',
     description: '温暖柔和的高光过渡，暗部微提灰调，适合室内与逆光人像',
     params: {
       temp: 10,
@@ -618,3 +599,13 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
 ];
+
+/** 内置预设的本地化名称 / 说明（自定义预设原样显示） */
+export function presetName(p: PresetItem): string {
+  const k = `preset.${p.id}.name`;
+  return hasKey(k) ? t(k) : p.name;
+}
+export function presetDesc(p: PresetItem): string {
+  const k = `preset.${p.id}.desc`;
+  return hasKey(k) ? t(k) : p.description;
+}

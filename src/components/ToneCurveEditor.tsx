@@ -1,7 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Button } from '@heroui/react';
 import { CurvePoint, ToneCurveSettings } from '../types/editor';
 import { evaluateCurveSpline } from '../engine/WebGLEngine';
 import { ProSlider } from './ProSlider';
+import { Segmented } from './ui';
+import { DictKey, useT } from '../i18n';
 
 interface ToneCurveEditorProps {
   curve: ToneCurveSettings;
@@ -11,11 +14,11 @@ interface ToneCurveEditorProps {
 
 type ChannelKey = 'rgb' | 'r' | 'g' | 'b';
 
-const CHANNEL_META: Array<{ key: ChannelKey; label: string; color: string }> = [
-  { key: 'rgb', label: 'RGB', color: '#e8edf5' },
-  { key: 'r', label: '红 R', color: '#ff5c5c' },
-  { key: 'g', label: '绿 G', color: '#4ce080' },
-  { key: 'b', label: '蓝 B', color: '#52a2ff' },
+const CHANNEL_META: Array<{ key: ChannelKey; label: DictKey | null; color: string }> = [
+  { key: 'rgb', label: null, color: '#e8edf5' },
+  { key: 'r', label: 'curve.red', color: '#ff5c5c' },
+  { key: 'g', label: 'curve.green', color: '#3fcf74' },
+  { key: 'b', label: 'curve.blue', color: '#4f9cff' },
 ];
 
 export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
@@ -23,7 +26,9 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
   onChange,
   onCommit,
 }) => {
+  const t = useT();
   const [activeChannel, setActiveChannel] = useState<ChannelKey>('rgb');
+  const chName = activeChannel.toUpperCase();
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -129,7 +134,7 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
       // Right-click deletes interior point
       const nextPts = points.filter((_, i) => i !== hitIdx);
       onChange({ ...curve, [activeChannel]: nextPts });
-      onCommit(`删除 ${activeChannel.toUpperCase()} 曲线锚点`);
+      onCommit(t('curve.histDelete', { ch: chName }));
       return;
     }
 
@@ -165,7 +170,7 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
   const handlePointerUp = () => {
     if (draggingIdx !== null) {
       setDraggingIdx(null);
-      onCommit(`调整 ${activeChannel.toUpperCase()} 色调曲线`);
+      onCommit(t('curve.histAdjust', { ch: chName }));
     }
   };
 
@@ -177,7 +182,7 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
     if (hitIdx > 0 && hitIdx < points.length - 1) {
       const nextPts = points.filter((_, i) => i !== hitIdx);
       onChange({ ...curve, [activeChannel]: nextPts });
-      onCommit(`删除 ${activeChannel.toUpperCase()} 曲线控制点`);
+      onCommit(t('curve.histDelete', { ch: chName }));
     }
   };
 
@@ -211,29 +216,22 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
       ];
     }
     onChange({ ...curve, [activeChannel]: nextPts });
-    onCommit(`曲线预设 (${activeChannel.toUpperCase()})`);
+    onCommit(t('curve.histPreset', { ch: chName }));
   };
 
   return (
     <div className="tone-curve-box">
-      <div className="channel-pills">
-        {CHANNEL_META.map((ch) => (
-          <button
-            key={ch.key}
-            type="button"
-            className={`channel-pill ${activeChannel === ch.key ? 'is-active' : ''}`}
-            style={
-              activeChannel === ch.key
-                ? { borderColor: ch.color, color: ch.color }
-                : undefined
-            }
-            onClick={() => setActiveChannel(ch.key)}
-          >
-            <span className="channel-dot" style={{ background: ch.color }} />
-            {ch.label}
-          </button>
-        ))}
-      </div>
+      <Segmented<ChannelKey>
+        ariaLabel={t('panel.curve')}
+        value={activeChannel}
+        onChange={setActiveChannel}
+        className="panel-segmented"
+        options={CHANNEL_META.map((ch) => ({
+          id: ch.key,
+          icon: <span className="channel-dot" style={{ background: ch.color }} />,
+          label: ch.label ? t(ch.label) : 'RGB',
+        }))}
+      />
 
       <div className="curve-canvas-container">
         <canvas
@@ -247,27 +245,27 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
         />
-        <div className="curve-hint">点击添加锚点 · 拖拽调节 · 双击/右键锚点删除</div>
+        <div className="curve-hint">{t('curve.hint')}</div>
       </div>
 
       <div className="curve-quick-btns">
-        <button type="button" onClick={() => applyQuickCurve('linear')}>
-          线性默认
-        </button>
-        <button type="button" onClick={() => applyQuickCurve('softS')}>
-          柔和 S 型
-        </button>
-        <button type="button" onClick={() => applyQuickCurve('strongS')}>
-          强反差
-        </button>
-        <button type="button" onClick={() => applyQuickCurve('matte')}>
-          胶片褪色灰
-        </button>
+        {(
+          [
+            ['linear', 'curve.linear'],
+            ['softS', 'curve.medium'],
+            ['strongS', 'curve.strong'],
+            ['matte', 'curve.matte'],
+          ] as const
+        ).map(([k, label]) => (
+          <Button key={k} size="sm" variant="secondary" className="rps-chip-btn" onPress={() => applyQuickCurve(k)}>
+            {t(label)}
+          </Button>
+        ))}
       </div>
 
       <div className="parametric-sliders">
         <ProSlider
-          label="高光 (参数曲线)"
+          label={t('curve.highlights')}
           value={curve.parametricHighlights}
           min={-100}
           max={100}
@@ -275,7 +273,7 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
           onCommit={(lbl) => onCommit(lbl)}
         />
         <ProSlider
-          label="亮调 (参数曲线)"
+          label={t('curve.lights')}
           value={curve.parametricLights}
           min={-100}
           max={100}
@@ -283,7 +281,7 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
           onCommit={(lbl) => onCommit(lbl)}
         />
         <ProSlider
-          label="暗调 (参数曲线)"
+          label={t('curve.darks')}
           value={curve.parametricDarks}
           min={-100}
           max={100}
@@ -291,7 +289,7 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
           onCommit={(lbl) => onCommit(lbl)}
         />
         <ProSlider
-          label="阴影 (参数曲线)"
+          label={t('curve.shadows')}
           value={curve.parametricShadows}
           min={-100}
           max={100}

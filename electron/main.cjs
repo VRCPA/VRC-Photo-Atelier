@@ -15,7 +15,8 @@ const DEV_URL = process.argv.includes('--dev') ? 'http://localhost:5173/' : null
 const DIST = path.join(__dirname, '..', 'dist');
 const DIST_UNPACKED = DIST.replace('app.asar', 'app.asar.unpacked');
 const SIDECAR_EXT = '.rps';
-const EXPORT_DIR = '导出';
+/** 旧版本使用的导出目录名（扫描时继续跳过） */
+const LEGACY_EXPORT_DIR = '导出';
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.bmp', '.gif']);
 const RAW_EXTS = new Set(['.arw', '.cr2', '.cr3', '.nef', '.dng', '.orf', '.rw2', '.pef', '.raf', '.srw']);
@@ -45,7 +46,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192');
 /* ------------------------------ 配置 ------------------------------ */
 
 const CONFIG_FILE = () => path.join(app.getPath('userData'), 'rps-config.json');
-let config = { lastWorkspace: null, recent: [] };
+let config = { lastWorkspace: null, recent: [], settings: null };
 function loadConfig() {
   try {
     config = { ...config, ...JSON.parse(fs.readFileSync(CONFIG_FILE(), 'utf8')) };
@@ -53,6 +54,34 @@ function loadConfig() {
     /* 首次启动 */
   }
   config.recent = (config.recent || []).filter((p) => typeof p === 'string');
+  if (!config.settings || typeof config.settings !== 'object') config.settings = null;
+}
+
+/* ------------------------------ 本地化（主进程对话框） ------------------------------ */
+
+const L10N = require('./l10n.cjs');
+
+function tr(key, vars) {
+  const lang = config.settings && L10N[config.settings.language] ? config.settings.language : 'en';
+  let s = L10N[lang][key] ?? L10N.en[key] ?? key;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  return s;
+}
+
+/** 导出子文件夹名（扫描工作目录时跳过） */
+function exportSubfolder() {
+  const sub = config.settings?.export?.subfolder;
+  return typeof sub === 'string' && sub.trim() ? safeName(sub, 'Export') : 'Export';
+}
+
+/** 只保留可用作 Windows 文件/文件夹名的字符 */
+function safeName(name, fallback) {
+  const s = String(name ?? '')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/[. ]+$/, '')
+    .trim()
+    .slice(0, 180);
+  return s && !/^\.+$/.test(s) ? s : fallback;
 }
 function saveConfig() {
   try {
@@ -77,7 +106,7 @@ function isDir(p) {
 
 function setWorkspace(dir) {
   const abs = path.resolve(dir);
-  if (!isDir(abs)) throw new Error(`工作目录不存在：${abs}`);
+  if (!isDir(abs)) throw new Error(tr('wsMissing', { p: abs }));
   workspace = abs;
   config.lastWorkspace = abs;
   config.recent = [abs, ...config.recent.filter((p) => path.resolve(p) !== abs)].slice(0, 8);
@@ -125,7 +154,8 @@ async function scanWorkspace() {
       if (it.name.startsWith('.')) continue;
       const abs = path.join(dir, it.name);
       if (it.isDirectory()) {
-        if (depth === 0 && it.name === EXPORT_DIR) continue; // 导出目录不当作素材
+        // 导出目录不当作素材
+        if (depth === 0 && (it.name === LEGACY_EXPORT_DIR || it.name === exportSubfolder())) continue;
         await walk(abs, depth + 1);
       } else if (it.isFile() && isPhoto(it.name)) {
         try {
@@ -142,7 +172,7 @@ async function scanWorkspace() {
 
 /** 复制文件到工作目录根目录（重名自动加序号；已在工作目录内则不复制） */
 async function importPaths(paths) {
-  if (!workspace) throw new Error('尚未选择工作目录');
+  if (!workspace) throw new Error(tr('noWs'));
   const results = [];
   for (const src of paths) {
     if (typeof src !== 'string' || !src) continue;
@@ -320,7 +350,7 @@ function registerIpc() {
   ipcMain.handle('ws:choose', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showOpenDialog(win, {
-      title: '选择工作目录（照片与保存文件都将存放在这里）',
+      title: tr('chooseWs'),
       defaultPath: workspace || config.lastWorkspace || app.getPath('pictures'),
       properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
     });
@@ -341,14 +371,14 @@ function registerIpc() {
   ipcMain.handle('ws:scan', () => scanWorkspace());
 
   ipcMain.handle('ws:importDialog', async (e) => {
-    if (!workspace) throw new Error('尚未选择工作目录');
+    if (!workspace) throw new Error(tr('noWs'));
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showOpenDialog(win, {
-      title: '导入照片到工作目录',
+      title: tr('importTitle'),
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: '照片', extensions: [...IMAGE_EXTS, ...RAW_EXTS].map((x) => x.slice(1)) },
-        { name: '全部文件', extensions: ['*'] },
+        { name: tr('photos'), extensions: [...IMAGE_EXTS, ...RAW_EXTS].map((x) => x.slice(1)) },
+        { name: tr('allFiles'), extensions: ['*'] },
       ],
     });
     if (r.canceled) return [];
@@ -359,8 +389,8 @@ function registerIpc() {
 
   ipcMain.handle('ws:saveSidecar', async (_e, rel, text) => {
     const abs = resolveInWorkspace(rel);
-    if (!abs || !isPhoto(abs)) throw new Error('无效的照片路径');
-    if (typeof text !== 'string' || text.length > 200 * 1024 * 1024) throw new Error('保存数据无效');
+    if (!abs || !isPhoto(abs)) throw new Error(tr('badPath'));
+    if (typeof text !== 'string' || text.length > 200 * 1024 * 1024) throw new Error(tr('badData'));
     const dest = abs + SIDECAR_EXT;
     const tmp = dest + '.tmp';
     await fs.promises.writeFile(tmp, text, 'utf8');
@@ -379,14 +409,106 @@ function registerIpc() {
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showMessageBox(win, {
       type: 'question',
-      buttons: ['保存', '不保存', '取消'],
+      buttons: [tr('save'), tr('dontSave'), tr('cancel')],
       defaultId: 0,
       cancelId: 2,
       title: APP_NAME,
-      message: `有 ${count} 张照片的修改尚未保存。`,
-      detail: '保存后，下次打开这些照片会自动载入修改。',
+      message: tr('unsaved', { n: count }),
+      detail: tr('unsavedDetail'),
     });
     return ['save', 'discard', 'cancel'][r.response];
+  });
+
+  /* ---------- 软件设置 ---------- */
+
+  ipcMain.handle('settings:get', () => config.settings);
+
+  ipcMain.handle('settings:set', (_e, s) => {
+    if (!s || typeof s !== 'object') return;
+    const text = JSON.stringify(s);
+    if (text.length > 64 * 1024) return;
+    config.settings = JSON.parse(text);
+    saveConfig();
+  });
+
+  ipcMain.handle('dialog:chooseDir', async (e, defaultPath) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: tr('chooseDir'),
+      defaultPath: typeof defaultPath === 'string' && isDir(defaultPath) ? defaultPath : workspace || app.getPath('pictures'),
+      properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
+    });
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
+
+  /* ---------- 导出写入（位置 / 子文件夹 / 重名策略由设置决定） ---------- */
+
+  ipcMain.handle('export:write', async (e, req) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!req || typeof req !== 'object') throw new Error(tr('badData'));
+    const raw = req.data;
+    if (!(raw instanceof ArrayBuffer) && !ArrayBuffer.isView(raw)) throw new Error(tr('badData'));
+    const buf = Buffer.from(raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw);
+    const ext = path.extname(String(req.name || '')).toLowerCase();
+    if (!['.jpg', '.png', '.webp'].includes(ext)) throw new Error(tr('badData'));
+    let name = safeName(req.name, `export${ext}`);
+    if (path.extname(name).toLowerCase() !== ext) name += ext;
+
+    const finish = async (dest) => {
+      const tmp = dest + '.tmp';
+      await fs.promises.writeFile(tmp, buf);
+      await fs.promises.rename(tmp, dest);
+      if (req.reveal) shell.showItemInFolder(dest);
+      return { status: 'written', path: dest, name: path.basename(dest) };
+    };
+
+    if (req.location === 'ask') {
+      let base = workspace ? path.join(workspace, exportSubfolder()) : app.getPath('pictures');
+      if (!isDir(base)) base = workspace || app.getPath('pictures');
+      const r = await dialog.showSaveDialog(win, {
+        title: tr('exportTitle'),
+        defaultPath: path.join(base, name),
+        filters: [{ name: ext.slice(1).toUpperCase(), extensions: [ext.slice(1)] }],
+      });
+      if (r.canceled || !r.filePath) return { status: 'canceled' };
+      // 覆盖确认已由系统“另存为”对话框完成
+      await fs.promises.mkdir(path.dirname(r.filePath), { recursive: true });
+      return finish(r.filePath);
+    }
+
+    let dir;
+    if (req.location === 'custom') {
+      if (typeof req.customDir !== 'string' || !req.customDir || !path.isAbsolute(req.customDir)) throw new Error(tr('noDir'));
+      dir = path.resolve(req.customDir);
+      if (req.useSubfolder && req.subfolder) dir = path.join(dir, safeName(req.subfolder, 'Export'));
+    } else {
+      if (!workspace) throw new Error(tr('noWs'));
+      dir = req.useSubfolder ? path.join(workspace, safeName(req.subfolder, 'Export')) : workspace;
+    }
+    await fs.promises.mkdir(dir, { recursive: true });
+
+    let dest = path.join(dir, name);
+    if (fs.existsSync(dest)) {
+      let policy = req.conflict;
+      if (policy === 'ask') {
+        const r = await dialog.showMessageBox(win, {
+          type: 'question',
+          buttons: [tr('rename'), tr('overwrite'), tr('skip')],
+          defaultId: 0,
+          cancelId: 2,
+          title: APP_NAME,
+          message: tr('exists', { name }),
+          detail: tr('existsDetail', { dir }),
+        });
+        policy = ['rename', 'overwrite', 'skip'][r.response];
+      }
+      if (policy === 'skip') return { status: 'skipped', name };
+      if (policy !== 'overwrite') {
+        const base = path.basename(name, ext);
+        for (let i = 1; fs.existsSync(dest); i++) dest = path.join(dir, `${base}-${i}${ext}`);
+      }
+    }
+    return finish(dest);
   });
 
   ipcMain.handle('app:cancelClose', (e) => {
@@ -451,9 +573,9 @@ function createWindow() {
     if (details.reason === 'clean-exit') return;
     const choice = dialog.showMessageBoxSync(win, {
       type: 'error',
-      buttons: ['重新加载', '退出'],
+      buttons: [tr('reload'), tr('quit')],
       title: APP_NAME,
-      message: `界面进程异常退出（${details.reason}），可能是显存/内存不足。已保存的修改不会丢失。`,
+      message: tr('crashed', { r: details.reason }),
     });
     if (choice === 0) wc.reload();
     else {
@@ -474,18 +596,10 @@ function createWindow() {
   wc.on('will-navigate', (e, url) => {
     if (DEV_URL ? !url.startsWith(DEV_URL) : !url.startsWith('app://')) e.preventDefault();
   });
-  // 导出：“另存为”，默认放到工作目录下的“导出”文件夹
+  // 照片导出走 export:write；其余下载（导出 .json 预设）：“另存为”，默认放到工作目录
   wc.session.on('will-download', (_e, item) => {
-    let dir = app.getPath('pictures');
-    if (workspace) {
-      dir = path.join(workspace, EXPORT_DIR);
-      try {
-        fs.mkdirSync(dir, { recursive: true });
-      } catch {
-        dir = workspace;
-      }
-    }
-    item.setSaveDialogOptions({ title: '导出照片', defaultPath: path.join(dir, item.getFilename()) });
+    const dir = workspace || app.getPath('documents');
+    item.setSaveDialogOptions({ title: tr('exportTitle'), defaultPath: path.join(dir, item.getFilename()) });
   });
 
   win.loadURL(DEV_URL ?? 'app://local/index.html');

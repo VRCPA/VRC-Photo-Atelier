@@ -1,5 +1,6 @@
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
 import { HSL_BANDS } from '../constants/defaults';
+import { t } from '../i18n';
 import {
   LUT_SIZE,
   buildCurveLUT,
@@ -223,10 +224,10 @@ export class WebGLPhotoEngine {
       antialias: false,
       alpha: true,
     });
-    if (!gl) throw new Error('当前浏览器不支持 WebGL2');
+    if (!gl) throw new Error(t('err.webgl2'));
     this.gl = gl;
     if (!gl.getExtension('EXT_color_buffer_float')) {
-      throw new Error('GPU 不支持 EXT_color_buffer_float（浮点渲染），无法运行专业管线');
+      throw new Error(t('err.floatTex'));
     }
     gl.getExtension('OES_texture_float_linear');
     this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;

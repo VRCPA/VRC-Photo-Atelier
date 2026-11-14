@@ -1,20 +1,21 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { Download, FileJson, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Button, Checkbox, Modal } from '@heroui/react';
+import { Download, FileJson, Share } from 'lucide-react';
 import { PhotoItem } from '../types/editor';
-import { ProSlider } from './ProSlider';
+import { ExportSettings, getSettings } from '../settings/settings';
+import { exportScale } from '../export/exportUtils';
+import { ExportSettingsForm } from './ExportSettingsForm';
+import { useT } from '../i18n';
 
 interface ExportModalProps {
   open: boolean;
   onClose: () => void;
   currentPhoto: PhotoItem;
   allPhotos: PhotoItem[];
-  onExportCurrentImage: (options: {
-    format: 'image/jpeg' | 'image/png' | 'image/webp';
-    quality: number;
-    scale: number;
-    watermark: string;
-    watermarkPos: 'bottom-right' | 'bottom-center' | 'bottom-left' | 'none';
-  }) => void;
+  isDesktop: boolean;
+  workspace: string | null;
+  onBrowseDir: (current: string) => Promise<string | null>;
+  onExport: (settings: ExportSettings, remember: boolean) => void;
   onExportPresetJson: () => void;
 }
 
@@ -23,214 +24,101 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
   currentPhoto,
   allPhotos,
-  onExportCurrentImage,
+  isDesktop,
+  workspace,
+  onBrowseDir,
+  onExport,
   onExportPresetJson,
 }) => {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
+  const t = useT();
+  const [draft, setDraft] = useState<ExportSettings>(() => getSettings().export);
+  const [remember, setRemember] = useState(true);
 
-  const [format, setFormat] = useState<'image/jpeg' | 'image/png' | 'image/webp'>('image/jpeg');
-  const [quality, setQuality] = useState(95);
-  const [scale, setScale] = useState(1);
-  const [watermark, setWatermark] = useState('Rom Photo Studio');
-  const [watermarkPos, setWatermarkPos] = useState<
-    'bottom-right' | 'bottom-center' | 'bottom-left' | 'none'
-  >('none');
-
-  // Open/close via native showModal() + mandatory light-dismiss fallback per modern-web-guidance `light-dismiss-a-dialog`
+  // 每次打开都从“默认导出”设置初始化
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
+    if (open) setDraft(getSettings().export);
   }, [open]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => onClose();
-    dialog.addEventListener('close', handleClose);
-
-    // Fallback for browsers without closedby support
-    const handleClick = (event: MouseEvent) => {
-      if (!('closedBy' in HTMLDialogElement.prototype)) {
-        if (event.target !== dialog) return;
-        const rect = dialog.getBoundingClientRect();
-        const isDialogContent =
-          rect.top <= event.clientY &&
-          event.clientY <= rect.top + rect.height &&
-          rect.left <= event.clientX &&
-          event.clientX <= rect.left + rect.width;
-        if (isDialogContent) return;
-        dialog.close();
-      }
-    };
-    dialog.addEventListener('click', handleClick);
-
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      dialog.removeEventListener('click', handleClick);
-    };
-  }, [onClose]);
-
-  const outW = Math.round(currentPhoto.width * currentPhoto.params.crop.w * scale);
-  const outH = Math.round(currentPhoto.height * currentPhoto.params.crop.h * scale);
+  const srcW = Math.round(currentPhoto.width * currentPhoto.params.crop.w);
+  const srcH = Math.round(currentPhoto.height * currentPhoto.params.crop.h);
+  const k = exportScale(draft, srcW, srcH);
+  const outW = Math.max(1, Math.round(srcW * k));
+  const outH = Math.max(1, Math.round(srcH * k));
+  const canExport = !(isDesktop && draft.location === 'custom' && !draft.customDir);
 
   return (
-    <dialog
-      ref={dialogRef}
-      {...({ closedby: 'any' } as any)}
-      aria-labelledby={titleId}
-      className="pro-modal-dialog"
-    >
-      <div className="pro-modal-content">
-        <div className="pro-modal-header">
-          <div className="pro-modal-title-group">
-            <Sparkles size={18} className="accent-icon" />
-            <h2 id={titleId}>导出无损精修图像与调色配方</h2>
-          </div>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => dialogRef.current?.close()}
-            aria-label="关闭导出窗口"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="pro-modal-body">
-          <div className="export-summary-banner">
-            <div>
-              <strong>当前文件：</strong> {currentPhoto.name}
-            </div>
-            <div>
-              <strong>输出分辨率：</strong> {outW} × {outH} px · WebGL2 32-bit 色彩管线直出
-            </div>
-            <div>
-              <strong>图库总计：</strong> {allPhotos.length} 张底片 (已选旗标:{' '}
-              {allPhotos.filter((p) => p.flag === 'picked').length} 张)
-            </div>
-          </div>
-
-          <div className="export-form-grid">
-            <div className="export-field">
-              <label htmlFor="export-format">图像格式 (Format)</label>
-              <select
-                id="export-format"
-                value={format}
-                onChange={(e) => setFormat(e.target.value as any)}
-                className="pro-select"
-              >
-                <option value="image/jpeg">JPEG (专业摄影标准 · sRGB)</option>
-                <option value="image/png">PNG (16/8-bit 无损未压缩)</option>
-                <option value="image/webp">WebP (高画质超小体积)</option>
-              </select>
-            </div>
-
-            <div className="export-field">
-              <label htmlFor="export-scale">输出尺寸缩放 (Dimension Scale)</label>
-              <select
-                id="export-scale"
-                value={scale}
-                onChange={(e) => setScale(parseFloat(e.target.value))}
-                className="pro-select"
-              >
-                <option value={1}>100% 原始无损尺寸 ({outW}×{outH})</option>
-                <option value={0.75}>75% 高清分享尺寸</option>
-                <option value={0.5}>50% 社交媒体快速预览</option>
-              </select>
-            </div>
-          </div>
-
-          {format !== 'image/png' && (
-            <div style={{ marginTop: '0.75rem' }}>
-              <ProSlider
-                label="编码画质 (Quality)"
-                value={quality}
-                min={50}
-                max={100}
-                defaultValue={95}
-                unit="%"
-                onChange={setQuality}
-              />
-            </div>
-          )}
-
-          <div className="export-form-grid" style={{ marginTop: '0.75rem' }}>
-            <div className="export-field">
-              <label htmlFor="watermark-pos">摄影师署名水印位置</label>
-              <select
-                id="watermark-pos"
-                value={watermarkPos}
-                onChange={(e) => setWatermarkPos(e.target.value as any)}
-                className="pro-select"
-              >
-                <option value="none">不添加水印</option>
-                <option value="bottom-right">右下角署名水印</option>
-                <option value="bottom-center">底部居中电影字幕感水印</option>
-                <option value="bottom-left">左下角纪实署名</option>
-              </select>
-            </div>
-
-            <div className="export-field">
-              <label htmlFor="watermark-text">水印文字内容</label>
-              <input
-                id="watermark-text"
-                type="text"
-                className="pro-text-input"
-                value={watermark}
-                disabled={watermarkPos === 'none'}
-                onChange={(e) => setWatermark(e.target.value)}
-                placeholder="输入摄影师署名或工作室名称..."
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="pro-modal-footer">
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={onExportPresetJson}
-          >
-            <FileJson size={15} />
-            导出当前调色参数 (.json 预设)
-          </button>
-
-          <div className="footer-right-btns">
-            <button
-              type="button"
-              className="secondary-btn"
-              onClick={() => dialogRef.current?.close()}
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              className="primary-btn"
-              onClick={() => {
-                onExportCurrentImage({
-                  format,
-                  quality: quality / 100,
-                  scale,
-                  watermark,
-                  watermarkPos,
-                });
-                dialogRef.current?.close();
+    <Modal.Backdrop isOpen={open} onOpenChange={(v) => !v && onClose()}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="rps-modal export-modal">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Icon className="modal-icon">
+              <Share size={18} />
+            </Modal.Icon>
+            <Modal.Heading>{t('export.title')}</Modal.Heading>
+          </Modal.Header>
+          <Modal.Body>
+            <dl className="export-summary">
+              <div>
+                <dt>{t('export.file')}</dt>
+                <dd title={currentPhoto.name}>{currentPhoto.name}</dd>
+              </div>
+              <div>
+                <dt>{t('export.outputSize')}</dt>
+                <dd className="mono">
+                  {outW} × {outH} px
+                </dd>
+              </div>
+              <div>
+                <dt>{t('export.library')}</dt>
+                <dd>{t('export.libraryStat', { count: allPhotos.length, picked: allPhotos.filter((p) => p.flag === 'picked').length })}</dd>
+              </div>
+            </dl>
+            {!isDesktop && <p className="form-hint">{t('export.webNote')}</p>}
+            <ExportSettingsForm
+              value={draft}
+              onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+              isDesktop={isDesktop}
+              workspace={workspace}
+              sampleName={currentPhoto.name}
+              onBrowseDir={async () => {
+                const dir = await onBrowseDir(draft.customDir);
+                if (dir) setDraft((d) => ({ ...d, customDir: dir }));
               }}
-            >
-              <Download size={15} />
-              立即导出高画质大图
-            </button>
-          </div>
-        </div>
-      </div>
-    </dialog>
+            />
+          </Modal.Body>
+          <Modal.Footer className="export-footer">
+            <Button variant="ghost" size="sm" onPress={onExportPresetJson}>
+              <FileJson size={15} />
+              {t('export.presetJson')}
+            </Button>
+            <div className="footer-right">
+              <Checkbox isSelected={remember} onChange={setRemember} className="rps-checkbox">
+                <Checkbox.Content>
+                  <Checkbox.Control>
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  {t('export.remember')}
+                </Checkbox.Content>
+              </Checkbox>
+              <Button slot="close" variant="secondary">
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                isDisabled={!canExport}
+                onPress={() => {
+                  onExport(draft, remember);
+                  onClose();
+                }}
+              >
+                <Download size={15} />
+                {t('export.run')}
+              </Button>
+            </div>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 };

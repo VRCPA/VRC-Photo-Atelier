@@ -1,0 +1,432 @@
+/* ==========================================================================
+   启动页 / 语言选择 / 导出与设置对话框
+   ========================================================================== */
+
+.welcome-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background:
+    radial-gradient(1000px 520px at 25% 15%, color-mix(in oklab, var(--accent) 14%, transparent), transparent 70%),
+    var(--app-bg);
+  color: var(--fg);
+  overflow-y: auto;
+}
+
+.welcome-corner {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.welcome-card {
+  width: min(540px, 100%);
+  padding: 8px;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--line);
+}
+.welcome-brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+.welcome-logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+}
+.welcome-title {
+  font-size: 20px;
+  font-weight: 650;
+}
+.welcome-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.welcome-desc {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.welcome-desc code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.welcome-desc .rps-kbd {
+  margin: 0 2px;
+}
+.welcome-main-btn {
+  margin-top: 4px;
+}
+.welcome-error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--danger) 14%, transparent);
+  color: var(--danger-text);
+  font-size: 12.5px;
+}
+.welcome-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+.welcome-recent-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+}
+:lang(ja) .welcome-recent-title,
+:lang(zh) .welcome-recent-title {
+  text-transform: none;
+}
+.welcome-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+}
+.welcome-recent-item:hover {
+  background: var(--hover);
+}
+.welcome-recent-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.welcome-recent-open:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.welcome-recent-open:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.welcome-recent-open svg {
+  color: var(--accent);
+}
+.welcome-recent-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.welcome-recent-path {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 语言选择 */
+.lang-card {
+  width: min(440px, 100%);
+}
+.inline-icon {
+  display: inline-block;
+  vertical-align: -2px;
+}
+.lang-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lang-option {
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.lang-option:hover {
+  background: var(--hover);
+}
+.lang-option[data-selected] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+}
+.lang-option .radio__content {
+  width: 100%;
+  gap: 10px;
+}
+.lang-native {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lang-english {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* ------------------------------ 对话框 ------------------------------ */
+
+.export-modal.modal__dialog,
+.settings-modal.modal__dialog {
+  width: min(760px, 94vw);
+  max-width: none;
+}
+
+.export-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.export-summary > div {
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+.export-summary dt {
+  font-size: 11px;
+  color: var(--fg-3);
+  margin-bottom: 2px;
+}
+.export-summary dd {
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.form-section {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.form-section legend {
+  padding: 0 6px;
+  margin-left: -4px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--fg);
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  align-items: end;
+}
+.form-grid + .pro-slider-row,
+.form-grid + .form-hint {
+  margin-top: 10px;
+}
+.form-inline {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+}
+.form-static {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.span-2 {
+  grid-column: span 2;
+}
+.form-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--fg-3);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-panel > .form-hint,
+.modal__body > .form-hint {
+  white-space: normal;
+  margin: 0 0 10px;
+}
+.rps-radio-row {
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 10px;
+}
+.rps-radio-row .radio__content {
+  font-size: 12.5px;
+}
+.dir-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.dir-path {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--field-background);
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dir-path.is-empty {
+  color: var(--fg-3);
+  font-family: var(--font-ui);
+}
+.rps-field {
+  min-width: 0;
+}
+
+.export-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.footer-right .rps-checkbox {
+  margin-right: 6px;
+}
+
+/* 设置 */
+.settings-body {
+  padding-top: 4px;
+  min-height: 420px;
+}
+.settings-tabs {
+  align-items: stretch;
+  gap: 18px;
+}
+.settings-tab-list {
+  flex: none;
+  width: 176px;
+  align-self: flex-start;
+  border-radius: 10px;
+}
+.settings-tab-list .tabs__tab {
+  justify-content: flex-start;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.settings-panel {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.setting-row:last-child {
+  border-bottom: 0;
+}
+.setting-row.is-disabled .setting-row-text {
+  opacity: 0.55;
+}
+.setting-row-label {
+  font-size: 13px;
+  font-weight: 550;
+}
+.setting-row-desc {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--fg-3);
+  line-height: 1.45;
+}
+.setting-row-control {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+}
+.setting-select {
+  width: 190px;
+}
+
+.shortcut-group {
+  margin-bottom: 14px;
+}
+.shortcut-group h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--fg-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+:lang(ja) .shortcut-group h4,
+:lang(zh) .shortcut-group h4 {
+  text-transform: none;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12.5px;
+}
+.key-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+.key-sep {
+  color: var(--fg-3);
+  font-size: 11px;
+  padding: 0 1px;
+}
+
+.welcome-card {
+  padding: 22px 22px 18px;
+}
+.lang-native:lang(ja) {
+  font-family: "Yu Gothic UI", "Meiryo UI", var(--font-ui);
+}
+.lang-native:lang(zh) {
+  font-family: "Microsoft YaHei UI", "PingFang SC", var(--font-ui);
+}

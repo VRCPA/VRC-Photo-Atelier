@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { ColorGradingSettings, ColorWheelState } from '../types/editor';
 import { ProSlider } from './ProSlider';
+import { useT } from '../i18n';
 
 interface SingleWheelProps {
   title: string;
@@ -15,6 +16,7 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
   onChange,
   onCommit,
 }) => {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -116,7 +118,7 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
         width={108}
         height={108}
         className="color-wheel-canvas"
-        title="拖拽圆点调整色相与饱和度，双击圆盘归零"
+        title={t('grading.wheelTip')}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           setDragging(true);
@@ -128,17 +130,17 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
         onPointerUp={() => {
           if (dragging) {
             setDragging(false);
-            onCommit(`色彩分级: ${title}色轮`);
+            onCommit(t('grading.histWheel', { title }));
           }
         }}
         onDoubleClick={() => {
           onChange({ ...state, sat: 0, lum: 0 });
-          onCommit(`色彩分级: ${title}复位`);
+          onCommit(t('grading.histReset', { title }));
         }}
       />
       <div className="wheel-lum-slider">
         <ProSlider
-          label={`${title}明度`}
+          label={t('grading.lum', { title })}
           value={state.lum}
           min={-100}
           max={100}
@@ -161,29 +163,30 @@ export const ColorWheels: React.FC<ColorWheelsProps> = ({
   onChange,
   onCommit,
 }) => {
+  const t = useT();
   return (
     <div className="color-grading-panel">
       <div className="wheels-grid">
         <SingleColorWheel
-          title="阴影"
+          title={t('grading.shadows')}
           state={grading.shadows}
           onChange={(shadows) => onChange({ ...grading, shadows })}
           onCommit={onCommit}
         />
         <SingleColorWheel
-          title="中间调"
+          title={t('grading.midtones')}
           state={grading.midtones}
           onChange={(midtones) => onChange({ ...grading, midtones })}
           onCommit={onCommit}
         />
         <SingleColorWheel
-          title="高光"
+          title={t('grading.highlights')}
           state={grading.highlights}
           onChange={(highlights) => onChange({ ...grading, highlights })}
           onCommit={onCommit}
         />
         <SingleColorWheel
-          title="全局"
+          title={t('grading.global')}
           state={grading.global ?? { hue: 0, sat: 0, lum: 0 }}
           onChange={(global) => onChange({ ...grading, global })}
           onCommit={onCommit}
@@ -191,7 +194,7 @@ export const ColorWheels: React.FC<ColorWheelsProps> = ({
       </div>
       <div className="grading-global-sliders">
         <ProSlider
-          label="混合 (Blending)"
+          label={t('grading.blending')}
           value={grading.blending}
           min={0}
           max={100}
@@ -200,7 +203,7 @@ export const ColorWheels: React.FC<ColorWheelsProps> = ({
           onCommit={onCommit}
         />
         <ProSlider
-          label="平衡 (Balance)"
+          label={t('grading.balance')}
           value={grading.balance}
           min={-100}
           max={100}

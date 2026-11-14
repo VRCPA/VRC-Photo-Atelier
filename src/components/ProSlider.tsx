@@ -1,4 +1,5 @@
 import React, { useId, useRef, useEffect } from 'react';
+import { useT } from '../i18n';
 
 interface ProSliderProps {
   label: string;
@@ -29,6 +30,7 @@ export const ProSlider: React.FC<ProSliderProps> = ({
   onChange,
   onCommit,
 }) => {
+  const t = useT();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -44,7 +46,7 @@ export const ProSlider: React.FC<ProSliderProps> = ({
   const handleReset = () => {
     if (value !== defaultValue) {
       onChange(defaultValue);
-      onCommit?.(`${label} 复位`);
+      onCommit?.(t('common.resetValue', { label }));
     }
   };
 
@@ -57,7 +59,7 @@ export const ProSlider: React.FC<ProSliderProps> = ({
   const isModified = Math.abs(value - defaultValue) > (step < 1 ? 0.005 : 0.1);
 
   return (
-    <div className="pro-slider-row" onDoubleClick={handleReset} title="双击滑块或标题可复位默认值">
+    <div className="pro-slider-row" onDoubleClick={handleReset} title={t('common.dblReset')}>
       <div className="pro-slider-header">
         <label htmlFor={id} className={`pro-slider-label ${isModified ? 'is-modified' : ''}`}>
           {label}

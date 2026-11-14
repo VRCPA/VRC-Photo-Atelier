@@ -71,9 +71,9 @@ self.onmessage = async (e: MessageEvent) => {
     sessions.delete(model);
     (self as unknown as Worker).postMessage({
       id,
-      error: /fetch|404|Failed to load/i.test(msg)
-        ? `模型文件加载失败（${model}）：${msg}。请确认 public/models 下文件完整且开发服务器在运行。`
-        : msg,
+      error: msg,
+      // 由主线程本地化提示文字
+      code: /fetch|404|Failed to load/i.test(msg) ? 'model-load' : undefined,
     });
   }
 };

@@ -4,18 +4,21 @@ import {
   Columns,
   Download,
   Eye,
+  Folder,
   FolderOpen,
   Grid,
   ImagePlus,
   RefreshCw,
   Redo2,
   Save,
+  Settings2,
   Sliders,
   Undo2,
   Upload,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { Button, Tabs, toast } from '@heroui/react';
 import {
   AiMaskKind,
   BrushStroke,
@@ -30,6 +33,7 @@ import {
 } from './types/editor';
 import {
   BUILTIN_PRESETS,
+  presetName,
   cloneParams,
   createDefaultParams,
   sanitizeParams,
@@ -45,7 +49,12 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { RightDevelopDock } from './components/RightDevelopDock';
 import { Filmstrip } from './components/Filmstrip';
 import { ExportModal } from './components/ExportModal';
+import { SettingsModal } from './components/SettingsModal';
+import { IconButton, Tip } from './components/ui';
 import type { AiStatus, BrushSettings } from './components/MaskingPanel';
+import { t, timeString, useT } from './i18n';
+import { ExportSettings, getSettings, updateSettings, useSettings } from './settings/settings';
+import { buildExportName, exportScale, FORMAT_MIME } from './export/exportUtils';
 
 type DragMode =
   | null
@@ -109,6 +118,8 @@ const EMPTY_PHOTO: PhotoItem = {
 };
 
 export const App: React.FC = () => {
+  useT(); // 语言切换时重新渲染
+  const settings = useSettings();
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [currentPhotoId, setCurrentPhotoId] = useState<string>('');
   const [moduleMode, setModuleMode] = useState<'develop' | 'library'>('library');
@@ -154,7 +165,8 @@ export const App: React.FC = () => {
   const [copiedParams, setCopiedParams] = useState<DevelopParams | null>(null);
 
   const [exportOpen, setExportOpen] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [lastAutoSave, setLastAutoSave] = useState<string | null>(null);
 
   const glCanvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -185,11 +197,11 @@ export const App: React.FC = () => {
   const params = currentPhoto.params;
   const cropMode = activeTool === 'crop';
 
-  const toastTimer = useRef(0);
+  const lastToast = useRef<string | null>(null);
   const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastMsg(null), 2600);
+    // 同类提示只保留最新一条（例如连续按星级键）
+    if (lastToast.current) toast.close(lastToast.current);
+    lastToast.current = toast(msg, { timeout: 2800 });
   }, []);
 
   const ensureEngine = useCallback((): WebGLPhotoEngine | null => {
@@ -263,7 +275,7 @@ export const App: React.FC = () => {
       })
       .catch((err) => {
         console.error('Failed to load image:', err);
-        showToast(`无法打开 ${currentPhoto.name}：${(err as Error)?.message || '请尝试 JPG/PNG/WebP 或包含内嵌预览的 RAW 文件'}`);
+        showToast(t('toast.openFailed', { name: currentPhoto.name, err: (err as Error)?.message || t('toast.openFailedHint') }));
       });
     return () => {
       cancelled = true;
@@ -285,9 +297,9 @@ export const App: React.FC = () => {
       });
       const src = engine.getSourceCanvas();
       const isPeople = !['subject', 'background', 'sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground'].includes(kind);
-      if (isPeople) showToast('正在进行 AI 人物解析（首次需加载模型）…');
-      else if (kind === 'subject' || kind === 'background') showToast('正在 AI 识别主体（首次加载模型约需数秒）…');
-      else showToast('正在 AI 解析场景…');
+      if (isPeople) showToast(t('toast.aiPeople'));
+      else if (kind === 'subject' || kind === 'background') showToast(t('toast.aiSubject'));
+      else showToast(t('toast.aiScene'));
       const job = async () => {
         const raw = await getAiMask(photoId, src, kind);
         let faces = null;
@@ -311,7 +323,7 @@ export const App: React.FC = () => {
         .catch((err) => {
           console.error('AI mask failed', kind, err);
           setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: 'error' } }));
-          showToast(`AI 识别失败：${(err as Error).message}`);
+          showToast(t('toast.aiFailed', { err: (err as Error).message }));
         });
     },
     [showToast]
@@ -418,7 +430,7 @@ export const App: React.FC = () => {
           const live = valid ?? p.params;
           const snapshotParams = cloneParams(live);
           const truncated = p.history.slice(0, p.historyIndex + 1);
-          const nowStr = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+          const nowStr = timeString();
           const nextHistory = [
             ...truncated,
             { id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, label, timestamp: nowStr, params: snapshotParams },
@@ -447,22 +459,22 @@ export const App: React.FC = () => {
   const handleUndo = useCallback(() => {
     if (currentPhoto.historyIndex > 0) {
       handleJumpHistory(currentPhoto.historyIndex - 1);
-      showToast(`已撤销：${currentPhoto.history[currentPhoto.historyIndex].label}`);
+      showToast(t('toast.undo', { label: currentPhoto.history[currentPhoto.historyIndex].label }));
     }
   }, [currentPhoto, handleJumpHistory, showToast]);
 
   const handleRedo = useCallback(() => {
     if (currentPhoto.historyIndex < currentPhoto.history.length - 1) {
       handleJumpHistory(currentPhoto.historyIndex + 1);
-      showToast(`已重做：${currentPhoto.history[currentPhoto.historyIndex + 1].label}`);
+      showToast(t('toast.redo', { label: currentPhoto.history[currentPhoto.historyIndex + 1].label }));
     }
   }, [currentPhoto, handleJumpHistory, showToast]);
 
   const handleResetAll = useCallback(() => {
     const fresh = createDefaultParams();
     handleUpdateParams(fresh);
-    handleCommitHistory('复位全部参数', fresh);
-    showToast('已复位所有参数');
+    handleCommitHistory(t('hist.resetAll'), fresh);
+    showToast(t('toast.resetAll'));
   }, [handleUpdateParams, handleCommitHistory, showToast]);
 
   const handleApplyPreset = (preset: PresetItem) => {
@@ -476,8 +488,8 @@ export const App: React.FC = () => {
     });
     merged.masks = params.masks;
     handleUpdateParams(merged);
-    handleCommitHistory(`套用预设：${preset.name}`, merged);
-    showToast(`已套用预设「${preset.name}」`);
+    handleCommitHistory(t('hist.preset', { name: presetName(preset) }), merged);
+    showToast(t('toast.presetApplied', { name: presetName(preset) }));
   };
 
   const handleSaveCustomPreset = (name: string) => {
@@ -486,13 +498,13 @@ export const App: React.FC = () => {
       id: `custom-${Date.now()}`,
       name,
       category: 'custom',
-      categoryLabel: '我的预设',
+      categoryLabel: t('preset.user'),
       badge: 'USER',
-      description: '用户自定义保存的全参数预设',
+      description: t('preset.userDesc'),
       params: { ...p, masks: [], crop: createDefaultParams().crop },
     };
     setPresets((prev) => [custom, ...prev]);
-    showToast(`已保存自定义预设「${name}」`);
+    showToast(t('toast.presetSaved', { name }));
   };
 
   const handleAutoTone = () => {
@@ -501,8 +513,14 @@ export const App: React.FC = () => {
     const auto = computeAutoTone(engine.getSourceCanvas());
     const next: DevelopParams = { ...params, ...auto };
     handleUpdateParams(next);
-    handleCommitHistory('自动影调', next);
-    showToast(`自动：曝光 ${auto.exposure! > 0 ? '+' : ''}${auto.exposure} · 高光 ${auto.highlights} · 阴影 +${auto.shadows}`);
+    handleCommitHistory(t('hist.autoTone'), next);
+    showToast(
+      t('toast.autoTone', {
+        exp: `${auto.exposure! > 0 ? '+' : ''}${auto.exposure}`,
+        hi: String(auto.highlights),
+        sh: `${auto.shadows! > 0 ? '+' : ''}${auto.shadows}`,
+      })
+    );
   };
 
   const handleAiPortraitOneClick = () => {
@@ -520,21 +538,21 @@ export const App: React.FC = () => {
       hsl: { ...params.hsl, orange: { hue: 3, sat: -10, lum: 14 }, red: { hue: 2, sat: -4, lum: 6 } },
     };
     handleUpdateParams(next);
-    handleCommitHistory('AI 一键人像精修', next);
-    showToast('已应用 AI 人像精修（皮肤/眼睛/牙齿均由 AI 精确识别）');
+    handleCommitHistory(t('hist.aiPortrait'), next);
+    showToast(t('toast.aiPortrait'));
   };
 
   const handleCopySettings = useCallback(() => {
     setCopiedParams(cloneParams(params));
-    showToast('已复制当前照片的调整参数');
+    showToast(t('toast.copied'));
   }, [params, showToast]);
 
   const handlePasteSettings = useCallback(() => {
     if (!copiedParams) return;
     const next = { ...cloneParams(copiedParams), crop: cloneParams(params.crop) };
     handleUpdateParams(next);
-    handleCommitHistory('粘贴调整参数', next);
-    showToast('已粘贴调整参数（AI 蒙版会针对本照片重新识别）');
+    handleCommitHistory(t('hist.paste'), next);
+    showToast(t('toast.pasted'));
   }, [copiedParams, params.crop, handleUpdateParams, handleCommitHistory, showToast]);
 
   const handleSyncToAllFiltered = () => {
@@ -552,15 +570,15 @@ export const App: React.FC = () => {
           ...p.history.slice(0, p.historyIndex + 1),
           {
             id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-            label: `同步自 ${currentPhoto.name.slice(0, 12)}`,
-            timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+            label: t('hist.sync', { name: currentPhoto.name.slice(0, 24) }),
+            timestamp: timeString(),
             params: synced,
           },
         ];
         return { ...p, params: synced, history: nextHist, historyIndex: nextHist.length - 1 };
       })
     );
-    showToast(`已同步到其余 ${count} 张照片`);
+    showToast(t('toast.synced', { count }));
   };
 
   const updatePhotoMeta = useCallback(
@@ -618,7 +636,7 @@ export const App: React.FC = () => {
     else w = r;
     const next = { ...c, aspectRatio: ratio, x: (1 - w) / 2, y: (1 - h) / 2, w, h };
     handleUpdateParams({ crop: next });
-    handleCommitHistory(`裁剪比例 ${ratio === 'original' ? '原始' : ratio}`, { ...params, crop: next });
+    handleCommitHistory(t('hist.aspect', { ratio: ratio === 'original' ? t('crop.original') : ratio }), { ...params, crop: next });
   };
 
   /* ------------------------------ 工作目录 / 保存 ------------------------------ */
@@ -633,7 +651,7 @@ export const App: React.FC = () => {
   const savePhotos = useCallback(
     async (ids: string[], quiet = false): Promise<number> => {
       if (!rps) {
-        if (!quiet) showToast('网页版无法写入文件，请使用桌面版保存修改');
+        if (!quiet) showToast(t('toast.webNoSave'));
         return 0;
       }
       const targets = photosRef.current.filter((p) => ids.includes(p.id) && p.relPath);
@@ -646,7 +664,7 @@ export const App: React.FC = () => {
           ok++;
         } catch (err) {
           console.error('save failed', p.relPath, err);
-          showToast(`保存 ${p.name} 失败：${(err as Error).message}`);
+          showToast(t('toast.saveFailed', { name: p.name, err: (err as Error).message }));
         }
       }
       if (ok) {
@@ -664,7 +682,7 @@ export const App: React.FC = () => {
           )
         );
         if (!quiet) {
-          showToast(ok === 1 ? `已保存：${targets[0].name}${SIDECAR_EXT}` : `已保存 ${ok} 张照片的修改`);
+          showToast(ok === 1 ? t('toast.savedOne', { name: `${targets[0].name}${SIDECAR_EXT}` }) : t('toast.savedMany', { count: ok }));
         }
       }
       return ok;
@@ -706,7 +724,7 @@ export const App: React.FC = () => {
         setModuleMode('library');
         setWsReady(true);
         const restored = list.filter((p) => p.history.length > 1 || p.rating || p.flag !== 'none').length;
-        showToast(`已打开工作目录：${list.length} 张照片${restored ? `，${restored} 张载入了保存的修改` : ''}`);
+        showToast(t('toast.wsOpened', { count: list.length }) + (restored ? t('toast.wsRestored', { count: restored }) : ''));
       } catch (err) {
         console.error(err);
         setWsError((err as Error).message);
@@ -720,12 +738,12 @@ export const App: React.FC = () => {
     [resolveUnsaved, showToast]
   );
 
-  // 启动：自动打开上次的工作目录
+  // 启动：按设置自动打开上次的工作目录
   useEffect(() => {
     if (!rps) return;
     rps.getState().then((st) => {
       setRecentWs(st.recent);
-      if (st.lastWorkspace) loadWorkspace(() => rps!.openWorkspace(st.lastWorkspace!));
+      if (st.lastWorkspace && getSettings().openLastWorkspace) loadWorkspace(() => rps!.openWorkspace(st.lastWorkspace!));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -738,7 +756,7 @@ export const App: React.FC = () => {
       const next = entries.map((e) => known.get(e.rel) ?? photoFromEntry(e, workspace));
       return next;
     });
-    showToast(`已刷新：${entries.length} 张照片`);
+    showToast(t('toast.refreshed', { count: entries.length }));
   };
 
   /** 导入：复制到工作目录后加入图库 */
@@ -752,7 +770,7 @@ export const App: React.FC = () => {
       return [...prev, ...fresh];
     });
     setTimeout(() => lastId && setCurrentPhotoId(lastId), 0);
-    showToast(`已导入 ${entries.length} 张照片到工作目录`);
+    showToast(t('toast.imported', { count: entries.length }));
   };
 
   const handleImportClick = async () => {
@@ -761,7 +779,7 @@ export const App: React.FC = () => {
       try {
         addEntries(await rps.importDialog());
       } catch (err) {
-        showToast(`导入失败：${(err as Error).message}`);
+        showToast(t('toast.importFailed', { err: (err as Error).message }));
       }
     } else fileInputRef.current?.click();
   };
@@ -778,18 +796,42 @@ export const App: React.FC = () => {
   const handleSaveCurrent = () => {
     if (!hasPhoto) return;
     if (!rps) {
-      showToast('网页版无法写入文件，请使用桌面版保存修改');
+      showToast(t('toast.webNoSave'));
       return;
     }
     savePhotos([currentPhoto.id]);
   };
   const handleSaveAll = () => {
     const ids = dirtyIds();
-    if (!ids.length) showToast('没有需要保存的修改');
+    if (!ids.length) showToast(t('toast.nothingToSave'));
     else savePhotos(ids);
   };
   const keyActionsRef = useRef({ save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick });
   keyActionsRef.current = { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick };
+
+  /* ------------------------------ 自动保存 ------------------------------ */
+
+  // 按设置的间隔，静默保存所有未保存的照片（拖动滑块中途不打断：只保存已提交的修改也没关系，下次会再保存）
+  useEffect(() => {
+    if (!rps || !workspace || !settings.autoSaveEnabled) return;
+    const id = window.setInterval(async () => {
+      const ids = photosRef.current.filter(isPhotoDirty).map((p) => p.id);
+      if (!ids.length) return;
+      const n = await savePhotos(ids, true);
+      if (n) setLastAutoSave(timeString());
+    }, Math.max(5, settings.autoSaveInterval) * 1000);
+    return () => window.clearInterval(id);
+  }, [workspace, settings.autoSaveEnabled, settings.autoSaveInterval, savePhotos]);
+
+  // 切换照片时保存刚离开的照片
+  const prevPhotoIdRef = useRef<string>('');
+  useEffect(() => {
+    const prev = prevPhotoIdRef.current;
+    prevPhotoIdRef.current = currentPhotoId;
+    if (!rps || !prev || prev === currentPhotoId || !getSettings().saveOnSwitch) return;
+    const p = photosRef.current.find((x) => x.id === prev);
+    if (p && isPhotoDirty(p)) savePhotos([prev], true).then((n) => n && setLastAutoSave(timeString()));
+  }, [currentPhotoId, savePhotos]);
 
   /* ------------------------------ 快捷键 ------------------------------ */
 
@@ -852,6 +894,11 @@ export const App: React.FC = () => {
         setExportOpen(true);
         return;
       }
+      if (ctrl && e.key === ',') {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
       if (e.key === 'Alt') {
         setAltDown(true);
         e.preventDefault();
@@ -902,7 +949,7 @@ export const App: React.FC = () => {
       else if (['0', '1', '2', '3', '4', '5'].includes(e.key)) {
         const stars = parseInt(e.key, 10);
         updatePhotoMeta(currentPhoto.id, { rating: stars });
-        showToast(stars === 0 ? '已清除星级' : `已设为 ${stars} 星`);
+        showToast(stars === 0 ? t('toast.ratingCleared') : t('toast.rated', { n: stars }));
       } else if (k === 'p') updatePhotoMeta(currentPhoto.id, { flag: 'picked' });
       else if (k === 'x') updatePhotoMeta(currentPhoto.id, { flag: 'rejected' });
       else if (k === 'u') updatePhotoMeta(currentPhoto.id, { flag: 'none' });
@@ -1003,7 +1050,7 @@ export const App: React.FC = () => {
           colorLabel: 'none',
           params: initP,
           history: [
-            { id: `init-${Date.now()}`, label: '导入', timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }), params: cloneParams(initP) },
+            { id: `init-${Date.now()}`, label: t('hist.import'), timestamp: timeString(), params: cloneParams(initP) },
           ],
           historyIndex: 0,
           snapshots: [],
@@ -1011,10 +1058,10 @@ export const App: React.FC = () => {
         setPhotos((prev) => [...prev, newPhoto]);
         setCurrentPhotoId(newPhoto.id);
         setModuleMode('develop');
-        showToast(`已导入：${file.name} (${decoded.width}×${decoded.height})`);
+        showToast(t('toast.importedLocal', { name: file.name, w: decoded.width, h: decoded.height }));
       } catch (err) {
         console.error('Failed to decode file:', file.name, err);
-        showToast(`无法读取文件 ${file.name}`);
+        showToast(t('toast.readFailed', { name: file.name }));
       }
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -1078,9 +1125,9 @@ export const App: React.FC = () => {
       if (wb) {
         const next = { ...params, temp: wb.temp, tint: wb.tint };
         handleUpdateParams(next);
-        handleCommitHistory(`白平衡吸管 (色温 ${wb.temp}, 色调 ${wb.tint})`, next);
-        showToast(`白平衡：色温 ${wb.temp} / 色调 ${wb.tint}`);
-      } else showToast('取样点过暗或过曝，请选择中性灰区域');
+        handleCommitHistory(t('hist.wb', { temp: wb.temp, tint: wb.tint }), next);
+        showToast(t('toast.wb', { temp: wb.temp, tint: wb.tint }));
+      } else showToast(t('toast.wbBad'));
       setWbPickerActive(false);
       return;
     }
@@ -1091,7 +1138,7 @@ export const App: React.FC = () => {
       updateComponent((c) => ({
         samples: e.shiftKey ? [...(c.samples ?? []), px].slice(-5) : [px],
       }));
-      handleCommitHistory('颜色范围取样');
+      handleCommitHistory(t('hist.colorSample'));
       return;
     }
 
@@ -1251,7 +1298,13 @@ export const App: React.FC = () => {
       setDragMode(null);
       dragStartRef.current = null;
       handleCommitHistory(
-        mode === 'brush' ? '画笔涂抹' : mode === 'crop-rotate' ? `拉直 ${params.crop.straighten}°` : mode.startsWith('crop') ? '调整裁剪框' : '调整蒙版范围'
+        mode === 'brush'
+          ? t('hist.brush')
+          : mode === 'crop-rotate'
+            ? t('hist.straighten', { deg: params.crop.straighten })
+            : mode.startsWith('crop')
+              ? t('hist.crop')
+              : t('hist.maskShape')
       );
     }
     if (isPanning) setIsPanning(false);
@@ -1259,73 +1312,108 @@ export const App: React.FC = () => {
 
   /* ------------------------------ 导出（原始分辨率） ------------------------------ */
 
-  const handleExportCurrentImage = async (options: {
-    format: 'image/jpeg' | 'image/png' | 'image/webp';
-    quality: number;
-    scale: number;
-    watermark: string;
-    watermarkPos: 'bottom-right' | 'bottom-center' | 'bottom-left' | 'none';
-  }) => {
+  /** 按导出设置渲染并写出当前照片（原始分辨率渲染 → 缩放 → 水印 → 编码） */
+  const handleExportCurrentImage = async (opts: ExportSettings = getSettings().export) => {
     const live = engineRef.current;
     if (!live) return;
-    showToast('正在以原始分辨率渲染导出…');
+    showToast(t('toast.exporting'));
     await new Promise((r) => setTimeout(r, 30));
     try {
-      // 引擎本身就以原始分辨率工作，直接分块渲染完整输出
       const data = live.renderFull(params);
-      if (!data) throw new Error('读取渲染结果失败');
+      if (!data) throw new Error(t('err.render'));
       const full = document.createElement('canvas');
       full.width = data.width;
       full.height = data.height;
       full.getContext('2d')!.putImageData(data, 0, 0);
-      const out = options.scale >= 0.999 ? full : document.createElement('canvas');
-      if (out !== full) {
-        out.width = Math.max(1, Math.round(full.width * options.scale));
-        out.height = Math.max(1, Math.round(full.height * options.scale));
+      const k = exportScale(opts, full.width, full.height);
+      let out = full;
+      if (Math.abs(k - 1) > 0.0005) {
+        out = document.createElement('canvas');
+        out.width = Math.max(1, Math.round(full.width * k));
+        out.height = Math.max(1, Math.round(full.height * k));
         const sctx = out.getContext('2d')!;
+        sctx.imageSmoothingEnabled = true;
         sctx.imageSmoothingQuality = 'high';
         sctx.drawImage(full, 0, 0, out.width, out.height);
       }
       const ctx = out.getContext('2d')!;
 
-      if (options.watermarkPos !== 'none' && options.watermark.trim()) {
-        const fontSize = Math.max(14, Math.round(out.height * 0.024));
-        ctx.font = `500 ${fontSize}px system-ui, -apple-system, sans-serif`;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-        ctx.shadowBlur = 6;
-        const pad = Math.round(fontSize * 1.4);
-        ctx.textAlign = options.watermarkPos === 'bottom-right' ? 'right' : options.watermarkPos === 'bottom-center' ? 'center' : 'left';
-        const x = options.watermarkPos === 'bottom-right' ? out.width - pad : options.watermarkPos === 'bottom-center' ? out.width / 2 : pad;
-        ctx.fillText(options.watermark, x, out.height - pad);
+      if (opts.watermarkEnabled && opts.watermarkText.trim()) {
+        const fontSize = Math.max(10, Math.round((Math.min(out.width, out.height) * opts.watermarkSize) / 100));
+        ctx.save();
+        ctx.font = `500 ${fontSize}px "Segoe UI", "Yu Gothic UI", "Microsoft YaHei UI", system-ui, sans-serif`;
+        ctx.globalAlpha = opts.watermarkOpacity / 100;
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+        ctx.shadowBlur = Math.max(2, fontSize * 0.25);
+        const pad = Math.round(fontSize * 1.2);
+        const pos = opts.watermarkPos;
+        ctx.textAlign = pos === 'bottom-right' ? 'right' : pos === 'bottom-center' ? 'center' : 'left';
+        ctx.textBaseline = 'alphabetic';
+        const x = pos === 'bottom-right' ? out.width - pad : pos === 'bottom-center' ? out.width / 2 : pad;
+        ctx.fillText(opts.watermarkText, x, out.height - pad);
+        ctx.restore();
       }
 
-      const ext = options.format === 'image/png' ? 'png' : options.format === 'image/webp' ? 'webp' : 'jpg';
-      const blob: Blob | null = await new Promise((r) => out.toBlob(r, options.format, options.quality));
-      if (!blob) throw new Error('编码失败');
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const baseName = currentPhoto.name.replace(/\.[^.]+$/, '');
-      a.href = url;
-      a.download = `${baseName}_edit.${ext}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      showToast(`已导出 ${out.width}×${out.height}：${baseName}_edit.${ext}`);
+      const mime = FORMAT_MIME[opts.format];
+      const blob: Blob | null = await new Promise((r) => out.toBlob(r, mime, opts.format === 'png' ? undefined : opts.quality / 100));
+      if (!blob) throw new Error(t('err.encode'));
+      const fileName = buildExportName(opts, currentPhoto.name);
+
+      if (rps) {
+        const res = await rps.writeExport({
+          name: fileName,
+          data: await blob.arrayBuffer(),
+          location: opts.location,
+          customDir: opts.customDir,
+          useSubfolder: opts.useSubfolder,
+          subfolder: opts.subfolder,
+          conflict: opts.conflict,
+          reveal: opts.afterExport === 'reveal',
+        });
+        if (res.status === 'canceled') {
+          showToast(t('toast.exportCanceled'));
+          return;
+        }
+        if (res.status === 'skipped') {
+          showToast(t('toast.exportSkipped', { name: res.name }));
+          return;
+        }
+        showToast(t('toast.exported', { w: out.width, h: out.height, name: res.name }));
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast(t('toast.exported', { w: out.width, h: out.height, name: fileName }));
+      }
+      // “自定义文本 + 序号”命名：下次从下一个编号开始
+      if (opts.naming === 'custom') updateSettings({ export: { startNumber: opts.startNumber + 1 } });
     } catch (err) {
       console.error(err);
-      showToast(`导出失败：${(err as Error).message}（可尝试降低导出尺寸）`);
+      showToast(t('toast.exportFailed', { err: (err as Error).message }));
     }
   };
+
+  const handleRunExport = (opts: ExportSettings, remember: boolean) => {
+    if (remember) updateSettings({ export: opts });
+    handleExportCurrentImage(opts);
+  };
+
+  const browseDir = (current: string) => (rps ? rps.chooseDirectory(current || workspace || undefined) : Promise.resolve(null));
 
   const handleExportPresetJson = () => {
     const blob = new Blob([JSON.stringify(params, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${currentPhoto.name.replace(/\.[^.]+$/, '')}.rpspreset.json`;
+    const fname = `${currentPhoto.name.replace(/\.[^.]+$/, '')}.rpspreset.json`;
+    a.download = fname;
     a.click();
-    URL.revokeObjectURL(url);
-    showToast('已导出 .rpspreset.json');
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast(t('toast.presetJson', { name: fname }));
   };
 
   const handleImportPresetFile = (file: File | undefined) => {
@@ -1335,10 +1423,10 @@ export const App: React.FC = () => {
       try {
         const merged = sanitizeParams(JSON.parse(ev.target?.result as string));
         handleUpdateParams(merged);
-        handleCommitHistory(`导入预设: ${file.name}`, merged);
-        showToast(`已载入预设：${file.name}`);
+        handleCommitHistory(t('hist.importPreset', { name: file.name }), merged);
+        showToast(t('toast.presetLoaded', { name: file.name }));
       } catch {
-        showToast('预设文件解析失败');
+        showToast(t('toast.presetParse'));
       }
     };
     reader.readAsText(file);
@@ -1416,20 +1504,35 @@ export const App: React.FC = () => {
     try {
       addEntries(await rps.importPaths(paths));
     } catch (err) {
-      showToast(`导入失败：${(err as Error).message}`);
+      showToast(t('toast.importFailed', { err: (err as Error).message }));
     }
   };
 
+  const settingsModal = (
+    <SettingsModal
+      open={settingsOpen}
+      onClose={() => setSettingsOpen(false)}
+      isDesktop={!!rps}
+      workspace={workspace}
+      onBrowseDir={browseDir}
+      onResetDone={() => showToast(t('settings.resetDone'))}
+    />
+  );
+
   if (rps && (!workspace || !wsReady)) {
     return (
-      <WelcomeScreen
-        recent={recentWs}
-        busy={wsBusy}
-        error={wsError}
-        onChoose={() => loadWorkspace(() => rps!.chooseWorkspace())}
-        onOpen={(dir) => loadWorkspace(() => rps!.openWorkspace(dir))}
-        onForget={async (dir) => setRecentWs(await rps!.forgetWorkspace(dir))}
-      />
+      <>
+        <WelcomeScreen
+          recent={recentWs}
+          busy={wsBusy}
+          error={wsError}
+          onChoose={() => loadWorkspace(() => rps!.chooseWorkspace())}
+          onOpen={(dir) => loadWorkspace(() => rps!.openWorkspace(dir))}
+          onForget={async (dir) => setRecentWs(await rps!.forgetWorkspace(dir))}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+        {settingsModal}
+      </>
     );
   }
 
@@ -1458,122 +1561,150 @@ export const App: React.FC = () => {
         onChange={(e) => handleImportPresetFile(e.target.files?.[0])}
       />
 
-      <header className="studio-topbar">
-        <div className="brand-group">
+      <header className="topbar">
+        <div className="topbar-brand">
           <div className="brand-logo">
-            <Aperture size={18} />
+            <Aperture size={17} />
           </div>
           <div className="brand-titles">
             <span className="brand-main">Rom Photo Studio</span>
             {workspace ? (
-              <button
-                type="button"
-                className="brand-sub ws-switch-btn"
-                title={`工作目录：${workspace}\n点击切换工作目录`}
-                onClick={() => loadWorkspace(() => rps!.chooseWorkspace())}
-              >
-                📁 {workspace.split(/[\\/]/).filter(Boolean).pop()} · 切换
-              </button>
+              <Tip tip={t('top.workspaceTip', { path: workspace })}>
+                <Button size="sm" variant="ghost" className="ws-switch-btn" onPress={() => loadWorkspace(() => rps!.chooseWorkspace())}>
+                  <Folder size={12} />
+                  <span className="ws-name">{workspace.split(/[\\/]/).filter(Boolean).pop()}</span>
+                </Button>
+              </Tip>
             ) : (
-              <span className="brand-sub">RPS · 网页版（不支持保存）</span>
+              <span className="brand-sub">{t('top.webVersion')}</span>
             )}
           </div>
         </div>
 
-        <nav className="module-switcher" aria-label="工作区模块切换">
-          <button type="button" className={`module-tab ${moduleMode === 'library' ? 'is-active' : ''}`} onClick={() => setModuleMode('library')}>
-            <Grid size={14} />
-            <span>图库 (G)</span>
-          </button>
-          <button type="button" className={`module-tab ${moduleMode === 'develop' ? 'is-active' : ''}`} onClick={() => setModuleMode('develop')}>
-            <Sliders size={14} />
-            <span>修改照片 (D)</span>
-          </button>
-        </nav>
+        <Tabs
+          selectedKey={moduleMode}
+          onSelectionChange={(k) => setModuleMode(String(k) as 'library' | 'develop')}
+          className="module-tabs"
+        >
+          <Tabs.ListContainer>
+            <Tabs.List aria-label={`${t('top.library')} / ${t('top.develop')}`}>
+              <Tabs.Tab id="library">
+                <Grid size={14} />
+                {t('top.library')}
+                <kbd className="tab-kbd">G</kbd>
+                <Tabs.Indicator />
+              </Tabs.Tab>
+              <Tabs.Tab id="develop">
+                <Sliders size={14} />
+                {t('top.develop')}
+                <kbd className="tab-kbd">D</kbd>
+                <Tabs.Indicator />
+              </Tabs.Tab>
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </Tabs>
 
-        <div className="topbar-center-controls">
-          <button type="button" className="top-tool-btn" disabled={currentPhoto.historyIndex <= 0} onClick={handleUndo} title="撤销 (Ctrl+Z)">
-            <Undo2 size={15} />
-          </button>
+        <div className="topbar-center">
+          <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
+          <IconButton
+            icon={<Redo2 size={15} />}
+            label={t('top.redo')}
+            isDisabled={currentPhoto.historyIndex >= currentPhoto.history.length - 1}
+            onPress={handleRedo}
+          />
+          <span className="toolbar-sep" />
+          <Tip tip={t('top.compareTip')}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={splitCompare}
+              className={`rps-toggle-btn ${splitCompare ? 'is-active' : ''}`}
+              onPress={() => setSplitCompare((v) => !v)}
+            >
+              <Columns size={15} />
+              {t('top.compare')}
+            </Button>
+          </Tip>
           <button
             type="button"
-            className="top-tool-btn"
-            disabled={currentPhoto.historyIndex >= currentPhoto.history.length - 1}
-            onClick={handleRedo}
-            title="重做 (Ctrl+Y)"
-          >
-            <Redo2 size={15} />
-          </button>
-          <span className="topbar-sep" />
-          <button type="button" className={`top-tool-btn ${splitCompare ? 'is-active' : ''}`} onClick={() => setSplitCompare((v) => !v)} title="左右对比 (Y)">
-            <Columns size={15} />
-            <span>对比 (Y)</span>
-          </button>
-          <button
-            type="button"
-            className={`top-tool-btn ${bypassPreview ? 'is-active' : ''}`}
+            className={`button button--sm button--ghost rps-toggle-btn ${bypassPreview ? 'is-active' : ''}`}
             onPointerDown={() => setBypassPreview(true)}
             onPointerUp={() => setBypassPreview(false)}
             onPointerLeave={() => setBypassPreview(false)}
-            title="按住查看原片 (\)"
+            title={t('top.originalTip')}
           >
             <Eye size={15} />
-            <span>原片 (\)</span>
+            {t('top.original')}
           </button>
-          <span className="topbar-sep" />
+          <span className="toolbar-sep" />
           <div className="zoom-controls">
-            <button
-              type="button"
-              className="top-tool-btn"
-              onClick={() => {
+            <IconButton
+              icon={<ZoomOut size={15} />}
+              label={t('top.zoomOut')}
+              onPress={() => {
                 const next = Math.max(0.5, Number((zoom / 1.25).toFixed(2)));
                 setZoom(next);
                 if (next <= 1) setPan({ x: 0, y: 0 });
               }}
-              title="缩小"
-            >
-              <ZoomOut size={14} />
-            </button>
-            <button
-              type="button"
-              className="zoom-readout-btn"
-              onClick={() => {
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-              title="适合窗口"
-            >
-              {Math.round((cssW * dpr * zoom * 100) / outDims.w)}%
-            </button>
-            <button type="button" className="top-tool-btn" onClick={() => setZoom((z) => Math.min(maxZoom, Number((z * 1.25).toFixed(3))))} title="放大 (Z = 1:1)">
-              <ZoomIn size={14} />
-            </button>
+            />
+            <Tip tip={t('top.zoomFit')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="zoom-readout"
+                onPress={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+              >
+                {Math.round((cssW * dpr * zoom * 100) / Math.max(1, outDims.w))}%
+              </Button>
+            </Tip>
+            <IconButton
+              icon={<ZoomIn size={15} />}
+              label={t('top.zoomIn')}
+              onPress={() => setZoom((z) => Math.min(maxZoom, Number((z * 1.25).toFixed(3))))}
+            />
           </div>
         </div>
 
-        <div className="topbar-right-actions">
-          <button type="button" className="secondary-btn" onClick={handleImportClick} title="导入照片到工作目录 (Ctrl+Shift+I)">
-            <FolderOpen size={14} />
-            <span>导入照片</span>
-          </button>
-          <button
-            type="button"
-            className={`secondary-btn ${currentDirty ? 'is-unsaved' : ''}`}
-            onClick={handleSaveCurrent}
-            disabled={!hasPhoto}
-            title={`保存当前照片的修改 (Ctrl+S)；保存全部 (Ctrl+Shift+S)${dirtyCount ? `\n未保存：${dirtyCount} 张` : ''}`}
-          >
-            <Save size={14} />
-            <span>{currentDirty ? '保存 *' : '已保存'}</span>
-          </button>
-          <button type="button" className="secondary-btn" onClick={() => presetInputRef.current?.click()} title="导入 .json 预设">
-            <Upload size={14} />
-            <span>导入预设</span>
-          </button>
-          <button type="button" className="primary-btn" onClick={() => setExportOpen(true)}>
-            <Download size={14} />
-            <span>导出</span>
-          </button>
+        <div className="topbar-actions">
+          {lastAutoSave && rps && settings.autoSaveEnabled && (
+            <span className="autosave-note" aria-live="polite">
+              {t('top.autoSaved', { time: lastAutoSave })}
+            </span>
+          )}
+          <Tip tip={t('top.importTip')}>
+            <Button size="sm" variant="secondary" onPress={handleImportClick}>
+              <FolderOpen size={14} />
+              {t('top.import')}
+            </Button>
+          </Tip>
+          <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}`}>
+            <Button
+              size="sm"
+              variant={currentDirty ? 'primary' : 'secondary'}
+              className={`save-btn ${currentDirty ? 'is-unsaved' : ''}`}
+              onPress={handleSaveCurrent}
+              isDisabled={!hasPhoto}
+            >
+              <Save size={14} />
+              {currentDirty ? `${t('top.save')} •` : t('top.saved')}
+            </Button>
+          </Tip>
+          <IconButton
+            icon={<Upload size={15} />}
+            label={t('top.importPresetTip')}
+            variant="secondary"
+            onPress={() => presetInputRef.current?.click()}
+          />
+          <Tip tip={t('top.exportTip')}>
+            <Button size="sm" variant="primary" onPress={() => setExportOpen(true)} isDisabled={!hasPhoto}>
+              <Download size={14} />
+              {t('top.export')}
+            </Button>
+          </Tip>
+          <IconButton icon={<Settings2 size={16} />} label={t('top.settings')} onPress={() => setSettingsOpen(true)} />
         </div>
       </header>
 
@@ -1586,20 +1717,22 @@ export const App: React.FC = () => {
           onChangePresetIntensity={(presetIntensity) => handleUpdateParams({ presetIntensity })}
           onSaveCustomPreset={handleSaveCustomPreset}
           snapshots={currentPhoto.snapshots}
-          onCreateSnapshot={(name) => {
+          onCreateSnapshot={() => {
+            const now = timeString();
+            const name = t('left.snapshotName', { n: currentPhoto.snapshots.length + 1, time: now });
             const snap: SnapshotItem = {
               id: `snap-${Date.now()}`,
               name,
-              timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+              timestamp: now,
               params: cloneParams(params),
             };
             setPhotos((prev) => prev.map((p) => (p.id === currentPhoto.id ? { ...p, snapshots: [snap, ...p.snapshots], metaDirty: true } : p)));
-            showToast(`已创建快照：${name}`);
+            showToast(t('toast.snapshot', { name }));
           }}
           onApplySnapshot={(snap) => {
             const cloned = cloneParams(snap.params);
             handleUpdateParams(cloned);
-            handleCommitHistory(`恢复快照：${snap.name}`, cloned);
+            handleCommitHistory(t('hist.snapshot', { name: snap.name }), cloned);
           }}
           onDeleteSnapshot={(id) =>
             setPhotos((prev) => prev.map((p) => (p.id === currentPhoto.id ? { ...p, snapshots: p.snapshots.filter((s) => s.id !== id), metaDirty: true } : p)))
@@ -1613,31 +1746,44 @@ export const App: React.FC = () => {
         <main className="center-stage">
           {moduleMode === 'library' ? (
             <div className="library-grid-view">
-              <div className="library-grid-header">
-                <div>
-                  <h3>图库 ({photos.length} 张{dirtyCount ? ` · ${dirtyCount} 张未保存` : ''} · 双击进入修改照片)</h3>
-                  {workspace && <div className="library-ws-path" title={workspace}>{workspace}</div>}
+              <div className="library-header">
+                <div className="library-heading">
+                  <h2>
+                    {t('lib.title')}
+                    <span className="library-count">{t('lib.count', { count: photos.length })}</span>
+                    {dirtyCount > 0 && <span className="library-unsaved">{t('lib.unsaved', { count: dirtyCount })}</span>}
+                  </h2>
+                  <div className="library-sub">
+                    {workspace && (
+                      <span className="library-ws-path mono" title={workspace}>
+                        {workspace}
+                      </span>
+                    )}
+                    {photos.length > 0 && <span className="library-hint">{t('lib.dblHint')}</span>}
+                  </div>
                 </div>
-                <div className="library-header-actions">
+                <div className="library-actions">
                   {rps && workspace && (
                     <>
-                      <button type="button" className="secondary-btn" onClick={refreshWorkspace} title="重新扫描工作目录">
-                        <RefreshCw size={14} /> 刷新
-                      </button>
-                      <button type="button" className="secondary-btn" onClick={() => rps!.reveal()} title="在资源管理器中打开">
-                        <FolderOpen size={14} /> 打开目录
-                      </button>
+                      <Tip tip={t('lib.refreshTip')}>
+                        <Button size="sm" variant="secondary" onPress={refreshWorkspace}>
+                          <RefreshCw size={14} /> {t('lib.refresh')}
+                        </Button>
+                      </Tip>
+                      <Button size="sm" variant="secondary" onPress={() => rps!.reveal()}>
+                        <FolderOpen size={14} /> {t('lib.openFolder')}
+                      </Button>
                     </>
                   )}
-                  <button type="button" className="primary-btn" onClick={handleImportClick}>
-                    <ImagePlus size={14} /> 导入照片
-                  </button>
+                  <Button size="sm" variant="primary" onPress={handleImportClick}>
+                    <ImagePlus size={14} /> {t('top.import')}
+                  </Button>
                 </div>
               </div>
               {photos.length === 0 ? (
                 <div className="library-empty">
                   <ImagePlus size={36} />
-                  <p>{rps ? '工作目录中还没有照片。点击“导入照片”或把照片拖到窗口里，照片会复制到工作目录。' : '点击“导入照片”或把照片拖到窗口里开始（网页版不支持保存，建议使用桌面版）。'}</p>
+                  <p>{rps ? t('lib.emptyDesktop') : t('lib.emptyWeb')}</p>
                 </div>
               ) : (
                 <div className="library-cards-grid">
@@ -1654,12 +1800,20 @@ export const App: React.FC = () => {
                       <div className="library-card-img-wrap">
                         <img src={p.thumbUrl ?? p.url} alt={p.name} loading="lazy" decoding="async" />
                         <span className="library-card-format">{p.meta.format}</span>
-                        {isPhotoDirty(p) && <span className="library-card-unsaved" title="有未保存的修改">●</span>}
-                        {!isPhotoDirty(p) && p.history.length > 1 && <span className="library-card-edited" title="已保存修改">已修改</span>}
+                        {isPhotoDirty(p) && (
+                          <span className="library-card-unsaved" title={t('lib.unsavedBadge')}>
+                            ●
+                          </span>
+                        )}
+                        {!isPhotoDirty(p) && p.history.length > 1 && (
+                          <span className="library-card-edited" title={t('lib.editedTip')}>
+                            {t('common.edited')}
+                          </span>
+                        )}
                       </div>
                       <div className="library-card-meta">
                         <div className="library-card-title" title={p.relPath ?? p.name}>{p.relPath ?? p.name}</div>
-                        <div className="library-card-sub">{'★'.repeat(p.rating) || '未评分'}</div>
+                        <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>{'★'.repeat(p.rating) || t('lib.unrated')}</div>
                       </div>
                     </div>
                   ))}
@@ -1669,10 +1823,10 @@ export const App: React.FC = () => {
           ) : !hasPhoto ? (
             <div className="library-empty">
               <ImagePlus size={36} />
-              <p>没有可编辑的照片，请先导入照片。</p>
-              <button type="button" className="primary-btn" onClick={handleImportClick}>
-                <ImagePlus size={14} /> 导入照片
-              </button>
+              <p>{t('lib.noPhoto')}</p>
+              <Button size="sm" variant="primary" onPress={handleImportClick}>
+                <ImagePlus size={14} /> {t('top.import')}
+              </Button>
             </div>
           ) : (
             <div
@@ -1701,8 +1855,8 @@ export const App: React.FC = () => {
                     }}
                   >
                     <div className="split-wipe-handle">◀ ▶</div>
-                    <span className="split-tag before-tag">原图</span>
-                    <span className="split-tag after-tag">调整后</span>
+                    <span className="split-tag before-tag">{t('canvas.before')}</span>
+                    <span className="split-tag after-tag">{t('canvas.after')}</span>
                   </div>
                 )}
 
@@ -1745,9 +1899,9 @@ export const App: React.FC = () => {
                         />
                       ))}
                     </svg>
-                    <div className="mask-pin-handle center-pin" style={{ left: `${overlay.mid.u * 100}%`, top: `${overlay.mid.v * 100}%` }} onPointerDown={startHandleDrag('linear-move')} title="拖动移动渐变" />
-                    <div className="mask-pin-handle start-pin" style={{ left: `${overlay.a.u * 100}%`, top: `${overlay.a.v * 100}%` }} onPointerDown={startHandleDrag('linear-p1')} title="100% 效果端" />
-                    <div className="mask-pin-handle end-pin" style={{ left: `${overlay.b.u * 100}%`, top: `${overlay.b.v * 100}%` }} onPointerDown={startHandleDrag('linear-p2')} title="0% 效果端" />
+                    <div className="mask-pin-handle center-pin" style={{ left: `${overlay.mid.u * 100}%`, top: `${overlay.mid.v * 100}%` }} onPointerDown={startHandleDrag('linear-move')} title={t('canvas.pinMove')} />
+                    <div className="mask-pin-handle start-pin" style={{ left: `${overlay.a.u * 100}%`, top: `${overlay.a.v * 100}%` }} onPointerDown={startHandleDrag('linear-p1')} title={t('canvas.pin100')} />
+                    <div className="mask-pin-handle end-pin" style={{ left: `${overlay.b.u * 100}%`, top: `${overlay.b.v * 100}%` }} onPointerDown={startHandleDrag('linear-p2')} title={t('canvas.pin0')} />
                   </>
                 )}
 
@@ -1780,22 +1934,26 @@ export const App: React.FC = () => {
 
               <div className="viewport-hud-pill">
                 <span>{currentPhoto.name}</span>
-                {currentDirty && <span className="hud-badge warning" title="Ctrl+S 保存">未保存</span>}
+                {currentDirty && (
+                  <span className="hud-badge warning" title={t('hud.saveTip')}>
+                    {t('hud.unsaved')}
+                  </span>
+                )}
                 <span>·</span>
                 <span>
                   {currentPhoto.width} × {currentPhoto.height}
                 </span>
                 {workSize.w > 0 && workSize.w < currentPhoto.width && (
-                  <span className="hud-badge warning" title="超出 GPU 纹理上限，工作分辨率被缩小">
-                    工作 {workSize.w}×{workSize.h}
+                  <span className="hud-badge warning" title={t('hud.workTip')}>
+                    {t('hud.work', { w: workSize.w, h: workSize.h })}
                   </span>
                 )}
                 <span>·</span>
                 <span>{Math.round((cssW * dpr * zoom * 100) / Math.max(1, outDims.w))}%</span>
-                {bypassPreview && <span className="hud-badge warning">原片</span>}
-                {wbPickerActive && <span className="hud-badge info">点击中性灰/白色区域校准白平衡</span>}
-                {samplingColor && <span className="hud-badge info">点击取样颜色，Shift 追加</span>}
-                {cropMode && <span className="hud-badge info">拖动裁剪框调整 · Enter 完成</span>}
+                {bypassPreview && <span className="hud-badge warning">{t('hud.original')}</span>}
+                {wbPickerActive && <span className="hud-badge info">{t('hud.wb')}</span>}
+                {samplingColor && <span className="hud-badge info">{t('hud.sample')}</span>}
+                {cropMode && <span className="hud-badge info">{t('hud.crop')}</span>}
               </div>
             </div>
           )}
@@ -1870,11 +2028,13 @@ export const App: React.FC = () => {
         onClose={() => setExportOpen(false)}
         currentPhoto={currentPhoto}
         allPhotos={photos}
-        onExportCurrentImage={handleExportCurrentImage}
+        isDesktop={!!rps}
+        workspace={workspace}
+        onBrowseDir={browseDir}
+        onExport={handleRunExport}
         onExportPresetJson={handleExportPresetJson}
       />
-
-      {toastMsg && <div className="studio-toast">{toastMsg}</div>}
+      {settingsModal}
     </div>
   );
 };

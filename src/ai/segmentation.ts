@@ -8,6 +8,7 @@
  */
 import type { AiMaskKind } from '../types/editor';
 import type { FaceGeometry, RawMask } from '../engine/WebGLEngine';
+import { t } from '../i18n';
 
 /* --------------------------- ORT worker RPC --------------------------- */
 
@@ -28,8 +29,8 @@ const pending = new Map<number, PendingReq>();
 
 function describeCrash(e: ErrorEvent | Event): string {
   const ee = e as ErrorEvent;
-  if (ee.message) return `AI 推理进程出错：${ee.message}${ee.filename ? ` (${ee.filename}:${ee.lineno})` : ''}`;
-  return 'AI 推理模块无法加载或已崩溃。请确认“启动修图软件”的命令行窗口仍在运行，然后刷新页面重试；若仍失败可能是内存不足。';
+  if (ee.message) return t('err.aiWorker', { msg: `${ee.message}${ee.filename ? ` (${ee.filename}:${ee.lineno})` : ''}` });
+  return t('err.aiCrashed');
 }
 
 function getWorker(): Worker {
@@ -37,11 +38,11 @@ function getWorker(): Worker {
     const w = new Worker(new URL('./ortWorker.ts', import.meta.url), { type: 'module' });
     worker = w;
     w.onmessage = (e) => {
-      const { id, data, dims, error } = e.data;
+      const { id, data, dims, error, code } = e.data;
       const p = pending.get(id);
       if (!p) return;
       pending.delete(id);
-      if (error) p.reject(new Error(error));
+      if (error) p.reject(new Error(code === 'model-load' ? t('err.modelLoad', { model: p.model, msg: error }) : error));
       else p.resolve({ data, dims });
     };
     const onCrash = (e: Event) => {

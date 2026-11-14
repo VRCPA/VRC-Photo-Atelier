@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { PhotoItem } from '../types/editor';
+import { useT } from '../i18n';
 
 interface HistogramProps {
   data: {
@@ -23,6 +24,7 @@ export const Histogram: React.FC<HistogramProps> = ({
   photo,
   cursorRgb,
 }) => {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -96,7 +98,9 @@ export const Histogram: React.FC<HistogramProps> = ({
             data.shadowClipped ? 'has-clip' : ''
           }`}
           onClick={onToggleClipping}
-          title="显示/隐藏死黑与高光过曝警告 (快捷键 J)"
+          title={t('histo.clipTip')}
+          aria-label={t('histo.clipTip')}
+          aria-pressed={showClipping}
         >
           ▲
         </button>
@@ -107,16 +111,18 @@ export const Histogram: React.FC<HistogramProps> = ({
             data.highlightClipped ? 'has-clip' : ''
           }`}
           onClick={onToggleClipping}
-          title="显示/隐藏死黑与高光过曝警告 (快捷键 J)"
+          title={t('histo.clipTip')}
+          aria-label={t('histo.clipTip')}
+          aria-pressed={showClipping}
         >
           ▲
         </button>
         <div className="histogram-zones">
-          <span>黑色</span>
-          <span>阴影</span>
-          <span>曝光度</span>
-          <span>高光</span>
-          <span>白色</span>
+          <span>{t('histo.blacks')}</span>
+          <span>{t('histo.shadows')}</span>
+          <span>{t('histo.exposure')}</span>
+          <span>{t('histo.highlights')}</span>
+          <span>{t('histo.whites')}</span>
         </div>
       </div>
 

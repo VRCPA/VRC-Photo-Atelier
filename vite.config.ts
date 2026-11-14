@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -30,7 +31,7 @@ function serveOrtRaw(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [serveOrtRaw(), react()],
+  plugins: [serveOrtRaw(), react(), tailwindcss()],
   server: {
     port: 5173,
     host: true,

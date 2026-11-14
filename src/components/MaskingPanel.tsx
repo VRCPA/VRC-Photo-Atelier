@@ -20,6 +20,8 @@ import {
   User,
   Image as ImageIcon,
   Contrast,
+  ChevronRight,
+  X,
 } from 'lucide-react';
 import {
   AiMaskKind,
@@ -30,7 +32,7 @@ import {
   MaskLayer,
 } from '../types/editor';
 import {
-  AI_MASK_LABELS,
+  aiMaskLabel,
   componentLabel,
   createDefaultLocalAdjustments,
   createMask,
@@ -41,6 +43,9 @@ import { HslMixer } from './HslMixer';
 import { ToneCurveEditor } from './ToneCurveEditor';
 import { ColorWheels } from './ColorWheels';
 import { createDefaultHSL, createDefaultParams } from '../constants/defaults';
+import { Button, Checkbox, Chip } from '@heroui/react';
+import { IconButton, SubTitle, Toggle } from './ui';
+import { DictKey, t as tr, useT } from '../i18n';
 
 type NumericAdjKey = {
   [K in keyof LocalAdjustments]-?: NonNullable<LocalAdjustments[K]> extends number ? K : never;
@@ -91,17 +96,17 @@ type ToolSpec =
   | { kind: 'aiMulti'; group: 'people' | 'landscape' }
   | { kind: 'tool'; type: Exclude<MaskComponentType, 'ai'> };
 
-const MAIN_TOOLS: Array<{ spec: ToolSpec; label: string; icon: React.ReactNode; hint: string }> = [
-  { spec: { kind: 'ai', ai: 'subject' }, label: '主体', icon: <Sparkles size={14} />, hint: 'AI 自动识别画面主体（人物/动物/物体）' },
-  { spec: { kind: 'ai', ai: 'sky' }, label: '天空', icon: <Sun size={14} />, hint: 'AI 自动识别天空' },
-  { spec: { kind: 'ai', ai: 'background' }, label: '背景', icon: <ImageIcon size={14} />, hint: 'AI 自动识别背景（主体之外）' },
-  { spec: { kind: 'aiMulti', group: 'people' }, label: '人物', icon: <User size={14} />, hint: '人物部件：面部/身体皮肤、头发、眼睛、嘴唇、牙齿、衣服' },
-  { spec: { kind: 'aiMulti', group: 'landscape' }, label: '风景', icon: <Mountain size={14} />, hint: '天空、植被、水体、山地、建筑、地面' },
-  { spec: { kind: 'tool', type: 'brush' }, label: '画笔', icon: <Brush size={14} />, hint: '自由涂抹' },
-  { spec: { kind: 'tool', type: 'linear' }, label: '线性渐变', icon: <SplitSquareVertical size={14} />, hint: '拖动两端控制点' },
-  { spec: { kind: 'tool', type: 'radial' }, label: '径向渐变', icon: <CircleDot size={14} />, hint: '椭圆区域' },
-  { spec: { kind: 'tool', type: 'colorRange' }, label: '颜色范围', icon: <Palette size={14} />, hint: '吸取画面颜色建立选区' },
-  { spec: { kind: 'tool', type: 'lumRange' }, label: '亮度范围', icon: <Contrast size={14} />, hint: '按亮度区间建立选区' },
+const MAIN_TOOLS: Array<{ spec: ToolSpec; label: DictKey; icon: React.ReactNode; hint: DictKey }> = [
+  { spec: { kind: 'ai', ai: 'subject' }, label: 'mask.subject', icon: <Sparkles size={15} />, hint: 'mask.subjectTip' },
+  { spec: { kind: 'ai', ai: 'sky' }, label: 'mask.sky', icon: <Sun size={15} />, hint: 'mask.skyTip' },
+  { spec: { kind: 'ai', ai: 'background' }, label: 'mask.background', icon: <ImageIcon size={15} />, hint: 'mask.backgroundTip' },
+  { spec: { kind: 'aiMulti', group: 'people' }, label: 'mask.people', icon: <User size={15} />, hint: 'mask.peopleTip' },
+  { spec: { kind: 'aiMulti', group: 'landscape' }, label: 'mask.landscape', icon: <Mountain size={15} />, hint: 'mask.landscapeTip' },
+  { spec: { kind: 'tool', type: 'brush' }, label: 'mask.brush', icon: <Brush size={15} />, hint: 'mask.brushTip' },
+  { spec: { kind: 'tool', type: 'linear' }, label: 'mask.linear', icon: <SplitSquareVertical size={15} />, hint: 'mask.linearTip' },
+  { spec: { kind: 'tool', type: 'radial' }, label: 'mask.radial', icon: <CircleDot size={15} />, hint: 'mask.radialTip' },
+  { spec: { kind: 'tool', type: 'colorRange' }, label: 'mask.colorRange', icon: <Palette size={15} />, hint: 'mask.colorRangeTip' },
+  { spec: { kind: 'tool', type: 'lumRange' }, label: 'mask.lumRange', icon: <Contrast size={15} />, hint: 'mask.lumRangeTip' },
 ];
 
 function compIcon(c: MaskComponent) {
@@ -121,7 +126,7 @@ function compIcon(c: MaskComponent) {
   }
 }
 
-const MODE_LABEL: Record<MaskCombineMode, string> = { add: '添加', subtract: '减去', intersect: '交集' };
+const modeLabel = (m: MaskCombineMode) => tr(`mask.mode.${m}` as DictKey);
 
 export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   masks,
@@ -139,6 +144,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   samplingColor,
   onToggleSamplingColor,
 }) => {
+  const t = useT();
   const activeMask = masks.find((m) => m.id === activeMaskId) || null;
   const activeComp = activeMask?.components.find((c) => c.id === activeComponentId) || null;
   /** 当前打开的创建菜单：new = 新建蒙版，add/subtract/intersect = 向当前蒙版添加组件 */
@@ -164,20 +170,20 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
     if (!menu) return;
     if (menu.target === 'new') {
       if (masks.length >= 12) {
-        alert('最多同时支持 12 个蒙版');
+        alert(t('toast.maxMasks'));
         return;
       }
       const comps = makeComponents(spec, 'add', kinds);
       if (!comps.length) return;
       const name =
         spec.kind === 'aiMulti'
-          ? `蒙版 ${masks.length + 1} · ${(kinds ?? []).map((k) => AI_MASK_LABELS[k]).join('+')}`
+          ? t('mask.name', { n: masks.length + 1, label: (kinds ?? []).map(aiMaskLabel).join('+') })
           : undefined;
       const mk = createMask(comps[0], masks.length + 1, name);
       mk.components = comps;
       onChangeMasks([...masks, mk]);
       onSelect(mk.id, comps[comps.length - 1].id);
-      onCommit(`新建${mk.name}`);
+      onCommit(t('mask.hist.new', { name: mk.name }));
     } else if (activeMask) {
       const comps = makeComponents(spec, menu.target, kinds);
       // 多部件同时“减去”时，每个部件都使用减去
@@ -186,7 +192,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       );
       onChangeMasks(next);
       onSelect(activeMask.id, comps[comps.length - 1]?.id ?? null);
-      onCommit(`${MODE_LABEL[menu.target]}${comps.map(componentLabel).join('+')}`);
+      onCommit(t('mask.hist.add', { mode: modeLabel(menu.target), parts: comps.map(componentLabel).join('+') }));
     }
     setMenu(null);
   };
@@ -218,7 +224,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
     const next = masks.filter((m) => m.id !== id);
     onChangeMasks(next);
     if (activeMaskId === id) onSelect(next[0]?.id ?? null, next[0]?.components[0]?.id ?? null);
-    onCommit(`删除 ${target?.name ?? '蒙版'}`);
+    onCommit(t('mask.hist.delete', { name: target?.name ?? '' }));
   };
 
   const deleteComp = (cid: string) => {
@@ -231,7 +237,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
     if (comps[0] && comps[0].mode !== 'add') comps[0] = { ...comps[0], mode: 'add' };
     updateMask(activeMask.id, { components: comps });
     onSelect(activeMask.id, comps[comps.length - 1].id);
-    onCommit('删除蒙版组件');
+    onCommit(t('mask.hist.deleteComp'));
   };
 
   const slider = (
@@ -249,7 +255,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
         min={min}
         max={max}
         onChange={(v) => updateAdj(key, v)}
-        onCommit={(l) => onCommit(`蒙版 ${l}`)}
+        onCommit={(l) => onCommit(t('mask.hist.prefix', { label: l }))}
         {...extra}
       />
     );
@@ -261,37 +267,38 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       return (
         <div className="mask-tool-menu">
           <div className="mask-menu-title">
-            {menu.group === 'people' ? '选择人物部件（可多选）' : '选择风景元素（可多选）'}
+            {menu.group === 'people' ? t('mask.pickPeople') : t('mask.pickLandscape')}
           </div>
           <div className="mask-part-grid">
             {parts.map((k) => (
-              <label key={k} className="checkbox-row">
-                <input
-                  type="checkbox"
-                  checked={multiSel.includes(k)}
-                  onChange={(e) =>
-                    setMultiSel((prev) => (e.target.checked ? [...prev, k] : prev.filter((x) => x !== k)))
-                  }
-                />
-                <span>{AI_MASK_LABELS[k]}</span>
-                {aiStatus[k] === 'loading' && <Loader2 size={11} className="spin" />}
-              </label>
+              <Checkbox
+                key={k}
+                isSelected={multiSel.includes(k)}
+                onChange={(on) => setMultiSel((prev) => (on ? [...prev, k] : prev.filter((x) => x !== k)))}
+                className="rps-checkbox"
+              >
+                <Checkbox.Content>
+                  <Checkbox.Control>
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
+                  {aiMaskLabel(k)}
+                  {aiStatus[k] === 'loading' && <Loader2 size={11} className="spin" />}
+                </Checkbox.Content>
+              </Checkbox>
             ))}
           </div>
           <div className="mask-menu-actions">
-            <button type="button" className="secondary-btn" onClick={() => setMenu({ target: menu.target })}>
-              返回
-            </button>
-            <button
-              type="button"
-              className="primary-btn"
-              disabled={!multiSel.filter((k) => parts.includes(k)).length}
-              onClick={() =>
-                apply({ kind: 'aiMulti', group: menu.group! }, multiSel.filter((k) => parts.includes(k)))
-              }
+            <Button size="sm" variant="secondary" onPress={() => setMenu({ target: menu.target })}>
+              {t('common.back')}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              isDisabled={!multiSel.filter((k) => parts.includes(k)).length}
+              onPress={() => apply({ kind: 'aiMulti', group: menu.group! }, multiSel.filter((k) => parts.includes(k)))}
             >
-              创建
-            </button>
+              {t('common.create')}
+            </Button>
           </div>
         </div>
       );
@@ -299,28 +306,28 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
     return (
       <div className="mask-tool-menu">
         <div className="mask-menu-title">
-          {menu.target === 'new' ? '创建新蒙版' : `${MODE_LABEL[menu.target]}到「${activeMask?.name ?? ''}」`}
-          <button type="button" className="mini-icon-btn" onClick={() => setMenu(null)} title="关闭">
-            ×
-          </button>
+          <span>
+            {menu.target === 'new' ? t('mask.createNew') : t('mask.addTo', { mode: modeLabel(menu.target), name: activeMask?.name ?? '' })}
+          </span>
+          <IconButton icon={<X size={14} />} label={t('common.close')} onPress={() => setMenu(null)} />
         </div>
         <div className="mask-create-grid">
-          {MAIN_TOOLS.map((t) => (
+          {MAIN_TOOLS.map((tool) => (
             <button
-              key={t.label}
+              key={tool.label}
               type="button"
               className="mask-create-btn"
-              title={t.hint}
+              title={t(tool.hint)}
               onClick={() => {
-                if (t.spec.kind === 'aiMulti') {
-                  setMultiSel(t.spec.group === 'people' ? ['faceSkin', 'bodySkin'] : ['sky']);
-                  setMenu({ target: menu.target, group: t.spec.group });
-                } else apply(t.spec);
+                if (tool.spec.kind === 'aiMulti') {
+                  setMultiSel(tool.spec.group === 'people' ? ['faceSkin', 'bodySkin'] : ['sky']);
+                  setMenu({ target: menu.target, group: tool.spec.group });
+                } else apply(tool.spec);
               }}
             >
-              {t.icon}
-              <span>{t.label}</span>
-              {t.spec.kind === 'ai' && aiStatus[t.spec.ai] === 'loading' && <Loader2 size={11} className="spin" />}
+              {tool.icon}
+              <span>{t(tool.label)}</span>
+              {tool.spec.kind === 'ai' && aiStatus[tool.spec.ai] === 'loading' && <Loader2 size={11} className="spin mask-create-spin" />}
             </button>
           ))}
         </div>
@@ -331,20 +338,30 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   const statusText = (c: MaskComponent) => {
     if (c.type !== 'ai' || !c.aiKind) return null;
     const s = aiStatus[c.aiKind];
-    if (s === 'loading') return <span className="comp-status loading"><Loader2 size={11} className="spin" /> 识别中</span>;
-    if (s === 'empty') return <span className="comp-status warn">未检测到</span>;
+    if (s === 'loading')
+      return (
+        <Chip size="sm" variant="soft" color="accent" className="comp-status">
+          <Loader2 size={10} className="spin" /> {t('mask.detecting')}
+        </Chip>
+      );
+    if (s === 'empty')
+      return (
+        <Chip size="sm" variant="soft" color="warning" className="comp-status">
+          {t('mask.notFound')}
+        </Chip>
+      );
     if (s === 'error')
       return (
         <button
           type="button"
-          className="comp-status warn comp-retry"
-          title="重新识别"
+          className="comp-retry"
+          title={t('mask.retryTip')}
           onClick={(e) => {
             e.stopPropagation();
             onRequestAi(c.aiKind!);
           }}
         >
-          失败 · 重试
+          {t('mask.retry')}
         </button>
       );
     return null;
@@ -353,16 +370,16 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   return (
     <div className="masking-panel">
       {!menu && (
-        <button type="button" className="primary-btn mask-new-btn" onClick={() => setMenu({ target: 'new' })}>
-          <Plus size={14} /> 创建新蒙版
-        </button>
+        <Button variant="primary" size="sm" fullWidth className="mask-new-btn" onPress={() => setMenu({ target: 'new' })}>
+          <Plus size={14} /> {t('mask.createNew')}
+        </Button>
       )}
       {menu && renderMenu()}
 
       {masks.length === 0 && !menu ? (
         <div className="empty-mask-state">
           <Sparkles size={22} className="muted-icon" />
-          <p>一键选择主体 / 天空 / 背景 / 人物部件，或使用画笔、渐变、颜色与亮度范围</p>
+          <p>{t('mask.empty')}</p>
         </div>
       ) : (
         <>
@@ -380,31 +397,24 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                       <span className="mask-layer-name">{m.name}</span>
                     </div>
                     <div className="mask-layer-actions" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        className={`mini-icon-btn ${m.inverted ? 'is-active' : ''}`}
-                        onClick={() => {
+                      <IconButton
+                        icon={<FlipHorizontal2 size={13} />}
+                        label={t('mask.invert')}
+                        isActive={m.inverted}
+                        onPress={() => {
                           updateMask(m.id, { inverted: !m.inverted });
-                          onCommit(`反相 ${m.name}`);
+                          onCommit(t('mask.hist.invert', { name: m.name }));
                         }}
-                        title="反相整个蒙版"
-                      >
-                        <FlipHorizontal2 size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="mini-icon-btn"
-                        onClick={() => {
+                      />
+                      <IconButton
+                        icon={m.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+                        label={m.enabled ? t('mask.disable') : t('mask.enable')}
+                        onPress={() => {
                           updateMask(m.id, { enabled: !m.enabled });
-                          onCommit(m.enabled ? `隐藏 ${m.name}` : `显示 ${m.name}`);
+                          onCommit(t(m.enabled ? 'mask.hist.hide' : 'mask.hist.show', { name: m.name }));
                         }}
-                        title={m.enabled ? '停用蒙版' : '启用蒙版'}
-                      >
-                        {m.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
-                      </button>
-                      <button type="button" className="mini-icon-btn danger" onClick={() => deleteMask(m.id)} title="删除蒙版">
-                        <Trash2 size={13} />
-                      </button>
+                      />
+                      <IconButton icon={<Trash2 size={13} />} label={t('mask.delete')} className="danger-hover" onPress={() => deleteMask(m.id)} />
                     </div>
                   </div>
 
@@ -425,35 +435,31 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                             {statusText(c)}
                           </div>
                           <div className="mask-layer-actions" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className={`mini-icon-btn ${c.inverted ? 'is-active' : ''}`}
-                              title="反相此组件"
-                              onClick={() => {
+                            <IconButton
+                              icon={<FlipHorizontal2 size={12} />}
+                              label={t('mask.invertComp')}
+                              isActive={c.inverted}
+                              onPress={() => {
                                 updateMask(m.id, {
                                   components: m.components.map((x) => (x.id === c.id ? { ...x, inverted: !x.inverted } : x)),
                                 });
-                                onCommit('反相蒙版组件');
+                                onCommit(t('mask.hist.invertComp'));
                               }}
-                            >
-                              <FlipHorizontal2 size={12} />
-                            </button>
-                            <button type="button" className="mini-icon-btn danger" title="删除组件" onClick={() => deleteComp(c.id)}>
-                              <Trash2 size={12} />
-                            </button>
+                            />
+                            <IconButton icon={<Trash2 size={12} />} label={t('mask.deleteComp')} className="danger-hover" onPress={() => deleteComp(c.id)} />
                           </div>
                         </div>
                       ))}
                       <div className="mask-comp-add-row">
-                        <button type="button" className="channel-pill" onClick={() => setMenu({ target: 'add' })}>
-                          <Plus size={11} /> 添加
-                        </button>
-                        <button type="button" className="channel-pill" onClick={() => setMenu({ target: 'subtract' })}>
-                          <Minus size={11} /> 减去
-                        </button>
-                        <button type="button" className="channel-pill" onClick={() => setMenu({ target: 'intersect' })}>
-                          ∩ 交集
-                        </button>
+                        <Button size="sm" variant="secondary" className="grow" onPress={() => setMenu({ target: 'add' })}>
+                          <Plus size={12} /> {t('mask.mode.add')}
+                        </Button>
+                        <Button size="sm" variant="secondary" className="grow" onPress={() => setMenu({ target: 'subtract' })}>
+                          <Minus size={12} /> {t('mask.mode.subtract')}
+                        </Button>
+                        <Button size="sm" variant="secondary" className="grow" onPress={() => setMenu({ target: 'intersect' })}>
+                          ∩ {t('mask.mode.intersect')}
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -463,10 +469,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           </div>
 
           <div className="mask-overlay-bar">
-            <label className="checkbox-row">
-              <input type="checkbox" checked={showMaskOverlay} onChange={onToggleMaskOverlay} />
-              <span>显示叠加 (O)</span>
-            </label>
+            <Toggle isSelected={showMaskOverlay} onChange={() => onToggleMaskOverlay()} label={t('mask.overlay')} />
           </div>
         </>
       )}
@@ -476,32 +479,32 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           {activeComp?.type === 'brush' && (
             <div className="brush-settings-box">
               <div className="brush-mode-pills">
-                <button type="button" className={`channel-pill ${!brush.erase ? 'is-active' : ''}`} onClick={() => onChangeBrush({ ...brush, erase: false })}>
-                  <Plus size={12} /> 涂抹
+                <button type="button" className={`chip-btn ${!brush.erase ? 'is-active' : ''}`} aria-pressed={!brush.erase} onClick={() => onChangeBrush({ ...brush, erase: false })}>
+                  <Plus size={12} /> {t('mask.paint')}
                 </button>
-                <button type="button" className={`channel-pill ${brush.erase ? 'is-active' : ''}`} onClick={() => onChangeBrush({ ...brush, erase: true })}>
-                  橡皮擦 (Alt)
+                <button type="button" className={`chip-btn ${brush.erase ? 'is-active' : ''}`} aria-pressed={brush.erase} onClick={() => onChangeBrush({ ...brush, erase: true })}>
+                  {t('mask.erase')}
                 </button>
                 <button
                   type="button"
-                  className="channel-pill"
+                  className="chip-btn"
                   onClick={() => {
                     updateComp({ strokes: [] });
-                    onCommit('清空画笔笔触');
+                    onCommit(t('mask.hist.clearBrush'));
                   }}
                 >
-                  清空
+                  {t('mask.clear')}
                 </button>
               </div>
-              <ProSlider label="大小" value={Math.round(brush.radius * 1000)} min={3} max={300} defaultValue={50} onChange={(v) => onChangeBrush({ ...brush, radius: v / 1000 })} />
-              <ProSlider label="羽化" value={brush.feather} min={0} max={100} defaultValue={60} onChange={(v) => onChangeBrush({ ...brush, feather: v })} />
-              <ProSlider label="流畅度" value={brush.flow} min={1} max={100} defaultValue={70} onChange={(v) => onChangeBrush({ ...brush, flow: v })} />
-              <div className="hint-text">在画面上涂抹；按住 Alt 临时擦除，[ / ] 调整大小</div>
+              <ProSlider label={t('mask.size')} value={Math.round(brush.radius * 1000)} min={3} max={300} defaultValue={50} onChange={(v) => onChangeBrush({ ...brush, radius: v / 1000 })} />
+              <ProSlider label={t('mask.feather')} value={brush.feather} min={0} max={100} defaultValue={60} onChange={(v) => onChangeBrush({ ...brush, feather: v })} />
+              <ProSlider label={t('mask.flow')} value={brush.flow} min={1} max={100} defaultValue={70} onChange={(v) => onChangeBrush({ ...brush, flow: v })} />
+              <div className="hint-text">{t('mask.brushHint')}</div>
             </div>
           )}
           {activeComp?.type === 'radial' && (
             <ProSlider
-              label="羽化"
+              label={t('mask.feather')}
               value={activeComp.feather}
               min={0}
               max={100}
@@ -510,22 +513,22 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
               onCommit={onCommit}
             />
           )}
-          {activeComp?.type === 'linear' && <div className="hint-text">拖动画面上的两个控制点：实心点 = 100% 效果，空心点 = 0%</div>}
+          {activeComp?.type === 'linear' && <div className="hint-text">{t('mask.linearHint')}</div>}
           {activeComp?.type === 'colorRange' && (
             <div className="brush-settings-box">
               <div className="brush-mode-pills">
-                <button type="button" className={`channel-pill ${samplingColor ? 'is-active' : ''}`} onClick={() => onToggleSamplingColor(!samplingColor)}>
-                  <Pipette size={12} /> {samplingColor ? '点击画面取样中…' : '取样颜色'}
+                <button type="button" className={`chip-btn ${samplingColor ? 'is-active' : ''}`} aria-pressed={samplingColor} onClick={() => onToggleSamplingColor(!samplingColor)}>
+                  <Pipette size={12} /> {samplingColor ? t('mask.sampling') : t('mask.sample')}
                 </button>
                 <button
                   type="button"
-                  className="channel-pill"
+                  className="chip-btn"
                   onClick={() => {
                     updateComp({ samples: [] });
-                    onCommit('清空颜色取样');
+                    onCommit(t('mask.hist.clearSamples'));
                   }}
                 >
-                  清空取样
+                  {t('mask.clearSamples')}
                 </button>
               </div>
               <div className="color-sample-row">
@@ -536,34 +539,35 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                     style={{ background: `rgb(${s.r * 255},${s.g * 255},${s.b * 255})` }}
                   />
                 ))}
-                {!(activeComp.samples ?? []).length && <span className="hint-text">点击画面取样，Shift+点击追加（最多 5 个）</span>}
+                {!(activeComp.samples ?? []).length && <span className="hint-text">{t('mask.sampleHint')}</span>}
               </div>
-              <ProSlider label="调整 (Refine)" value={activeComp.refine ?? 40} min={0} max={100} defaultValue={40} onChange={(v) => updateComp({ refine: v })} onCommit={onCommit} />
+              <ProSlider label={t('mask.refine')} value={activeComp.refine ?? 40} min={0} max={100} defaultValue={40} onChange={(v) => updateComp({ refine: v })} onCommit={onCommit} />
             </div>
           )}
           {activeComp?.type === 'lumRange' && (
             <div className="brush-settings-box">
-              <ProSlider label="亮度下限" value={Math.round((activeComp.lumMin ?? 0.6) * 100)} min={0} max={100} defaultValue={60} onChange={(v) => updateComp({ lumMin: Math.min(v / 100, activeComp.lumMax ?? 1) })} onCommit={onCommit} />
-              <ProSlider label="亮度上限" value={Math.round((activeComp.lumMax ?? 1) * 100)} min={0} max={100} defaultValue={100} onChange={(v) => updateComp({ lumMax: Math.max(v / 100, activeComp.lumMin ?? 0) })} onCommit={onCommit} />
-              <ProSlider label="过渡平滑" value={Math.round((activeComp.lumFeather ?? 0.15) * 100)} min={0} max={50} defaultValue={15} onChange={(v) => updateComp({ lumFeather: v / 100 })} onCommit={onCommit} />
+              <ProSlider label={t('mask.lumMin')} value={Math.round((activeComp.lumMin ?? 0.6) * 100)} min={0} max={100} defaultValue={60} onChange={(v) => updateComp({ lumMin: Math.min(v / 100, activeComp.lumMax ?? 1) })} onCommit={onCommit} />
+              <ProSlider label={t('mask.lumMax')} value={Math.round((activeComp.lumMax ?? 1) * 100)} min={0} max={100} defaultValue={100} onChange={(v) => updateComp({ lumMax: Math.max(v / 100, activeComp.lumMin ?? 0) })} onCommit={onCommit} />
+              <ProSlider label={t('mask.lumSmooth')} value={Math.round((activeComp.lumFeather ?? 0.15) * 100)} min={0} max={50} defaultValue={15} onChange={(v) => updateComp({ lumFeather: v / 100 })} onCommit={onCommit} />
             </div>
           )}
 
-          <div className="section-subtitle-row">
-            <div className="section-subtitle">蒙版调整</div>
-            <button
-              type="button"
-              className="mini-action-btn"
-              onClick={() => {
-                updateMask(activeMask.id, { adjustments: createDefaultLocalAdjustments() });
-                onCommit('复位蒙版调整');
-              }}
-            >
-              <RotateCcw size={11} /> 复位
-            </button>
-          </div>
+          <SubTitle
+            action={
+              <IconButton
+                icon={<RotateCcw size={12} />}
+                label={t('mask.hist.reset')}
+                onPress={() => {
+                  updateMask(activeMask.id, { adjustments: createDefaultLocalAdjustments() });
+                  onCommit(t('mask.hist.reset'));
+                }}
+              />
+            }
+          >
+            {t('mask.adjustments')}
+          </SubTitle>
           <ProSlider
-            label="蒙版数量 (Amount)"
+            label={t('mask.amount')}
             value={activeMask.amount ?? 100}
             min={0}
             max={200}
@@ -571,21 +575,21 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
             onChange={(v) => updateMask(activeMask.id, { amount: v })}
             onCommit={onCommit}
           />
-          <div className="section-subtitle">光线</div>
-          {slider('exposure', '曝光度', -4, 4, { step: 0.01, unit: ' EV' })}
-          {slider('contrast', '对比度')}
-          {slider('highlights', '高光')}
-          {slider('shadows', '阴影')}
-          {slider('whites', '白色色阶')}
-          {slider('blacks', '黑色色阶')}
-          <div className="section-subtitle">颜色</div>
-          {slider('temp', '色温', -100, 100, { trackGradient: 'linear-gradient(to right, #2563eb, #94a3b8, #f59e0b)' })}
-          {slider('tint', '色调', -100, 100, { trackGradient: 'linear-gradient(to right, #10b981, #94a3b8, #ec4899)' })}
-          {slider('hue', '色相')}
-          {slider('saturation', '饱和度')}
-          {slider('vibrance', '鲜艳度')}
+          <SubTitle>{t('mask.light')}</SubTitle>
+          {slider('exposure', t('basic.exposure'), -4, 4, { step: 0.01, unit: ' EV' })}
+          {slider('contrast', t('basic.contrast'))}
+          {slider('highlights', t('basic.highlights'))}
+          {slider('shadows', t('basic.shadows'))}
+          {slider('whites', t('basic.whites'))}
+          {slider('blacks', t('basic.blacks'))}
+          <SubTitle>{t('mask.colorSec')}</SubTitle>
+          {slider('temp', t('basic.temp'), -100, 100, { trackGradient: 'linear-gradient(to right, #3b6fd8, #8b95a5, #e0a030)' })}
+          {slider('tint', t('basic.tint'), -100, 100, { trackGradient: 'linear-gradient(to right, #2fb36e, #8b95a5, #d84a9a)' })}
+          {slider('hue', t('mask.hue'))}
+          {slider('saturation', t('basic.saturation'))}
+          {slider('vibrance', t('basic.vibrance'))}
           <div className="local-color-row">
-            <span>着色</span>
+            <span>{t('mask.tint')}</span>
             <input
               type="range"
               min={0}
@@ -593,7 +597,8 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
               value={activeMask.adjustments.colorHue ?? 30}
               className="hue-strip-input"
               onChange={(e) => updateAdj('colorHue', Number(e.target.value))}
-              onPointerUp={() => onCommit('蒙版着色色相')}
+              aria-label={t('mask.hist.tintHue')}
+              onPointerUp={() => onCommit(t('mask.hist.tintHue'))}
             />
             <input
               type="range"
@@ -601,8 +606,9 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
               max={100}
               value={activeMask.adjustments.colorSat ?? 0}
               onChange={(e) => updateAdj('colorSat', Number(e.target.value))}
-              onPointerUp={() => onCommit('蒙版着色强度')}
-              title="着色强度"
+              onPointerUp={() => onCommit(t('mask.hist.tintSat'))}
+              aria-label={t('mask.tintStrength')}
+              title={t('mask.tintStrength')}
             />
             <span
               className="color-sample-dot"
@@ -617,73 +623,75 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
             const sections: Array<{ key: string; title: string; active: boolean; reset: () => void; body: React.ReactNode }> = [
               {
                 key: 'curve',
-                title: '色调曲线',
+                title: t('panel.curve'),
                 active: !!a.toneCurve,
                 reset: () => patchAdj({ toneCurve: undefined }),
                 body: (
                   <ToneCurveEditor
                     curve={a.toneCurve ?? defaults.toneCurve}
                     onChange={(toneCurve) => patchAdj({ toneCurve })}
-                    onCommit={(l) => onCommit(`蒙版曲线 ${l}`)}
+                    onCommit={(l) => onCommit(t('mask.hist.prefix', { label: l }))}
                   />
                 ),
               },
               {
                 key: 'hsl',
-                title: 'HSL 混色器',
+                title: t('panel.hsl'),
                 active: !!a.hsl,
                 reset: () => patchAdj({ hsl: undefined }),
                 body: (
-                  <HslMixer hsl={a.hsl ?? createDefaultHSL()} onChange={(hsl) => patchAdj({ hsl })} onCommit={onCommit} labelPrefix="蒙版 HSL" />
+                  <HslMixer hsl={a.hsl ?? createDefaultHSL()} onChange={(hsl) => patchAdj({ hsl })} onCommit={onCommit} labelPrefix={t('mask.hist.prefix', { label: t('panel.hsl') })} />
                 ),
               },
               {
                 key: 'grading',
-                title: '色彩分级',
+                title: t('panel.grading'),
                 active: !!a.colorGrading,
                 reset: () => patchAdj({ colorGrading: undefined }),
                 body: (
                   <ColorWheels
                     grading={a.colorGrading ?? defaults.colorGrading}
                     onChange={(colorGrading) => patchAdj({ colorGrading })}
-                    onCommit={(l) => onCommit(`蒙版${l}`)}
+                    onCommit={(l) => onCommit(t('mask.hist.prefix', { label: l }))}
                   />
                 ),
               },
             ];
             return sections.map((sec) => (
               <div key={sec.key} className="mask-extra-section">
-                <div className="mask-extra-header" onClick={() => toggleExtra(sec.key)}>
-                  <span>
-                    {openExtra[sec.key] ? '▾' : '▸'} {sec.title}
-                    {sec.active && <span className="comp-status ok">已调整</span>}
-                  </span>
+                <div className="mask-extra-header">
+                  <button type="button" className="mask-extra-toggle" aria-expanded={!!openExtra[sec.key]} onClick={() => toggleExtra(sec.key)}>
+                    <ChevronRight size={13} className={`panel-chevron ${openExtra[sec.key] ? 'is-open' : ''}`} />
+                    {sec.title}
+                    {sec.active && (
+                      <Chip size="sm" variant="soft" color="success" className="comp-status">
+                        {t('common.edited')}
+                      </Chip>
+                    )}
+                  </button>
                   {sec.active && (
-                    <button
-                      type="button"
-                      className="mini-action-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
+                    <IconButton
+                      icon={<RotateCcw size={12} />}
+                      label={t('mask.hist.resetSec', { section: sec.title })}
+                      onPress={() => {
                         sec.reset();
-                        onCommit(`复位蒙版${sec.title}`);
+                        onCommit(t('mask.hist.resetSec', { section: sec.title }));
                       }}
-                    >
-                      复位
-                    </button>
+                    />
                   )}
                 </div>
                 {openExtra[sec.key] && <div className="mask-extra-body">{sec.body}</div>}
               </div>
             ));
           })()}
-          <div className="section-subtitle">效果</div>
-          {slider('texture', '纹理')}
-          {slider('clarity', '清晰度')}
-          {slider('dehaze', '去朦胧')}
-          {slider('skinSmooth', '柔化皮肤', 0, 100)}
-          <div className="section-subtitle">细节</div>
-          {slider('sharpness', '锐化程度')}
-          {slider('noise', '杂色（减少）', 0, 100)}
+          <SubTitle>{t('mask.effectsSec')}</SubTitle>
+          {slider('texture', t('basic.texture'))}
+          {slider('clarity', t('basic.clarity'))}
+          {slider('dehaze', t('basic.dehaze'))}
+          {slider('skinSmooth', t('mask.softenSkin'), 0, 100)}
+          <SubTitle>{t('mask.detailSec')}</SubTitle>
+          {slider('sharpness', t('mask.sharpness'))}
+          {slider('noise', t('mask.noise'), 0, 100)}
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@
  * - If a user imports a camera RAW file (.ARW, .CR2, .CR3, .NEF, .DNG, .ORF, .RW2, .RAF),
  *   automatically scans the binary buffer for the largest embedded full-size JPEG preview!
  */
+import { t } from '../i18n';
 
 export function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -143,9 +144,9 @@ export async function loadPhotoSource(url: string, name: string): Promise<HTMLIm
   let obj = rawUrlCache.get(url);
   if (!obj) {
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`读取文件失败 (${res.status})`);
+    if (!res.ok) throw new Error(t('err.readFile', { status: res.status }));
     const blob = extractLargestJpegFromRawBuffer(await res.arrayBuffer());
-    if (!blob) throw new Error('该 RAW 文件没有可用的内嵌预览');
+    if (!blob) throw new Error(t('err.noRawPreview'));
     obj = URL.createObjectURL(blob);
     rawUrlCache.set(url, obj);
     if (rawUrlCache.size > 12) {

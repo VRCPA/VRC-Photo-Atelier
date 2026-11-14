@@ -1,30 +1,13 @@
 import { HistoryEntry, PhotoItem, SidecarFile, WorkspaceEntry } from '../types/editor';
+import { t } from '../i18n';
+import { getSettings } from '../settings/settings';
 import { cloneParams, createDefaultParams, sanitizeParams } from '../constants/defaults';
 
-/** 桌面版预加载脚本暴露的 API（网页版为 null） */
-export interface RpsBridge {
-  isDesktop: true;
-  getState(): Promise<{ workspace: string | null; lastWorkspace: string | null; recent: string[] }>;
-  chooseWorkspace(): Promise<string | null>;
-  openWorkspace(dir: string): Promise<string>;
-  forgetWorkspace(dir: string): Promise<string[]>;
-  scan(): Promise<WorkspaceEntry[]>;
-  importDialog(): Promise<WorkspaceEntry[]>;
-  importPaths(paths: string[]): Promise<WorkspaceEntry[]>;
-  saveSidecar(rel: string, text: string): Promise<string>;
-  reveal(rel?: string): Promise<void>;
-  askUnsaved(count: number): Promise<'save' | 'discard' | 'cancel'>;
-  confirmClose(): Promise<void>;
-  cancelClose(): Promise<void>;
-  onRequestClose(cb: () => void): () => void;
-  pathForFile(file: File): string | null;
-}
-
-export const rps: RpsBridge | null = (window as any).rps ?? null;
+export { rps } from './bridge';
+export type { RpsBridge } from './bridge';
 
 export const SIDECAR_EXT = '.rps';
 const RAW_EXTS = ['ARW', 'CR2', 'CR3', 'NEF', 'DNG', 'ORF', 'RW2', 'PEF', 'RAF', 'SRW'];
-const MAX_SAVED_HISTORY = 60;
 
 const enc = (rel: string) => rel.split('/').map(encodeURIComponent).join('/');
 export const wsFileUrl = (rel: string, mtime = 0) => `rps://ws/${enc(rel)}?v=${Math.round(mtime)}`;
@@ -46,7 +29,7 @@ function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof create
     .filter((h) => h && typeof h === 'object' && (h as any).params)
     .map((h: any, i) => ({
       id: typeof h.id === 'string' ? h.id : `h-load-${i}`,
-      label: typeof h.label === 'string' ? h.label : '修改',
+      label: typeof h.label === 'string' ? h.label : t('hist.edit'),
       timestamp: typeof h.timestamp === 'string' ? h.timestamp : '',
       params: h.params ? sanitizeParams(h.params) : cloneParams(fallbackParams),
     }));
@@ -63,7 +46,7 @@ export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
     history = [
       {
         id: `init-${e.rel}`,
-        label: sc ? '载入保存的修改' : '打开照片',
+        label: sc ? t('hist.loaded') : t('hist.open'),
         timestamp: '',
         params: cloneParams(params),
       },
@@ -105,13 +88,14 @@ export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
   };
 }
 
-/** 照片 → 保存文件内容（历史记录最多保留最近 60 步） */
+/** 照片 → 保存文件内容（历史记录按设置保留最近 N 步） */
 export function buildSidecar(p: PhotoItem): SidecarFile {
   let history = p.history;
   let historyIndex = p.historyIndex;
-  if (history.length > MAX_SAVED_HISTORY) {
-    const start = Math.max(0, Math.min(historyIndex, history.length - MAX_SAVED_HISTORY));
-    history = history.slice(start, start + MAX_SAVED_HISTORY);
+  const limit = getSettings().historyLimit;
+  if (history.length > limit) {
+    const start = Math.max(0, Math.min(historyIndex, history.length - limit));
+    history = history.slice(start, start + limit);
     historyIndex -= start;
   }
   return {

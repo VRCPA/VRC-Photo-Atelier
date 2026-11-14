@@ -1,0 +1,186 @@
+/**
+ * 软件设置（语言、外观、保存、默认导出）
+ *  - 桌面版：保存在 userData/rps-config.json（主进程负责读写，主进程对话框也据此本地化）
+ *  - 网页版：localStorage
+ */
+import { useSyncExternalStore } from 'react';
+import { rps } from '../workspace/bridge';
+
+export type Locale = 'en' | 'zh' | 'ja';
+export type ThemeMode = 'dark' | 'light' | 'system';
+export type ExportFormat = 'jpeg' | 'png' | 'webp';
+export type WatermarkPos = 'bottom-right' | 'bottom-center' | 'bottom-left';
+
+export interface ExportSettings {
+  location: 'workspace' | 'custom' | 'ask';
+  customDir: string;
+  useSubfolder: boolean;
+  subfolder: string;
+  conflict: 'rename' | 'overwrite' | 'skip' | 'ask';
+  naming: 'suffix' | 'original' | 'date' | 'custom';
+  suffix: string;
+  customText: string;
+  startNumber: number;
+  format: ExportFormat;
+  quality: number; // 1..100
+  resizeEnabled: boolean;
+  resizeMode: 'long' | 'short' | 'width' | 'height' | 'percent';
+  resizeValue: number; // 像素或百分比
+  dontEnlarge: boolean;
+  watermarkEnabled: boolean;
+  watermarkText: string;
+  watermarkPos: WatermarkPos;
+  watermarkSize: number; // 短边百分比 1..10
+  watermarkOpacity: number; // 0..100
+  afterExport: 'none' | 'reveal';
+}
+
+export interface AppSettings {
+  /** null = 首次启动，尚未选择语言 */
+  language: Locale | null;
+  theme: ThemeMode;
+  openLastWorkspace: boolean;
+  autoSaveEnabled: boolean;
+  autoSaveInterval: number; // 秒
+  saveOnSwitch: boolean;
+  historyLimit: number;
+  export: ExportSettings;
+}
+
+export const DEFAULT_EXPORT: ExportSettings = {
+  location: 'workspace',
+  customDir: '',
+  useSubfolder: true,
+  subfolder: 'Export',
+  conflict: 'rename',
+  naming: 'suffix',
+  suffix: '_edit',
+  customText: 'RPS',
+  startNumber: 1,
+  format: 'jpeg',
+  quality: 92,
+  resizeEnabled: false,
+  resizeMode: 'long',
+  resizeValue: 2048,
+  dontEnlarge: true,
+  watermarkEnabled: false,
+  watermarkText: '© Rom Photo Studio',
+  watermarkPos: 'bottom-right',
+  watermarkSize: 3,
+  watermarkOpacity: 80,
+  afterExport: 'none',
+};
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  language: null,
+  theme: 'dark',
+  openLastWorkspace: true,
+  autoSaveEnabled: true,
+  autoSaveInterval: 60,
+  saveOnSwitch: false,
+  historyLimit: 60,
+  export: DEFAULT_EXPORT,
+};
+
+export const AUTO_SAVE_INTERVALS = [15, 30, 60, 120, 300, 600];
+export const HISTORY_LIMITS = [20, 60, 100, 200];
+
+const LS_KEY = 'rps-settings';
+
+const pick = <T,>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
+const num = (v: unknown, min: number, max: number, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+const str = (v: unknown, fallback: string, max = 200) => (typeof v === 'string' ? v.slice(0, max) : fallback);
+const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+
+/** 校验外部数据（配置文件可能被手动修改或来自旧版本） */
+export function sanitizeSettings(input: any): AppSettings {
+  const s = input && typeof input === 'object' ? input : {};
+  const e = s.export && typeof s.export === 'object' ? s.export : {};
+  const d = DEFAULT_EXPORT;
+  return {
+    language: s.language === null || s.language === undefined ? null : pick(s.language, ['en', 'zh', 'ja'] as const, 'en'),
+    theme: pick(s.theme, ['dark', 'light', 'system'] as const, DEFAULT_SETTINGS.theme),
+    openLastWorkspace: bool(s.openLastWorkspace, true),
+    autoSaveEnabled: bool(s.autoSaveEnabled, DEFAULT_SETTINGS.autoSaveEnabled),
+    autoSaveInterval: num(s.autoSaveInterval, 5, 3600, DEFAULT_SETTINGS.autoSaveInterval),
+    saveOnSwitch: bool(s.saveOnSwitch, false),
+    historyLimit: num(s.historyLimit, 1, 500, DEFAULT_SETTINGS.historyLimit),
+    export: {
+      location: pick(e.location, ['workspace', 'custom', 'ask'] as const, d.location),
+      customDir: str(e.customDir, '', 1024),
+      useSubfolder: bool(e.useSubfolder, d.useSubfolder),
+      subfolder: str(e.subfolder, d.subfolder, 120),
+      conflict: pick(e.conflict, ['rename', 'overwrite', 'skip', 'ask'] as const, d.conflict),
+      naming: pick(e.naming, ['suffix', 'original', 'date', 'custom'] as const, d.naming),
+      suffix: str(e.suffix, d.suffix, 60),
+      customText: str(e.customText, d.customText, 60),
+      startNumber: Math.round(num(e.startNumber, 0, 999999, d.startNumber)),
+      format: pick(e.format, ['jpeg', 'png', 'webp'] as const, d.format),
+      quality: Math.round(num(e.quality, 1, 100, d.quality)),
+      resizeEnabled: bool(e.resizeEnabled, d.resizeEnabled),
+      resizeMode: pick(e.resizeMode, ['long', 'short', 'width', 'height', 'percent'] as const, d.resizeMode),
+      resizeValue: Math.round(num(e.resizeValue, 1, 30000, d.resizeValue)),
+      dontEnlarge: bool(e.dontEnlarge, d.dontEnlarge),
+      watermarkEnabled: bool(e.watermarkEnabled, d.watermarkEnabled),
+      watermarkText: str(e.watermarkText, d.watermarkText, 200),
+      watermarkPos: pick(e.watermarkPos, ['bottom-right', 'bottom-center', 'bottom-left'] as const, d.watermarkPos),
+      watermarkSize: num(e.watermarkSize, 1, 10, d.watermarkSize),
+      watermarkOpacity: Math.round(num(e.watermarkOpacity, 0, 100, d.watermarkOpacity)),
+      afterExport: pick(e.afterExport, ['none', 'reveal'] as const, d.afterExport),
+    },
+  };
+}
+
+let current: AppSettings = DEFAULT_SETTINGS;
+const listeners = new Set<() => void>();
+
+export const getSettings = () => current;
+
+export function subscribeSettings(fn: () => void) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function persist(s: AppSettings) {
+  if (rps) {
+    rps.setSettings(s).catch((err) => console.error('save settings failed', err));
+  } else {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(s));
+    } catch {
+      /* 隐私模式等 */
+    }
+  }
+}
+
+export function updateSettings(patch: Partial<Omit<AppSettings, 'export'>> & { export?: Partial<ExportSettings> }) {
+  current = sanitizeSettings({ ...current, ...patch, export: { ...current.export, ...(patch.export ?? {}) } });
+  persist(current);
+  listeners.forEach((l) => l());
+}
+
+export function resetSettings() {
+  updateSettings({ ...DEFAULT_SETTINGS, language: current.language });
+}
+
+/** 启动时调用一次 */
+export async function loadSettings(): Promise<AppSettings> {
+  let raw: unknown = null;
+  if (rps) {
+    raw = await rps.getSettings().catch(() => null);
+  } else {
+    try {
+      raw = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    } catch {
+      raw = null;
+    }
+  }
+  current = sanitizeSettings(raw);
+  listeners.forEach((l) => l());
+  return current;
+}
+
+export function useSettings(): AppSettings {
+  return useSyncExternalStore(subscribeSettings, getSettings);
+}

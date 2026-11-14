@@ -1,0 +1,47 @@
+/**
+ * 轻量 i18n：t(key, vars) 读取当前语言；React 组件用 useT() 订阅语言变化。
+ * 语言保存在软件设置中（首次启动选择，默认英语）。
+ */
+import { useSyncExternalStore } from 'react';
+import { en, DictKey, Dict } from './en';
+import { zh } from './zh';
+import { ja } from './ja';
+import { getSettings, subscribeSettings, Locale } from '../settings/settings';
+
+export type { DictKey } from './en';
+
+const DICTS: Record<Locale, Dict> = { en, zh, ja };
+
+export const LOCALES: Array<{ code: Locale; native: string; english: string }> = [
+  { code: 'ja', native: '日本語', english: 'Japanese' },
+  { code: 'en', native: 'English', english: 'English' },
+  { code: 'zh', native: '简体中文', english: 'Simplified Chinese' },
+];
+
+/** BCP-47 标签（日期/数字格式、<html lang>） */
+export const LOCALE_TAG: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' };
+
+export const getLocale = (): Locale => getSettings().language ?? 'en';
+
+export type TVars = Record<string, string | number>;
+
+export function t(key: DictKey, vars?: TVars): string {
+  const dict = DICTS[getLocale()];
+  let s = dict[key] ?? en[key] ?? key;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  return s;
+}
+
+/** 判断某个字符串 key 是否存在（用于预设等动态 key） */
+export function hasKey(key: string): key is DictKey {
+  return key in en;
+}
+
+/** 本地化的时间字符串（历史记录、快照） */
+export const timeString = (d = new Date()) => d.toLocaleTimeString(LOCALE_TAG[getLocale()], { hour12: false });
+
+/** 订阅语言变化并返回 t（组件内使用，语言切换时重新渲染） */
+export function useT() {
+  useSyncExternalStore(subscribeSettings, getLocale);
+  return t;
+}

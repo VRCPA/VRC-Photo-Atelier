@@ -1,0 +1,274 @@
+import React, { useState } from 'react';
+import { Button, Kbd, Modal, Tabs } from '@heroui/react';
+import { Keyboard, Save, Settings2, Share, SlidersHorizontal } from 'lucide-react';
+import {
+  AUTO_SAVE_INTERVALS,
+  HISTORY_LIMITS,
+  Locale,
+  ThemeMode,
+  resetSettings,
+  updateSettings,
+  useSettings,
+} from '../settings/settings';
+import { SIDECAR_EXT } from '../workspace/workspace';
+import { ExportSettingsForm } from './ExportSettingsForm';
+import { Segmented, SelectField, SettingRow, Toggle } from './ui';
+import { DictKey, LOCALES, useT } from '../i18n';
+
+interface SettingsModalProps {
+  open: boolean;
+  onClose: () => void;
+  isDesktop: boolean;
+  workspace: string | null;
+  onBrowseDir: (current: string) => Promise<string | null>;
+  onResetDone: () => void;
+}
+
+type TabKey = 'general' | 'saving' | 'export' | 'shortcuts';
+
+const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = [
+  {
+    group: 'keys.group.general',
+    items: [
+      [['Ctrl', 'S'], 'keys.save'],
+      [['Ctrl', 'Shift', 'S'], 'keys.saveAll'],
+      [['Ctrl', 'Shift', 'I'], 'keys.import'],
+      [['Ctrl', 'Shift', 'E'], 'keys.export'],
+      [['Ctrl', ','], 'keys.settings'],
+      [['Ctrl', 'Z'], 'keys.undo'],
+      [['Ctrl', 'Y'], 'keys.redo'],
+      [['Ctrl', 'Shift', 'C'], 'keys.copy'],
+      [['Ctrl', 'Shift', 'V'], 'keys.paste'],
+    ],
+  },
+  {
+    group: 'keys.group.view',
+    items: [
+      [['G'], 'keys.library'],
+      [['D'], 'keys.develop'],
+      [['Ctrl', '=', '/', '-', '/', '0'], 'keys.zoom'],
+      [['Z'], 'keys.zoom11'],
+      [['Space'], 'keys.pan'],
+      [['\\'], 'keys.before'],
+      [['Y'], 'keys.compare'],
+      [['J'], 'keys.clipping'],
+    ],
+  },
+  {
+    group: 'keys.group.develop',
+    items: [
+      [['R'], 'keys.crop'],
+      [['M'], 'keys.mask'],
+      [['O'], 'keys.overlay'],
+      [['W'], 'keys.wb'],
+      [['[', '/', ']'], 'keys.brushSize'],
+    ],
+  },
+  {
+    group: 'keys.group.library',
+    items: [
+      [['0', '–', '5'], 'keys.rate'],
+      [['P'], 'keys.pick'],
+      [['X'], 'keys.reject'],
+      [['U'], 'keys.unflag'],
+    ],
+  },
+];
+
+const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
+  <span className="key-combo">
+    {keys.map((k, i) =>
+      k === '/' || k === '–' ? (
+        <span key={i} className="key-sep">
+          {k}
+        </span>
+      ) : (
+        <Kbd key={i} className="rps-kbd">
+          {k}
+        </Kbd>
+      )
+    )}
+  </span>
+);
+
+/** 软件设置（对标 Lightroom “首选项”）：修改即时生效并保存 */
+export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, onBrowseDir, onResetDone }) => {
+  const t = useT();
+  const s = useSettings();
+  const [tab, setTab] = useState<TabKey>('general');
+
+  const fmtInterval = (n: number) => (n < 60 ? t('settings.sec', { n }) : t('settings.min', { n: n / 60 }));
+
+  return (
+    <Modal.Backdrop isOpen={open} onOpenChange={(v) => !v && onClose()}>
+      <Modal.Container size="lg" scroll="inside">
+        <Modal.Dialog className="rps-modal settings-modal">
+          <Modal.CloseTrigger />
+          <Modal.Header>
+            <Modal.Icon className="modal-icon">
+              <Settings2 size={18} />
+            </Modal.Icon>
+            <Modal.Heading>{t('settings.title')}</Modal.Heading>
+          </Modal.Header>
+          <Modal.Body className="settings-body">
+            <Tabs
+              orientation="vertical"
+              selectedKey={tab}
+              onSelectionChange={(k) => setTab(String(k) as TabKey)}
+              className="settings-tabs"
+            >
+              <Tabs.ListContainer className="settings-tab-list">
+                <Tabs.List aria-label={t('settings.title')}>
+                  <Tabs.Tab id="general">
+                    <SlidersHorizontal size={14} /> {t('settings.general')}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab id="saving">
+                    <Save size={14} /> {t('settings.saving')}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab id="export">
+                    <Share size={14} /> {t('settings.export')}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab id="shortcuts">
+                    <Keyboard size={14} /> {t('settings.shortcuts')}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                </Tabs.List>
+              </Tabs.ListContainer>
+
+              <Tabs.Panel id="general" className="settings-panel">
+                <SettingRow label={t('settings.language')} description={t('settings.languageDesc')}>
+                  <SelectField<Locale>
+                    ariaLabel={t('settings.language')}
+                    value={s.language ?? 'en'}
+                    onChange={(language) => updateSettings({ language })}
+                    options={LOCALES.map((l) => ({ id: l.code, label: l.native }))}
+                    className="setting-select"
+                  />
+                </SettingRow>
+                <SettingRow label={t('settings.theme')} description={t('settings.themeDesc')}>
+                  <Segmented<ThemeMode>
+                    ariaLabel={t('settings.theme')}
+                    value={s.theme}
+                    onChange={(theme) => updateSettings({ theme })}
+                    fullWidth={false}
+                    options={[
+                      { id: 'dark', label: t('settings.themeDark') },
+                      { id: 'light', label: t('settings.themeLight') },
+                      { id: 'system', label: t('settings.themeSystem') },
+                    ]}
+                  />
+                </SettingRow>
+                <SettingRow
+                  label={t('settings.openLast')}
+                  description={isDesktop ? t('settings.openLastDesc') : t('settings.desktopOnly')}
+                  disabled={!isDesktop}
+                >
+                  <Toggle
+                    ariaLabel={t('settings.openLast')}
+                    isSelected={s.openLastWorkspace}
+                    isDisabled={!isDesktop}
+                    onChange={(openLastWorkspace) => updateSettings({ openLastWorkspace })}
+                  />
+                </SettingRow>
+              </Tabs.Panel>
+
+              <Tabs.Panel id="saving" className="settings-panel">
+                {!isDesktop && <p className="form-hint">{t('settings.desktopOnly')}</p>}
+                <SettingRow
+                  label={t('settings.autoSave')}
+                  description={t('settings.autoSaveDesc', { ext: SIDECAR_EXT })}
+                  disabled={!isDesktop}
+                >
+                  <Toggle
+                    ariaLabel={t('settings.autoSave')}
+                    isSelected={s.autoSaveEnabled}
+                    isDisabled={!isDesktop}
+                    onChange={(autoSaveEnabled) => updateSettings({ autoSaveEnabled })}
+                  />
+                </SettingRow>
+                <SettingRow label={t('settings.autoSaveInterval')} disabled={!isDesktop || !s.autoSaveEnabled}>
+                  <SelectField<number>
+                    ariaLabel={t('settings.autoSaveInterval')}
+                    value={AUTO_SAVE_INTERVALS.includes(s.autoSaveInterval) ? s.autoSaveInterval : 60}
+                    isDisabled={!isDesktop || !s.autoSaveEnabled}
+                    onChange={(autoSaveInterval) => updateSettings({ autoSaveInterval })}
+                    options={AUTO_SAVE_INTERVALS.map((n) => ({ id: n, label: fmtInterval(n) }))}
+                    className="setting-select"
+                  />
+                </SettingRow>
+                <SettingRow label={t('settings.saveOnSwitch')} description={t('settings.saveOnSwitchDesc')} disabled={!isDesktop}>
+                  <Toggle
+                    ariaLabel={t('settings.saveOnSwitch')}
+                    isSelected={s.saveOnSwitch}
+                    isDisabled={!isDesktop}
+                    onChange={(saveOnSwitch) => updateSettings({ saveOnSwitch })}
+                  />
+                </SettingRow>
+                <SettingRow
+                  label={t('settings.historyLimit')}
+                  description={t('settings.historyLimitDesc', { ext: SIDECAR_EXT })}
+                  disabled={!isDesktop}
+                >
+                  <SelectField<number>
+                    ariaLabel={t('settings.historyLimit')}
+                    value={HISTORY_LIMITS.includes(s.historyLimit) ? s.historyLimit : 60}
+                    isDisabled={!isDesktop}
+                    onChange={(historyLimit) => updateSettings({ historyLimit })}
+                    options={HISTORY_LIMITS.map((n) => ({ id: n, label: String(n) }))}
+                    className="setting-select"
+                  />
+                </SettingRow>
+              </Tabs.Panel>
+
+              <Tabs.Panel id="export" className="settings-panel">
+                <p className="form-hint">{t('settings.exportDesc')}</p>
+                <ExportSettingsForm
+                  value={s.export}
+                  onChange={(patch) => updateSettings({ export: patch })}
+                  isDesktop={isDesktop}
+                  workspace={workspace}
+                  onBrowseDir={async () => {
+                    const dir = await onBrowseDir(s.export.customDir);
+                    if (dir) updateSettings({ export: { customDir: dir } });
+                  }}
+                />
+              </Tabs.Panel>
+
+              <Tabs.Panel id="shortcuts" className="settings-panel">
+                {SHORTCUTS.map((g) => (
+                  <div key={g.group} className="shortcut-group">
+                    <h4>{t(g.group)}</h4>
+                    {g.items.map(([keys, label]) => (
+                      <div key={label} className="shortcut-row">
+                        <span>{t(label)}</span>
+                        <KeyCombo keys={keys} />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </Tabs.Panel>
+            </Tabs>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => {
+                resetSettings();
+                onResetDone();
+              }}
+            >
+              {t('settings.reset')}
+            </Button>
+            <Button slot="close" variant="primary">
+              {t('common.done')}
+            </Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
+  );
+};
