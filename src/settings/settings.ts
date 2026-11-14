@@ -39,6 +39,8 @@ export interface AppSettings {
   /** null = 首次启动，尚未选择语言 */
   language: Locale | null;
   theme: ThemeMode;
+  /** 用当前照片的模糊色彩作为窗口背景（画布区域始终保持中性灰） */
+  ambientBackground: boolean;
   openLastWorkspace: boolean;
   autoSaveEnabled: boolean;
   autoSaveInterval: number; // 秒
@@ -74,6 +76,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
 export const DEFAULT_SETTINGS: AppSettings = {
   language: null,
   theme: 'dark',
+  ambientBackground: true,
   openLastWorkspace: true,
   autoSaveEnabled: true,
   autoSaveInterval: 60,
@@ -101,6 +104,7 @@ export function sanitizeSettings(input: any): AppSettings {
   return {
     language: s.language === null || s.language === undefined ? null : pick(s.language, ['en', 'zh', 'ja'] as const, 'en'),
     theme: pick(s.theme, ['dark', 'light', 'system'] as const, DEFAULT_SETTINGS.theme),
+    ambientBackground: bool(s.ambientBackground, true),
     openLastWorkspace: bool(s.openLastWorkspace, true),
     autoSaveEnabled: bool(s.autoSaveEnabled, DEFAULT_SETTINGS.autoSaveEnabled),
     autoSaveInterval: num(s.autoSaveInterval, 5, 3600, DEFAULT_SETTINGS.autoSaveInterval),

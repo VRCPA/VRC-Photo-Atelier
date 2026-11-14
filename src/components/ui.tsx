@@ -157,7 +157,6 @@ export const PanelSection: React.FC<{
     <header className="panel-section-header">
       {onToggle ? (
         <button type="button" className="panel-section-toggle" aria-expanded={open} onClick={onToggle}>
-          <ChevronRight size={14} className="panel-chevron" />
           {icon}
           <span className="panel-section-title">{title}</span>
           {badge}
@@ -174,10 +173,25 @@ export const PanelSection: React.FC<{
         {onReset && (
           <IconButton icon={<RotateCcw size={13} />} label={resetLabel ?? 'Reset'} onPress={onReset} className="panel-reset-btn" />
         )}
+        {onToggle && (
+          <button type="button" className="panel-chevron-btn" tabIndex={-1} aria-hidden onClick={onToggle}>
+            <ChevronRight size={14} className="panel-chevron" />
+          </button>
+        )}
       </div>
     </header>
     {open && children && <div className={`panel-section-body ${bodyClassName}`}>{children}</div>}
   </section>
+);
+
+/**
+ * 环境背景：当前照片的缩略图经强模糊后铺满窗口，半透明面板透出它的色彩。
+ * 模糊在静态图层上只做一次，面板不使用 backdrop-filter，拖动滑块时不增加 GPU 开销。
+ */
+export const AmbientBackdrop: React.FC<{ src: string | null }> = ({ src }) => (
+  <div className="ambient-backdrop" aria-hidden>
+    {src && <img key={src} src={src} alt="" decoding="async" className="ambient-img" />}
+  </div>
 );
 
 /** 分区内的小标题 */

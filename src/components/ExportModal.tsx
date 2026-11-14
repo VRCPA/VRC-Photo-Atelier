@@ -47,7 +47,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const canExport = !(isDesktop && draft.location === 'custom' && !draft.customDir);
 
   return (
-    <Modal.Backdrop isOpen={open} onOpenChange={(v) => !v && onClose()}>
+    <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && onClose()}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog className="rps-modal export-modal">
           <Modal.CloseTrigger />

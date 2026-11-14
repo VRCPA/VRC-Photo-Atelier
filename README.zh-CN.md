@@ -1,0 +1,146 @@
+<div align="center">
+
+# Rom Photo Studio
+
+**采用线性光管线、在本机运行 AI 蒙版的 Windows 桌面修图软件**
+
+[English](README.md) · [日本語](README.ja.md) · 简体中文
+
+[下载](https://github.com/sukiromu52/Rom-Photo-Studio/releases) · [功能](#功能) · [从源码构建](#从源码构建) · [快捷键](#快捷键)
+
+</div>
+
+Rom Photo Studio（RPS）是一款参照 Lightroom 工作流的非破坏性修图软件：在图库里浏览和评分，在修改照片模块里调整，修改内容保存在原图旁边的附属文件里。所有图像处理都在 GPU 上以 32 位浮点运行，AI 模型也全部在本机运行，照片不会被上传。
+
+## 功能
+
+**调整**
+- **基本**：白平衡（带吸管）、曝光度、对比度、高光、阴影、白色色阶、黑色色阶、纹理、清晰度、去朦胧、鲜艳度、饱和度，以及自动调整
+- **色调曲线**：参数曲线，以及 RGB、红、绿、蓝的点曲线
+- **混色器**：八个颜色的色相、饱和度、明亮度
+- **颜色分级**：阴影、中间调、高光、全局色轮，以及混合与平衡
+- **细节**：锐化（数量、半径、细节、蒙版），明亮度与颜色降噪
+- **效果与镜头校正**：裁剪后暗角、颗粒、扭曲度、暗角校正、横向色差
+- **裁剪与几何**：比例预设、自由裁剪、拉直（在画面上拖动或用滑块）、90° 旋转与翻转
+
+**AI（本机运行）**
+- **蒙版**：一键选择主体、天空、背景；人物部件（面部与身体皮肤、头发、眉毛、眼白、虹膜、嘴唇、牙齿、衣服）；风景元素（天空、植被、水体、山地、建筑、地面）
+- 手动蒙版：画笔、线性渐变、径向渐变、颜色范围、亮度范围。组件可以添加、减去、交集组合，每个蒙版都可以单独设置色调曲线、混色器和颜色分级
+- **AI 人像精修**：基于导向滤波频率分离的磨皮、肤色统一、美白提亮、基于人脸关键点的瘦脸、亮眼、美牙
+
+**工作流**
+- **工作目录**：目录里的照片自动出现在图库中，导入的照片会复制到这个目录
+- **非破坏性**：修改、历史记录、快照、星级、旗标和颜色标签保存在照片旁的 `.rps` 文件里，下次打开自动载入
+- 可调浓度的预设（10 个内置和自定义预设）、快照、历史记录、修改前后对比、剪切警告
+- 复制粘贴参数，或同步到所有符合筛选条件的照片
+- **导出**：JPEG、PNG、WebP。可以设置导出文件夹、重名处理、文件命名、调整大小、水印和导出后操作，默认值保存在设置中
+- 按间隔**自动保存**，也可以在切换照片时保存
+- **界面**：英语、日语、简体中文；深色、浅色或跟随系统
+
+## 下载
+
+1. 在 [Releases](https://github.com/sukiromu52/Rom-Photo-Studio/releases) 下载最新的 `RPS-Setup-x.y.z.exe`。
+2. 运行安装程序。可以选择安装目录，并会创建桌面与开始菜单快捷方式。
+3. 启动 **Rom Photo Studio**，选择语言，然后选择或新建一个工作目录。
+
+安装包已内置全部 AI 模型，不需要联网，也不需要安装 Node.js。
+
+> 安装包没有数字签名，Windows SmartScreen 可能提示"Windows 已保护你的电脑"。点 **更多信息 → 仍要运行** 即可。
+
+**运行环境**
+- Windows 10 / 11（64 位）
+- 支持 WebGL 2 和浮点渲染目标（`EXT_color_buffer_float`）的显卡，近几年的显卡基本都支持
+- 对大尺寸照片使用 AI 蒙版时，建议 8 GB 以上内存
+
+**支持的文件**：JPEG、PNG、WebP、AVIF、BMP、GIF。相机 RAW 文件（ARW、CR2、CR3、NEF、DNG、ORF、RW2、PEF、RAF、SRW）会编辑文件内嵌的全尺寸 JPEG 预览，不对传感器原始数据做去马赛克。
+
+## 从源码构建
+
+需要 Windows 10 / 11 和 **Node.js 18+**（推荐 22 LTS）。
+
+```bash
+npm install          # 安装依赖
+npm run fetch-assets # 下载 AI 模型并复制 wasm 运行时（约 277 MB，只需一次）
+npm run app          # 构建并运行桌面版
+```
+
+也可以直接双击 `一键启动.bat`，它会依次检查依赖、下载资源、构建并启动。
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 网页调试版 http://localhost:5173，用于界面开发。工作目录、保存和导出到文件夹仅桌面版可用 |
+| `npm run app` | 构建后以 Electron 运行 |
+| `npm run pack` | 只打包不生成安装程序：`release/win-unpacked/RPS.exe` |
+| `npm run dist` | 生成 NSIS 安装包：`release/RPS-Setup-x.y.z.exe` |
+| `npm run check-assets` | 只校验不下载，缺文件时退出码为 1 |
+
+### AI 资源
+
+`public/models/`、`public/ort/`、`public/mediapipe/` 不在仓库里：
+
+- 模型共约 277 MB，其中 `rmbg-1.4-fp32.onnx` 单文件 168 MB，超过 GitHub 单文件 100 MB 的限制。
+- wasm 运行时与 `node_modules` 中的文件逐字节相同。
+
+`npm run fetch-assets` 会依据 `scripts/assets.manifest.json` 重建这些目录：wasm 从 `node_modules` 复制，模型从固定 commit 的 URL 下载并校验 SHA-256。运行 `node scripts/fetch-assets.mjs --force` 可全部重新下载。
+
+| 文件 | 用途 | 来源 |
+| --- | --- | --- |
+| `rmbg-1.4-fp32.onnx` | 主体与背景 | [briaai/RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) |
+| `face-parsing-quant.onnx` | 人脸部件（19 类） | [jonathandinu/face-parsing](https://huggingface.co/jonathandinu/face-parsing) |
+| `segformer-b0-ade-quant.onnx` | 天空与风景（ADE20K） | [Xenova/segformer-b0-finetuned-ade-512-512](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512) |
+| `selfie_multiclass_256x256.tflite` | 人物、头发、皮肤、衣服 | MediaPipe 官方模型仓库 |
+| `face_landmarker.task` | 人脸关键点（虹膜、瘦脸） | MediaPipe 官方模型仓库 |
+
+升级 `onnxruntime-web` 或 `@mediapipe/tasks-vision` 后，脚本会提示清单里哪些 SHA-256 已过期，按提示更新 `scripts/assets.manifest.json` 即可。
+
+## 快捷键
+
+| 操作 | 按键 | 操作 | 按键 |
+| --- | --- | --- | --- |
+| 图库 / 修改照片 | `G` / `D` | 裁剪工具 | `R` |
+| 保存照片 / 保存全部 | `Ctrl+S` / `Ctrl+Shift+S` | 蒙版工具 | `M` |
+| 导入 | `Ctrl+Shift+I` | 蒙版叠加 | `O` |
+| 导出 | `Ctrl+Shift+E` | 白平衡选择器 | `W` |
+| 设置 | `Ctrl+,` | 画笔大小 | `[` / `]` |
+| 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Y` | 查看原片（按住） | `\` |
+| 复制 / 粘贴参数 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | 修改前后对比 | `Y` |
+| 放大 / 缩小 / 适合窗口 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | 剪切警告 | `J` |
+| 切换 1:1 | `Z` | 星级 | `0`–`5` |
+| 抓手平移（按住） | `Space` | 留用 / 排除 / 取消旗标 | `P` / `X` / `U` |
+
+## 实现方式
+
+- **引擎**：WebGL 2，使用 RGBA16F/32F 渲染目标。调整在线性光下进行，清晰度、去朦胧、磨皮等保边处理使用导向滤波。预览只渲染视口内可见的部分，导出则分块渲染完整分辨率。
+- **AI**：ONNX Runtime Web（Worker 中的多线程 WASM）与 MediaPipe Tasks Vision。Electron 窗口开启了跨源隔离，以便使用 WASM 多线程。
+- **桌面端**：Electron，开启上下文隔离和渲染进程沙箱。页面只能通过一个精简的 preload API 访问文件系统，访问范围限于当前工作目录和你选择的导出文件夹。
+- **界面**：React 19、[HeroUI v3](https://github.com/heroui-inc/heroui)、Tailwind CSS v4
+
+```
+electron/          主进程、preload API、原生对话框文本
+src/engine/        WebGL 管线、着色器、几何变换、图像载入
+src/ai/            分割模型与 ONNX Worker
+src/components/    面板、对话框、通用界面组件
+src/i18n/          en / ja / zh 词典
+src/settings/      软件设置（语言、外观、保存、默认导出）
+scripts/           资源清单与下载脚本
+```
+
+## 常见问题
+
+**下载模型时报证书错误或 `fetch failed`**
+本机装有 HTTPS 拦截（企业代理、杀毒软件）时，Node 会拒绝其证书。脚本会自动改用系统 `curl`；若仍失败，可将 `NODE_EXTRA_CA_CERTS` 设为系统根证书，或在 Node 22.15+ 上运行：
+
+```bash
+set NODE_OPTIONS=--use-system-ca
+npm run fetch-assets
+```
+
+**打包后打开是白屏，或 AI 功能不可用**
+多半是 `public/models` 缺失。运行 `npm run fetch-assets` 后重新 `npm run pack`。
+
+**`git status` 里看不到 `public/models`**
+这是预期的，见上面的 [AI 资源](#ai-资源)。
+
+## 第三方模型许可
+
+RMBG-1.4 为非商业许可，SegFormer 与 face-parsing 权重各自遵循其仓库声明的许可，MediaPipe 模型为 Apache-2.0。若要将本项目用于商业用途或商业分发，请先逐一确认这些模型的许可条款。

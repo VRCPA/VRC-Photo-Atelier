@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Chip, Input } from '@heroui/react';
+import { Button, Input } from '@heroui/react';
 import { BookmarkPlus, Clock, History, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { HistoryEntry, PresetItem, SnapshotItem } from '../types/editor';
 import { presetDesc, presetName } from '../constants/defaults';
@@ -140,16 +140,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               className={`preset-card ${preset.id === activePresetId ? 'is-selected' : ''}`}
               aria-pressed={preset.id === activePresetId}
               onClick={() => onApplyPreset(preset)}
+              title={preset.category === 'custom' ? undefined : presetDesc(preset)}
             >
-              <div className="preset-card-top">
-                <span className="preset-name">{presetName(preset)}</span>
-                {preset.badge && (
-                  <Chip size="sm" variant="soft" color="accent" className="preset-badge">
-                    {preset.badge}
-                  </Chip>
-                )}
-              </div>
-              <div className="preset-desc">{preset.category === 'custom' ? t('preset.userDesc') : presetDesc(preset)}</div>
+              <span className="preset-name">{presetName(preset)}</span>
+              <span className="preset-desc">{preset.category === 'custom' ? t('preset.userDesc') : presetDesc(preset)}</span>
             </button>
           ))}
         </div>

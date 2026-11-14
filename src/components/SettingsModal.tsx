@@ -100,7 +100,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
   const fmtInterval = (n: number) => (n < 60 ? t('settings.sec', { n }) : t('settings.min', { n: n / 60 }));
 
   return (
-    <Modal.Backdrop isOpen={open} onOpenChange={(v) => !v && onClose()}>
+    <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && onClose()}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog className="rps-modal settings-modal">
           <Modal.CloseTrigger />
@@ -139,6 +139,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
               </Tabs.ListContainer>
 
               <Tabs.Panel id="general" className="settings-panel">
+                <h4 className="settings-group-title">{t('settings.groupInterface')}</h4>
+                <div className="settings-group">
                 <SettingRow label={t('settings.language')} description={t('settings.languageDesc')}>
                   <SelectField<Locale>
                     ariaLabel={t('settings.language')}
@@ -161,6 +163,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     ]}
                   />
                 </SettingRow>
+                <SettingRow label={t('settings.ambient')} description={t('settings.ambientDesc')}>
+                  <Toggle
+                    ariaLabel={t('settings.ambient')}
+                    isSelected={s.ambientBackground}
+                    onChange={(ambientBackground) => updateSettings({ ambientBackground })}
+                  />
+                </SettingRow>
+                </div>
+                <h4 className="settings-group-title">{t('settings.groupStartup')}</h4>
+                <div className="settings-group">
                 <SettingRow
                   label={t('settings.openLast')}
                   description={isDesktop ? t('settings.openLastDesc') : t('settings.desktopOnly')}
@@ -173,10 +185,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     onChange={(openLastWorkspace) => updateSettings({ openLastWorkspace })}
                   />
                 </SettingRow>
+                </div>
               </Tabs.Panel>
 
               <Tabs.Panel id="saving" className="settings-panel">
                 {!isDesktop && <p className="form-hint">{t('settings.desktopOnly')}</p>}
+                <h4 className="settings-group-title">{t('settings.groupAutoSave')}</h4>
+                <div className="settings-group">
                 <SettingRow
                   label={t('settings.autoSave')}
                   description={t('settings.autoSaveDesc', { ext: SIDECAR_EXT })}
@@ -199,6 +214,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     className="setting-select"
                   />
                 </SettingRow>
+                </div>
+                <h4 className="settings-group-title">{t('settings.groupFiles')}</h4>
+                <div className="settings-group">
                 <SettingRow label={t('settings.saveOnSwitch')} description={t('settings.saveOnSwitchDesc')} disabled={!isDesktop}>
                   <Toggle
                     ariaLabel={t('settings.saveOnSwitch')}
@@ -221,6 +239,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     className="setting-select"
                   />
                 </SettingRow>
+                </div>
               </Tabs.Panel>
 
               <Tabs.Panel id="export" className="settings-panel">
@@ -239,15 +258,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
 
               <Tabs.Panel id="shortcuts" className="settings-panel">
                 {SHORTCUTS.map((g) => (
-                  <div key={g.group} className="shortcut-group">
-                    <h4>{t(g.group)}</h4>
-                    {g.items.map(([keys, label]) => (
-                      <div key={label} className="shortcut-row">
-                        <span>{t(label)}</span>
-                        <KeyCombo keys={keys} />
-                      </div>
-                    ))}
-                  </div>
+                  <React.Fragment key={g.group}>
+                    <h4 className="settings-group-title">{t(g.group)}</h4>
+                    <div className="settings-group">
+                      {g.items.map(([keys, label]) => (
+                        <div key={label} className="shortcut-row">
+                          <span>{t(label)}</span>
+                          <KeyCombo keys={keys} />
+                        </div>
+                      ))}
+                    </div>
+                  </React.Fragment>
                 ))}
               </Tabs.Panel>
             </Tabs>

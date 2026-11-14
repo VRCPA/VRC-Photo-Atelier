@@ -52,8 +52,8 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
   return (
     <div className="export-form">
       {isDesktop && (
-        <fieldset className="form-section">
-          <legend>{t('export.location')}</legend>
+        <section className="form-section">
+          <h4 className="form-section-title">{t('export.location')}</h4>
           <RadioGroup
             aria-label={t('export.location')}
             value={s.location}
@@ -119,11 +119,11 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
               {targetDir}
             </div>
           )}
-        </fieldset>
+        </section>
       )}
 
-      <fieldset className="form-section">
-        <legend>{t('export.naming')}</legend>
+      <section className="form-section">
+        <h4 className="form-section-title">{t('export.naming')}</h4>
         <div className="form-grid">
           <SelectField
             label={t('export.naming')}
@@ -151,10 +151,10 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
           )}
         </div>
         <div className="form-hint mono">{t('export.example', { name: buildExportName(s, sampleName) })}</div>
-      </fieldset>
+      </section>
 
-      <fieldset className="form-section">
-        <legend>{t('export.fileSettings')}</legend>
+      <section className="form-section">
+        <h4 className="form-section-title">{t('export.fileSettings')}</h4>
         <div className="form-grid">
           <SelectField
             label={t('export.format')}
@@ -171,10 +171,10 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
         {s.format !== 'png' && (
           <ProSlider label={t('export.quality')} value={s.quality} min={1} max={100} defaultValue={92} onChange={(quality) => onChange({ quality })} />
         )}
-      </fieldset>
+      </section>
 
-      <fieldset className="form-section">
-        <legend>{t('export.sizing')}</legend>
+      <section className="form-section">
+        <h4 className="form-section-title">{t('export.sizing')}</h4>
         <div className="form-grid">
           <div className="form-inline">
             <Toggle isSelected={s.resizeEnabled} onChange={(resizeEnabled) => onChange({ resizeEnabled })} label={t('export.resize')} />
@@ -209,10 +209,10 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
             />
           </div>
         </div>
-      </fieldset>
+      </section>
 
-      <fieldset className="form-section">
-        <legend>{t('export.watermark')}</legend>
+      <section className="form-section">
+        <h4 className="form-section-title">{t('export.watermark')}</h4>
         <div className="form-grid">
           <div className="form-inline">
             <Toggle isSelected={s.watermarkEnabled} onChange={(watermarkEnabled) => onChange({ watermarkEnabled })} label={t('export.watermarkOn')} />
@@ -259,11 +259,11 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
             />
           </>
         )}
-      </fieldset>
+      </section>
 
       {isDesktop && (
-        <fieldset className="form-section">
-          <legend>{t('export.post')}</legend>
+        <section className="form-section">
+          <h4 className="form-section-title">{t('export.post')}</h4>
           <div className="form-grid">
             <SelectField
               label={t('export.after')}
@@ -275,7 +275,7 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
               ]}
             />
           </div>
-        </fieldset>
+        </section>
       )}
     </div>
   );

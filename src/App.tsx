@@ -50,7 +50,7 @@ import { RightDevelopDock } from './components/RightDevelopDock';
 import { Filmstrip } from './components/Filmstrip';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
-import { IconButton, Tip } from './components/ui';
+import { AmbientBackdrop, IconButton, Tip } from './components/ui';
 import type { AiStatus, BrushSettings } from './components/MaskingPanel';
 import { t, timeString, useT } from './i18n';
 import { ExportSettings, getSettings, updateSettings, useSettings } from './settings/settings';
@@ -1538,7 +1538,7 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className="rps-shell"
+      className={`rps-shell is-${moduleMode}`}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -1560,6 +1560,8 @@ export const App: React.FC = () => {
         style={{ display: 'none' }}
         onChange={(e) => handleImportPresetFile(e.target.files?.[0])}
       />
+
+      <AmbientBackdrop src={settings.ambientBackground && hasPhoto ? currentPhoto.thumbUrl ?? currentPhoto.url : null} />
 
       <header className="topbar">
         <div className="topbar-brand">
@@ -1591,20 +1593,18 @@ export const App: React.FC = () => {
               <Tabs.Tab id="library">
                 <Grid size={14} />
                 {t('top.library')}
-                <kbd className="tab-kbd">G</kbd>
                 <Tabs.Indicator />
               </Tabs.Tab>
               <Tabs.Tab id="develop">
                 <Sliders size={14} />
                 {t('top.develop')}
-                <kbd className="tab-kbd">D</kbd>
                 <Tabs.Indicator />
               </Tabs.Tab>
             </Tabs.List>
           </Tabs.ListContainer>
         </Tabs>
 
-        <div className="topbar-center">
+        <div className="topbar-center toolbar-pill">
           <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
           <IconButton
             icon={<Redo2 size={15} />}
@@ -1683,13 +1683,13 @@ export const App: React.FC = () => {
           <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}`}>
             <Button
               size="sm"
-              variant={currentDirty ? 'primary' : 'secondary'}
+              variant="secondary"
               className={`save-btn ${currentDirty ? 'is-unsaved' : ''}`}
               onPress={handleSaveCurrent}
               isDisabled={!hasPhoto}
             >
               <Save size={14} />
-              {currentDirty ? `${t('top.save')} •` : t('top.saved')}
+              {currentDirty ? t('top.save') : t('top.saved')}
             </Button>
           </Tip>
           <IconButton

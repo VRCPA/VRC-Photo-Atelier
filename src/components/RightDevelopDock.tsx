@@ -58,7 +58,6 @@ const ASPECTS: Array<CropSettings['aspectRatio']> = ['original', 'free', '1:1', 
 
 const WB_TEMP = 'linear-gradient(to right, #3b6fd8, #8b95a5, #e0a030)';
 const WB_TINT = 'linear-gradient(to right, #2fb36e, #8b95a5, #d84a9a)';
-const PORTRAIT = '#f472b6';
 
 export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   photo,
@@ -331,13 +330,13 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 })
               }
             >
-              {S('skinSmooth', 'portrait.skinSmooth', 0, 100, { accentColor: PORTRAIT })}
-              {S('skinUnify', 'portrait.skinUnify', 0, 100, { accentColor: PORTRAIT })}
-              {S('skinWhiten', 'portrait.skinWhiten', 0, 100, { accentColor: PORTRAIT })}
-              {S('skinRuddy', 'portrait.skinRuddy', -50, 50, { accentColor: PORTRAIT })}
-              {S('faceSlim', 'portrait.faceSlim', 0, 100, { accentColor: PORTRAIT })}
-              {S('eyeBrighten', 'portrait.eyeBrighten', 0, 100, { accentColor: PORTRAIT })}
-              {S('teethWhiten', 'portrait.teethWhiten', 0, 100, { accentColor: PORTRAIT })}
+              {S('skinSmooth', 'portrait.skinSmooth', 0, 100)}
+              {S('skinUnify', 'portrait.skinUnify', 0, 100)}
+              {S('skinWhiten', 'portrait.skinWhiten', 0, 100)}
+              {S('skinRuddy', 'portrait.skinRuddy', -50, 50)}
+              {S('faceSlim', 'portrait.faceSlim', 0, 100)}
+              {S('eyeBrighten', 'portrait.eyeBrighten', 0, 100)}
+              {S('teethWhiten', 'portrait.teethWhiten', 0, 100)}
             </PanelSection>
 
             <PanelSection

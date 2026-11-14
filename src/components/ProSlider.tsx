@@ -43,6 +43,9 @@ export const ProSlider: React.FC<ProSliderProps> = ({
     el.style.setProperty('--control-value', String(value));
   }, [min, max, value]);
 
+  // 双向参数（如 -100..100）从 0 处开始填充，与 Lightroom / 照片 App 一致
+  const zero = min < 0 && max > 0 ? ((0 - min) / (max - min)) * 100 : 0;
+
   const handleReset = () => {
     if (value !== defaultValue) {
       onChange(defaultValue);
@@ -76,7 +79,7 @@ export const ProSlider: React.FC<ProSliderProps> = ({
           ref={inputRef}
           id={id}
           type="range"
-          className={`pro-range-input ${trackGradient ? 'has-custom-gradient' : ''}`}
+          className={`pro-range-input ${trackGradient ? 'has-custom-gradient' : ''} ${zero > 0 ? 'is-bipolar' : ''}`}
           min={min}
           max={max}
           step={step}
@@ -87,6 +90,7 @@ export const ProSlider: React.FC<ProSliderProps> = ({
               '--attr-min': min,
               '--attr-max': max,
               '--control-value': value,
+              '--zero': `${zero}%`,
               ...(trackGradient ? { '--custom-track-bg': trackGradient } : {}),
               ...(accentColor ? { '--slider-fill-color': accentColor } : {}),
             } as React.CSSProperties
