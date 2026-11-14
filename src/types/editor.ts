@@ -114,7 +114,9 @@ export type MaskComponentType =
   | 'brush'
   | 'ai'
   | 'colorRange'
-  | 'lumRange';
+  | 'lumRange'
+  /** 组合形状：内嵌另一个蒙版的全部组件（由蒙版并集 / 交集 / 差集生成） */
+  | 'group';
 
 export type MaskCombineMode = 'add' | 'subtract' | 'intersect';
 
@@ -148,6 +150,10 @@ export interface MaskComponent {
   lumMin?: number;
   lumMax?: number;
   lumFeather?: number; // 0..1
+  // group：子组件按自身的模式依次合成；inverted 对应来源蒙版的反相
+  children?: MaskComponent[];
+  /** group：来源蒙版的名称 */
+  groupName?: string;
 }
 
 export interface MaskLayer {
@@ -166,6 +172,15 @@ export interface MaskLayer {
 }
 
 export type MaskEffect = 'holyLight' | 'mosaic';
+
+/** 复制的蒙版参数（不含形状 / 组件、反相、名称） */
+export interface MaskSettingsClip {
+  sourceName: string;
+  adjustments: LocalAdjustments;
+  amount: number;
+  effect?: MaskEffect;
+  effectAmount?: number;
+}
 
 /** X 多图分割：每张图的比例。auto = 保持裁剪框高度，只按宽度等分 */
 export type XPanelRatio = 'auto' | '3:4' | '4:5' | '1:1' | '20:17' | '9:16';

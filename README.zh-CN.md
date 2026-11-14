@@ -141,6 +141,20 @@ npm run fetch-assets
 **`git status` 里看不到 `public/models`**
 这是预期的，见上面的 [AI 资源](#ai-资源)。
 
-## 第三方模型许可
+## 许可证
 
-RMBG-1.4 为非商业许可，SegFormer 与 face-parsing 权重各自遵循其仓库声明的许可，MediaPipe 模型为 Apache-2.0。若要将本项目用于商业用途或商业分发，请先逐一确认这些模型的许可条款。
+Rom Photo Studio 的源代码采用 [GNU 通用公共许可证 v3.0 或更高版本](LICENSE)。
+
+AI 模型是独立的作品，各自遵循自己的许可证。**其中几个模型只允许非商业使用**，本项目代码的 GPL 不会让你获得商用这些模型的权利：
+
+| 模型 | 用途 | 许可证 |
+|---|---|---|
+| [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | 主体 / 背景 | 仅限非商业 |
+| [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | 天空 / 风景 | 仅限非商业（研究或评估） |
+| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 面部部件 | 仅限非商业（基于 NVIDIA 模型，使用 CelebAMask-HQ 数据） |
+| MediaPipe Face Landmarker、Selfie Multiclass | 人脸关键点、人物部件 | Apache-2.0 |
+
+如果把本项目 fork 后用于商业用途，请替换这些模型，或向各自的权利人取得商业授权。完整条款和打包库的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [`licenses/`](licenses)。安装包也会把它们以 `THIRD_PARTY_NOTICES.txt` 放在软件目录里。
+
+Adobe 和 Lightroom 是 Adobe Inc. 的商标，VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。Rom Photo Studio 是独立的个人项目，与这些公司没有关联，也未获得它们的认可。
+

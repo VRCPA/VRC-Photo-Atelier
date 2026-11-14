@@ -141,6 +141,20 @@ npm run fetch-assets
 **`git status` に `public/models` が表示されない**
 想定どおりの動作です。[AI アセット](#ai-アセット)を参照してください。
 
-## サードパーティモデルのライセンス
+## ライセンス
 
-RMBG-1.4 は非商用ライセンスで公開されています。SegFormer と face-parsing の重みはそれぞれのリポジトリに記載されたライセンスに従い、MediaPipe のモデルは Apache-2.0 です。このプロジェクトを商用で使用・配布する前に、各モデルの条件を確認してください。
+Rom Photo Studio のソースコードは [GNU General Public License v3.0 以降](LICENSE)で公開しています。
+
+AI モデルは別の著作物で、それぞれのライセンスに従います。**いくつかのモデルは非商用利用に限られます。** このコードの GPL は、それらのモデルを商用で使う権利を与えるものではありません。
+
+| モデル | 用途 | ライセンス |
+|---|---|---|
+| [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | 被写体 / 背景 | 非商用のみ |
+| [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | 空 / 風景 | 非商用のみ（研究・評価目的） |
+| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 顔のパーツ | 非商用のみ（NVIDIA のベースモデル、CelebAMask-HQ データ） |
+| MediaPipe Face Landmarker、Selfie Multiclass | 顔のランドマーク、人物のパーツ | Apache-2.0 |
+
+このプロジェクトをフォークして商用で使う場合は、これらのモデルを置き換えるか、各権利者から商用ライセンスを取得してください。条件の全文と同梱ライブラリのライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と [`licenses/`](licenses) にあります。インストーラーにも、アプリのフォルダに `THIRD_PARTY_NOTICES.txt` として同梱しています。
+
+Adobe と Lightroom は Adobe Inc. の商標です。VRChat は VRChat Inc. の商標です。X は X Corp. の商標です。Rom Photo Studio は個人の独立したプロジェクトで、これらの企業とは関係がなく、承認も受けていません。
+

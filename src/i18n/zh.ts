@@ -685,4 +685,23 @@ export const zh: Dict = {
   'hist.autoVrc': '自动调整（VRChat）',
   'crop.xAuto': '保持高度',
   'crop.xAutoHint': '保持裁剪框的高度不变，只按宽度等分。张数越多，每张越窄。',
+  // ---------- 蒙版复制 ----------
+  'mask.copySettings': '复制蒙版参数',
+  'mask.pasteSettings': '粘贴蒙版参数',
+  'mask.pasteSettingsFrom': '粘贴「{name}」的参数',
+  'mask.duplicate': '复制为新蒙版',
+  'mask.copyName': '{name} 副本',
+  'mask.settingsCopied': '已复制「{name}」的参数（不含蒙版形状）',
+  'mask.hist.paste': '粘贴蒙版参数到 {name}',
+  'mask.hist.duplicate': '复制 {name}',
+  // ---------- 蒙版形状组合 ----------
+  'mask.group': '组合形状',
+  'mask.combine': '与其他蒙版组合',
+  'mask.combineTitle': '将「{name}」与以下蒙版组合',
+  'mask.op.union': '并集',
+  'mask.op.intersect': '交集',
+  'mask.op.subtract': '差集',
+  'mask.combineHint': '只组合形状，生成一个参数为默认值的新蒙版，原蒙版保持不变。',
+  'mask.groupHint': '从「{name}」复制的形状，这里可以反相或删除。要改形状，请编辑原蒙版后重新组合。',
+  'mask.hist.combine': '组合蒙版：{name}',
 };

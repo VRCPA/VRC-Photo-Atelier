@@ -28,6 +28,7 @@ import {
   DevelopParams,
   MaskComponent,
   MaskLayer,
+  MaskSettingsClip,
   PhotoItem,
   PresetItem,
   SnapshotItem,
@@ -96,7 +97,12 @@ function maskNeedsAi(masks: MaskLayer[]): AiMaskKind[] {
   const out = new Set<AiMaskKind>();
   masks.forEach((m) => {
     if (!m.enabled) return;
-    m.components.forEach((c) => c.type === 'ai' && c.aiKind && out.add(c.aiKind));
+    const walk = (list: MaskComponent[]) =>
+      list.forEach((c) => {
+        if (c.type === 'ai' && c.aiKind) out.add(c.aiKind);
+        if (c.children) walk(c.children);
+      });
+    walk(m.components);
   });
   return [...out];
 }
@@ -179,6 +185,7 @@ export const App: React.FC = () => {
   const [flagFilter, setFlagFilter] = useState<'all' | 'picked' | 'rejected'>('all');
   const [colorFilter, setColorFilter] = useState<ColorLabel | 'all'>('all');
   const [copiedParams, setCopiedParams] = useState<DevelopParams | null>(null);
+  const [maskClip, setMaskClip] = useState<MaskSettingsClip | null>(null);
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportForX, setExportForX] = useState(false);
@@ -2217,6 +2224,11 @@ export const App: React.FC = () => {
             },
             samplingColor,
             onToggleSamplingColor: setSamplingColor,
+            maskClip,
+            onCopyMaskSettings: (clip: MaskSettingsClip) => {
+              setMaskClip(clip);
+              showToast(t('mask.settingsCopied', { name: clip.sourceName }));
+            },
           }}
           portraitAiStatus={PORTRAIT_KINDS.map((k) => photoAiStatus[k]).includes('loading') ? 'loading' : photoAiStatus.faceSkin === 'ready' ? 'ready' : photoAiStatus.faceSkin === 'empty' ? 'empty' : 'idle'}
         />

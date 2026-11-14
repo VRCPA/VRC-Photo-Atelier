@@ -1000,6 +1000,7 @@ export class WebGLPhotoEngine {
   private componentTexture(comp: MaskComponent): Tex | null {
     const gl = this.gl;
     if (comp.type === 'ai') return comp.aiKind ? this.aiRefined.get(comp.aiKind) ?? null : null;
+    if (comp.type === 'group') return this.compTex.get(comp.id)?.tex ?? null;
     if (comp.type !== 'brush') return null;
     const key = `${versionOf(comp.strokes)}`;
     let e = this.compTex.get(comp.id);
@@ -1015,15 +1016,90 @@ export class WebGLPhotoEngine {
     return e.tex;
   }
 
+  private compSignature(list: MaskComponent[]): string {
+    return list
+      .map((c) => {
+        const ai = c.type === 'ai' && c.aiKind ? `@${this.aiVersion.get(c.aiKind) ?? 0}` : '';
+        const sub = c.type === 'group' ? `[${this.compSignature(c.children ?? [])}]` : '';
+        return `${c.id}:${versionOf(c)}${ai}${sub}`;
+      })
+      .join(',');
+  }
+
   private maskSignature(m: MaskLayer): string {
-    return (
-      `${m.inverted ? 1 : 0}|` +
-      m.components
-        .map((c) => {
-          const ai = c.type === 'ai' && c.aiKind ? `@${this.aiVersion.get(c.aiKind) ?? 0}` : '';
-          return `${c.id}:${versionOf(c)}${ai}`;
-        })
-        .join(',')
+    return `${m.inverted ? 1 : 0}|` + this.compSignature(m.components);
+  }
+
+  /** 组合形状：先把子组件合成到独立纹理（必须在外层合成开始前完成，因为会占用 ping/pong） */
+  private prepareGroups(list: MaskComponent[]) {
+    const gl = this.gl;
+    for (const c of list) {
+      if (c.type !== 'group') continue;
+      const children = c.children ?? [];
+      const key = this.compSignature(children);
+      let e = this.compTex.get(c.id);
+      if (e && e.key === key) continue;
+      if (!e) {
+        e = { tex: this.makeTex(this.maskW, this.maskH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR), key: '' };
+        this.compTex.set(c.id, e);
+      }
+      this.foldComponents(children, false, [e.tex]);
+      e.key = key;
+    }
+  }
+
+  /** 按组件顺序合成蒙版，结果写入 targets 或纹理数组的某一层 */
+  private foldComponents(list: MaskComponent[], inverted: boolean, targets: Tex[] | null, layer?: { tex: WebGLTexture; layer: number }) {
+    const gl = this.gl;
+    const p = this.progs.mask;
+    const srcLod = Math.max(0, Math.log2(this.imageWidth / this.maskW) + 0.5);
+    this.prepareGroups(list);
+    let cur = this.ping!;
+    let other = this.pong!;
+    this.pass(p, [cur], this.maskW, this.maskH, () => {
+      this.bindTex(p, 'u_prev', this.dummy2D.tex, 0);
+      gl.uniform1i(p.loc('u_type'), 99);
+      gl.uniform1i(p.loc('u_inv'), 0);
+    });
+    list.forEach((c, ci) => {
+      const ctex = this.componentTexture(c);
+      const typeNum =
+        c.type === 'linear' ? 0 : c.type === 'radial' ? 1 : c.type === 'colorRange' ? 3 : c.type === 'lumRange' ? 4 : 2;
+      this.pass(p, [other], this.maskW, this.maskH, () => {
+        this.bindTex(p, 'u_prev', cur.tex, 0);
+        this.bindTex(p, 'u_compTex', (ctex ?? this.dummy2D).tex, 1);
+        this.bindTex(p, 'u_src', this.srcTex!.tex, 2);
+        gl.uniform2f(p.loc('u_srcSize'), this.maskW, this.maskH);
+        gl.uniform1f(p.loc('u_srcLod'), srcLod);
+        gl.uniform1i(p.loc('u_type'), typeNum);
+        gl.uniform1i(p.loc('u_mode'), c.mode === 'add' ? 0 : c.mode === 'subtract' ? 1 : 2);
+        gl.uniform1i(p.loc('u_first'), ci === 0 ? 1 : 0);
+        gl.uniform1i(p.loc('u_inv'), c.inverted ? 1 : 0);
+        if (c.type === 'linear') gl.uniform4f(p.loc('u_g0'), c.x1, c.y1, c.x2, c.y2);
+        else gl.uniform4f(p.loc('u_g0'), c.cx, c.cy, c.rx, c.ry);
+        gl.uniform4f(p.loc('u_g1'), ((c.angle ?? 0) * Math.PI) / 180, (c.feather ?? 50) / 100, 0, 0);
+        const samples = new Float32Array(15);
+        (c.samples ?? []).slice(0, 5).forEach((s, i) => {
+          samples.set(linearToOklab(srgbToLinear(s.r), srgbToLinear(s.g), srgbToLinear(s.b)), i * 3);
+        });
+        gl.uniform3fv(p.loc('u_samples'), samples);
+        gl.uniform1i(p.loc('u_sampleCount'), Math.min(5, c.samples?.length ?? 0));
+        gl.uniform1f(p.loc('u_tol'), 0.03 + ((c.refine ?? 40) / 100) * 0.3);
+        gl.uniform3f(p.loc('u_lum'), c.lumMin ?? 0.5, c.lumMax ?? 1, Math.max(0.002, c.lumFeather ?? 0.15));
+      });
+      [cur, other] = [other, cur];
+    });
+    this.pass(
+      p,
+      targets,
+      this.maskW,
+      this.maskH,
+      () => {
+        this.bindTex(p, 'u_prev', cur.tex, 0);
+        gl.uniform1i(p.loc('u_type'), 99);
+        gl.uniform1i(p.loc('u_inv'), inverted ? 1 : 0);
+      },
+      layer ? { layer } : {}
     );
   }
 
@@ -1042,58 +1118,10 @@ export class WebGLPhotoEngine {
       this.maskLayers = layers;
       this.maskSigs = [];
     }
-    const p = this.progs.mask;
-    const srcLod = Math.max(0, Math.log2(this.imageWidth / this.maskW) + 0.5);
     list.forEach((m, li) => {
       const sig = this.maskSignature(m);
       if (this.maskSigs[li] === sig) return;
-      let cur = this.ping!;
-      let other = this.pong!;
-      this.pass(p, [cur], this.maskW, this.maskH, () => {
-        this.bindTex(p, 'u_prev', this.dummy2D.tex, 0);
-        gl.uniform1i(p.loc('u_type'), 99);
-        gl.uniform1i(p.loc('u_inv'), 0);
-      });
-      m.components.forEach((c, ci) => {
-        const ctex = this.componentTexture(c);
-        const typeNum =
-          c.type === 'linear' ? 0 : c.type === 'radial' ? 1 : c.type === 'colorRange' ? 3 : c.type === 'lumRange' ? 4 : 2;
-        this.pass(p, [other], this.maskW, this.maskH, () => {
-          this.bindTex(p, 'u_prev', cur.tex, 0);
-          this.bindTex(p, 'u_compTex', (ctex ?? this.dummy2D).tex, 1);
-          this.bindTex(p, 'u_src', this.srcTex!.tex, 2);
-          gl.uniform2f(p.loc('u_srcSize'), this.maskW, this.maskH);
-          gl.uniform1f(p.loc('u_srcLod'), srcLod);
-          gl.uniform1i(p.loc('u_type'), typeNum);
-          gl.uniform1i(p.loc('u_mode'), c.mode === 'add' ? 0 : c.mode === 'subtract' ? 1 : 2);
-          gl.uniform1i(p.loc('u_first'), ci === 0 ? 1 : 0);
-          gl.uniform1i(p.loc('u_inv'), c.inverted ? 1 : 0);
-          if (c.type === 'linear') gl.uniform4f(p.loc('u_g0'), c.x1, c.y1, c.x2, c.y2);
-          else gl.uniform4f(p.loc('u_g0'), c.cx, c.cy, c.rx, c.ry);
-          gl.uniform4f(p.loc('u_g1'), ((c.angle ?? 0) * Math.PI) / 180, (c.feather ?? 50) / 100, 0, 0);
-          const samples = new Float32Array(15);
-          (c.samples ?? []).slice(0, 5).forEach((s, i) => {
-            samples.set(linearToOklab(srgbToLinear(s.r), srgbToLinear(s.g), srgbToLinear(s.b)), i * 3);
-          });
-          gl.uniform3fv(p.loc('u_samples'), samples);
-          gl.uniform1i(p.loc('u_sampleCount'), Math.min(5, c.samples?.length ?? 0));
-          gl.uniform1f(p.loc('u_tol'), 0.03 + ((c.refine ?? 40) / 100) * 0.3);
-          gl.uniform3f(p.loc('u_lum'), c.lumMin ?? 0.5, c.lumMax ?? 1, Math.max(0.002, c.lumFeather ?? 0.15));
-        });
-        [cur, other] = [other, cur];
-      });
-      this.pass(
-        p,
-        null,
-        this.maskW,
-        this.maskH,
-        () => {
-          this.bindTex(p, 'u_prev', cur.tex, 0);
-          gl.uniform1i(p.loc('u_type'), 99);
-          gl.uniform1i(p.loc('u_inv'), m.inverted ? 1 : 0);
-        },
-        { layer: { tex: this.maskArr!, layer: li } }
-      );
+      this.foldComponents(m.components, m.inverted, null, { tex: this.maskArr!, layer: li });
       this.maskSigs[li] = sig;
     });
     this.maskSigs.length = list.length;

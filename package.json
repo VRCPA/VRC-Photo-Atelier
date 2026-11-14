@@ -1,7 +1,7 @@
 {
   "name": "rom-photo-studio",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Rom Photo Studio (RPS) · 线性光 / 导向滤波 / AI 蒙版 修图工作台",
   "type": "module",
   "scripts": {
@@ -37,6 +37,7 @@
   "productName": "Rom Photo Studio",
   "main": "electron/main.cjs",
   "author": "Rom",
+  "license": "GPL-3.0-or-later",
   "build": {
     "appId": "local.rom.photostudio",
     "productName": "Rom Photo Studio",
@@ -50,6 +51,11 @@
       "electron/**/*",
       "build/icon.png",
       "package.json"
+    ],
+    "extraFiles": [
+      { "from": "LICENSE", "to": "LICENSE.txt" },
+      { "from": "dist/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" },
+      { "from": "licenses", "to": "licenses" }
     ],
     "asar": true,
     "asarUnpack": [

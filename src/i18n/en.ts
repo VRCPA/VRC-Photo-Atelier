@@ -686,6 +686,25 @@ export const en = {
   'hist.autoVrc': 'Auto (VRChat)',
   'crop.xAuto': 'Keep height',
   'crop.xAutoHint': 'Keeps the full height of the crop and splits only the width. More images make each one narrower.',
+  // ---------- 蒙版复制 ----------
+  'mask.copySettings': 'Copy mask settings',
+  'mask.pasteSettings': 'Paste mask settings',
+  'mask.pasteSettingsFrom': 'Paste settings from “{name}”',
+  'mask.duplicate': 'Duplicate mask',
+  'mask.copyName': '{name} copy',
+  'mask.settingsCopied': 'Copied the settings of “{name}” (shape not included)',
+  'mask.hist.paste': 'Paste mask settings to {name}',
+  'mask.hist.duplicate': 'Duplicate {name}',
+  // ---------- 蒙版形状组合 ----------
+  'mask.group': 'Combined shape',
+  'mask.combine': 'Combine with another mask',
+  'mask.combineTitle': 'Combine “{name}” with…',
+  'mask.op.union': 'Union',
+  'mask.op.intersect': 'Intersect',
+  'mask.op.subtract': 'Subtract',
+  'mask.combineHint': 'Only the shapes are combined. The result is a new mask with default settings; the original masks stay as they are.',
+  'mask.groupHint': 'Shape copied from “{name}”. You can invert or remove it here; to change the shape, edit the original mask and combine again.',
+  'mask.hist.combine': 'Combine masks: {name}',
 };
 
 export type DictKey = keyof typeof en;

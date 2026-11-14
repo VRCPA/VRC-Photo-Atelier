@@ -1,0 +1,97 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Plugin } from 'vite';
+
+/**
+ * 生成 dist/THIRD_PARTY_NOTICES.txt：
+ * 本项目的第三方声明（THIRD_PARTY_NOTICES.md + licenses/）+ 实际打进包里的 npm 包及其许可证全文。
+ * 主线程与 Worker 是两次独立的 Rollup 构建，模块 id 先汇总到 `seen`，最后在主构建写出。
+ */
+
+const ROOT = path.resolve(__dirname, '..');
+
+/** 包内没有许可证文件时使用的全文（其余在 wasm 里的运行时也由这些包提供） */
+const FALLBACK: Record<string, string> = {
+  'onnxruntime-web': 'licenses/onnxruntime-LICENSE.txt',
+  '@mediapipe/tasks-vision': 'licenses/Apache-2.0.txt',
+};
+/** 通过复制 wasm 进入产物、不一定出现在模块图里的包 */
+const ALWAYS = ['onnxruntime-web', '@mediapipe/tasks-vision'];
+
+const seen = new Set<string>();
+
+function packageRoot(id: string): string | null {
+  const norm = id.replace(/\\/g, '/').split('?')[0];
+  const m = norm.match(/^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//);
+  return m ? m[1] : null;
+}
+
+function licenseText(dir: string, name: string): string | null {
+  const file = fs.readdirSync(dir).find((f) => /^(licen[cs]e|copying|notice)(\.|-|$)/i.test(f));
+  if (file) return fs.readFileSync(path.join(dir, file), 'utf8').trim();
+  const fb = FALLBACK[name];
+  return fb ? fs.readFileSync(path.join(ROOT, fb), 'utf8').trim() : null;
+}
+
+function collect(ids: Iterable<string>) {
+  for (const id of ids) {
+    const root = packageRoot(id);
+    if (root) seen.add(root);
+  }
+}
+
+function render(): string {
+  const pkgs = new Map<string, { name: string; version: string; license: string; text: string | null }>();
+  const roots = [...seen, ...ALWAYS.map((n) => path.join(ROOT, 'node_modules', n).replace(/\\/g, '/'))];
+  for (const root of roots) {
+    const pj = path.join(root, 'package.json');
+    if (!fs.existsSync(pj)) continue;
+    const p = JSON.parse(fs.readFileSync(pj, 'utf8'));
+    if (!p.name || p.name === 'rom-photo-studio') continue;
+    const key = `${p.name}@${p.version}`;
+    if (pkgs.has(key)) continue;
+    const license = typeof p.license === 'string' ? p.license : p.license?.type ?? 'UNKNOWN';
+    pkgs.set(key, { name: p.name, version: p.version, license, text: licenseText(root, p.name) });
+  }
+  const list = [...pkgs.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const missing = list.filter((p) => !p.text);
+  if (missing.length) console.warn(`[licenses] no license file for: ${missing.map((p) => p.name).join(', ')}`);
+
+  const rule = '='.repeat(78);
+  const parts: string[] = [];
+  parts.push(fs.readFileSync(path.join(ROOT, 'THIRD_PARTY_NOTICES.md'), 'utf8').trim());
+  for (const f of fs.readdirSync(path.join(ROOT, 'licenses')).sort()) {
+    parts.push(`${rule}\nlicenses/${f}\n${rule}\n\n${fs.readFileSync(path.join(ROOT, 'licenses', f), 'utf8').trim()}`);
+  }
+  parts.push(
+    `${rule}\nBundled JavaScript packages (${list.length})\n${rule}\n\n` +
+      list.map((p) => `${p.name}@${p.version}  ${p.license}`).join('\n')
+  );
+  for (const p of list) {
+    parts.push(`${rule}\n${p.name}@${p.version}  (${p.license})\n${rule}\n\n${p.text ?? `License: ${p.license} (no license file in the package)`}`);
+  }
+  return parts.join('\n\n\n') + '\n';
+}
+
+/** 挂在 worker.plugins 上：只收集 Worker 构建的模块 */
+export function collectLicenses(): Plugin {
+  return {
+    name: 'rps-collect-licenses',
+    apply: 'build',
+    generateBundle() {
+      collect(this.getModuleIds());
+    },
+  };
+}
+
+/** 挂在主 plugins 上：收集主构建的模块并写出声明文件 */
+export function thirdPartyNotices(): Plugin {
+  return {
+    name: 'rps-third-party-notices',
+    apply: 'build',
+    generateBundle() {
+      collect(this.getModuleIds());
+      this.emitFile({ type: 'asset', fileName: 'THIRD_PARTY_NOTICES.txt', source: render() });
+    },
+  };
+}

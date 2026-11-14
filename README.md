@@ -145,6 +145,20 @@ npm run fetch-assets
 **`public/models` does not appear in `git status`**
 That is expected; see [AI assets](#ai-assets).
 
-## Third-party model licenses
+## License
 
-RMBG-1.4 is released under a non-commercial license. The SegFormer and face-parsing weights follow the licenses stated in their repositories, and the MediaPipe models are Apache-2.0. Check each model's terms before using or distributing this project commercially.
+The source code of Rom Photo Studio is licensed under the [GNU General Public License v3.0 or later](LICENSE).
+
+The AI models are separate works and keep their own licenses. **Several of them are for non-commercial use only**, so the GPL on this code does not let you use them commercially:
+
+| Model | Used for | License |
+|---|---|---|
+| [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | Subject / background | Non-commercial only |
+| [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | Sky / landscape | Non-commercial only (research or evaluation) |
+| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | Face parts | Non-commercial only (NVIDIA base model, CelebAMask-HQ data) |
+| MediaPipe Face Landmarker, Selfie Multiclass | Face landmarks, people parts | Apache-2.0 |
+
+If you fork this project for commercial use, replace those models or get commercial licenses from their owners. Full terms and the licenses of bundled libraries are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses). The installer also ships them as `THIRD_PARTY_NOTICES.txt` in the app folder.
+
+Adobe and Lightroom are trademarks of Adobe Inc. VRChat is a trademark of VRChat Inc. X is a trademark of X Corp. Rom Photo Studio is an independent project and is not affiliated with or endorsed by any of them.
+

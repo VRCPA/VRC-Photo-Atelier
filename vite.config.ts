@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { collectLicenses, thirdPartyNotices } from './scripts/licenses-plugin';
 
 // COOP/COEP：开启 crossOriginIsolated，让 ONNX Runtime 使用多线程 WASM（AI 蒙版推理快数倍）
 const isolation = {
@@ -31,7 +32,7 @@ function serveOrtRaw(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [serveOrtRaw(), react(), tailwindcss()],
+  plugins: [serveOrtRaw(), react(), tailwindcss(), thirdPartyNotices()],
   server: {
     port: 5173,
     host: true,
@@ -45,5 +46,6 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+    plugins: () => [collectLicenses()],
   },
 });

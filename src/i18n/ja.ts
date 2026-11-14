@@ -685,4 +685,23 @@ export const ja: Dict = {
   'hist.autoVrc': '自動補正（VRChat）',
   'crop.xAuto': '高さを保持',
   'crop.xAutoHint': '切り抜き範囲の高さはそのままで、幅だけを等分します。枚数を増やすほど 1 枚が細くなります。',
+  // ---------- 蒙版复制 ----------
+  'mask.copySettings': 'マスクの設定をコピー',
+  'mask.pasteSettings': 'マスクの設定をペースト',
+  'mask.pasteSettingsFrom': '「{name}」の設定をペースト',
+  'mask.duplicate': 'マスクを複製',
+  'mask.copyName': '{name} のコピー',
+  'mask.settingsCopied': '「{name}」の設定をコピーしました（範囲は含みません）',
+  'mask.hist.paste': '{name} にマスクの設定をペースト',
+  'mask.hist.duplicate': '{name} を複製',
+  // ---------- 蒙版形状组合 ----------
+  'mask.group': '結合した範囲',
+  'mask.combine': '他のマスクと結合',
+  'mask.combineTitle': '「{name}」と結合するマスク',
+  'mask.op.union': '合体',
+  'mask.op.intersect': '交差',
+  'mask.op.subtract': '除外',
+  'mask.combineHint': '範囲だけを結合し、設定が初期値の新しいマスクを作ります。元のマスクは変わりません。',
+  'mask.groupHint': '「{name}」からコピーした範囲です。ここでは反転と削除ができます。形を変えるには元のマスクを編集して、もう一度結合してください。',
+  'mask.hist.combine': 'マスクを結合：{name}',
 };

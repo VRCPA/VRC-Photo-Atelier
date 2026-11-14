@@ -21,6 +21,11 @@ import {
   Image as ImageIcon,
   Contrast,
   ChevronRight,
+  Combine,
+  Layers,
+  ClipboardPaste,
+  Copy,
+  CopyPlus,
   Grid3x3,
   Sparkle,
   X,
@@ -33,6 +38,7 @@ import {
   MaskComponentType,
   MaskEffect,
   MaskLayer,
+  MaskSettingsClip,
 } from '../types/editor';
 import {
   aiMaskLabel,
@@ -40,6 +46,11 @@ import {
   createDefaultLocalAdjustments,
   createMask,
   createMaskComponent,
+  copyMaskSettings,
+  duplicateMask,
+  pasteMaskSettings,
+  combineMaskShapes,
+  MaskShapeOp,
 } from '../constants/defaults';
 import { ProSlider } from './ProSlider';
 import { HslMixer } from './HslMixer';
@@ -78,6 +89,9 @@ interface MaskingPanelProps {
   onRequestAi: (kind: AiMaskKind) => void;
   samplingColor: boolean;
   onToggleSamplingColor: (v: boolean) => void;
+  /** 应用内的蒙版参数剪贴板（切换照片后仍可粘贴） */
+  maskClip: MaskSettingsClip | null;
+  onCopyMaskSettings: (clip: MaskSettingsClip) => void;
 }
 
 const PEOPLE_PARTS: AiMaskKind[] = [
@@ -131,6 +145,8 @@ function compIcon(c: MaskComponent) {
       return <Palette size={13} />;
     case 'lumRange':
       return <Contrast size={13} />;
+    case 'group':
+      return <Layers size={13} />;
     default:
       return c.aiKind && PEOPLE_PARTS.includes(c.aiKind) ? <ScanFace size={13} /> : <Sparkles size={13} />;
   }
@@ -153,6 +169,8 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   onRequestAi,
   samplingColor,
   onToggleSamplingColor,
+  maskClip,
+  onCopyMaskSettings,
 }) => {
   const t = useT();
   const activeMask = masks.find((m) => m.id === activeMaskId) || null;
@@ -160,6 +178,9 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   /** 当前打开的创建菜单：new = 新建蒙版，add/subtract/intersect = 向当前蒙版添加组件 */
   const [menu, setMenu] = useState<null | { target: 'new' | MaskCombineMode; group?: 'people' | 'landscape' }>(null);
   const [multiSel, setMultiSel] = useState<AiMaskKind[]>(['faceSkin', 'bodySkin']);
+  /** 形状组合面板（与其他蒙版求并集 / 交集 / 差集） */
+  const [combineOpen, setCombineOpen] = useState(false);
+  const [combineOp, setCombineOp] = useState<MaskShapeOp>('union');
 
   const makeComponents = (spec: ToolSpec, mode: MaskCombineMode, kinds?: AiMaskKind[]): MaskComponent[] => {
     if (spec.kind === 'ai') {
@@ -233,6 +254,38 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   const updateAdj = (key: NumericAdjKey, val: number) => {
     if (!activeMask) return;
     updateMask(activeMask.id, { adjustments: { ...activeMask.adjustments, [key]: val } });
+  };
+
+  const handleDuplicate = (m: MaskLayer) => {
+    if (masks.length >= 12) {
+      alert(t('toast.maxMasks'));
+      return;
+    }
+    const copy = duplicateMask(m, t('mask.copyName', { name: m.name }));
+    const idx = masks.findIndex((x) => x.id === m.id);
+    const next = [...masks.slice(0, idx + 1), copy, ...masks.slice(idx + 1)];
+    onChangeMasks(next);
+    onSelect(copy.id, copy.components[copy.components.length - 1]?.id ?? null);
+    onCommit(t('mask.hist.duplicate', { name: m.name }));
+  };
+
+  const handleCombine = (a: MaskLayer, b: MaskLayer, op: MaskShapeOp) => {
+    if (masks.length >= 12) {
+      alert(t('toast.maxMasks'));
+      return;
+    }
+    const sym = op === 'union' ? '∪' : op === 'intersect' ? '∩' : '−';
+    const mk = combineMaskShapes(a, b, op, `${a.name} ${sym} ${b.name}`);
+    onChangeMasks([...masks, mk]);
+    onSelect(mk.id, mk.components[mk.components.length - 1].id);
+    onCommit(t('mask.hist.combine', { name: mk.name }));
+    setCombineOpen(false);
+  };
+
+  const handlePaste = (m: MaskLayer) => {
+    if (!maskClip) return;
+    onChangeMasks(masks.map((x) => (x.id === m.id ? pasteMaskSettings(x, maskClip) : x)));
+    onCommit(t('mask.hist.paste', { name: m.name }));
   };
 
   const deleteMask = (id: string) => {
@@ -370,7 +423,18 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
     );
   };
 
+  const aiKindsOf = (c: MaskComponent): AiMaskKind[] =>
+    c.type === 'ai' && c.aiKind ? [c.aiKind] : (c.children ?? []).flatMap(aiKindsOf);
+
   const statusText = (c: MaskComponent) => {
+    if (c.type === 'group') {
+      const kinds = aiKindsOf(c);
+      return kinds.some((k) => aiStatus[k] === 'loading') ? (
+        <Chip size="sm" variant="soft" color="accent" className="comp-status">
+          <Loader2 size={10} className="spin" /> {t('mask.detecting')}
+        </Chip>
+      ) : null;
+    }
     if (c.type !== 'ai' || !c.aiKind) return null;
     const s = aiStatus[c.aiKind];
     if (s === 'loading')
@@ -425,7 +489,10 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                 <div key={m.id} className={`mask-layer-block ${isSel ? 'is-selected' : ''}`}>
                   <div
                     className={`mask-layer-item ${isSel ? 'is-selected' : ''}`}
-                    onClick={() => onSelect(m.id, m.components[m.components.length - 1]?.id ?? null)}
+                    onClick={() => {
+                      if (m.id !== activeMaskId) setCombineOpen(false);
+                      onSelect(m.id, m.components[m.components.length - 1]?.id ?? null);
+                    }}
                   >
                     <div className="mask-layer-left">
                       {m.effect === 'holyLight' ? (
@@ -457,6 +524,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                           onCommit(t(m.enabled ? 'mask.hist.hide' : 'mask.hist.show', { name: m.name }));
                         }}
                       />
+                      <IconButton icon={<CopyPlus size={13} />} label={t('mask.duplicate')} onPress={() => handleDuplicate(m)} />
                       <IconButton icon={<Trash2 size={13} />} label={t('mask.delete')} className="danger-hover" onPress={() => deleteMask(m.id)} />
                     </div>
                   </div>
@@ -504,6 +572,41 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                           ∩ {t('mask.mode.intersect')}
                         </Button>
                       </div>
+                      {masks.length > 1 && !combineOpen && (
+                        <Button size="sm" variant="ghost" fullWidth className="mask-combine-btn" onPress={() => setCombineOpen(true)}>
+                          <Combine size={12} /> {t('mask.combine')}
+                        </Button>
+                      )}
+                      {combineOpen && (
+                        <div className="mask-combine-box">
+                          <div className="mask-menu-title">
+                            <span>{t('mask.combineTitle', { name: m.name })}</span>
+                            <IconButton icon={<X size={14} />} label={t('common.close')} onPress={() => setCombineOpen(false)} />
+                          </div>
+                          <Segmented<MaskShapeOp>
+                            ariaLabel={t('mask.combine')}
+                            value={combineOp}
+                            onChange={setCombineOp}
+                            options={[
+                              { id: 'union', label: `∪ ${t('mask.op.union')}` },
+                              { id: 'intersect', label: `∩ ${t('mask.op.intersect')}` },
+                              { id: 'subtract', label: `− ${t('mask.op.subtract')}` },
+                            ]}
+                            className="panel-segmented"
+                          />
+                          <div className="mask-combine-list">
+                            {masks
+                              .filter((x) => x.id !== m.id)
+                              .map((x) => (
+                                <button key={x.id} type="button" className="mask-combine-item" onClick={() => handleCombine(m, x, combineOp)}>
+                                  {x.components[0] ? compIcon(x.components[0]) : <Sparkles size={13} />}
+                                  <span>{x.name}</span>
+                                </button>
+                              ))}
+                          </div>
+                          <p className="hint-text">{t('mask.combineHint')}</p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -557,6 +660,9 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
             />
           )}
           {activeComp?.type === 'linear' && <div className="hint-text">{t('mask.linearHint')}</div>}
+          {activeComp?.type === 'group' && (
+            <div className="hint-text">{t('mask.groupHint', { name: activeComp.groupName ?? '' })}</div>
+          )}
           {activeComp?.type === 'colorRange' && (
             <div className="brush-settings-box">
               <div className="brush-mode-pills">
@@ -627,14 +733,27 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
 
           <SubTitle
             action={
-              <IconButton
-                icon={<RotateCcw size={12} />}
-                label={t('mask.hist.reset')}
-                onPress={() => {
-                  updateMask(activeMask.id, { adjustments: createDefaultLocalAdjustments() });
-                  onCommit(t('mask.hist.reset'));
-                }}
-              />
+              <div className="mask-adj-actions">
+                <IconButton
+                  icon={<Copy size={12} />}
+                  label={t('mask.copySettings')}
+                  onPress={() => onCopyMaskSettings(copyMaskSettings(activeMask))}
+                />
+                <IconButton
+                  icon={<ClipboardPaste size={12} />}
+                  label={maskClip ? t('mask.pasteSettingsFrom', { name: maskClip.sourceName }) : t('mask.pasteSettings')}
+                  isDisabled={!maskClip}
+                  onPress={() => handlePaste(activeMask)}
+                />
+                <IconButton
+                  icon={<RotateCcw size={12} />}
+                  label={t('mask.hist.reset')}
+                  onPress={() => {
+                    updateMask(activeMask.id, { adjustments: createDefaultLocalAdjustments() });
+                    onCommit(t('mask.hist.reset'));
+                  }}
+                />
+              </div>
             }
           >
             {t('mask.adjustments')}

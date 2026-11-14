@@ -7,6 +7,7 @@ import {
   MaskComponent,
   MaskComponentType,
   MaskLayer,
+  MaskSettingsClip,
   PresetItem,
   XPanelRatio,
   XSplitSettings,
@@ -201,10 +202,12 @@ const COMPONENT_KEYS: Record<Exclude<MaskComponentType, 'ai'>, DictKey> = {
   brush: 'mask.brush',
   colorRange: 'mask.colorRange',
   lumRange: 'mask.lumRange',
+  group: 'mask.group',
 };
 
 export function componentLabel(c: MaskComponent): string {
   if (c.type === 'ai') return c.aiKind ? aiMaskLabel(c.aiKind) : 'AI';
+  if (c.type === 'group') return c.groupName || t('mask.group');
   return t(COMPONENT_KEYS[c.type]);
 }
 
@@ -218,6 +221,13 @@ export function createMask(component: MaskComponent, index: number, name?: strin
     components: [component],
     adjustments: createDefaultLocalAdjustments(),
   };
+}
+
+function sanitizeComponent(c: any): MaskComponent {
+  const out: MaskComponent = { ...createMaskComponent(c.type), ...c };
+  if (out.type === 'group') out.children = Array.isArray(c.children) ? c.children.map(sanitizeComponent) : [];
+  else delete out.children;
+  return out;
 }
 
 /** 兼容旧版本数据（旧蒙版结构 / 缺失的新参数） */
@@ -241,7 +251,7 @@ export function sanitizeParams(input: any): DevelopParams {
           effect: m.effect === 'holyLight' || m.effect === 'mosaic' ? m.effect : undefined,
           effectAmount: typeof m.effectAmount === 'number' ? Math.max(0, Math.min(100, m.effectAmount)) : 50,
           adjustments: { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}) },
-          components: m.components.map((c: any) => ({ ...createMaskComponent(c.type), ...c })),
+          components: m.components.map(sanitizeComponent),
         } as MaskLayer;
       }
       // 旧结构：type/x1.../strokes 在蒙版本身
@@ -723,6 +733,73 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
 ];
+
+/** 深拷贝蒙版并为蒙版与组件生成新 id（笔触、取样、AI 部件都会保留） */
+export function duplicateMask(m: MaskLayer, name: string): MaskLayer {
+  const copy: MaskLayer = JSON.parse(JSON.stringify(m));
+  copy.id = uid('mask');
+  copy.name = name;
+  copy.components = reIdComponents(copy.components);
+  return copy;
+}
+
+/** 为组件（含组合形状内的子组件）生成新 id */
+function reIdComponents(list: MaskComponent[]): MaskComponent[] {
+  return list.map((c) => ({ ...c, id: uid('comp'), ...(c.children ? { children: reIdComponents(c.children) } : {}) }));
+}
+
+export type MaskShapeOp = 'union' | 'intersect' | 'subtract';
+
+/** 把蒙版的形状变成一个组件。单个组件时直接展开（保留可编辑的控制点），否则包成组合形状 */
+function maskAsComponent(m: MaskLayer, mode: MaskComponent['mode']): MaskComponent {
+  const comps: MaskComponent[] = reIdComponents(JSON.parse(JSON.stringify(m.components)));
+  if (comps.length === 1) {
+    const c = comps[0];
+    return { ...c, mode, inverted: c.inverted !== m.inverted };
+  }
+  return createMaskComponent('group', { id: uid('comp'), mode, inverted: m.inverted, groupName: m.name, children: comps });
+}
+
+/**
+ * 只合成两个蒙版的形状，生成新蒙版（参数为默认值）。
+ * 并集 = max(A, B)，交集 = A·B，差集 = A·(1 − B)；与组件的 添加 / 交集 / 减去 相同。
+ */
+export function combineMaskShapes(a: MaskLayer, b: MaskLayer, op: MaskShapeOp, name: string): MaskLayer {
+  const first = maskAsComponent(a, 'add');
+  const second = maskAsComponent(b, op === 'union' ? 'add' : op === 'intersect' ? 'intersect' : 'subtract');
+  return {
+    id: uid('mask'),
+    name,
+    enabled: true,
+    inverted: false,
+    amount: 100,
+    components: [first, second],
+    adjustments: createDefaultLocalAdjustments(),
+  };
+}
+
+export function copyMaskSettings(m: MaskLayer): MaskSettingsClip {
+  return JSON.parse(
+    JSON.stringify({
+      sourceName: m.name,
+      adjustments: m.adjustments,
+      amount: m.amount ?? 100,
+      effect: m.effect,
+      effectAmount: m.effectAmount,
+    })
+  );
+}
+
+export function pasteMaskSettings(m: MaskLayer, clip: MaskSettingsClip): MaskLayer {
+  const c: MaskSettingsClip = JSON.parse(JSON.stringify(clip));
+  return {
+    ...m,
+    adjustments: { ...createDefaultLocalAdjustments(), ...c.adjustments },
+    amount: c.amount,
+    effect: c.effect,
+    effectAmount: c.effectAmount ?? m.effectAmount,
+  };
+}
 
 /** 内置预设的本地化名称 / 说明（自定义预设原样显示） */
 export function presetName(p: PresetItem): string {
