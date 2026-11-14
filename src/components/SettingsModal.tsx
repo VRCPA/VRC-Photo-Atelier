@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Kbd, Modal, Tabs } from '@heroui/react';
-import { Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Bot, Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { McpSettingsPanel } from './McpSettingsPanel';
 import {
   AUTO_SAVE_INTERVALS,
   HISTORY_LIMITS,
@@ -26,9 +27,11 @@ interface SettingsModalProps {
   onResetDone: () => void;
   /** 删除标签：App 同时清理照片上的标记 */
   onDeleteTag: (id: string) => void;
+  /** 打开时直接显示的分页 */
+  initialTab?: TabKey;
 }
 
-type TabKey = 'general' | 'saving' | 'export' | 'shortcuts';
+type TabKey = 'general' | 'saving' | 'export' | 'mcp' | 'shortcuts';
 
 const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = [
   {
@@ -97,10 +100,13 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
 );
 
 /** 软件设置（对标 Lightroom “首选项”）：修改即时生效并保存 */
-export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, onBrowseDir, onResetDone, onDeleteTag }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, onBrowseDir, onResetDone, onDeleteTag, initialTab }) => {
   const t = useT();
   const s = useSettings();
   const [tab, setTab] = useState<TabKey>('general');
+  useEffect(() => {
+    if (open && initialTab) setTab(initialTab);
+  }, [open, initialTab]);
   const [newTagName, setNewTagName] = useState('');
   const addTag = () => {
     const name = newTagName.trim();
@@ -142,6 +148,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                   </Tabs.Tab>
                   <Tabs.Tab id="export">
                     <Share size={14} /> {t('settings.export')}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab id="mcp">
+                    <Bot size={14} /> {t('mcp.tab')}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                   <Tabs.Tab id="shortcuts">
@@ -338,6 +348,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     if (dir) updateSettings({ export: { customDir: dir } });
                   }}
                 />
+              </Tabs.Panel>
+
+              <Tabs.Panel id="mcp" className="settings-panel">
+                <McpSettingsPanel isDesktop={isDesktop} />
               </Tabs.Panel>
 
               <Tabs.Panel id="shortcuts" className="settings-panel">

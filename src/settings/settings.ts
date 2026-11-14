@@ -7,6 +7,18 @@ import { useSyncExternalStore } from 'react';
 import { rps } from '../workspace/bridge';
 import { TagDef } from '../types/editor';
 
+export interface McpSettings {
+  enabled: boolean;
+  port: number;
+  /** 已同意的用户协议版本（0 = 未同意） */
+  consentVersion: number;
+  /** 同意时间（ISO 8601） */
+  consentAt: string | null;
+}
+/** 与 electron/main.cjs 中的 MCP_TERMS_VERSION 保持一致 */
+export const MCP_TERMS_VERSION = 1;
+export const MCP_DEFAULT_PORT = 39517;
+
 export type Locale = 'en' | 'zh' | 'ja';
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type ExportFormat = 'jpeg' | 'png' | 'webp';
@@ -55,6 +67,8 @@ export interface AppSettings {
   vrcInfoCollapsed: boolean;
   /** 自定义标签（照片里只存 id） */
   tags: TagDef[];
+  /** AI 接入（MCP）。consentVersion 低于当前协议版本时视为未同意，主进程不会启动服务 */
+  mcp: McpSettings;
   export: ExportSettings;
 }
 
@@ -95,6 +109,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoStyle: 'vrchat',
     vrcInfoCollapsed: false,
     tags: [],
+    mcp: { enabled: false, port: MCP_DEFAULT_PORT, consentVersion: 0, consentAt: null },
   export: DEFAULT_EXPORT,
 };
 
@@ -110,6 +125,17 @@ const str = (v: unknown, fallback: string, max = 200) => (typeof v === 'string' 
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 
 /** 校验外部数据（配置文件可能被手动修改或来自旧版本） */
+function sanitizeMcp(input: any): McpSettings {
+  const m = input && typeof input === 'object' ? input : {};
+  const port = Math.round(Number(m.port));
+  return {
+    enabled: m.enabled === true,
+    port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : MCP_DEFAULT_PORT,
+    consentVersion: Number.isInteger(m.consentVersion) && m.consentVersion > 0 ? m.consentVersion : 0,
+    consentAt: typeof m.consentAt === 'string' ? m.consentAt.slice(0, 40) : null,
+  };
+}
+
 /** 标签可选颜色 */
 export const TAG_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#94a3b8'];
 
@@ -148,6 +174,7 @@ export function sanitizeSettings(input: any): AppSettings {
     vrcInfoCollapsed: bool(s.vrcInfoCollapsed, false),
     autoStyle: pick(s.autoStyle, ['vrchat', 'standard'] as const, 'vrchat'),
     tags: sanitizeTags(s.tags),
+    mcp: sanitizeMcp(s.mcp),
     export: {
       location: pick(e.location, ['workspace', 'custom', 'ask'] as const, d.location),
       customDir: str(e.customDir, '', 1024),

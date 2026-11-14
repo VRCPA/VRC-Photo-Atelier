@@ -18,6 +18,7 @@ import {
   Upload,
   ZoomIn,
   ZoomOut,
+  Bot,
   Check,
   XCircle,
 } from 'lucide-react';
@@ -60,10 +61,11 @@ import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop, IconButton, Tip } from './components/ui';
 import type { AiStatus, BrushSettings } from './components/MaskingPanel';
 import { LOCALE_TAG, getLocale, t, timeString, useT } from './i18n';
-import { ExportSettings, TAG_COLORS, createTag, getSettings, updateSettings, useSettings } from './settings/settings';
+import { ExportSettings, MCP_TERMS_VERSION, TAG_COLORS, createTag, getSettings, updateSettings, useSettings } from './settings/settings';
 import { buildExportName, exportScale, fillWatermark, FORMAT_MIME, splitName } from './export/exportUtils';
 import { VrcInfoCard } from './components/VrcInfoCard';
 import { PhotoContextMenu } from './components/PhotoContextMenu';
+import { AgentContext, createAgent } from './mcp/agent';
 import { parseVrcMeta, readPngTextChunks } from './vrchat/metadata';
 
 type DragMode =
@@ -199,6 +201,11 @@ export const App: React.FC = () => {
     setExportOpen(true);
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 打开设置时直接跳到的分页（如从 AI 接入指示器打开） */
+  const [settingsTab, setSettingsTab] = useState<'mcp' | undefined>(undefined);
+  /** 最近一次 AI（MCP）工具调用：用于顶栏的“AI 操作中”指示 */
+  const [aiActivity, setAiActivity] = useState<{ tool: string; at: number } | null>(null);
+  const [aiNow, setAiNow] = useState(0);
   /** 右键标记菜单：照片 id 与弹出位置 */
   const [ctxMenu, setCtxMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [lastAutoSave, setLastAutoSave] = useState<string | null>(null);
@@ -705,6 +712,60 @@ export const App: React.FC = () => {
       )
     );
   }, []);
+
+  /* ------------------------------ AI 接入（MCP） ------------------------------ */
+
+  const agentCtx: AgentContext = {
+    workspace,
+    photos,
+    currentPhoto,
+    hasPhoto,
+    params,
+    moduleMode,
+    presets,
+    tags: settings.tags,
+    aiStatus: aiStatus[currentPhoto.id] ?? {},
+    engine: engineRef.current,
+    loadedPhotoId,
+    selectPhoto: (id) => {
+      setCurrentPhotoId(id);
+      setActiveMaskId(null);
+      setActiveComponentId(null);
+    },
+    setModuleMode,
+    commit: (label, next) => handleCommitHistory(label, next),
+    undo: handleUndo,
+    redo: handleRedo,
+    applyPreset: handleApplyPreset,
+    autoTone: handleAutoTone,
+    save: (ids) => savePhotos(ids, true),
+    updateMeta: updatePhotoMeta,
+    createTag: createPhotoTag,
+  };
+  const agentCtxRef = useRef(agentCtx);
+  agentCtxRef.current = agentCtx;
+
+  useEffect(() => {
+    if (!rps?.onMcpCall) return;
+    const agent = createAgent(
+      () => agentCtxRef.current,
+      (tool) => setAiActivity({ tool, at: Date.now() })
+    );
+    return rps.onMcpCall(agent);
+  }, []);
+
+  // 指示器：最后一次调用后 8 秒内显示“AI 操作中”
+  useEffect(() => {
+    if (!aiActivity) return;
+    setAiNow(Date.now());
+    const id = window.setInterval(() => setAiNow(Date.now()), 1000);
+    const stop = window.setTimeout(() => window.clearInterval(id), 9000);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(stop);
+    };
+  }, [aiActivity]);
+  const aiBusy = !!aiActivity && aiNow - aiActivity.at < 8000;
 
   // 开发调试钩子（仅 dev 模式）
 
@@ -1780,6 +1841,7 @@ export const App: React.FC = () => {
       workspace={workspace}
       onBrowseDir={browseDir}
       onDeleteTag={deleteTag}
+      initialTab={settingsTab}
       onResetDone={() => showToast(t('settings.resetDone'))}
     />
   );
@@ -1975,7 +2037,30 @@ export const App: React.FC = () => {
               <span className="tb-label">{t('top.export')}</span>
             </Button>
           </Tip>
-          <IconButton icon={<Settings2 size={16} />} label={t('top.settings')} onPress={() => setSettingsOpen(true)} />
+          {rps && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION && (
+            <Tip tip={aiBusy ? t('mcp.busyTip', { tool: aiActivity!.tool }) : t('mcp.onTip')}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className={`mcp-indicator ${aiBusy ? 'is-busy' : ''}`}
+                onPress={() => {
+                  setSettingsTab('mcp');
+                  setSettingsOpen(true);
+                }}
+              >
+                <Bot size={14} />
+                <span className="tb-label">{aiBusy ? t('mcp.busy') : t('mcp.on')}</span>
+              </Button>
+            </Tip>
+          )}
+          <IconButton
+            icon={<Settings2 size={16} />}
+            label={t('top.settings')}
+            onPress={() => {
+              setSettingsTab(undefined);
+              setSettingsOpen(true);
+            }}
+          />
         </div>
       </header>
 

@@ -30,6 +30,26 @@ contextBridge.exposeInMainWorld('rps', {
   copyImage: (data) => ipcRenderer.invoke('clipboard:writeImage', data),
   openXCompose: () => ipcRenderer.invoke('app:openXCompose'),
   setWindowTheme: (theme) => ipcRenderer.invoke('win:setTheme', theme),
+  mcpInfo: () => ipcRenderer.invoke('mcp:info'),
+  mcpRegenToken: () => ipcRenderer.invoke('mcp:regenToken'),
+  /** AI 客户端的工具调用：handler 返回 MCP 工具结果（content 数组） */
+  onMcpCall: (handler) => {
+    const h = async (_e, msg) => {
+      try {
+        const result = await handler(msg.name, msg.args || {});
+        ipcRenderer.invoke('mcp:reply', { id: msg.id, result });
+      } catch (err) {
+        ipcRenderer.invoke('mcp:reply', { id: msg.id, error: (err && err.message) || String(err) });
+      }
+    };
+    ipcRenderer.on('mcp:call', h);
+    return () => ipcRenderer.removeListener('mcp:call', h);
+  },
+  onMcpStatus: (cb) => {
+    const h = (_e, s) => cb(s);
+    ipcRenderer.on('mcp:status', h);
+    return () => ipcRenderer.removeListener('mcp:status', h);
+  },
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file) || null;

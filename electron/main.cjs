@@ -6,6 +6,7 @@
  *  - IPC：选择/打开工作目录、扫描、导入（复制到工作目录）、写入 .rps 保存文件
  * 所有文件访问都限制在当前工作目录之内。
  */
+const crypto = require('node:crypto');
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -73,6 +74,70 @@ function loadConfig() {
 /* ------------------------------ 本地化（主进程对话框） ------------------------------ */
 
 const L10N = require('./l10n.cjs');
+const { createMcpServer, CALL_TIMEOUT } = require('./mcp.cjs');
+
+/* ------------------------------ MCP（AI 接入） ------------------------------ */
+
+/** 用户协议版本：协议内容变化时加 1，旧的同意记录随之失效 */
+const MCP_TERMS_VERSION = 1;
+const MCP_DEFAULT_PORT = 39517;
+let mcpWin = null;
+const mcpPending = new Map();
+let mcpSeq = 0;
+
+function mcpSettings() {
+  const m = config.settings && config.settings.mcp;
+  return m && typeof m === 'object' ? m : {};
+}
+function mcpAllowed() {
+  const m = mcpSettings();
+  return m.enabled === true && Number(m.consentVersion) >= MCP_TERMS_VERSION;
+}
+function mcpPort() {
+  const p = Number(mcpSettings().port);
+  return Number.isInteger(p) && p >= 1024 && p <= 65535 ? p : MCP_DEFAULT_PORT;
+}
+function mcpToken() {
+  if (typeof config.mcpToken !== 'string' || config.mcpToken.length < 32) {
+    config.mcpToken = crypto.randomBytes(32).toString('base64url');
+    saveConfig();
+  }
+  return config.mcpToken;
+}
+
+/** 把工具调用交给页面执行（页面持有照片、参数与渲染引擎） */
+function mcpCallRenderer(name, args) {
+  return new Promise((resolve, reject) => {
+    // 每次调用都重新检查：用户可能刚在设置里关掉了 AI 接入
+    if (!mcpAllowed()) return reject(new Error('AI Access is turned off in Rom Photo Studio.'));
+    const win = mcpWin;
+    if (!win || win.isDestroyed()) return reject(new Error('The Rom Photo Studio window is not open.'));
+    const id = ++mcpSeq;
+    const timer = setTimeout(() => {
+      mcpPending.delete(id);
+      reject(new Error(`Timed out waiting for the app (${name}).`));
+    }, CALL_TIMEOUT);
+    mcpPending.set(id, { resolve, reject, timer });
+    win.webContents.send('mcp:call', { id, name, args });
+  });
+}
+
+const mcp = createMcpServer({
+  getToken: () => (mcpAllowed() ? mcpToken() : null),
+  callTool: mcpCallRenderer,
+  version: require('../package.json').version,
+});
+
+async function syncMcp() {
+  if (mcpAllowed()) await mcp.start(mcpPort());
+  else await mcp.stop();
+  if (mcpWin && !mcpWin.isDestroyed()) mcpWin.webContents.send('mcp:status', mcp.status());
+}
+
+function mcpBridgePath() {
+  // 打包后 electron/ 在 app.asar 内；桥脚本通过 asarUnpack 放在 app.asar.unpacked，客户端可直接用路径启动
+  return path.join(__dirname, 'mcp-stdio.cjs').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+}
 
 function tr(key, vars) {
   const lang = config.settings && L10N[config.settings.language] ? config.settings.language : 'en';
@@ -485,6 +550,33 @@ function registerIpc() {
     if (text.length > 64 * 1024) return;
     config.settings = JSON.parse(text);
     saveConfig();
+    syncMcp();
+  });
+
+  /* ---------- MCP ---------- */
+
+  ipcMain.handle('mcp:info', () => ({
+    ...mcp.status(),
+    termsVersion: MCP_TERMS_VERSION,
+    defaultPort: MCP_DEFAULT_PORT,
+    port: mcpPort(),
+    token: mcpAllowed() ? mcpToken() : null,
+    exePath: process.execPath,
+    bridgePath: mcpBridgePath(),
+  }));
+  ipcMain.handle('mcp:regenToken', () => {
+    config.mcpToken = crypto.randomBytes(32).toString('base64url');
+    saveConfig();
+    return config.mcpToken;
+  });
+  ipcMain.handle('mcp:reply', (_e, msg) => {
+    if (!msg || typeof msg !== 'object') return;
+    const p = mcpPending.get(msg.id);
+    if (!p) return;
+    mcpPending.delete(msg.id);
+    clearTimeout(p.timer);
+    if (msg.error) p.reject(new Error(String(msg.error)));
+    else p.resolve(msg.result);
   });
 
   ipcMain.handle('dialog:chooseDir', async (e, defaultPath) => {
@@ -632,6 +724,10 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
+  mcpWin = win;
+  win.on('closed', () => {
+    if (mcpWin === win) mcpWin = null;
+  });
   win.once('ready-to-show', () => {
     win.maximize();
     win.show();
@@ -707,6 +803,7 @@ if (!app.requestSingleInstanceLock()) {
     registerProtocols();
     registerIpc();
     createWindow();
+    syncMcp();
   });
   app.on('window-all-closed', () => app.quit());
 }

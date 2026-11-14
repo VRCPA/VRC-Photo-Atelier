@@ -18,10 +18,36 @@ export type ExportWriteResult =
   | { status: 'canceled' };
 
 /** 桌面版预加载脚本暴露的 API（网页版为 null） */
+export interface McpStatus {
+  running: boolean;
+  port: number;
+  /** port_in_use 或其他错误信息 */
+  error: string | null;
+}
+export interface McpInfo extends McpStatus {
+  termsVersion: number;
+  defaultPort: number;
+  token: string | null;
+  exePath: string;
+  bridgePath: string;
+}
+export type McpContent =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string };
+export interface McpToolResult {
+  content: McpContent[];
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+}
+
 export interface RpsBridge {
   isDesktop: true;
   /** 同步系统标题栏按钮颜色（旧版本桌面端没有） */
   setWindowTheme?: (theme: 'light' | 'dark') => Promise<void>;
+  mcpInfo?: () => Promise<McpInfo>;
+  mcpRegenToken?: () => Promise<string>;
+  onMcpCall?: (handler: (name: string, args: Record<string, unknown>) => Promise<McpToolResult>) => () => void;
+  onMcpStatus?: (cb: (s: McpStatus) => void) => () => void;
   getState(): Promise<{ workspace: string | null; lastWorkspace: string | null; recent: string[] }>;
   chooseWorkspace(): Promise<string | null>;
   openWorkspace(dir: string): Promise<string>;

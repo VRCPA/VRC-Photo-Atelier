@@ -1502,6 +1502,31 @@ export class WebGLPhotoEngine {
     return new ImageData(data, W, H);
   }
 
+  /**
+   * 给外部（MCP / AI）看的预览：直接以目标尺寸渲染一次，不经过全分辨率。
+   * region 为输出画面中的归一化区域（用于看局部细节），默认整幅。
+   */
+  public renderPreview(
+    params: DevelopParams,
+    maxDim: number,
+    region: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: 1, h: 1 }
+  ): ImageData {
+    const gl = this.gl;
+    const { setup, out } = this.prepare(params, {});
+    const rw = out.w * region.w;
+    const rh = out.h * region.h;
+    const s = Math.min(1, maxDim / Math.max(rw, rh));
+    const W = Math.max(1, Math.round(rw * s));
+    const H = Math.max(1, Math.round(rh * s));
+    const tile = this.makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+    this.pass(this.progs.develop, [tile], W, H, () => setup(region, Math.max(0, Math.log2(1 / s)), false));
+    const buf = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    this.freeTex(tile);
+    if (this.lastParams) this.render(this.lastParams, this.lastOptions);
+    return new ImageData(new Uint8ClampedArray(buf.buffer), W, H);
+  }
+
   public computeHistogram(): {
     r: Uint32Array;
     g: Uint32Array;
