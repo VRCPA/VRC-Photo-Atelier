@@ -10,7 +10,7 @@
 
 </div>
 
-Rom Photo Studio（RPS）是一款参照 Lightroom 工作流的非破坏性修图软件：在图库里浏览和评分，在修改照片模块里调整，修改内容保存在原图旁边的附属文件里。所有图像处理都在 GPU 上以 32 位浮点运行，AI 模型也全部在本机运行，照片不会被上传。
+Rom Photo Studio（RPS）是一款非破坏性修图软件，分为图库和修改照片两个模块：在图库里浏览、评分和筛选照片，在修改照片模块里调整，修改内容保存在原图旁边的附属文件里，原图不会被修改或覆盖。所有图像处理都在 GPU 上以 32 位浮点运行，AI 模型也全部在本机运行，照片不会被上传。
 
 ## 功能
 
@@ -156,5 +156,5 @@ AI 模型是独立的作品，各自遵循自己的许可证。**其中几个模
 
 如果把本项目 fork 后用于商业用途，请替换这些模型，或向各自的权利人取得商业授权。完整条款和打包库的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [`licenses/`](licenses)。安装包也会把它们以 `THIRD_PARTY_NOTICES.txt` 放在软件目录里。
 
-Adobe 和 Lightroom 是 Adobe Inc. 的商标，VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。Rom Photo Studio 是独立的个人项目，与这些公司没有关联，也未获得它们的认可。
+VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。Rom Photo Studio 是独立的个人项目，与这些公司没有关联，也未获得它们的认可。
 

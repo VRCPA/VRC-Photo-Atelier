@@ -14,7 +14,7 @@ English · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 <p align="center"><img src="docs/screenshot.png" alt="Rom Photo Studio, Develop module" width="100%"></p>
 -->
 
-Rom Photo Studio (RPS) is a non-destructive photo editor modeled on the Lightroom workflow: a Library to browse and rate, a Develop module to edit, and sidecar files that keep your edits next to the originals. All image processing runs on the GPU in 32-bit floating point, and every AI model runs locally. Nothing is uploaded.
+Rom Photo Studio (RPS) is a non-destructive photo editor for Windows built around two modules: a Library to browse, rate and cull your photos, and a Develop module to edit them. Edits are kept in sidecar files next to the originals, so your pictures are never modified or overwritten. All image processing runs on the GPU in 32-bit floating point, and every AI model runs locally. Nothing is uploaded.
 
 ## Features
 
@@ -160,5 +160,5 @@ The AI models are separate works and keep their own licenses. **Several of them 
 
 If you fork this project for commercial use, replace those models or get commercial licenses from their owners. Full terms and the licenses of bundled libraries are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses). The installer also ships them as `THIRD_PARTY_NOTICES.txt` in the app folder.
 
-Adobe and Lightroom are trademarks of Adobe Inc. VRChat is a trademark of VRChat Inc. X is a trademark of X Corp. Rom Photo Studio is an independent project and is not affiliated with or endorsed by any of them.
+VRChat is a trademark of VRChat Inc. X is a trademark of X Corp. Rom Photo Studio is an independent project and is not affiliated with or endorsed by any of them.
 
