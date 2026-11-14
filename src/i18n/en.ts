@@ -662,7 +662,6 @@ export const en = {
   'fx.noSubject': 'No subject found',
   'fx.bgHint': 'Uses the AI subject mask, so the blur stops at the subject’s edges.',
   'left.cat.vrchat': 'VRChat',
-  'left.cat.vrcref': 'VRC Ref',
   'preset.vrc-clear.name': 'Clear Air',
   'preset.vrc-clear.desc': 'Clean and bright: softer highlights, lifted shadows and a light glow',
   'preset.vrc-night.name': 'Night Glow',

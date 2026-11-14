@@ -661,7 +661,6 @@ export const zh: Dict = {
   'fx.noSubject': '未检测到主体',
   'fx.bgHint': '使用 AI 主体蒙版，虚化会停在主体边缘。',
   'left.cat.vrchat': 'VRChat',
-  'left.cat.vrcref': 'VRChat 参考',
   'preset.vrc-clear.name': '清透空气',
   'preset.vrc-clear.desc': '压高光、提阴影，加一点柔光，画面明亮清透',
   'preset.vrc-night.name': '夜景氛围',

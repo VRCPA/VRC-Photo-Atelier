@@ -439,7 +439,7 @@ export interface WorkspaceEntry {
 export interface PresetItem {
   id: string;
   name: string;
-  category: 'vrchat' | 'vrcref' | 'portrait' | 'film' | 'cinematic' | 'filmsim' | 'landscape' | 'bw' | 'custom';
+  category: 'vrchat' | 'portrait' | 'film' | 'cinematic' | 'filmsim' | 'landscape' | 'bw' | 'custom';
   categoryLabel: string;
   badge?: string;
   description: string;

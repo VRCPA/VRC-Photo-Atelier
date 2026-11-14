@@ -669,8 +669,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-magenta-clouds',
     name: '紫粉云海晚霞',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '紫粉渐变天空与雪山云海：高光强烈溢出成柔光，暗部带品红，四周压暗',
     params: {
@@ -705,8 +705,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-turquoise-sea',
     name: '青绿清澈海面',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '正视日光下的青绿海水与浅蓝天空：通透干净，青色更浓，对比克制',
     params: {
@@ -733,8 +733,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-lantern-night',
     name: '夜灯暖辉',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '深蓝夜幕下的暖灯主体：灯光大面积溢光，水面拉出暖色光带，暗部沉而偏蓝',
     params: {
@@ -769,8 +769,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-pastel-blowout',
     name: '粉彩过曝',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '整体过曝的粉彩色调：白位大面积溢出，反差被压平，空气里都是柔光',
     params: {
@@ -809,8 +809,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-soft-garden',
     name: '柔焦花园',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '浅景深花园的奶油柔焦：细节被磨平，绿意转淡，粉花只剩一层色雾',
     params: {
@@ -847,8 +847,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-warm-violet-room',
     name: '暖室紫光',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '暖木室内混着紫蓝灯带：高光是琥珀色，暗部透出紫调，空间层次分明',
     params: {
@@ -880,8 +880,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-silver-muted',
     name: '银灰低饱和',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '银灰底色上的低饱和人像：色彩被抽走大半，只留一点暖粉，颗粒收尾',
     params: {
@@ -915,8 +915,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-cabin-dusk',
     name: '木屋黄昏灯',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '黄昏木屋的暖灯夜读感：整体压暗，橙黄灯芯亮起来，窗外蓝紫留一点冷',
     params: {
@@ -951,8 +951,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-snow-mist',
     name: '雪雾冷灰',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '雪天灰蓝雾气：远景被雾吃掉，冷色退淡，前景的暖黄因此更亮眼',
     params: {
@@ -987,8 +987,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-warm-indoor',
     name: '室内暖光高调',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '暖白灯下的高调室内：干净明亮，黄绿蔬果颜色饱满，几乎不留暗角',
     params: {
@@ -1023,8 +1023,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-violet-sunset',
     name: '紫罗兰日落',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '逆光剪影的紫罗兰黄昏：水天线漫出橙金光晕，人物压成暖色剪影',
     params: {
@@ -1058,8 +1058,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-misty-forest',
     name: '雾林低饱和',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '雾气弥漫的林地：绿被压成灰绿，反差极低，光从雾里穿出来',
     params: {
@@ -1094,8 +1094,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-night-bokeh',
     name: '蓝紫夜景散景',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '夜景散景的蓝紫底色：背景光斑化开，前景保留暖粉，带轻微颗粒',
     params: {
@@ -1132,8 +1132,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-amber-nostalgia',
     name: '暖橙怀旧',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '橙红满溢的旧室内：黑位被抬起，蓝绿几乎清空，像褪色的旧相纸',
     params: {
@@ -1171,8 +1171,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-dusk-candle',
     name: '蓝紫暮光暖烛',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '蓝紫暮光里的一点暖烛：暗部整体提亮偏紫，粉色天光从侧面漫进来',
     params: {
@@ -1209,8 +1209,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-greyblue-closeup',
     name: '灰蓝柔光近景',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '灰蓝背景的柔光近景：背景几乎无色，只有围巾保留一层暖粉',
     params: {
@@ -1247,8 +1247,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-fantasy-bloom',
     name: '梦幻青绿强光',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '强烈光束穿过青绿世界：高光炸开，青与蓝被推高，饱和而有仪式感的光',
     params: {
@@ -1286,8 +1286,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-indigo-lanterns',
     name: '深蓝夜空灯会',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '群青夜空下的灯会：星星与烟花点满高光，暖灯散落，饱和的蓝紫压住整体',
     params: {
@@ -1321,8 +1321,8 @@ export const BUILTIN_PRESETS: PresetItem[] = [
   {
     id: 'vrc-ref-teal-monochrome',
     name: '青蓝单色暗调',
-    category: 'vrcref',
-    categoryLabel: 'VRChat 参考',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
     badge: 'REF',
     description: '青蓝单色的暗调画面：除青色外几乎全部去色，曝光压得很低，颗粒明显',
     params: {

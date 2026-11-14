@@ -661,7 +661,6 @@ export const ja: Dict = {
   'fx.noSubject': '被写体が見つかりません',
   'fx.bgHint': 'AI の被写体マスクを使うため、ぼかしは被写体の輪郭で止まります。',
   'left.cat.vrchat': 'VRChat',
-  'left.cat.vrcref': 'VRC リファレンス',
   'preset.vrc-clear.name': 'クリアエア',
   'preset.vrc-clear.desc': 'ハイライトを抑えてシャドウを持ち上げ、軽いグローを加えた明るく透明感のある仕上がり',
   'preset.vrc-night.name': 'ナイトグロー',
