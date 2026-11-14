@@ -705,6 +705,19 @@ export const en = {
   'mask.combineHint': 'Only the shapes are combined. The result is a new mask with default settings; the original masks stay as they are.',
   'mask.groupHint': 'Shape copied from “{name}”. You can invert or remove it here; to change the shape, edit the original mask and combine again.',
   'mask.hist.combine': 'Combine masks: {name}',
+  // ---------- VRChat 场景预设 ----------
+  'preset.vrc-hazy-room.name': 'Pale Curtain',
+  'preset.vrc-hazy-room.desc': 'Milky gray-lavender indoor look: lifted blacks, muted background, softly pink skin',
+  'preset.vrc-garden-day.name': 'Garden Day',
+  'preset.vrc-garden-day.desc': 'High-key daylight outdoors: clean whites, livelier flowers and water, a touch of glow',
+  'preset.vrc-pale-sky.name': 'Pale Sky',
+  'preset.vrc-pale-sky.desc': 'Fades the sky to pale blue-gray and keeps everything bright and airy; good against a bright sky',
+  'preset.vrc-daylight-room.name': 'Daylight Room',
+  'preset.vrc-daylight-room.desc': 'Natural daylight indoors: blue curtains stay blue, skin slightly warm, detail intact',
+  'preset.vrc-afternoon-sun.name': 'Afternoon Sun',
+  'preset.vrc-afternoon-sun.desc': 'Warm golden sunlight with creamy highlights and cool green shadows, plus a hint of grain',
+  'preset.vrc-neon-night.name': 'Neon Pink',
+  'preset.vrc-neon-night.desc': 'High contrast against a dark background: rosy skin, bloom around lights and a soft vignette',
 };
 
 export type DictKey = keyof typeof en;

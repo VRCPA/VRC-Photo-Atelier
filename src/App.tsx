@@ -661,6 +661,12 @@ export const App: React.FC = () => {
       applyXSplit: handleApplyXSplit,
       exportX: handleExportForX,
       autoTone: handleAutoTone,
+      applyPreset: (id: string) => {
+        const preset = presets.find((x) => x.id === id);
+        if (preset) handleApplyPreset(preset);
+        return !!preset;
+      },
+      presetIds: presets.map((x) => x.id),
       setParams: (raw: unknown) => {
         const next = sanitizeParams(raw);
         handleUpdateParams(next);

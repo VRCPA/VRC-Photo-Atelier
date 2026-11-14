@@ -704,4 +704,17 @@ export const ja: Dict = {
   'mask.combineHint': '範囲だけを結合し、設定が初期値の新しいマスクを作ります。元のマスクは変わりません。',
   'mask.groupHint': '「{name}」からコピーした範囲です。ここでは反転と削除ができます。形を変えるには元のマスクを編集して、もう一度結合してください。',
   'mask.hist.combine': 'マスクを結合：{name}',
+  // ---------- VRChat 场景预设 ----------
+  'preset.vrc-hazy-room.name': '淡いカーテン',
+  'preset.vrc-hazy-room.desc': 'グレーラベンダーがかった乳白色の室内調。黒を持ち上げ、背景を落ち着かせ、肌は淡いピンクに',
+  'preset.vrc-garden-day.name': 'ガーデン・デイ',
+  'preset.vrc-garden-day.desc': '屋外の明るい日中のハイキーな仕上がり。白はきれいに、花や水の色は鮮やかに、軽いグロー付き',
+  'preset.vrc-pale-sky.name': '淡い空',
+  'preset.vrc-pale-sky.desc': '空を淡い青灰色に沈め、全体は明るく軽やかに。明るい空を背景にした写真に向きます',
+  'preset.vrc-daylight-room.name': '昼光の部屋',
+  'preset.vrc-daylight-room.desc': '自然光の室内向け。青いカーテンは青のまま、肌はやや暖かく、ディテールはそのままに',
+  'preset.vrc-afternoon-sun.name': '午後の陽だまり',
+  'preset.vrc-afternoon-sun.desc': '暖かな金色の日差し。ハイライトはクリーミーに、影は青緑がかり、微粒の粒子感を加えます',
+  'preset.vrc-neon-night.name': 'ネオンピンク',
+  'preset.vrc-neon-night.desc': '暗い背景に高コントラスト。肌は赤みのあるツヤで、ライトの周りにブルームと軽い周辺減光',
 };

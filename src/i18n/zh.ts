@@ -704,4 +704,17 @@ export const zh: Dict = {
   'mask.combineHint': '只组合形状，生成一个参数为默认值的新蒙版，原蒙版保持不变。',
   'mask.groupHint': '从「{name}」复制的形状，这里可以反相或删除。要改形状，请编辑原蒙版后重新组合。',
   'mask.hist.combine': '组合蒙版：{name}',
+  // ---------- VRChat 场景预设 ----------
+  'preset.vrc-hazy-room.name': '灰帘白雾',
+  'preset.vrc-hazy-room.desc': '灰紫调的奶雾室内感：提亮黑位、压掉背景颜色，肤色保持淡粉',
+  'preset.vrc-garden-day.name': '晴天花园',
+  'preset.vrc-garden-day.desc': '白天户外的高调画面：白位干净，花和水的颜色更鲜，带一点柔光',
+  'preset.vrc-pale-sky.name': '晴空薄云',
+  'preset.vrc-pale-sky.desc': '把天空压成淡蓝灰，整体明亮通透，适合逆光和晴空背景',
+  'preset.vrc-daylight-room.name': '室内日光',
+  'preset.vrc-daylight-room.desc': '接近自然光的日光房间：蓝窗帘保持蓝，肤色微暖，细节清晰',
+  'preset.vrc-afternoon-sun.name': '午后暖阳',
+  'preset.vrc-afternoon-sun.desc': '暖金色阳光，高光柔化带奶油感，暗部偏青绿，加一点颗粒',
+  'preset.vrc-neon-night.name': '暗房粉调',
+  'preset.vrc-neon-night.desc': '暗背景下的高对比粉调：肤色带红润光泽，灯光有光晕，加轻微暗角',
 };
