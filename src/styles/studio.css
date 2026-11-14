@@ -125,6 +125,8 @@
 }
 .module-tabs .tabs__list-container {
   border-radius: 999px;
+  /* Keep the moving selection indicator inside the pill during tab transitions. */
+  overflow: hidden;
   background: var(--glass);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-card);
@@ -138,7 +140,7 @@
   padding: 0 16px;
   gap: 6px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--fg-2);
   white-space: nowrap;
 }
