@@ -21,6 +21,8 @@ import {
   Image as ImageIcon,
   Contrast,
   ChevronRight,
+  Grid3x3,
+  Sparkle,
   X,
 } from 'lucide-react';
 import {
@@ -29,6 +31,7 @@ import {
   MaskCombineMode,
   MaskComponent,
   MaskComponentType,
+  MaskEffect,
   MaskLayer,
 } from '../types/editor';
 import {
@@ -44,7 +47,7 @@ import { ToneCurveEditor } from './ToneCurveEditor';
 import { ColorWheels } from './ColorWheels';
 import { createDefaultHSL, createDefaultParams } from '../constants/defaults';
 import { Button, Checkbox, Chip } from '@heroui/react';
-import { IconButton, SubTitle, Toggle } from './ui';
+import { IconButton, Segmented, SubTitle, Toggle } from './ui';
 import { DictKey, t as tr, useT } from '../i18n';
 
 type NumericAdjKey = {
@@ -94,7 +97,14 @@ const LANDSCAPE_PARTS: AiMaskKind[] = ['sky', 'vegetation', 'water', 'mountain',
 type ToolSpec =
   | { kind: 'ai'; ai: AiMaskKind }
   | { kind: 'aiMulti'; group: 'people' | 'landscape' }
-  | { kind: 'tool'; type: Exclude<MaskComponentType, 'ai'> };
+  | { kind: 'tool'; type: Exclude<MaskComponentType, 'ai'> }
+  | { kind: 'fx'; fx: MaskEffect };
+
+const COVER_TOOLS: Array<{ fx: MaskEffect; label: DictKey; icon: React.ReactNode; hint: DictKey }> = [
+  { fx: 'holyLight', label: 'mask.holyLight', icon: <Sparkle size={15} />, hint: 'mask.holyLightTip' },
+  { fx: 'mosaic', label: 'mask.mosaic', icon: <Grid3x3 size={15} />, hint: 'mask.mosaicTip' },
+];
+const effectLabel = (e: MaskEffect) => tr(e === 'holyLight' ? 'mask.holyLight' : 'mask.mosaic');
 
 const MAIN_TOOLS: Array<{ spec: ToolSpec; label: DictKey; icon: React.ReactNode; hint: DictKey }> = [
   { spec: { kind: 'ai', ai: 'subject' }, label: 'mask.subject', icon: <Sparkles size={15} />, hint: 'mask.subjectTip' },
@@ -161,6 +171,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       list.forEach((k) => onRequestAi(k));
       return list.map((k, i) => createMaskComponent('ai', { aiKind: k, mode: i === 0 ? mode : mode === 'add' ? 'add' : mode }));
     }
+    if (spec.kind === 'fx') return [createMaskComponent('brush', { mode })];
     const c = createMaskComponent(spec.type, { mode });
     if (spec.type === 'colorRange') onToggleSamplingColor(true);
     return [c];
@@ -181,6 +192,11 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           : undefined;
       const mk = createMask(comps[0], masks.length + 1, name);
       mk.components = comps;
+      if (spec.kind === 'fx') {
+        mk.effect = spec.fx;
+        mk.effectAmount = 50;
+        mk.name = t('mask.name', { n: masks.length + 1, label: effectLabel(spec.fx) });
+      }
       onChangeMasks([...masks, mk]);
       onSelect(mk.id, comps[comps.length - 1].id);
       onCommit(t('mask.hist.new', { name: mk.name }));
@@ -331,6 +347,25 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
             </button>
           ))}
         </div>
+        {menu.target === 'new' && (
+          <>
+            <div className="mask-menu-subtitle">{t('mask.cover')}</div>
+            <div className="mask-create-grid is-cover">
+              {COVER_TOOLS.map((tool) => (
+                <button
+                  key={tool.fx}
+                  type="button"
+                  className="mask-create-btn"
+                  title={t(tool.hint)}
+                  onClick={() => apply({ kind: 'fx', fx: tool.fx })}
+                >
+                  {tool.icon}
+                  <span>{t(tool.label)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     );
   };
@@ -393,7 +428,15 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                     onClick={() => onSelect(m.id, m.components[m.components.length - 1]?.id ?? null)}
                   >
                     <div className="mask-layer-left">
-                      {m.components[0] ? compIcon(m.components[0]) : <Sparkles size={13} />}
+                      {m.effect === 'holyLight' ? (
+                        <Sparkle size={13} />
+                      ) : m.effect === 'mosaic' ? (
+                        <Grid3x3 size={13} />
+                      ) : m.components[0] ? (
+                        compIcon(m.components[0])
+                      ) : (
+                        <Sparkles size={13} />
+                      )}
                       <span className="mask-layer-name">{m.name}</span>
                     </div>
                     <div className="mask-layer-actions" onClick={(e) => e.stopPropagation()}>
@@ -550,6 +593,36 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
               <ProSlider label={t('mask.lumMax')} value={Math.round((activeComp.lumMax ?? 1) * 100)} min={0} max={100} defaultValue={100} onChange={(v) => updateComp({ lumMax: Math.max(v / 100, activeComp.lumMin ?? 0) })} onCommit={onCommit} />
               <ProSlider label={t('mask.lumSmooth')} value={Math.round((activeComp.lumFeather ?? 0.15) * 100)} min={0} max={50} defaultValue={15} onChange={(v) => updateComp({ lumFeather: v / 100 })} onCommit={onCommit} />
             </div>
+          )}
+
+          <SubTitle>{t('mask.effect')}</SubTitle>
+          <Segmented<'none' | MaskEffect>
+            ariaLabel={t('mask.effect')}
+            value={activeMask.effect ?? 'none'}
+            onChange={(v) => {
+              updateMask(activeMask.id, { effect: v === 'none' ? undefined : v, effectAmount: activeMask.effectAmount ?? 50 });
+              onCommit(t('mask.hist.effect', { effect: v === 'none' ? t('mask.effectNone') : effectLabel(v) }));
+            }}
+            options={[
+              { id: 'none', label: t('mask.effectNone') },
+              { id: 'holyLight', label: t('mask.holyLight') },
+              { id: 'mosaic', label: t('mask.mosaic') },
+            ]}
+            className="panel-segmented"
+          />
+          {activeMask.effect && (
+            <>
+              <ProSlider
+                label={activeMask.effect === 'holyLight' ? t('mask.lightSize') : t('mask.cellSize')}
+                value={activeMask.effectAmount ?? 50}
+                min={0}
+                max={100}
+                defaultValue={50}
+                onChange={(v) => updateMask(activeMask.id, { effectAmount: v })}
+                onCommit={onCommit}
+              />
+              <p className="hint-text">{t('mask.coverHint')}</p>
+            </>
           )}
 
           <SubTitle

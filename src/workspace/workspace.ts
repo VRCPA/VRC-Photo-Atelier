@@ -1,6 +1,7 @@
 import { HistoryEntry, PhotoItem, SidecarFile, WorkspaceEntry } from '../types/editor';
 import { t } from '../i18n';
 import { getSettings } from '../settings/settings';
+import { parseVrcMeta } from '../vrchat/metadata';
 import { cloneParams, createDefaultParams, sanitizeParams } from '../constants/defaults';
 
 export { rps } from './bridge';
@@ -64,6 +65,7 @@ export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
     height: sc?.height ?? 0,
     fileSize: e.size,
     mtime: e.mtime,
+    vrc: parseVrcMeta(e.pngText, e.name),
     meta: {
       camera: '-',
       lens: '-',

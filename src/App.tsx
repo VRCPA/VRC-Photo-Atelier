@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Redo2,
   Save,
+  Send,
   Settings2,
   Sliders,
   Undo2,
@@ -30,9 +31,11 @@ import {
   PhotoItem,
   PresetItem,
   SnapshotItem,
+  XSplitSettings,
 } from './types/editor';
 import {
   BUILTIN_PRESETS,
+  X_PANEL_RATIOS,
   presetName,
   cloneParams,
   createDefaultParams,
@@ -43,8 +46,8 @@ import { decodeUserImageFile, loadPhotoSource } from './engine/imageLoader';
 import { buildSidecar, currentHistoryId, isPhotoDirty, photoFromEntry, rps, SIDECAR_EXT } from './workspace/workspace';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './engine/geometry';
-import { computeAutoTone, neutralWhiteBalance } from './engine/autoTone';
-import { getAiMask, getPeople } from './ai/segmentation';
+import { computeAutoTone, computeVrcAuto, neutralWhiteBalance } from './engine/autoTone';
+import { getAiMask, getPeople, isAiCached } from './ai/segmentation';
 import { LeftSidebar } from './components/LeftSidebar';
 import { RightDevelopDock } from './components/RightDevelopDock';
 import { Filmstrip } from './components/Filmstrip';
@@ -52,9 +55,11 @@ import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop, IconButton, Tip } from './components/ui';
 import type { AiStatus, BrushSettings } from './components/MaskingPanel';
-import { t, timeString, useT } from './i18n';
+import { LOCALE_TAG, getLocale, t, timeString, useT } from './i18n';
 import { ExportSettings, getSettings, updateSettings, useSettings } from './settings/settings';
-import { buildExportName, exportScale, FORMAT_MIME } from './export/exportUtils';
+import { buildExportName, exportScale, fillWatermark, FORMAT_MIME, splitName } from './export/exportUtils';
+import { VrcInfoCard } from './components/VrcInfoCard';
+import { parseVrcMeta, readPngTextChunks } from './vrchat/metadata';
 
 type DragMode =
   | null
@@ -99,6 +104,17 @@ function maskNeedsAi(masks: MaskLayer[]): AiMaskKind[] {
 function portraitActive(p: DevelopParams) {
   return p.skinSmooth > 0 || p.skinUnify > 0 || p.skinWhiten > 0 || p.skinRuddy !== 0 || p.faceSlim > 0 || p.eyeBrighten > 0 || p.teethWhiten > 0;
 }
+
+/** X 分割预览：分割线与序号（不参与导出） */
+const XSeams: React.FC<{ count: number; subtle?: boolean }> = ({ count, subtle }) => (
+  <div className={`x-seams ${subtle ? 'is-subtle' : ''}`} aria-hidden>
+    {Array.from({ length: count }, (_, i) => (
+      <div key={i} className="x-seam-panel" style={{ left: `${(i / count) * 100}%`, width: `${100 / count}%` }}>
+        <span className="x-seam-num">{i + 1}</span>
+      </div>
+    ))}
+  </div>
+);
 
 /** 没有照片时使用的占位（保证各 hook 稳定运行） */
 const EMPTY_PHOTO: PhotoItem = {
@@ -165,6 +181,11 @@ export const App: React.FC = () => {
   const [copiedParams, setCopiedParams] = useState<DevelopParams | null>(null);
 
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportForX, setExportForX] = useState(false);
+  const openExport = (forX: boolean) => {
+    setExportForX(forX);
+    setExportOpen(true);
+  };
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [lastAutoSave, setLastAutoSave] = useState<string | null>(null);
 
@@ -198,10 +219,10 @@ export const App: React.FC = () => {
   const cropMode = activeTool === 'crop';
 
   const lastToast = useRef<string | null>(null);
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, opts?: Parameters<typeof toast>[1]) => {
     // 同类提示只保留最新一条（例如连续按星级键）
     if (lastToast.current) toast.close(lastToast.current);
-    lastToast.current = toast(msg, { timeout: 2800 });
+    lastToast.current = toast(msg, { timeout: 2800, ...opts });
   }, []);
 
   const ensureEngine = useCallback((): WebGLPhotoEngine | null => {
@@ -237,6 +258,11 @@ export const App: React.FC = () => {
     if (!workSize.w) return { w: 1200, h: 800 };
     return outputSize(workSize.w, workSize.h, params.crop, cropMode);
   }, [workSize, params.crop, cropMode]);
+
+  const cropDims = useMemo(() => {
+    if (!workSize.w) return outDims;
+    return outputSize(workSize.w, workSize.h, params.crop, false);
+  }, [workSize, params.crop, outDims]);
 
   const fit = Math.min(viewportSize.w / outDims.w, viewportSize.h / outDims.h);
   const cssW = Math.max(1, Math.round(outDims.w * fit));
@@ -332,6 +358,7 @@ export const App: React.FC = () => {
   const neededAi = useMemo(() => {
     const k = new Set(maskNeedsAi(params.masks));
     if (portraitActive(params)) PORTRAIT_KINDS.forEach((x) => k.add(x));
+    if ((params.bgBlur ?? 0) > 0) k.add('subject');
     return [...k].sort().join(',');
   }, [params]);
 
@@ -507,19 +534,39 @@ export const App: React.FC = () => {
     showToast(t('toast.presetSaved', { name }));
   };
 
-  const handleAutoTone = () => {
+  const handleAutoTone = async () => {
     const engine = engineRef.current;
-    if (!engine) return;
-    const auto = computeAutoTone(engine.getSourceCanvas());
-    const next: DevelopParams = { ...params, ...auto };
-    handleUpdateParams(next);
-    handleCommitHistory(t('hist.autoTone'), next);
+    const photoId = loadedPhotoIdRef.current;
+    if (!engine || !photoId) return;
+    const sign = (v: number | undefined) => `${(v ?? 0) > 0 ? '+' : ''}${v ?? 0}`;
+
+    if (getSettings().autoStyle === 'standard') {
+      const auto = computeAutoTone(engine.getSourceCanvas());
+      handleUpdateParams(auto);
+      handleCommitHistory(t('hist.autoTone'));
+      showToast(t('toast.autoTone', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) }));
+      return;
+    }
+
+    // VRChat：先取 AI 主体（Avatar）蒙版用于测光；失败时退回整幅测光
+    const src = engine.getSourceCanvas();
+    let subject = null;
+    try {
+      if (!isAiCached(photoId, 'subject')) showToast(t('toast.aiSubject'));
+      subject = await getAiMask(photoId, src, 'subject');
+      if (subject && engineRef.current === engine && !engine.hasAiMask('subject')) {
+        engine.setAiMask('subject', subject);
+        setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], subject: 'ready' } }));
+      }
+    } catch (err) {
+      console.warn('auto: subject mask unavailable', err);
+    }
+    if (loadedPhotoIdRef.current !== photoId) return;
+    const { params: auto, night } = computeVrcAuto(src, subject);
+    handleUpdateParams(auto);
+    handleCommitHistory(t('hist.autoVrc'));
     showToast(
-      t('toast.autoTone', {
-        exp: `${auto.exposure! > 0 ? '+' : ''}${auto.exposure}`,
-        hi: String(auto.highlights),
-        sh: `${auto.shadows! > 0 ? '+' : ''}${auto.shadows}`,
-      })
+      t(night ? 'toast.autoVrcNight' : 'toast.autoVrc', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) })
     );
   };
 
@@ -604,6 +651,14 @@ export const App: React.FC = () => {
       setMode: setModuleMode,
       setTool: setActiveTool,
       exportImage: handleExportCurrentImage,
+      applyXSplit: handleApplyXSplit,
+      exportX: handleExportForX,
+      autoTone: handleAutoTone,
+      setParams: (raw: unknown) => {
+        const next = sanitizeParams(raw);
+        handleUpdateParams(next);
+        handleCommitHistory('test', next);
+      },
       renderFull: () => engineRef.current?.renderFull(params),
       select: (m: string | null, c: string | null) => {
         setActiveMaskId(m);
@@ -634,10 +689,45 @@ export const App: React.FC = () => {
     let h = 1;
     if (r > 1) h = 1 / r;
     else w = r;
-    const next = { ...c, aspectRatio: ratio, x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+    const keepSplit = c.aspectRatio === 'x' && c.xSplit?.ratio === 'auto';
+    const next = { ...c, aspectRatio: keepSplit ? ('x' as const) : ratio, x: (1 - w) / 2, y: (1 - h) / 2, w, h };
     handleUpdateParams({ crop: next });
     handleCommitHistory(t('hist.aspect', { ratio: ratio === 'original' ? t('crop.original') : ratio }), { ...params, crop: next });
   };
+
+  /** X 分割：按 张数 × 单张比例 锁定裁剪框，尽量保持原裁剪中心 */
+  const handleApplyXSplit = (xs: XSplitSettings | null) => {
+    const c = params.crop;
+    if (!xs) {
+      const next = { ...c, aspectRatio: 'free' as const };
+      handleUpdateParams({ crop: next });
+      handleCommitHistory(t('hist.xSplitOff'), { ...params, crop: next });
+      return;
+    }
+    if (xs.ratio === 'auto') {
+      // 保持高度，只按宽度等分。从固定比例切换过来时恢复完整画面（固定比例会把裁剪框压扁）
+      const fromFixed = c.aspectRatio === 'x' && c.xSplit && c.xSplit.ratio !== 'auto';
+      const rect = fromFixed ? { x: 0, y: 0, w: 1, h: 1 } : { x: c.x, y: c.y, w: c.w, h: c.h };
+      const next = { ...c, ...rect, aspectRatio: 'x' as const, xSplit: xs };
+      handleUpdateParams({ crop: next });
+      handleCommitHistory(t('hist.xSplit', { n: xs.count }), { ...params, crop: next });
+      return;
+    }
+    const target = xs.count * X_PANEL_RATIOS[xs.ratio];
+    const r = target / orientedAspect;
+    let w = 1;
+    let h = 1;
+    if (r > 1) h = 1 / r;
+    else w = r;
+    const cx = c.x + c.w / 2;
+    const cy = c.y + c.h / 2;
+    const x = Math.max(0, Math.min(1 - w, cx - w / 2));
+    const y = Math.max(0, Math.min(1 - h, cy - h / 2));
+    const next = { ...c, aspectRatio: 'x' as const, xSplit: xs, x, y, w, h };
+    handleUpdateParams({ crop: next });
+    handleCommitHistory(t('hist.xSplit', { n: xs.count }), { ...params, crop: next });
+  };
+  const xSplit = params.crop.aspectRatio === 'x' ? params.crop.xSplit ?? null : null;
 
   /* ------------------------------ 工作目录 / 保存 ------------------------------ */
 
@@ -806,8 +896,8 @@ export const App: React.FC = () => {
     if (!ids.length) showToast(t('toast.nothingToSave'));
     else savePhotos(ids);
   };
-  const keyActionsRef = useRef({ save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick });
-  keyActionsRef.current = { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick };
+  const keyActionsRef = useRef({ save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick, exportX: () => {} });
+  keyActionsRef.current = { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick, exportX: () => {} };
 
   /* ------------------------------ 自动保存 ------------------------------ */
 
@@ -891,12 +981,17 @@ export const App: React.FC = () => {
       }
       if (ctrl && e.shiftKey && e.key.toLowerCase() === 'e') {
         e.preventDefault();
-        setExportOpen(true);
+        openExport(false);
         return;
       }
       if (ctrl && e.key === ',') {
         e.preventDefault();
         setSettingsOpen(true);
+        return;
+      }
+      if (ctrl && e.shiftKey && e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        if (!e.repeat) keyActionsRef.current.exportX();
         return;
       }
       if (e.key === 'Alt') {
@@ -1029,6 +1124,14 @@ export const App: React.FC = () => {
     for (const file of Array.from(files)) {
       try {
         const decoded = await decodeUserImageFile(file);
+        let pngText: Record<string, string> | null = null;
+        if (/\.png$/i.test(file.name)) {
+          try {
+            pngText = readPngTextChunks(await file.slice(0, 65536).arrayBuffer());
+          } catch {
+            pngText = null;
+          }
+        }
         const initP = createDefaultParams();
         const newPhoto: PhotoItem = {
           id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1054,6 +1157,7 @@ export const App: React.FC = () => {
           ],
           historyIndex: 0,
           snapshots: [],
+          vrc: parseVrcMeta(pngText, file.name),
         };
         setPhotos((prev) => [...prev, newPhoto]);
         setCurrentPhotoId(newPhoto.id);
@@ -1232,7 +1336,7 @@ export const App: React.FC = () => {
       const du = (u - dragStartRef.current.u) * cropK;
       const dv = (v - dragStartRef.current.v) * cropK;
       let { x, y, w, h } = c0;
-      const lockAspect = c0.aspectRatio !== 'free';
+      const lockAspect = c0.aspectRatio !== 'free' && !(c0.aspectRatio === 'x' && c0.xSplit?.ratio === 'auto');
       const ar = (c0.w / c0.h) || 1;
       const minS = 0.05;
       if (dragMode === 'crop-move') {
@@ -1313,9 +1417,55 @@ export const App: React.FC = () => {
   /* ------------------------------ 导出（原始分辨率） ------------------------------ */
 
   /** 按导出设置渲染并写出当前照片（原始分辨率渲染 → 缩放 → 水印 → 编码） */
-  const handleExportCurrentImage = async (opts: ExportSettings = getSettings().export) => {
+  /** 编码；设置了大小上限时逐步降低品质，仍超出则缩小尺寸 */
+  const encodeCanvas = async (src: HTMLCanvasElement, opts: ExportSettings): Promise<{ blob: Blob; w: number; h: number }> => {
+    const mime = FORMAT_MIME[opts.format];
+    const limit = opts.maxFileMB > 0 ? opts.maxFileMB * 1024 * 1024 * 0.97 : Infinity;
+    const enc = (c: HTMLCanvasElement, q?: number) => new Promise<Blob | null>((r) => c.toBlob(r, mime, q));
+    let c = src;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let q = opts.format === 'png' ? undefined : opts.quality / 100;
+      let blob = await enc(c, q);
+      while (blob && q !== undefined && blob.size > limit && q > 0.6) {
+        q = Math.max(0.6, q - 0.05);
+        blob = await enc(c, q);
+      }
+      if (!blob) throw new Error(t('err.encode'));
+      if (blob.size <= limit || attempt === 3) return { blob, w: c.width, h: c.height };
+      // 品质已降到下限仍超出：缩小 15% 再试
+      const next = document.createElement('canvas');
+      next.width = Math.max(1, Math.round(c.width * 0.85));
+      next.height = Math.max(1, Math.round(c.height * 0.85));
+      const nctx = next.getContext('2d')!;
+      nctx.imageSmoothingQuality = 'high';
+      nctx.drawImage(c, 0, 0, next.width, next.height);
+      c = next;
+    }
+    throw new Error(t('err.encode'));
+  };
+
+  const scaled = (src: HTMLCanvasElement, sx: number, sw: number, opts: ExportSettings) => {
+    const k = exportScale(opts, sw, src.height);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sw * k));
+    c.height = Math.max(1, Math.round(src.height * k));
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, sx, 0, sw, src.height, 0, 0, c.width, c.height);
+    return c;
+  };
+
+  /**
+   * 按导出设置渲染并写出当前照片：原始分辨率渲染 → 水印 → （X 分割）→ 缩放 → 编码。
+   * 返回写出的文件数量。
+   */
+  const handleExportCurrentImage = async (
+    opts: ExportSettings = getSettings().export,
+    extra: { forX?: boolean } = {}
+  ): Promise<number> => {
     const live = engineRef.current;
-    if (!live) return;
+    if (!live) return 0;
     showToast(t('toast.exporting'));
     await new Promise((r) => setTimeout(r, 30));
     try {
@@ -1324,24 +1474,19 @@ export const App: React.FC = () => {
       const full = document.createElement('canvas');
       full.width = data.width;
       full.height = data.height;
-      full.getContext('2d')!.putImageData(data, 0, 0);
-      const k = exportScale(opts, full.width, full.height);
-      let out = full;
-      if (Math.abs(k - 1) > 0.0005) {
-        out = document.createElement('canvas');
-        out.width = Math.max(1, Math.round(full.width * k));
-        out.height = Math.max(1, Math.round(full.height * k));
-        const sctx = out.getContext('2d')!;
-        sctx.imageSmoothingEnabled = true;
-        sctx.imageSmoothingQuality = 'high';
-        sctx.drawImage(full, 0, 0, out.width, out.height);
-      }
-      const ctx = out.getContext('2d')!;
+      const ctx = full.getContext('2d')!;
+      ctx.putImageData(data, 0, 0);
 
-      if (opts.watermarkEnabled && opts.watermarkText.trim()) {
-        const fontSize = Math.max(10, Math.round((Math.min(out.width, out.height) * opts.watermarkSize) / 100));
+      const vrc = currentPhoto.vrc;
+      const wmText = fillWatermark(opts.watermarkText, {
+        world: vrc?.world,
+        author: vrc?.author,
+        date: (vrc?.takenAt ? new Date(vrc.takenAt) : new Date()).toLocaleDateString(LOCALE_TAG[getLocale()]),
+      });
+      if (opts.watermarkEnabled && wmText) {
+        const fontSize = Math.max(10, Math.round((Math.min(full.width, full.height) * opts.watermarkSize) / 100));
         ctx.save();
-        ctx.font = `500 ${fontSize}px "Segoe UI", "Yu Gothic UI", "Microsoft YaHei UI", system-ui, sans-serif`;
+        ctx.font = `500 ${fontSize}px "Inter Variable", "Segoe UI", "Yu Gothic UI", "Microsoft YaHei UI", system-ui, sans-serif`;
         ctx.globalAlpha = opts.watermarkOpacity / 100;
         ctx.fillStyle = '#ffffff';
         ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
@@ -1350,57 +1495,98 @@ export const App: React.FC = () => {
         const pos = opts.watermarkPos;
         ctx.textAlign = pos === 'bottom-right' ? 'right' : pos === 'bottom-center' ? 'center' : 'left';
         ctx.textBaseline = 'alphabetic';
-        const x = pos === 'bottom-right' ? out.width - pad : pos === 'bottom-center' ? out.width / 2 : pad;
-        ctx.fillText(opts.watermarkText, x, out.height - pad);
+        const x = pos === 'bottom-right' ? full.width - pad : pos === 'bottom-center' ? full.width / 2 : pad;
+        ctx.fillText(wmText, x, full.height - pad);
         ctx.restore();
       }
 
-      const mime = FORMAT_MIME[opts.format];
-      const blob: Blob | null = await new Promise((r) => out.toBlob(r, mime, opts.format === 'png' ? undefined : opts.quality / 100));
-      if (!blob) throw new Error(t('err.encode'));
-      const fileName = buildExportName(opts, currentPhoto.name);
-
-      if (rps) {
-        const res = await rps.writeExport({
-          name: fileName,
-          data: await blob.arrayBuffer(),
-          location: opts.location,
-          customDir: opts.customDir,
-          useSubfolder: opts.useSubfolder,
-          subfolder: opts.subfolder,
-          conflict: opts.conflict,
-          reveal: opts.afterExport === 'reveal',
-        });
-        if (res.status === 'canceled') {
-          showToast(t('toast.exportCanceled'));
-          return;
+      // X 分割：按顺序横向等分
+      const count = xSplit ? xSplit.count : 1;
+      const baseName = buildExportName(opts, currentPhoto.name);
+      const written: string[] = [];
+      let firstBuf: ArrayBuffer | null = null;
+      let lastSize = { w: 0, h: 0 };
+      for (let i = 0; i < count; i++) {
+        const x0 = Math.round((i * full.width) / count);
+        const x1 = Math.round(((i + 1) * full.width) / count);
+        const panel = scaled(full, x0, x1 - x0, opts);
+        const { blob, w, h } = await encodeCanvas(panel, opts);
+        lastSize = { w, h };
+        const name = splitName(baseName, i, count);
+        if (opts.maxFileMB > 0 && blob.size > opts.maxFileMB * 1024 * 1024) {
+          showToast(t('toast.sizeOver', { name, mb: opts.maxFileMB }));
         }
-        if (res.status === 'skipped') {
-          showToast(t('toast.exportSkipped', { name: res.name }));
-          return;
+        const buf = await blob.arrayBuffer();
+        if (i === 0) firstBuf = buf;
+        if (rps) {
+          const res = await rps.writeExport({
+            name,
+            data: buf,
+            location: opts.location,
+            customDir: opts.customDir,
+            useSubfolder: opts.useSubfolder,
+            subfolder: opts.subfolder,
+            conflict: opts.conflict,
+            // 分割导出只在最后一张后打开文件夹
+            reveal: opts.afterExport === 'reveal' && i === count - 1,
+          });
+          if (res.status === 'canceled') {
+            showToast(t('toast.exportCanceled'));
+            return written.length;
+          }
+          if (res.status === 'skipped') {
+            showToast(t('toast.exportSkipped', { name: res.name }));
+            continue;
+          }
+          written.push(res.name);
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          written.push(name);
+          if (count > 1) await new Promise((r) => setTimeout(r, 250));
         }
-        showToast(t('toast.exported', { w: out.width, h: out.height, name: res.name }));
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        showToast(t('toast.exported', { w: out.width, h: out.height, name: fileName }));
       }
       // “自定义文本 + 序号”命名：下次从下一个编号开始
       if (opts.naming === 'custom') updateSettings({ export: { startNumber: opts.startNumber + 1 } });
+      if (!written.length) return 0;
+
+      const openX = {
+        children: t('toast.openX'),
+        onPress: () => (rps ? rps.openXCompose() : window.open('https://x.com/compose/post', '_blank', 'noopener')),
+      };
+      if (extra.forX) {
+        // 单张：放进剪贴板，打开 X 后直接粘贴
+        const copied = count === 1 && rps && firstBuf ? await rps.copyImage(firstBuf).catch(() => false) : false;
+        showToast(copied ? t('toast.copiedX') : t('toast.exportedX', { n: written.length }), { timeout: 9000, actionProps: openX });
+      } else if (written.length > 1) {
+        showToast(t('toast.exportedX', { n: written.length }), { timeout: 6000, actionProps: openX });
+      } else {
+        showToast(t('toast.exported', { w: lastSize.w, h: lastSize.h, name: written[0] }));
+      }
+      return written.length;
     } catch (err) {
       console.error(err);
       showToast(t('toast.exportFailed', { err: (err as Error).message }));
+      return 0;
     }
   };
 
-  const handleRunExport = (opts: ExportSettings, remember: boolean) => {
+  const handleRunExport = (opts: ExportSettings, remember: boolean, forX: boolean) => {
     if (remember) updateSettings({ export: opts });
-    handleExportCurrentImage(opts);
+    handleExportCurrentImage(opts, { forX });
   };
+
+  /** 导出到 X：打开导出窗口并预填 X 设置，由用户确认后导出 */
+  const handleExportForX = () => {
+    if (!hasPhoto) return;
+    if (moduleMode !== 'develop') setModuleMode('develop');
+    openExport(true);
+  };
+  keyActionsRef.current.exportX = handleExportForX;
 
   const browseDir = (current: string) => (rps ? rps.chooseDirectory(current || workspace || undefined) : Promise.resolve(null));
 
@@ -1698,8 +1884,14 @@ export const App: React.FC = () => {
             variant="secondary"
             onPress={() => presetInputRef.current?.click()}
           />
+          <Tip tip={t('top.exportXTip')}>
+            <Button size="sm" variant="secondary" onPress={handleExportForX} isDisabled={!hasPhoto}>
+              <Send size={14} />
+              {t('top.exportX')}
+            </Button>
+          </Tip>
           <Tip tip={t('top.exportTip')}>
-            <Button size="sm" variant="primary" onPress={() => setExportOpen(true)} isDisabled={!hasPhoto}>
+            <Button size="sm" variant="primary" onPress={() => openExport(false)} isDisabled={!hasPhoto}>
               <Download size={14} />
               {t('top.export')}
             </Button>
@@ -1744,6 +1936,19 @@ export const App: React.FC = () => {
         />
 
         <main className="center-stage">
+          {moduleMode === 'develop' && hasPhoto && !cropMode && currentPhoto.vrc && (
+            <VrcInfoCard
+              meta={currentPhoto.vrc}
+              collapsed={settings.vrcInfoCollapsed}
+              onToggle={() => updateSettings({ vrcInfoCollapsed: !settings.vrcInfoCollapsed })}
+              onCopy={(text) => {
+                navigator.clipboard
+                  .writeText(text)
+                  .then(() => showToast(t('vrc.copied', { text })))
+                  .catch(() => {});
+              }}
+            />
+          )}
           {moduleMode === 'library' ? (
             <div className="library-grid-view">
               <div className="library-header">
@@ -1813,6 +2018,11 @@ export const App: React.FC = () => {
                       </div>
                       <div className="library-card-meta">
                         <div className="library-card-title" title={p.relPath ?? p.name}>{p.relPath ?? p.name}</div>
+                        {p.vrc?.world && (
+                          <div className="library-card-world" title={p.vrc.world}>
+                            {p.vrc.world}
+                          </div>
+                        )}
                         <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>{'★'.repeat(p.rating) || t('lib.unrated')}</div>
                       </div>
                     </div>
@@ -1871,15 +2081,23 @@ export const App: React.FC = () => {
                     }}
                     onPointerDown={startHandleDrag('crop-move')}
                   >
-                    <div className="third-line v1" />
-                    <div className="third-line v2" />
-                    <div className="third-line h1" />
-                    <div className="third-line h2" />
+                    {xSplit ? (
+                      <XSeams count={xSplit.count} />
+                    ) : (
+                      <>
+                        <div className="third-line v1" />
+                        <div className="third-line v2" />
+                        <div className="third-line h1" />
+                        <div className="third-line h2" />
+                      </>
+                    )}
                     {(['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w'] as const).map((h) => (
                       <div key={h} className={`crop-handle crop-${h}`} onPointerDown={startHandleDrag(`crop-${h}` as DragMode)} />
                     ))}
                   </div>
                 )}
+
+                {xSplit && !cropMode && !bypassPreview && <XSeams count={xSplit.count} subtle />}
 
                 {overlay?.kind === 'linear' && (
                   <>
@@ -1975,6 +2193,9 @@ export const App: React.FC = () => {
           onAutoTone={handleAutoTone}
           onAiPortraitOneClick={handleAiPortraitOneClick}
           onApplyAspect={handleApplyAspect}
+          onApplyXSplit={handleApplyXSplit}
+          outSize={cropDims}
+          subjectAiStatus={photoAiStatus.subject ?? 'idle'}
           maskPanel={{
             masks: params.masks,
             activeMaskId,
@@ -2032,6 +2253,8 @@ export const App: React.FC = () => {
         workspace={workspace}
         onBrowseDir={browseDir}
         onExport={handleRunExport}
+        forX={exportForX}
+        splitCount={xSplit?.count ?? 1}
         onExportPresetJson={handleExportPresetJson}
       />
       {settingsModal}

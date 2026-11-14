@@ -33,6 +33,8 @@ export interface ExportSettings {
   watermarkSize: number; // 短边百分比 1..10
   watermarkOpacity: number; // 0..100
   afterExport: 'none' | 'reveal';
+  /** 单张文件大小上限（MB，0 = 不限制）；JPEG / WebP 会逐步降低品质以满足 */
+  maxFileMB: number;
 }
 
 export interface AppSettings {
@@ -46,6 +48,10 @@ export interface AppSettings {
   autoSaveInterval: number; // 秒
   saveOnSwitch: boolean;
   historyLimit: number;
+  /** “自动”按钮的风格 */
+  autoStyle: 'vrchat' | 'standard';
+  /** 画布右上角的 VRChat 信息卡是否收起 */
+  vrcInfoCollapsed: boolean;
   export: ExportSettings;
 }
 
@@ -71,6 +77,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   watermarkSize: 3,
   watermarkOpacity: 80,
   afterExport: 'none',
+  maxFileMB: 0,
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -82,6 +89,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSaveInterval: 60,
   saveOnSwitch: false,
   historyLimit: 60,
+  autoStyle: 'vrchat',
+  vrcInfoCollapsed: false,
   export: DEFAULT_EXPORT,
 };
 
@@ -110,6 +119,8 @@ export function sanitizeSettings(input: any): AppSettings {
     autoSaveInterval: num(s.autoSaveInterval, 5, 3600, DEFAULT_SETTINGS.autoSaveInterval),
     saveOnSwitch: bool(s.saveOnSwitch, false),
     historyLimit: num(s.historyLimit, 1, 500, DEFAULT_SETTINGS.historyLimit),
+    vrcInfoCollapsed: bool(s.vrcInfoCollapsed, false),
+    autoStyle: pick(s.autoStyle, ['vrchat', 'standard'] as const, 'vrchat'),
     export: {
       location: pick(e.location, ['workspace', 'custom', 'ask'] as const, d.location),
       customDir: str(e.customDir, '', 1024),
@@ -132,6 +143,7 @@ export function sanitizeSettings(input: any): AppSettings {
       watermarkSize: num(e.watermarkSize, 1, 10, d.watermarkSize),
       watermarkOpacity: Math.round(num(e.watermarkOpacity, 0, 100, d.watermarkOpacity)),
       afterExport: pick(e.afterExport, ['none', 'reveal'] as const, d.afterExport),
+      maxFileMB: num(e.maxFileMB, 0, 100, d.maxFileMB),
     },
   };
 }

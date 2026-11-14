@@ -28,6 +28,42 @@ export function buildExportName(s: ExportSettings, photoName: string, date = new
   return `${cleanFilePart(stem) || 'photo'}.${FORMAT_EXT[s.format]}`;
 }
 
+/** X 用设置：JPEG、长边 4096 px（X 的最大显示尺寸）、每张 5 MB 以内 */
+export function withXPreset(s: ExportSettings): ExportSettings {
+  return {
+    ...s,
+    format: 'jpeg',
+    quality: Math.max(s.quality, 90),
+    resizeEnabled: true,
+    resizeMode: 'long',
+    resizeValue: 4096,
+    dontEnlarge: true,
+    maxFileMB: 5,
+  };
+}
+
+export const isXPreset = (s: ExportSettings) =>
+  s.format === 'jpeg' && s.resizeEnabled && s.resizeMode === 'long' && s.resizeValue === 4096 && s.maxFileMB === 5;
+
+/** 分割导出的文件名：name.jpg → name_01of05.jpg */
+export function splitName(name: string, index: number, count: number): string {
+  if (count <= 1) return name;
+  const w = String(count).length < 2 ? 2 : String(count).length;
+  const tag = `_${String(index + 1).padStart(w, '0')}of${String(count).padStart(w, '0')}`;
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) + tag + name.slice(dot) : name + tag;
+}
+
+/** 水印文字中的 {world} {author} {date} */
+export function fillWatermark(text: string, vars: { world?: string; author?: string; date?: string }): string {
+  return text
+    .replace(/\{world\}/g, vars.world ?? '')
+    .replace(/\{author\}/g, vars.author ?? '')
+    .replace(/\{date\}/g, vars.date ?? '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 /** 根据“调整大小以适合”计算缩放比例 */
 export function exportScale(s: ExportSettings, w: number, h: number): number {
   if (!s.resizeEnabled || !w || !h) return 1;

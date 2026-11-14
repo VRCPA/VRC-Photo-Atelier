@@ -26,6 +26,7 @@ interface LeftSidebarProps {
 
 const CATEGORIES: Array<{ key: string; label: DictKey }> = [
   { key: 'all', label: 'left.cat.all' },
+  { key: 'vrchat', label: 'left.cat.vrchat' },
   { key: 'portrait', label: 'left.cat.portrait' },
   { key: 'filmsim', label: 'left.cat.filmsim' },
   { key: 'film', label: 'left.cat.film' },

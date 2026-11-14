@@ -2,9 +2,9 @@ import React from 'react';
 import { Button, Input, Label, Radio, RadioGroup, TextField } from '@heroui/react';
 import { FolderOpen } from 'lucide-react';
 import type { ExportSettings } from '../settings/settings';
-import { buildExportName } from '../export/exportUtils';
+import { buildExportName, isXPreset, withXPreset } from '../export/exportUtils';
 import { ProSlider } from './ProSlider';
-import { SelectField, Toggle } from './ui';
+import { Segmented, SelectField, Toggle } from './ui';
 import { useT } from '../i18n';
 
 interface Props {
@@ -49,8 +49,27 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
         ? (workspace ?? '…') + (s.useSubfolder && s.subfolder ? `${sep}${s.subfolder}` : '')
         : null;
 
+  const preset = isXPreset(s) ? 'x' : 'custom';
+
   return (
     <div className="export-form">
+      <div className="export-preset-row">
+        <span className="export-preset-label">{t('export.preset')}</span>
+        <Segmented<'custom' | 'x'>
+          ariaLabel={t('export.preset')}
+          value={preset}
+          fullWidth={false}
+          onChange={(v) => {
+            if (v === 'x') onChange(withXPreset(s));
+            else if (preset === 'x') onChange({ resizeEnabled: false, maxFileMB: 0 });
+          }}
+          options={[
+            { id: 'custom', label: t('export.presetCustom') },
+            { id: 'x', label: t('export.presetX') },
+          ]}
+        />
+      </div>
+
       {isDesktop && (
         <section className="form-section">
           <h4 className="form-section-title">{t('export.location')}</h4>
@@ -167,6 +186,21 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
             ]}
           />
           <div className="form-static">{t('export.colorSpace')}</div>
+          <div className="form-inline">
+            <Toggle
+              isSelected={s.maxFileMB > 0}
+              isDisabled={s.format === 'png'}
+              onChange={(on) => onChange({ maxFileMB: on ? 5 : 0 })}
+              label={t('export.maxSize')}
+            />
+          </div>
+          <Field
+            label={t('export.maxSizeValue')}
+            type="number"
+            disabled={s.maxFileMB <= 0 || s.format === 'png'}
+            value={String(s.maxFileMB || 5)}
+            onChange={(v) => onChange({ maxFileMB: Math.max(0.5, Math.min(100, num(v, s.maxFileMB || 5))) })}
+          />
         </div>
         {s.format !== 'png' && (
           <ProSlider label={t('export.quality')} value={s.quality} min={1} max={100} defaultValue={92} onChange={(quality) => onChange({ quality })} />
@@ -236,6 +270,7 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
             onChange={(watermarkText) => onChange({ watermarkText })}
           />
         </div>
+        {s.watermarkEnabled && <div className="form-hint">{t('export.tokens')}</div>}
         {s.watermarkEnabled && (
           <>
             <ProSlider

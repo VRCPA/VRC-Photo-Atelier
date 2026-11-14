@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('rps', {
   setSettings: (s) => ipcRenderer.invoke('settings:set', s),
   chooseDirectory: (defaultPath) => ipcRenderer.invoke('dialog:chooseDir', defaultPath),
   writeExport: (req) => ipcRenderer.invoke('export:write', req),
+  copyImage: (data) => ipcRenderer.invoke('clipboard:writeImage', data),
+  openXCompose: () => ipcRenderer.invoke('app:openXCompose'),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file) || null;

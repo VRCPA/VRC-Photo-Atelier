@@ -38,6 +38,8 @@ export interface RpsBridge {
   setSettings(settings: unknown): Promise<void>;
   chooseDirectory(defaultPath?: string): Promise<string | null>;
   writeExport(req: ExportWriteRequest): Promise<ExportWriteResult>;
+  copyImage(data: ArrayBuffer): Promise<boolean>;
+  openXCompose(): Promise<void>;
 }
 
 export const rps: RpsBridge | null = (window as any).rps ?? null;

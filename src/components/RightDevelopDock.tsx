@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { Button, Chip } from '@heroui/react';
 import {
+  Aperture,
   Crop,
   Droplet,
+  Minus,
+  Plus,
   FlipHorizontal,
   FlipVertical,
   Layers,
@@ -13,7 +16,7 @@ import {
   UserCheck,
   Wand2,
 } from 'lucide-react';
-import { CropSettings, DevelopParams, PhotoItem } from '../types/editor';
+import { CropSettings, DevelopParams, PhotoItem, XPanelRatio, XSplitSettings } from '../types/editor';
 import { createDefaultHSL } from '../constants/defaults';
 import { Histogram } from './Histogram';
 import { ProSlider } from './ProSlider';
@@ -21,9 +24,10 @@ import { ToneCurveEditor } from './ToneCurveEditor';
 import { ColorWheels } from './ColorWheels';
 import { MaskingPanel } from './MaskingPanel';
 import { HslMixer } from './HslMixer';
-import { IconButton, PanelSection, Segmented, SubTitle, Tip } from './ui';
+import { IconButton, PanelSection, Segmented, SettingRow, SubTitle, Tip, Toggle } from './ui';
 import type { AiStatus } from './MaskingPanel';
 import { DictKey, useT } from '../i18n';
+import { useSettings } from '../settings/settings';
 
 type Tool = 'develop' | 'crop' | 'mask';
 
@@ -52,7 +56,15 @@ interface RightDevelopDockProps {
   onApplyAspect: (ratio: CropSettings['aspectRatio']) => void;
   maskPanel: React.ComponentProps<typeof MaskingPanel>;
   portraitAiStatus: AiStatus;
+  /** AI 主体识别状态（背景虚化用） */
+  subjectAiStatus: AiStatus;
+  /** 设置 / 取消 X 分割 */
+  onApplyXSplit: (xs: XSplitSettings | null) => void;
+  /** 当前输出尺寸（像素，裁剪后） */
+  outSize: { w: number; h: number };
 }
+
+const X_RATIOS: XPanelRatio[] = ['auto', '3:4', '4:5', '1:1', '20:17', '9:16'];
 
 const ASPECTS: Array<CropSettings['aspectRatio']> = ['original', 'free', '1:1', '4:5', '3:2', '4:3', '16:9', '9:16'];
 
@@ -77,14 +89,19 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   onApplyAspect,
   maskPanel,
   portraitAiStatus,
+  subjectAiStatus,
+  onApplyXSplit,
+  outSize,
 }) => {
   const t = useT();
+  const autoStyle = useSettings().autoStyle;
   const [open, setOpen] = useState<Record<string, boolean>>({
     basic: true,
     portrait: true,
     curve: true,
     hsl: true,
     grading: false,
+    fx: true,
     detail: false,
     effects: false,
   });
@@ -117,6 +134,9 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   );
 
   const crop = params.crop;
+  const xs = crop.aspectRatio === 'x' ? crop.xSplit ?? null : null;
+  const setXs = (patch: Partial<XSplitSettings>) =>
+    onApplyXSplit({ count: xs?.count ?? 3, ratio: xs?.ratio ?? 'auto', ...patch });
   const setCrop = (patch: Partial<CropSettings>, label: DictKey) => {
     onUpdateParams({ crop: { ...crop, ...patch } });
     onCommit(t(label));
@@ -156,7 +176,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
           ]}
         />
         <div className="dock-quick-actions">
-          <Tip tip={t('tool.autoTip')}>
+          <Tip tip={autoStyle === 'vrchat' ? t('tool.autoTipVrc') : t('tool.autoTip')}>
             <Button size="sm" variant="secondary" className="grow" onPress={onAutoTone}>
               <Wand2 size={14} />
               {t('tool.auto')}
@@ -234,6 +254,57 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 onPress={() => setCrop({ flipV: !crop.flipV }, 'hist.flipV')}
               />
             </div>
+            <SubTitle>X</SubTitle>
+            <SettingRow label={t('crop.xSplit')} description={t('crop.xSplitDesc')}>
+              <Toggle
+                ariaLabel={t('crop.xSplit')}
+                isSelected={!!xs}
+                onChange={(on) => onApplyXSplit(on ? { count: crop.xSplit?.count ?? 3, ratio: crop.xSplit?.ratio ?? 'auto' } : null)}
+              />
+            </SettingRow>
+            {xs && (
+              <div className="x-split-box">
+                <div className="x-split-row">
+                  <span className="x-split-label">{t('crop.xCount')}</span>
+                  <div className="x-stepper">
+                    <IconButton
+                      icon={<Minus size={13} />}
+                      label="-1"
+                      isDisabled={xs.count <= 2}
+                      onPress={() => setXs({ count: Math.max(2, xs.count - 1) })}
+                    />
+                    <span className="x-count" aria-live="polite">
+                      {xs.count}
+                    </span>
+                    <IconButton
+                      icon={<Plus size={13} />}
+                      label="+1"
+                      isDisabled={xs.count >= 20}
+                      onPress={() => setXs({ count: Math.min(20, xs.count + 1) })}
+                    />
+                  </div>
+                </div>
+                <div className="x-split-label">{t('crop.xRatio')}</div>
+                <Segmented<XPanelRatio>
+                  ariaLabel={t('crop.xRatio')}
+                  value={xs.ratio}
+                  onChange={(ratio) => setXs({ ratio })}
+                  options={X_RATIOS.map((r) => ({ id: r, label: r === 'auto' ? t('crop.xAuto') : r }))}
+                  className="panel-segmented x-ratio-seg"
+                />
+                <p className="hint-text">
+                  {xs.ratio === 'auto' ? t('crop.xAutoHint') : xs.ratio === '9:16' ? t('crop.x916Hint') : t('crop.xHint')}
+                </p>
+                <p className="hint-text x-panels-info">
+                  {t('crop.xPanels', {
+                    n: xs.count,
+                    w: Math.round(outSize.w / xs.count),
+                    h: Math.round(outSize.h),
+                  })}
+                </p>
+              </div>
+            )}
+
             <ProSlider
               label={t('crop.straighten')}
               value={crop.straighten}
@@ -392,6 +463,32 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               }
             >
               <ColorWheels grading={params.colorGrading} onChange={(colorGrading) => onUpdateParams({ colorGrading })} onCommit={onCommit} />
+            </PanelSection>
+
+            <PanelSection
+              title={t('panel.fx')}
+              icon={<Aperture size={14} />}
+              badge={
+                (params.bgBlur ?? 0) > 0 && subjectAiStatus === 'loading' ? (
+                  <Chip size="sm" variant="soft" color="accent">
+                    {t('fx.detecting')}
+                  </Chip>
+                ) : (params.bgBlur ?? 0) > 0 && (subjectAiStatus === 'empty' || subjectAiStatus === 'error') ? (
+                  <Chip size="sm" variant="soft" color="warning">
+                    {t('fx.noSubject')}
+                  </Chip>
+                ) : null
+              }
+              open={open.fx}
+              onToggle={() => toggle('fx')}
+              resetLabel={t('common.resetPanel', { panel: t('panel.fx') })}
+              onReset={() => resetPanel('panel.fx', { bgBlur: 0, glowSoft: 0, glowBloom: 0, glowSize: 50 })}
+            >
+              {S('bgBlur', 'fx.bgBlur', 0, 100)}
+              {(params.bgBlur ?? 0) > 0 && <p className="hint-text">{t('fx.bgHint')}</p>}
+              {S('glowSoft', 'fx.glowSoft', 0, 100)}
+              {S('glowBloom', 'fx.glowBloom', 0, 100)}
+              {S('glowSize', 'fx.glowSize', 0, 100, { defaultValue: 50 })}
             </PanelSection>
 
             <PanelSection

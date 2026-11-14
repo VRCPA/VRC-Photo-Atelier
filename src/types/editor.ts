@@ -159,10 +159,26 @@ export interface MaskLayer {
   amount: number;
   components: MaskComponent[];
   adjustments: LocalAdjustments;
+  /** 遮挡效果：光修正（圣光）/ 马赛克。区域中心始终完全遮住 */
+  effect?: MaskEffect;
+  /** 0..100：光晕范围 / 格子大小 */
+  effectAmount?: number;
+}
+
+export type MaskEffect = 'holyLight' | 'mosaic';
+
+/** X 多图分割：每张图的比例。auto = 保持裁剪框高度，只按宽度等分 */
+export type XPanelRatio = 'auto' | '3:4' | '4:5' | '1:1' | '20:17' | '9:16';
+
+export interface XSplitSettings {
+  count: number; // 2..20
+  ratio: XPanelRatio;
 }
 
 export interface CropSettings {
-  aspectRatio: 'original' | 'free' | '1:1' | '4:3' | '3:2' | '16:9' | '4:5' | '9:16';
+  aspectRatio: 'original' | 'free' | '1:1' | '4:3' | '3:2' | '16:9' | '4:5' | '9:16' | 'x';
+  /** 按 X 多图轮播横向等分（导出为多张图片） */
+  xSplit?: XSplitSettings;
   rotate90: 0 | 90 | 180 | 270;
   straighten: number; // -45 to 45 degrees
   flipH: boolean;
@@ -233,6 +249,12 @@ export interface DevelopParams {
   lensVignette: number; // -100 to 100 (镜头暗角校正)
   chromaticAberration: number; // -100 to 100 (横向色差校正)
 
+  // 背景虚化与光晕（SNS 常用效果）
+  bgBlur: number; // 0..100 基于 AI 主体蒙版的背景虚化
+  glowSoft: number; // 0..100 柔光（整体漫射）
+  glowBloom: number; // 0..100 光晕（高光溢出）
+  glowSize: number; // 0..100 光晕半径
+
   // Crop & Transform
   crop: CropSettings;
 
@@ -295,6 +317,23 @@ export interface PhotoItem {
   pendingEdit?: boolean;
   fileSize?: number;
   mtime?: number;
+  /** VRChat 截图内嵌的元数据（世界、拍摄者、时间等） */
+  vrc?: VrcMeta | null;
+}
+
+/** VRChat / VRCX 写入 PNG 的元数据 */
+export interface VrcMeta {
+  author?: string;
+  authorId?: string;
+  world?: string;
+  worldId?: string;
+  /** ISO 8601 */
+  takenAt?: string;
+  /** 实例区域（来自 VRCX），如 jp / us */
+  region?: string;
+  /** 同实例玩家（来自 VRCX） */
+  players?: string[];
+  sources: Array<'vrchat' | 'vrcx' | 'filename'>;
 }
 
 /** 照片旁的保存文件（<文件名>.rps，JSON） */
@@ -321,12 +360,14 @@ export interface WorkspaceEntry {
   size: number;
   mtime: number;
   sidecar: unknown | null;
+  /** PNG 文本块（关键字 → 文本），用于读取 VRChat 元数据 */
+  pngText?: Record<string, string> | null;
 }
 
 export interface PresetItem {
   id: string;
   name: string;
-  category: 'portrait' | 'film' | 'cinematic' | 'filmsim' | 'landscape' | 'bw' | 'custom';
+  category: 'vrchat' | 'portrait' | 'film' | 'cinematic' | 'filmsim' | 'landscape' | 'bw' | 'custom';
   categoryLabel: string;
   badge?: string;
   description: string;

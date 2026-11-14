@@ -453,3 +453,19 @@
   font-size: 11px;
   padding: 0 1px;
 }
+
+.export-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+.export-preset-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.form-hint.is-accent {
+  color: var(--accent);
+  font-weight: 500;
+}

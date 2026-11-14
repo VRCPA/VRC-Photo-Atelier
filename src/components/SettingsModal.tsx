@@ -34,6 +34,7 @@ const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = 
       [['Ctrl', 'Shift', 'S'], 'keys.saveAll'],
       [['Ctrl', 'Shift', 'I'], 'keys.import'],
       [['Ctrl', 'Shift', 'E'], 'keys.export'],
+      [['Ctrl', 'Shift', 'X'], 'keys.exportX'],
       [['Ctrl', ','], 'keys.settings'],
       [['Ctrl', 'Z'], 'keys.undo'],
       [['Ctrl', 'Y'], 'keys.redo'],
@@ -170,6 +171,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     onChange={(ambientBackground) => updateSettings({ ambientBackground })}
                   />
                 </SettingRow>
+                </div>
+                <h4 className="settings-group-title">{t('top.develop')}</h4>
+                <div className="settings-group">
+                  <SettingRow label={t('settings.autoStyle')} description={t('settings.autoStyleDesc')}>
+                    <Segmented<'vrchat' | 'standard'>
+                      ariaLabel={t('settings.autoStyle')}
+                      value={s.autoStyle}
+                      onChange={(autoStyle) => updateSettings({ autoStyle })}
+                      fullWidth={false}
+                      options={[
+                        { id: 'vrchat', label: t('settings.autoVrc') },
+                        { id: 'standard', label: t('settings.autoStandard') },
+                      ]}
+                    />
+                  </SettingRow>
                 </div>
                 <h4 className="settings-group-title">{t('settings.groupStartup')}</h4>
                 <div className="settings-group">

@@ -3,7 +3,7 @@ import { Button, Checkbox, Modal } from '@heroui/react';
 import { Download, FileJson, Share } from 'lucide-react';
 import { PhotoItem } from '../types/editor';
 import { ExportSettings, getSettings } from '../settings/settings';
-import { exportScale } from '../export/exportUtils';
+import { exportScale, withXPreset } from '../export/exportUtils';
 import { ExportSettingsForm } from './ExportSettingsForm';
 import { useT } from '../i18n';
 
@@ -15,8 +15,12 @@ interface ExportModalProps {
   isDesktop: boolean;
   workspace: string | null;
   onBrowseDir: (current: string) => Promise<string | null>;
-  onExport: (settings: ExportSettings, remember: boolean) => void;
+  onExport: (settings: ExportSettings, remember: boolean, forX: boolean) => void;
+  /** 从“导出到 X”打开：预填 X 设置 */
+  forX?: boolean;
   onExportPresetJson: () => void;
+  /** X 分割张数（1 = 不分割） */
+  splitCount?: number;
 }
 
 export const ExportModal: React.FC<ExportModalProps> = ({
@@ -29,20 +33,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onBrowseDir,
   onExport,
   onExportPresetJson,
+  splitCount = 1,
+  forX = false,
 }) => {
   const t = useT();
   const [draft, setDraft] = useState<ExportSettings>(() => getSettings().export);
   const [remember, setRemember] = useState(true);
 
-  // 每次打开都从“默认导出”设置初始化
+  // 每次打开都从“默认导出”设置初始化；导出到 X 时套用 X 设置，且默认不覆盖默认值
   useEffect(() => {
-    if (open) setDraft(getSettings().export);
-  }, [open]);
+    if (!open) return;
+    setDraft(forX ? withXPreset(getSettings().export) : getSettings().export);
+    setRemember(!forX);
+  }, [open, forX]);
 
   const srcW = Math.round(currentPhoto.width * currentPhoto.params.crop.w);
   const srcH = Math.round(currentPhoto.height * currentPhoto.params.crop.h);
-  const k = exportScale(draft, srcW, srcH);
-  const outW = Math.max(1, Math.round(srcW * k));
+  const panelW = Math.round(srcW / Math.max(1, splitCount));
+  const k = exportScale(draft, panelW, srcH);
+  const outW = Math.max(1, Math.round(panelW * k));
   const outH = Math.max(1, Math.round(srcH * k));
   const canExport = !(isDesktop && draft.location === 'custom' && !draft.customDir);
 
@@ -55,7 +64,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <Modal.Icon className="modal-icon">
               <Share size={18} />
             </Modal.Icon>
-            <Modal.Heading>{t('export.title')}</Modal.Heading>
+            <Modal.Heading>{forX ? t('export.titleX') : t('export.title')}</Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <dl className="export-summary">
@@ -66,6 +75,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div>
                 <dt>{t('export.outputSize')}</dt>
                 <dd className="mono">
+                  {splitCount > 1 ? `${splitCount} × ` : ''}
                   {outW} × {outH} px
                 </dd>
               </div>
@@ -75,6 +85,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
             </dl>
             {!isDesktop && <p className="form-hint">{t('export.webNote')}</p>}
+            {splitCount > 1 && <p className="form-hint is-accent">{t('export.splitNote', { n: splitCount })}</p>}
             <ExportSettingsForm
               value={draft}
               onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
@@ -108,7 +119,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 variant="primary"
                 isDisabled={!canExport}
                 onPress={() => {
-                  onExport(draft, remember);
+                  onExport(draft, remember, forX);
                   onClose();
                 }}
               >

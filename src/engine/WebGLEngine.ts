@@ -23,6 +23,7 @@ import {
   FS_PACK4,
   FS_PRESENT,
   FS_RESAMPLE,
+  FS_FX_DOWN,
   MAX_LIQUIFY,
   MAX_MASKS,
   VS_FULLSCREEN,
@@ -209,6 +210,13 @@ export class WebGLPhotoEngine {
   private faces: FaceGeometry[] = [];
 
   // 输出
+  // 背景虚化 / 光晕
+  private bokehTex: Tex | null = null;
+  private bokehKey = '';
+  private bokehLayerKey = '';
+  private glowTex: Tex | null = null;
+  private glowKey = '';
+
   private viewTex: Tex | null = null;
   private halfTex: Tex | null = null;
   private histTex: Tex | null = null;
@@ -248,6 +256,7 @@ export class WebGLPhotoEngine {
       pack4: FS_PACK4,
       copy: FS_COPY,
       resample: FS_RESAMPLE,
+      fxdown: FS_FX_DOWN,
     };
     for (const [k, src] of Object.entries(defs)) this.progs[k] = new Prog(gl, this.vs, src, k);
     this.vao = gl.createVertexArray()!;
@@ -461,6 +470,13 @@ export class WebGLPhotoEngine {
     this.portraitTex = null;
     this.portraitDirty = true;
     this.faces = [];
+    this.freeTex(this.bokehTex);
+    this.bokehTex = null;
+    this.bokehKey = '';
+    this.bokehLayerKey = '';
+    this.freeTex(this.glowTex);
+    this.glowTex = null;
+    this.glowKey = '';
 
     this.estimateAirlight();
     this.hasImage = true;
@@ -732,6 +748,84 @@ export class WebGLPhotoEngine {
     this.sharpKey = key;
   }
 
+  /* ============================ 背景虚化 / 光晕 ============================ */
+
+  /**
+   * 生成低分辨率模糊纹理。sigmaFrac = 模糊半径（相对长边）。
+   * 分辨率随半径自动降低，使单次可分离高斯的半径保持在 16 像素以内。
+   */
+  private blurredSource(mode: 0 | 1, sigmaFrac: number, maxRes: number, mask: Tex | null): Tex {
+    const gl = this.gl;
+    const L = this.longEdge;
+    const res = Math.max(96, Math.min(maxRes, Math.round(14 / Math.max(1e-4, sigmaFrac))));
+    const sc = Math.min(1, res / L);
+    const w = Math.max(8, Math.round(this.imageWidth * sc));
+    const h = Math.max(8, Math.round(this.imageHeight * sc));
+    const a = this.makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    const b = this.makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    const fd = this.progs.fxdown;
+    this.pass(fd, [a], w, h, () => {
+      this.bindTex(fd, 'u_src', this.srcTex!.tex, 0);
+      this.bindTex(fd, 'u_mask', (mask ?? this.dummy2D).tex, 1);
+      gl.uniform1f(fd.loc('u_lod'), Math.max(0, Math.log2(1 / sc)));
+      gl.uniform1i(fd.loc('u_mode'), mode);
+    });
+    const sigma = Math.max(0.6, sigmaFrac * Math.max(w, h));
+    const bl = this.progs.blur1;
+    const run = (inp: Tex, out: Tex, hor: boolean) =>
+      this.pass(bl, [out], w, h, () => {
+        this.bindTex(bl, 'u_t0', inp.tex, 0);
+        gl.uniform2f(bl.loc('u_dir'), hor ? 1 / w : 0, hor ? 0 : 1 / h);
+        gl.uniform1f(bl.loc('u_sigma'), sigma);
+        gl.uniform1i(bl.loc('u_radius'), Math.min(48, Math.ceil(sigma * 3)));
+      });
+    run(a, b, true);
+    run(b, a, false);
+    this.freeTex(b);
+    return a;
+  }
+
+  private ensureBokeh(amount: number): boolean {
+    const subject = this.aiRefined.get('subject');
+    if (!subject) return false;
+    const key = `${amount.toFixed(3)}|${this.aiVersion.get('subject') ?? 0}`;
+    if (this.bokehTex && this.bokehKey === key) return true;
+    this.freeTex(this.bokehTex);
+    this.bokehTex = this.blurredSource(0, 0.004 + amount * 0.045, 1024, subject);
+    this.bokehKey = key;
+    return true;
+  }
+
+  /** 把主体蒙版复制到蒙版数组的指定层，供 develop pass 以全分辨率读取 */
+  private ensureBokehLayer(layer: number) {
+    const subject = this.aiRefined.get('subject');
+    if (!subject || !this.maskArr) return;
+    const key = `${layer}|${this.aiVersion.get('subject') ?? 0}`;
+    if (this.bokehLayerKey === key) return;
+    const p = this.progs.mask;
+    this.pass(
+      p,
+      null,
+      this.maskW,
+      this.maskH,
+      () => {
+        this.bindTex(p, 'u_prev', subject.tex, 0);
+        this.gl.uniform1i(p.loc('u_type'), 99);
+        this.gl.uniform1i(p.loc('u_inv'), 0);
+      },
+      { layer: { tex: this.maskArr, layer } }
+    );
+    this.bokehLayerKey = key;
+  }
+
+  private ensureGlow(size: number) {
+    const key = size.toFixed(3);
+    if (this.glowTex && this.glowKey === key) return;
+    this.freeTex(this.glowTex);
+    this.glowTex = this.blurredSource(1, 0.008 + size * 0.05, 512, null);
+    this.glowKey = key;
+  }
+
   /* ============================ AI 蒙版 ============================ */
 
   public hasAiMask(kind: AiMaskKind): boolean {
@@ -933,13 +1027,14 @@ export class WebGLPhotoEngine {
     );
   }
 
-  private updateMasks(masks: MaskLayer[]) {
+  private updateMasks(masks: MaskLayer[], extraLayers = 0) {
     const gl = this.gl;
     const list = masks.slice(0, MAX_MASKS);
-    const need = Math.max(1, list.length);
+    const need = Math.max(1, list.length + extraLayers);
     if (!this.maskArr || this.maskLayers < need) {
       if (this.maskArr) gl.deleteTexture(this.maskArr);
-      const layers = Math.min(MAX_MASKS, Math.max(need, this.maskLayers + 2, 2));
+      this.bokehLayerKey = '';
+      const layers = Math.min(MAX_MASKS + 1, Math.max(need, this.maskLayers + 2, 2));
       this.maskArr = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.maskArr);
       gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, this.maskW, this.maskH, layers, 0, gl.RED, gl.UNSIGNED_BYTE, null);
@@ -1087,10 +1182,16 @@ export class WebGLPhotoEngine {
     const needSharp = P.sharpenAmount > 0.5 || needSkin || P.eyeBrighten > 0.5 || anyLocal((m) => m.adjustments.sharpness);
     if (needSharp) this.ensureSharp(P.sharpenRadius ?? 1);
 
-    if (enabledMasks.length) {
-      this.updateMasks(enabledMasks);
-      this.updateMaskExtras(enabledMasks, k);
-    }
+    const bgAmt = Math.min(1, ((P.bgBlur ?? 0) / 100) * k);
+    const useBokeh = bgAmt > 0.005 && this.ensureBokeh(bgAmt);
+    const bokehLayer = useBokeh ? enabledMasks.length : -1;
+    if (enabledMasks.length || useBokeh) this.updateMasks(enabledMasks, useBokeh ? 1 : 0);
+    if (enabledMasks.length) this.updateMaskExtras(enabledMasks, k);
+    if (useBokeh) this.ensureBokehLayer(bokehLayer);
+    const glowSoft = ((P.glowSoft ?? 0) / 100) * k;
+    const glowBloom = ((P.glowBloom ?? 0) / 100) * k;
+    const useGlow = glowSoft > 0.005 || glowBloom > 0.005;
+    if (useGlow) this.ensureGlow((P.glowSize ?? 50) / 100);
 
     const useCurve = !isIdentityCurve(P.toneCurve);
     if (useCurve) {
@@ -1148,7 +1249,13 @@ export class WebGLPhotoEngine {
       this.bindTex(p, 'u_maskLut', this.maskLutTex.tex, 10);
       this.bindTex(p, 'u_maskParams', this.maskParamTex.tex, 11);
       this.bindTex(p, 'u_portrait', hasPortrait && this.portraitTex ? this.portraitTex.tex : d, 12);
-      this.bindTex(p, 'u_masks', enabledMasks.length && this.maskArr ? this.maskArr : this.dummyArr, 13, true);
+      this.bindTex(p, 'u_masks', (enabledMasks.length || useBokeh) && this.maskArr ? this.maskArr : this.dummyArr, 13, true);
+      this.bindTex(p, 'u_bokeh', useBokeh && this.bokehTex ? this.bokehTex.tex : d, 14);
+      this.bindTex(p, 'u_glow', useGlow && this.glowTex ? this.glowTex.tex : d, 15);
+      i1('u_bokehLayer', bokehLayer);
+      i1('u_hasGlow', useGlow ? 1 : 0);
+      u1('u_glowSoft', glowSoft);
+      u1('u_glowBloom', glowBloom);
 
       gl.uniform4f(p.loc('u_view'), view.x, view.y, view.w, view.h);
       u1('u_lod', lod);
@@ -1253,6 +1360,16 @@ export class WebGLPhotoEngine {
       });
       gl.uniform4fv(p.loc('u_la'), la);
       i1('u_maskCount', enabledMasks.length);
+      const fx = new Float32Array(16);
+      let fxN = 0;
+      enabledMasks.forEach((m, i) => {
+        const ty = m.effect === 'holyLight' ? 1 : m.effect === 'mosaic' ? 2 : 0;
+        if (!ty || fxN >= 4) return;
+        fx.set([i, ty, (m.effectAmount ?? 50) / 100, 0], fxN * 4);
+        fxN++;
+      });
+      gl.uniform4fv(p.loc('u_fx'), fx);
+      i1('u_fxCount', fxN);
       i1('u_overlayMask', overlayIdx);
       gl.uniform3f(p.loc('u_overlayColor'), 1.0, 0.18, 0.22);
 

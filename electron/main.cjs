@@ -6,7 +6,7 @@
  *  - IPC：选择/打开工作目录、扫描、导入（复制到工作目录）、写入 .rps 保存文件
  * 所有文件访问都限制在当前工作目录之内。
  */
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, protocol, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -133,9 +133,52 @@ async function readSidecar(abs) {
   }
 }
 
+/**
+ * 读取 PNG 中 IDAT 之前的 tEXt / iTXt 文本块（VRChat 的 XMP、VRCX 的 Description）。
+ * 只读文件开头 64 KB，不解码图像。
+ */
+async function readPngText(abs) {
+  if (path.extname(abs).toLowerCase() !== '.png') return null;
+  let fh;
+  try {
+    fh = await fs.promises.open(abs, 'r');
+    const buf = Buffer.alloc(64 * 1024);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    const b = buf.subarray(0, bytesRead);
+    if (b.length < 16 || b.readUInt32BE(0) !== 0x89504e47) return null;
+    const out = {};
+    let i = 8;
+    while (i + 8 <= b.length) {
+      const len = b.readUInt32BE(i);
+      const type = b.toString('latin1', i + 4, i + 8);
+      if (type === 'IDAT' || type === 'IEND') break;
+      const end = i + 8 + len;
+      if (end > b.length) break;
+      const d = b.subarray(i + 8, end);
+      const k0 = d.indexOf(0);
+      if ((type === 'tEXt' || type === 'iTXt') && k0 > 0 && k0 < 80) {
+        const key = d.toString('latin1', 0, k0);
+        if (type === 'tEXt') out[key] = d.toString('latin1', k0 + 1);
+        else if (d[k0 + 1] === 0) {
+          let p = d.indexOf(0, k0 + 3) + 1;
+          p = d.indexOf(0, p) + 1;
+          if (p > 0) out[key] = d.toString('utf8', p);
+        }
+      }
+      i = end + 4;
+    }
+    return Object.keys(out).length ? out : null;
+  } catch {
+    return null;
+  } finally {
+    await fh?.close().catch(() => {});
+  }
+}
+
 async function entryFor(abs) {
   const st = await fs.promises.stat(abs);
-  return { rel: toRel(abs), name: path.basename(abs), size: st.size, mtime: st.mtimeMs, sidecar: await readSidecar(abs) };
+  const [sidecar, pngText] = await Promise.all([readSidecar(abs), readPngText(abs)]);
+  return { rel: toRel(abs), name: path.basename(abs), size: st.size, mtime: st.mtimeMs, sidecar, pngText };
 }
 
 async function scanWorkspace() {
@@ -510,6 +553,22 @@ function registerIpc() {
     }
     return finish(dest);
   });
+
+  /* ---------- 发帖辅助 ---------- */
+
+  // 把导出的图片放进剪贴板，可直接粘贴到 X 的发帖框
+  ipcMain.handle('clipboard:writeImage', (_e, data) => {
+    if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return false;
+    const buf = Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data);
+    if (buf.length > 64 * 1024 * 1024) return false;
+    const img = nativeImage.createFromBuffer(buf);
+    if (img.isEmpty()) return false;
+    clipboard.writeImage(img);
+    return true;
+  });
+
+  // 只打开固定的 X 发帖页面
+  ipcMain.handle('app:openXCompose', () => shell.openExternal('https://x.com/compose/post'));
 
   ipcMain.handle('app:cancelClose', (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);

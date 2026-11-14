@@ -1915,3 +1915,287 @@ input[type="range"].pro-range-input:focus-visible {
   text-overflow: ellipsis;
   padding: 0 2px;
 }
+
+/* ------------------------------ VRChat 信息卡 ------------------------------ */
+
+.vrc-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 40;
+  width: 280px;
+  max-width: calc(100% - 24px);
+  border-radius: 16px;
+  background: var(--glass-hud);
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  backdrop-filter: blur(24px) saturate(1.7);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-card);
+  color: var(--fg);
+  overflow: hidden;
+}
+.vrc-card.is-collapsed {
+  width: auto;
+  max-width: 260px;
+  border-radius: 999px;
+}
+.vrc-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.vrc-card-head:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.vrc-head-icon {
+  flex: none;
+  color: var(--fg-3);
+}
+.vrc-head-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vrc-chevron {
+  flex: none;
+  color: var(--fg-3);
+  transition: transform 0.18s ease;
+}
+.vrc-card.is-collapsed .vrc-chevron {
+  transform: rotate(-90deg);
+}
+.vrc-chevron.is-open {
+  transform: rotate(180deg);
+}
+.vrc-card-body {
+  padding: 0 12px 10px;
+}
+.vrc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.vrc-rows > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.vrc-rows dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-3);
+}
+.vrc-rows dd {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+.vrc-num {
+  font-variant-numeric: tabular-nums;
+}
+.vrc-muted {
+  color: var(--fg-3);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.vrc-copy {
+  min-width: 0;
+  padding: 1px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: copy;
+}
+.vrc-copy:hover {
+  background: var(--fill);
+}
+.vrc-copy.is-strong {
+  font-weight: 600;
+}
+.vrc-link-btn.button--sm {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.vrc-players {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+.vrc-players-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.vrc-players-toggle .vrc-chevron {
+  margin-left: auto;
+}
+.vrc-player-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.vrc-player.vrc-copy {
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  font-size: 11.5px;
+  max-width: 100%;
+}
+.vrc-player.vrc-copy:hover {
+  background: var(--fill-2);
+}
+
+.library-card-world {
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--fg-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------ X 分割 ------------------------------ */
+
+.x-split-box {
+  margin: 4px 0 12px;
+  padding: 10px 12px 4px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+.x-split-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.x-split-label {
+  font-size: 12px;
+  color: var(--fg-2);
+  margin-bottom: 6px;
+}
+.x-split-row .x-split-label {
+  margin: 0;
+}
+.x-stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--glass-strong);
+}
+.x-count {
+  min-width: 26px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.x-panels-info {
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.x-seams {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+}
+.x-seam-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.85), inset 1px 0 0 rgba(0, 0, 0, 0.35);
+}
+.x-seam-panel:last-child {
+  box-shadow: none;
+}
+.x-seam-num {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.x-seams.is-subtle .x-seam-panel {
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.4);
+}
+.x-seams.is-subtle .x-seam-panel:last-child {
+  box-shadow: none;
+}
+.x-seams.is-subtle .x-seam-num {
+  opacity: 0.75;
+}
+
+.mask-menu-subtitle {
+  margin: 12px 0 6px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-3);
+}
+.mask-create-grid.is-cover {
+  grid-template-columns: repeat(2, 1fr);
+}
+.mask-create-grid.is-cover .mask-create-btn {
+  flex-direction: row;
+  min-height: 40px;
+  gap: 8px;
+}
+
+/* 6 个比例选项：第一项文字较长，换行显示 */
+.x-ratio-seg.toggle-button-group {
+  flex-wrap: wrap;
+  border-radius: 14px;
+}
+.x-ratio-seg .toggle-button:first-child {
+  flex-basis: 100%;
+}

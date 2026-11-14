@@ -206,6 +206,33 @@ void main() {
 }
 `;
 
+/**
+ * 背景虚化 / 光晕的低分辨率源图
+ *  mode 0（虚化）：rgb·w, a = w，w = 背景权重（1 - 主体）。模糊后 rgb/a 只含背景颜色 → 主体边缘不产生光晕
+ *  mode 1（光晕）：原图线性 rgb
+ */
+export const FS_FX_DOWN = `#version 300 es
+${COMMON}
+in vec2 v_uv;
+uniform sampler2D u_src;
+uniform sampler2D u_mask;
+uniform float u_lod;
+uniform int u_mode;
+out vec4 o;
+void main() {
+  vec3 c = textureLod(u_src, v_uv, u_lod).rgb;
+  if (u_mode == 0) {
+    float m = textureLod(u_mask, v_uv, 0.0).r;
+    float w = 1.0 - smoothstep(0.06, 0.5, m);
+    // 亮点稍微增强，模糊后形成光斑
+    c *= 1.0 + 0.5 * smoothstep(0.75, 1.0, lumaW(c));
+    o = vec4(c * w, w);
+  } else {
+    o = vec4(c, 1.0);
+  }
+}
+`;
+
 /** 感知亮度（锐化用） */
 export const FS_LUMA = `#version 300 es
 ${COMMON}
@@ -325,6 +352,13 @@ uniform sampler2D u_maskLut;   // 每个蒙版一行曲线
 uniform sampler2D u_maskParams;// 每个蒙版一行：HSL(6 texel) + 色彩分级(4 texel)
 uniform sampler2D u_portrait;  // r 皮肤 g 眼白 b 虹膜 a 牙齿
 uniform sampler2DArray u_masks;
+uniform sampler2D u_bokeh;     // 背景虚化（预乘背景权重）
+uniform sampler2D u_glow;      // 光晕（模糊后的线性原图）
+uniform int u_bokehLayer;      // 主体蒙版在 u_masks 中的层（-1 = 关闭）
+uniform int u_hasGlow;
+uniform float u_glowSoft, u_glowBloom;
+uniform int u_fxCount;         // 遮挡蒙版数量
+uniform vec4 u_fx[4];          // (蒙版层, 类型 1 光修正 / 2 马赛克, 强度, -)
 
 uniform vec4 u_view;           // 本次渲染覆盖的输出 UV 区域 (x0, y0, w, h)
 uniform float u_lod;           // 原图采样 mip 级别
@@ -498,7 +532,22 @@ void main() {
   bool outside = any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)));
   suv = clamp(suv, vec2(0.0), vec2(1.0));
 
-  vec3 lin0 = sampleSrc(suv);
+  // ---------- 马赛克：把采样坐标量化到格子中心，后续所有调整都按格子计算 ----------
+  vec2 suvMask = suv;
+  float mosaicLod = -1.0;
+  for (int f = 0; f < 4; f++) {
+    if (f >= u_fxCount) break;
+    vec4 F = u_fx[f];
+    if (int(F.y + 0.5) != 2) continue;
+    if (textureLod(u_masks, vec3(suvMask, F.x), 0.0).r > 0.2) {
+      float cell = mix(0.008, 0.04, F.z) * max(u_srcSize.x, u_srcSize.y);
+      suv = clamp((floor(suv * u_srcSize / cell) + 0.5) * cell / u_srcSize, vec2(0.0), vec2(1.0));
+      mosaicLod = log2(cell);
+      break;
+    }
+  }
+
+  vec3 lin0 = mosaicLod >= 0.0 ? max(textureLod(u_src, suv, mosaicLod).rgb, vec3(0.0)) : sampleSrc(suv);
   vec3 origPer = toSrgb(lin0);
   float Yg = lumaW(origPer);          // 导向图（感知亮度）
   float I = guideLog(lin0);           // 导向图（log 亮度）
@@ -506,6 +555,20 @@ void main() {
   if (u_bypass == 1 || (u_split >= 0.0 && ouv.x < u_split)) {
     outColor = vec4(outside ? vec3(0.0) : origPer, 1.0);
     return;
+  }
+
+  // ---------- 0. 背景虚化（AI 主体之外替换为模糊背景，后续调整照常作用） ----------
+  float bokehW = 0.0;
+  if (u_bokehLayer >= 0) {
+    float m = textureLod(u_masks, vec3(suv, float(u_bokehLayer)), 0.0).r;
+    vec4 bk = textureLod(u_bokeh, suv, 0.0);
+    if (bk.a > 1e-3) {
+      bokehW = (1.0 - m) * smoothstep(0.0, 0.25, bk.a);
+      lin0 = mix(lin0, bk.rgb / bk.a, bokehW);
+      origPer = toSrgb(lin0);
+      Yg = lumaW(origPer);
+      I = guideLog(lin0);
+    }
   }
 
   // ---------- 局部蒙版增量累加（局部值叠加在全局滑块上） ----------
@@ -599,7 +662,7 @@ void main() {
   }
 
   // ---------- 4. 锐化（亮度 USM，细节/蒙版控制） ----------
-  float sharp = u_sharpAmt + sharpAdj * 0.8;
+  float sharp = (u_sharpAmt + sharpAdj * 0.8) * (1.0 - bokehW);
   if (u_hasSharp == 1 && abs(sharp) > 0.001) {
     float yb = textureLod(u_sharpTex, suv, u_lod).r;
     float d = Yp - yb;
@@ -628,6 +691,21 @@ void main() {
 
   // ---------- 6. 曝光 ----------
   lin *= exp2(exposure);
+
+  // ---------- 6b. 柔光 / 光晕（线性光，跟随白平衡与曝光） ----------
+  if (u_hasGlow == 1) {
+    vec3 g = textureLod(u_glow, suv, 0.0).rgb * wbGains(temp, tint) * exp2(exposure);
+    if (u_glowBloom > 0.001) {
+      float gy = lumaW(g);
+      lin += g * smoothstep(0.3, 1.0, gy) * u_glowBloom * 1.4;
+    }
+    if (u_glowSoft > 0.001) {
+      vec3 a = clamp(lin, 0.0, 1.0);
+      vec3 b = clamp(g, 0.0, 1.0);
+      vec3 screenC = 1.0 - (1.0 - a) * (1.0 - b);
+      lin = mix(lin, screenC, u_glowSoft * 0.6);
+    }
+  }
 
   // ---------- 7. 去朦胧（暗通道先验 + 导向滤波透射率） ----------
   if (abs(dehaze) > 0.001 && u_hasBases == 1) {
@@ -878,6 +956,27 @@ void main() {
   }
 
   per = clamp(per, 0.0, 1.0);
+
+  // ---------- 光修正：中心不透明的暖白光 + 外侧柔光（在颗粒之后，保证干净） ----------
+  for (int f = 0; f < 4; f++) {
+    if (f >= u_fxCount) break;
+    vec4 F = u_fx[f];
+    if (int(F.y + 0.5) != 1) continue;
+    float core = textureLod(u_masks, vec3(suvMask, F.x), 0.0).r;
+    vec2 rr = (0.015 + F.z * 0.06) * max(u_srcSize.x, u_srcSize.y) / u_srcSize;
+    float halo = 0.0;
+    for (int k = 0; k < 12; k++) {
+      float a = float(k) * 0.5235988;
+      vec2 dir = vec2(cos(a), sin(a));
+      halo += textureLod(u_masks, vec3(suvMask + dir * rr, F.x), 0.0).r * 0.6;
+      halo += textureLod(u_masks, vec3(suvMask + dir * rr * 0.45, F.x), 0.0).r;
+    }
+    halo = clamp(halo / 19.2 * 1.3, 0.0, 1.0);
+    vec3 L = vec3(1.0, 0.988, 0.955);
+    float g = max(halo, core) * (0.55 + 0.35 * F.z);
+    per = 1.0 - (1.0 - per) * (1.0 - L * g);
+    per = mix(per, L, smoothstep(0.03, 0.35, core));
+  }
 
   if (u_overlayMask >= 0) {
     per = mix(per, u_overlayColor, overlayW * 0.55);

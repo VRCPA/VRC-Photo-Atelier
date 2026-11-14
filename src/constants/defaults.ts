@@ -8,6 +8,8 @@ import {
   MaskComponentType,
   MaskLayer,
   PresetItem,
+  XPanelRatio,
+  XSplitSettings,
 } from '../types/editor';
 
 import { t, hasKey, DictKey } from '../i18n';
@@ -111,6 +113,10 @@ export function createDefaultParams(): DevelopParams {
     lensDistortion: 0,
     lensVignette: 0,
     chromaticAberration: 0,
+    bgBlur: 0,
+    glowSoft: 0,
+    glowBloom: 0,
+    glowSize: 50,
     crop: {
       aspectRatio: 'original',
       rotate90: 0,
@@ -223,6 +229,8 @@ export function sanitizeParams(input: any): DevelopParams {
   p.colorGrading = { ...base.colorGrading, ...(input?.colorGrading || {}) };
   if (!p.colorGrading.global) p.colorGrading.global = { hue: 0, sat: 0, lum: 0 };
   p.crop = { ...base.crop, ...(input?.crop || {}) };
+  p.crop.xSplit = sanitizeXSplit(p.crop.xSplit);
+  if (!p.crop.xSplit && p.crop.aspectRatio === 'x') p.crop.aspectRatio = 'free';
   const masks: any[] = Array.isArray(input?.masks) ? input.masks : [];
   p.masks = masks
     .map((m, i) => {
@@ -230,6 +238,8 @@ export function sanitizeParams(input: any): DevelopParams {
         return {
           ...m,
           amount: m.amount ?? 100,
+          effect: m.effect === 'holyLight' || m.effect === 'mosaic' ? m.effect : undefined,
+          effectAmount: typeof m.effectAmount === 'number' ? Math.max(0, Math.min(100, m.effectAmount)) : 50,
           adjustments: { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}) },
           components: m.components.map((c: any) => ({ ...createMaskComponent(c.type), ...c })),
         } as MaskLayer;
@@ -254,7 +264,121 @@ export function sanitizeParams(input: any): DevelopParams {
   return p as DevelopParams;
 }
 
+export const X_PANEL_RATIOS: Record<Exclude<XPanelRatio, 'auto'>, number> = {
+  '3:4': 3 / 4,
+  '4:5': 4 / 5,
+  '1:1': 1,
+  '20:17': 20 / 17,
+  '9:16': 9 / 16,
+};
+
+function sanitizeXSplit(v: any): XSplitSettings | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const count = Math.round(Number(v.count));
+  if (!Number.isFinite(count) || count < 2) return undefined;
+  const ratio = v.ratio === 'auto' || v.ratio in X_PANEL_RATIOS ? (v.ratio as XPanelRatio) : 'auto';
+  return { count: Math.min(20, count), ratio };
+}
+
 export const BUILTIN_PRESETS: PresetItem[] = [
+  /* -------- VRChat：适合 Avatar 与 VRChat 世界光照的预设 -------- */
+  {
+    id: 'vrc-clear',
+    name: 'Clear Air',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
+    badge: 'VRC',
+    description: '',
+    params: {
+      temp: -6,
+      tint: 4,
+      exposure: 0.15,
+      contrast: -6,
+      highlights: -30,
+      shadows: 24,
+      whites: 10,
+      blacks: 6,
+      clarity: -4,
+      dehaze: 8,
+      vibrance: 18,
+      saturation: -4,
+      glowSoft: 16,
+      glowSize: 45,
+      hsl: { ...createDefaultHSL(), blue: { hue: -4, sat: 6, lum: 8 }, aqua: { hue: 0, sat: 8, lum: 6 } },
+    },
+  },
+  {
+    id: 'vrc-night',
+    name: 'Night Glow',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
+    badge: 'VRC',
+    description: '',
+    params: {
+      temp: -14,
+      tint: 10,
+      exposure: -0.1,
+      contrast: 14,
+      highlights: -12,
+      shadows: 10,
+      blacks: -14,
+      vibrance: 14,
+      glowBloom: 45,
+      glowSize: 60,
+      vignetteAmount: -18,
+      colorGrading: {
+        shadows: { hue: 232, sat: 22, lum: -4 },
+        midtones: { hue: 280, sat: 6, lum: 0 },
+        highlights: { hue: 320, sat: 14, lum: 0 },
+        global: { hue: 0, sat: 0, lum: 0 },
+        blending: 60,
+        balance: -6,
+      },
+    },
+  },
+  {
+    id: 'vrc-airy',
+    name: 'Soft Pastel',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
+    badge: 'VRC',
+    description: '',
+    params: {
+      temp: -4,
+      tint: 6,
+      exposure: 0.35,
+      contrast: -18,
+      highlights: -22,
+      shadows: 30,
+      whites: 12,
+      blacks: 20,
+      vibrance: 10,
+      saturation: -10,
+      glowSoft: 30,
+      glowSize: 60,
+      hsl: { ...createDefaultHSL(), red: { hue: 6, sat: -8, lum: 10 }, magenta: { hue: 0, sat: -6, lum: 10 } },
+    },
+  },
+  {
+    id: 'vrc-portrait',
+    name: 'Portrait Bokeh',
+    category: 'vrchat',
+    categoryLabel: 'VRChat',
+    badge: 'VRC',
+    description: '',
+    params: {
+      exposure: 0.1,
+      contrast: 6,
+      highlights: -18,
+      shadows: 16,
+      vibrance: 12,
+      bgBlur: 55,
+      glowSoft: 12,
+      glowBloom: 18,
+      glowSize: 50,
+      vignetteAmount: -10,
+    },
+  },
   {
     id: 'pt-cold-white',
     name: '冷白皮通透感',
