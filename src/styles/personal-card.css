@@ -1,0 +1,32 @@
+.personal-card-modal { width: min(1180px, 96vw); height: min(900px, 94vh); max-width: none; }
+.personal-card-header, .card-picker-heading, .personal-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.personal-card-header { flex-direction: row; text-align: left; }
+.personal-card-body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.personal-card-layout { flex: 1; min-height: 0; }
+.personal-card-inspector, .card-picker { overflow-y: auto; max-height: 100%; padding-right: 8px; }
+.personal-card-header p, .card-picker > p, .personal-card-footer > span, .personal-card-preview > span { font-size: 12px; opacity: .6; }
+.personal-card-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 32px; align-items: start; }
+.personal-card-preview { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 28px; background: color-mix(in srgb, currentColor 4%, transparent); border-radius: 20px; }
+.personal-card-preview canvas { max-width: 100%; width: auto; height: auto; max-height: calc(94vh - 240px); object-fit: contain; border-radius: 18px; box-shadow: 0 16px 50px #0002; }
+.personal-card-inspector { display: flex; flex-direction: column; gap: 17px; }
+.card-field { display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+.card-field input:not([type=color]), .card-field textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, currentColor 5%, transparent); border: 1px solid color-mix(in srgb, currentColor 12%, transparent); color: inherit; font: inherit; resize: vertical; }
+.card-field input:focus-visible, .card-field textarea:focus-visible { outline: 2px solid #6ba9e9; outline-offset: 2px; }
+.card-field input[type=color] { width: 100%; height: 34px; cursor: pointer; border: 0; background: transparent; }
+.card-image-slots { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.card-image-slots > div { min-width: 0; }
+.card-image-slots button:not(.button) { display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%; height: 100px; position: relative; overflow: hidden; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); gap: 5px; cursor: pointer; }
+.card-image-slots img { width: 100%; height: 100%; object-fit: cover; position: absolute; }
+.card-image-slots span { z-index: 1; font-size: 12px; border-radius: 8px; padding: 3px 8px; background: #17202acc; color: white; }
+.card-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-top: 15px; }
+.card-photo-grid button { min-width: 0; text-align: left; cursor: pointer; border-radius: 10px; overflow: hidden; background: color-mix(in srgb, currentColor 5%, transparent); }
+.card-photo-grid img { width: 100%; height: 100px; object-fit: cover; }
+.card-photo-grid span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px; font-size: 11px; }
+.card-crop-editor { display: flex; gap: 24px; align-items: center; padding: 24px 0; }
+.card-crop { width: min(65%, 720px); height: auto; touch-action: none; cursor: grab; background: repeating-conic-gradient(#aaa2 0% 25%, transparent 0% 50%) 0 / 16px 16px; }
+.card-crop:active { cursor: grabbing; }
+.card-crop.avatar { width: min(45%, 340px); border-radius: 50%; }
+.card-crop-controls { display: flex; flex-direction: column; gap: 18px; min-width: 180px; }
+.card-crop-controls label { display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.personal-card-error { padding: 10px 14px; margin-bottom: 15px; color: #e76b6b; background: #d33a; border-radius: 10px; }
+@media (max-width: 760px) { .personal-card-body { overflow-y: auto; } .personal-card-layout { grid-template-columns: 1fr; flex: none; } .personal-card-inspector { overflow: visible; } .personal-card-preview { padding: 16px; } .card-crop-editor { flex-direction: column; } .card-crop { width: 100%; } .card-crop-controls { width: 100%; } }

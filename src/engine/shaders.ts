@@ -332,6 +332,28 @@ void main() {
 /*  主冲印管线                                                         */
 /* ------------------------------------------------------------------ */
 
+export const GLSL_SOURCE_WARP = `
+  if (abs(u_lensK) > 1e-4) {
+    float hd = 0.5 * length(u_srcSize);
+    vec2 n = (su - 0.5) * u_srcSize / hd;
+    float r2 = dot(n, n);
+    n *= (1.0 + u_lensK * r2) / (1.0 + max(u_lensK, 0.0));
+    su = n * hd / u_srcSize + 0.5;
+  }
+  if (u_liqCount > 0) {
+    vec2 px = su * u_srcSize;
+    vec2 disp = vec2(0.0);
+    float r2 = u_liqR * u_liqR;
+    for (int i = 0; i < ${MAX_LIQUIFY}; i++) {
+      if (i >= u_liqCount) break;
+      vec4 L = u_liq[i];
+      vec2 d = px - L.xy;
+      disp += L.zw * exp(-dot(d, d) / r2);
+    }
+    su = (px - disp) / u_srcSize;
+  }
+`;
+
 export const FS_DEVELOP = `#version 300 es
 ${COMMON}
 in vec2 v_uv;
@@ -427,25 +449,7 @@ vec2 mapToSource(vec2 p) {
   else if (u_rot90 == 180) su = 1.0 - o;
   else if (u_rot90 == 270) su = vec2(1.0 - o.y, o.x);
 
-  if (abs(u_lensK) > 1e-4) {
-    float hd = 0.5 * length(u_srcSize);
-    vec2 n = (su - 0.5) * u_srcSize / hd;
-    float r2 = dot(n, n);
-    n *= (1.0 + u_lensK * r2) / (1.0 + max(u_lensK, 0.0));
-    su = n * hd / u_srcSize + 0.5;
-  }
-  if (u_liqCount > 0) {
-    vec2 px = su * u_srcSize;
-    vec2 disp = vec2(0.0);
-    float r2 = u_liqR * u_liqR;
-    for (int i = 0; i < ${MAX_LIQUIFY}; i++) {
-      if (i >= u_liqCount) break;
-      vec4 L = u_liq[i];
-      vec2 d = px - L.xy;
-      disp += L.zw * exp(-dot(d, d) / r2);
-    }
-    su = (px - disp) / u_srcSize;
-  }
+  ${GLSL_SOURCE_WARP}
   return su;
 }
 

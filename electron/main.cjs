@@ -463,6 +463,23 @@ function registerProtocols() {
 /* ------------------------------ IPC ------------------------------ */
 
 function registerIpc() {
+  // Enumerate installed font family names only; no caller-provided shell commands or paths.
+  let fontListPromise;
+  ipcMain.handle('fonts:list', () => {
+    if (process.platform !== 'win32') return [];
+    if (!fontListPromise) fontListPromise = new Promise((resolve, reject) => {
+      const { execFile } = require('node:child_process');
+      const script = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); Add-Type -AssemblyName System.Drawing; $fontSet = New-Object System.Drawing.Text.InstalledFontCollection; try { @($fontSet.Families | ForEach-Object { $_.Name } | Sort-Object -Unique) | ConvertTo-Json -Compress } finally { $fontSet.Dispose() }";
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+        { windowsHide: true, timeout: 15000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf8' }, (err, stdout) => {
+          if (err) { reject(err); return; }
+          try { const names = JSON.parse(stdout.replace(/^\uFEFF/, '')); resolve((Array.isArray(names) ? names : [names]).filter(v => typeof v === 'string')); }
+          catch (e) { reject(e); }
+        });
+    }).catch(e => { fontListPromise = null; throw e; });
+    return fontListPromise;
+  });
+
   ipcMain.handle('ws:getState', () => ({
     workspace,
     lastWorkspace: config.lastWorkspace && isDir(config.lastWorkspace) ? config.lastWorkspace : null,

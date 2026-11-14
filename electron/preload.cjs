@@ -6,6 +6,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('rps', {
   isDesktop: true,
+  listFonts: () => ipcRenderer.invoke('fonts:list'),
   getState: () => ipcRenderer.invoke('ws:getState'),
   chooseWorkspace: () => ipcRenderer.invoke('ws:choose'),
   openWorkspace: (dir) => ipcRenderer.invoke('ws:open', dir),

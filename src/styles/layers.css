@@ -1,0 +1,42 @@
+.layers-panel { display: grid; gap: 14px; }
+.layer-add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.layer-add-grid > button { justify-content: flex-start; font-size: 11px; }
+.layer-caption { color: var(--fg-3); font-size: 11px; line-height: 1.6; margin: 0; }
+.layer-empty { display: grid; justify-items: center; padding: 28px 12px; color: var(--fg-3); text-align: center; gap: 10px; border: 1px dashed var(--hairline); border-radius: 14px; }
+.layer-empty p { color: var(--fg-2); margin: 0; font-size: 12px; }
+.layer-empty small { line-height: 1.7; font-size: 11px; }
+.layer-list { display: grid; gap: 4px; max-height: 250px; overflow: auto; }
+.layer-row { display: flex; align-items: center; border-radius: 10px; border: 1px solid transparent; padding: 2px; min-width: 0; background: var(--fill); }
+.layer-row.is-selected { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.layer-name { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; padding: 5px 0; font-size: 12px; text-align: left; }
+.layer-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-name img, .layer-kind { width: 30px; height: 30px; object-fit: contain; border-radius: 6px; background: var(--surface); flex-shrink: 0; }
+.layer-kind { display: grid; place-items: center; font-size: 18px; }
+.layer-inspector { border-top: 1px solid var(--hairline); padding-top: 10px; }
+.layer-actions { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 10px; }
+.layer-fields { display: grid; gap: 12px; border: 0; padding: 0; min-width: 0; }
+.layer-fields:disabled { opacity: .5; }
+.layer-field { display: grid; gap: 6px; font-size: 11px; color: var(--fg-2); }
+.layer-font-heading { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
+.layer-colors { display: flex; gap: 18px; }
+.layer-colors label { display: grid; justify-items: center; gap: 5px; font-size: 10px; color: var(--fg-2); }
+.layer-colors input { width: 30px; height: 30px; border: 1px solid var(--hairline); padding: 2px; border-radius: 9px; cursor: pointer; }
+.layer-error { font-size: 11px; line-height: 1.5; color: var(--danger-text); }
+.overlay-handles { position: absolute; inset: 0; pointer-events: none; }
+.overlay-handle-box { position: absolute; pointer-events: auto; cursor: move; outline: 1px solid transparent; touch-action: none; }
+.overlay-handle-box:hover { outline-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.overlay-handle-box.is-selected { outline: calc(1px * var(--handle-scale)) solid var(--accent); }
+.overlay-label { position: absolute; bottom: calc(100% + 5px * var(--handle-scale)); left: 0; background: var(--accent); color: white; padding: 3px 7px; border-radius: 5px; font-size: 11px; white-space: nowrap; transform: scale(var(--handle-scale)); transform-origin: bottom left; pointer-events: none; }
+.overlay-resize { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; transform: translate(50%, 50%) scale(var(--handle-scale)); border: 2px solid var(--accent); background: white; border-radius: 4px; cursor: nwse-resize; }
+
+.overlay-rotate { position:absolute; right:0; top:0; width:26px; height:26px; display:grid; place-items:center; transform:translate(60%, -60%) scale(var(--handle-scale)); transform-origin: center; border:1px solid var(--accent); background:var(--surface); color:var(--accent); border-radius:50%; box-shadow:0 2px 7px #0002; cursor:grab; touch-action:none; }
+.overlay-rotate:active { cursor:grabbing; }
+.overlay-rotate:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.frame-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.frame-preset { display:grid; gap:5px; padding:7px; border:1px solid var(--hairline); border-radius:11px; font-size:11px; color:var(--fg-2); text-align:center; }
+.frame-preset canvas { width:100%; aspect-ratio:16/11; border-radius:5px; background:linear-gradient(135deg,#d4c9c0,#879b9d); }
+.frame-preset:hover { background:var(--fill); }
+.frame-preset.is-selected { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,transparent); color:var(--accent); }
+.frame-preset:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+.frame-group-label { grid-column:1 / -1; color:var(--fg-3); font-size:10px; padding-top:6px; }

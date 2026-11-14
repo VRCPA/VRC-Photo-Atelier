@@ -62,6 +62,7 @@ export type ShadowbanResponse =
 
 export interface RpsBridge {
   isDesktop: true;
+  listFonts?: () => Promise<string[]>;
   /** 同步系统标题栏按钮颜色（旧版本桌面端没有） */
   setWindowTheme?: (theme: 'light' | 'dark') => Promise<void>;
   mcpInfo?: () => Promise<McpInfo>;

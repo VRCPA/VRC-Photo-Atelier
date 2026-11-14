@@ -1,4 +1,4 @@
-import { HistoryEntry, PhotoItem, SidecarFile, WorkspaceEntry } from '../types/editor';
+import { DevelopParams, HistoryEntry, PhotoItem, SidecarFile, WorkspaceEntry } from '../types/editor';
 import { t } from '../i18n';
 import { getSettings } from '../settings/settings';
 import { parseVrcMeta } from '../vrchat/metadata';
@@ -24,7 +24,18 @@ export function isPhotoDirty(p: PhotoItem): boolean {
   return !!p.metaDirty || !!p.pendingEdit || currentHistoryId(p) !== (p.savedHistoryId ?? null);
 }
 
-function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof createDefaultParams>): HistoryEntry[] {
+/** Resolve only embedded PNG references; never fetch paths or URLs from sidecars. */
+function resolveOverlayAssets(params: any, assets?: Record<string, string>) {
+  if (!params || !Array.isArray(params.overlays) || !assets) return params;
+  return { ...params, overlays: params.overlays.map((layer: any) => {
+    if (!layer || typeof layer.src !== 'string' || !layer.src.startsWith('asset:')) return layer;
+    const id = layer.src.slice(6);
+    const src = Object.prototype.hasOwnProperty.call(assets, id) ? assets[id] : undefined;
+    return { ...layer, src: typeof src === 'string' && src.startsWith('data:image/png;base64,') ? src : undefined };
+  }) };
+}
+
+function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof createDefaultParams>, assets?: Record<string, string>): HistoryEntry[] {
   if (!Array.isArray(list) || !list.length) return [];
   return list
     .filter((h) => h && typeof h === 'object' && (h as any).params)
@@ -32,7 +43,7 @@ function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof create
       id: typeof h.id === 'string' ? h.id : `h-load-${i}`,
       label: typeof h.label === 'string' ? h.label : t('hist.edit'),
       timestamp: typeof h.timestamp === 'string' ? h.timestamp : '',
-      params: h.params ? sanitizeParams(h.params) : cloneParams(fallbackParams),
+      params: h.params ? sanitizeParams(resolveOverlayAssets(h.params, assets)) : cloneParams(fallbackParams),
     }));
 }
 
@@ -40,8 +51,8 @@ function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof create
 export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
   const ext = (e.name.split('.').pop() || '').toUpperCase();
   const sc = (e.sidecar && typeof e.sidecar === 'object' ? e.sidecar : null) as Partial<SidecarFile> | null;
-  const params = sc?.params ? sanitizeParams(sc.params) : createDefaultParams();
-  let history = sanitizeHistory(sc?.history, params);
+  const params = sc?.params ? sanitizeParams(resolveOverlayAssets(sc.params, sc.overlayAssets)) : createDefaultParams();
+  let history = sanitizeHistory(sc?.history, params, sc?.overlayAssets);
   let historyIndex = typeof sc?.historyIndex === 'number' ? sc.historyIndex : history.length - 1;
   if (!history.length) {
     history = [
@@ -86,7 +97,7 @@ export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
     history,
     historyIndex,
     snapshots: Array.isArray(sc?.snapshots)
-      ? sc!.snapshots!.map((s: any) => ({ ...s, params: sanitizeParams(s.params) }))
+      ? sc!.snapshots!.map((s: any) => ({ ...s, params: sanitizeParams(resolveOverlayAssets(s.params, sc?.overlayAssets)) }))
       : [],
     savedHistoryId: history[historyIndex].id,
     metaDirty: false,
@@ -104,7 +115,16 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
     history = history.slice(start, start + limit);
     historyIndex -= start;
   }
+  const overlayAssets: Record<string, string> = {};
+  const assetIds = new Map<string, string>();
+  const pack = (params: DevelopParams): DevelopParams => ({ ...params, overlays: (params.overlays ?? []).map(layer => {
+    if (!layer.src?.startsWith('data:image/png;base64,')) return layer;
+    let id = assetIds.get(layer.src);
+    if (!id) { id = `png-${assetIds.size + 1}`; assetIds.set(layer.src, id); overlayAssets[id] = layer.src; }
+    return { ...layer, src: `asset:${id}` };
+  }) });
   return {
+    overlayAssets,
     app: 'Rom Photo Studio',
     version: 1,
     file: p.name,
@@ -118,9 +138,9 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
     tagDefs: (p.tags ?? [])
       .map((id) => getSettings().tags.find((x) => x.id === id) ?? p.tagDefs?.find((x) => x.id === id))
       .filter((x): x is NonNullable<typeof x> => !!x),
-    params: p.params,
-    history,
+    params: pack(p.params),
+    history: history.map(h => ({ ...h, params: pack(h.params) })),
     historyIndex,
-    snapshots: p.snapshots,
+    snapshots: p.snapshots.map(s => ({ ...s, params: pack(s.params) })),
   };
 }

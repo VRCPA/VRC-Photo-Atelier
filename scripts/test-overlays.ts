@@ -1,0 +1,120 @@
+import { rotationFromPointer } from '../src/engine/overlayTransform';
+import type { OverlayLayer } from '../src/types/editor';
+import { FRAME_STYLES, FRAME_PALETTES } from '../src/engine/frames';
+import { buildSidecar, photoFromEntry } from '../src/workspace/workspace';
+import { WebGLPhotoEngine as WebGLEngine } from '../src/engine/WebGLEngine';
+import { createDefaultParams, createMask, createMaskComponent, sanitizeParams } from '../src/constants/defaults';
+import { createOverlay, loadOverlayAssets, rasterOverlay } from '../src/engine/overlays';
+const results: string[] = [];
+const assert = (ok: boolean, message: string) => { if (!ok) throw new Error(message); results.push(message); };
+const pixel = (im: ImageData, x: number, y: number) => [...im.data.slice((y * im.width + x) * 4, (y * im.width + x) * 4 + 4)];
+const near = (a: number[], b: number[], tolerance = 4) => a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
+try {
+  const canvas = document.createElement('canvas'); document.body.append(canvas);
+  const engine = new WebGLEngine(canvas);
+  const src = document.createElement('canvas'); src.width = 256; src.height = 192;
+  const ctx = src.getContext('2d')!; ctx.fillStyle = '#666666'; ctx.fillRect(0, 0, 256, 192); engine.setImage(src);
+  const p = createDefaultParams();
+  const baseline = engine.renderFull(p);
+  const png = document.createElement('canvas'); png.width = 64; png.height = 64;
+  const pc = png.getContext('2d')!; pc.fillStyle = '#ff0000'; pc.fillRect(0, 0, 64, 32); pc.fillStyle = '#0000ff'; pc.fillRect(0, 32, 64, 32); pc.clearRect(20, 20, 24, 24);
+  const l = createOverlay('image', 'PNG'); l.src = png.toDataURL(); l.w = .5; l.h = .5;
+  await loadOverlayAssets([l]); p.overlays = [l];
+  const im = engine.renderFull(p);
+  assert(near(pixel(im, 80, 60), [255, 0, 0, 255]), 'PNG top row has correct orientation');
+  assert(near(pixel(im, 80, 130), [0, 0, 255, 255]), 'PNG bottom row has correct orientation');
+  assert(near(pixel(im, 128, 96), pixel(baseline, 128, 96)), 'Transparent PNG pixels preserve photo');
+  const preview = engine.renderPreview(p, 256);
+  assert(near(pixel(preview, 80, 60), pixel(im, 80, 60)), 'Preview and export agree');
+  engine.render(p, { view: { x: 0, y: 0, w: 1, h: 1, canvasW: 256, canvasH: 192 } });
+  const gl = canvas.getContext('webgl2')!; const display = new Uint8Array(4); gl.readPixels(80, 192 - 1 - 60, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, display);
+  assert(near([...display], [255, 0, 0, 255]), 'Viewport presents overlay in correct orientation');
+  l.opacity = 50; const half = pixel(engine.renderFull(p), 80, 60);
+  assert(half[0] > 160 && half[0] < 200 && half[1] > 40 && half[1] < 65, 'Opacity blends with developed photo');
+  l.opacity = 100; l.visible = false;
+  assert(near(pixel(engine.renderFull(p), 80, 60), pixel(baseline, 80, 60)), 'Hidden layer is absent from export'); l.visible = true;
+  const cover = createOverlay('frame', 'Frame'); cover.w = .5; cover.h = .5; cover.stroke = '#00ff00'; cover.strokeWidth = 8;
+  p.overlays = [l, cover];
+  assert(pixel(engine.renderFull(p), 80, 60)[1] > 240, 'Upper layer covers lower layer');
+  p.overlays = [cover, l];
+  assert(pixel(engine.renderFull(p), 80, 60)[0] > 240, 'Reordering changes composition');
+  p.overlays = [l];
+  const m = createMask(createMaskComponent('radial', { cx: .32, cy: .32, rx: .15, ry: .18, feather: 0 }), 1, 'Occluder');
+  p.masks = [m]; l.behindMaskId = m.id;
+  assert(near(pixel(engine.renderFull(p), 80, 60), pixel(baseline, 80, 60)), 'Mask reveals original photo above overlay');
+  m.inverted = true;
+  assert(pixel(engine.renderFull(p), 80, 60)[0] > 240, 'Inverted mask reverses occlusion');
+  m.enabled = false;
+  assert(pixel(engine.renderFull(p), 80, 60)[0] > 240, 'Disabled mask does not occlude');
+  p.masks = []; l.behindMaskId = null;
+  l.rotation = 180;
+  assert(pixel(engine.renderFull(p), 80, 60)[2] > 240, 'Layer rotation is applied'); l.rotation = 0;
+  p.crop = { ...p.crop, rotate90: 90, x: .1, y: .1, w: .8, h: .8 };
+  const cropped = engine.renderFull(p);
+  assert(cropped.width === 154 && cropped.height === 205, 'Crop and rotation retain correct export dimensions');
+  const restored = sanitizeParams(JSON.parse(JSON.stringify(p)));
+  assert(restored.overlays?.[0].src === l.src && restored.overlays?.[0].w === .5, 'Embedded PNG and transforms survive save round trip');
+  assert(sanitizeParams({}).overlays?.length === 0, 'Old sidecars load with an empty layer list');
+  const photo = photoFromEntry({ rel: 'test.png', name: 'test.png', size: 1, mtime: 1, sidecar: null }, 'test');
+  photo.params = restored; photo.history = [0, 1, 2].map(i => ({ id: String(i), label: 'edit', timestamp: '', params: restored }));
+  photo.historyIndex = 2; photo.snapshots = [{ id: 'snap', name: 'snap', timestamp: '', params: restored }];
+  const sidecar = buildSidecar(photo);
+  assert(Object.keys(sidecar.overlayAssets ?? {}).length === 1, 'Sidecar stores PNG only once across edits, history and snapshots');
+  const loaded = photoFromEntry({ rel: 'test.png', name: 'test.png', size: 1, mtime: 1, sidecar: JSON.parse(JSON.stringify(sidecar)) }, 'test');
+  assert(loaded.params.overlays?.[0].src === l.src && loaded.history[1].params.overlays?.[0].src === l.src && loaded.snapshots[0].params.overlays?.[0].src === l.src, 'Save/reopen restores PNG in current edits, undo history and snapshots');
+  assert(photo.params.overlays?.[0].src === l.src, 'Saving does not mutate live layer sources');
+  const beforeLoad = createOverlay('image', 'unloaded');
+  let rejected = false; try { engine.renderFull({ ...p, overlays: [beforeLoad] }); } catch { rejected = true; }
+  assert(rejected, 'Export rejects unavailable images instead of silently omitting layers');
+  const large = document.createElement('canvas'); large.width = 2200; large.height = 96;
+  const lc = large.getContext('2d')!; lc.fillStyle = '#666666'; lc.fillRect(0, 0, 2200, 96); engine.setImage(large);
+  const tileLayer = { ...l, w: 1, h: 1, x: .5, y: .5 };
+  const tileParams = { ...createDefaultParams(), overlays: [tileLayer] };
+  const tileOutput = engine.renderFull(tileParams);
+  assert(near(pixel(tileOutput, 2047, 10), [255, 0, 0, 255]) && near(pixel(tileOutput, 2048, 10), [255, 0, 0, 255]), 'Full-size tiled export has no layer seam across tile boundaries');
+
+  for (const kind of ['text', 'bubble', 'burst', 'surprise', 'anger', 'frame'] as const) {
+    const art = createOverlay(kind, kind); art.text = 'Hello\n世界';
+    for (const vertical of [false, true]) {
+      art.vertical = vertical;
+      const c = rasterOverlay(art, 512, 384, 4096)!;
+      assert(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0), `${kind} artwork renders (${vertical ? 'vertical' : 'horizontal'})`);
+    }
+  }
+  for (const style of FRAME_STYLES) {
+    const frame = { ...createOverlay('frame', style), frameStyle: style, ...FRAME_PALETTES[style] };
+    const art = rasterOverlay(frame, 480, 360, 4096)!;
+    const pixels = art.getContext('2d')!.getImageData(0, 0, 480, 360);
+    assert(pixels.data.some((v, i) => i % 4 === 3 && v > 0), `${style} frame has visible artwork`);
+    assert(pixel(pixels, 240, 180)[3] === 0, `${style} frame leaves avatar area transparent`);
+    assert(sanitizeParams({ overlays: [frame] }).overlays?.[0].frameStyle === style, `${style} frame survives save sanitation`);
+  }
+  const themeLayer: OverlayLayer = { ...createOverlay('frame', 'theme'), frameStyle: 'hud' as const };
+  const themed = { ...createDefaultParams(), overlays: [themeLayer] };
+  const hud = engine.renderPreview(themed, 512);
+  themeLayer.frameStyle = 'neon';
+  const neon = engine.renderPreview(themed, 512);
+  assert(hud.data.some((v, i) => v !== neon.data[i]), 'Switching frame theme invalidates cached artwork');
+  const center = { x: 300, y: 200 };
+  assert(rotationFromPointer(0, 0, center, { x:300,y:250 }, false) === 90, 'Rotation handle turns around the layer center');
+  assert(rotationFromPointer(0, 0, center, { x:300,y:500 }, false) === 90, 'Rotation is independent of pointer radius and canvas zoom');
+  const wrap = rotationFromPointer(170, 170*Math.PI/180, {x:0,y:0}, {x:Math.cos(-170*Math.PI/180),y:Math.sin(-170*Math.PI/180)}, false);
+  assert(Math.abs(wrap + 170) < .001, 'Rotation crosses the angle seam without a jump');
+  assert(rotationFromPointer(0, 0, {x:0,y:0}, {x:Math.cos(.4),y:Math.sin(.4)}, true) === 30, 'Shift snaps rotation to 15-degree increments');
+  assert(gl.getError() === gl.NO_ERROR, 'WebGL reports no errors');
+  const gallery = document.createElement('canvas'); gallery.width=1200; gallery.height=760;
+  const gc=gallery.getContext('2d')!;gc.fillStyle='#f1f1f4';gc.fillRect(0,0,1200,760);
+  const titles=['可爱涂鸦','贴纸手帐','樱花散步','霓虹夜游','赛博 HUD','舞台聚光'];
+  FRAME_STYLES.filter(style=>style!=='simple').forEach((style,i)=>{
+    const x=24+(i%3)*396,y=20+Math.floor(i/3)*375;
+    const grad=gc.createLinearGradient(x,y,x+360,y+300);
+    grad.addColorStop(0,i<3?'#c9bfcf':'#253752');grad.addColorStop(1,i<3?'#8fa9ac':'#482e57');
+    gc.fillStyle=grad;gc.fillRect(x,y,360,300);
+    const art=rasterOverlay({...createOverlay('frame',style),frameStyle:style,...FRAME_PALETTES[style]},720,600,4096)!;
+    gc.drawImage(art,x,y,360,300);gc.fillStyle='#32323a';gc.font='18px sans-serif';gc.fillText(titles[i],x,y+330);
+  });
+  (window as any).__frameGallery=gallery.toDataURL('image/png');
+  engine.dispose();
+  (window as any).__testResult = { ok: true, results };
+} catch (e) { (window as any).__testResult = { ok: false, results, error: String(e), stack: (e as Error).stack }; }
+document.getElementById('result')!.textContent = JSON.stringify((window as any).__testResult, null, 2);

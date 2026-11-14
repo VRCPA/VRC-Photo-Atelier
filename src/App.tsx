@@ -1,3 +1,6 @@
+import { PersonalCardModal } from './components/PersonalCardModal';
+import { loadOverlayAssets } from './engine/overlays';
+import { OverlayHandles } from './components/OverlayHandles';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Aperture,
@@ -151,6 +154,9 @@ export const App: React.FC = () => {
   const settings = useSettings();
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [currentPhotoId, setCurrentPhotoId] = useState<string>('');
+  const [personalCardOpen, setPersonalCardOpen] = useState(false);
+  const personalCardOpenRef = useRef(false);
+  personalCardOpenRef.current = personalCardOpen;
   const [moduleMode, setModuleMode] = useState<'develop' | 'library'>('library');
   // 工作目录（桌面版）
   const [workspace, setWorkspace] = useState<string | null>(null);
@@ -174,7 +180,7 @@ export const App: React.FC = () => {
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  const [activeTool, setActiveTool] = useState<'develop' | 'crop' | 'mask'>('develop');
+  const [activeTool, setActiveTool] = useState<'develop' | 'crop' | 'mask' | 'layers'>('develop');
   const [wbPickerActive, setWbPickerActive] = useState(false);
   const [activeMaskId, setActiveMaskId] = useState<string | null>(null);
   const [activeComponentId, setActiveComponentId] = useState<string | null>(null);
@@ -195,6 +201,7 @@ export const App: React.FC = () => {
   const [copiedParams, setCopiedParams] = useState<DevelopParams | null>(null);
   const [maskClip, setMaskClip] = useState<MaskSettingsClip | null>(null);
 
+  const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportForX, setExportForX] = useState(false);
   const openExport = (forX: boolean) => {
@@ -532,6 +539,7 @@ export const App: React.FC = () => {
       ...cloneParams(preset.params),
       crop: cloneParams(params.crop),
       masks: params.masks,
+      overlays: params.overlays,
       activePresetId: preset.id,
       presetIntensity: params.presetIntensity,
     });
@@ -550,7 +558,7 @@ export const App: React.FC = () => {
       categoryLabel: t('preset.user'),
       badge: 'USER',
       description: t('preset.userDesc'),
-      params: { ...p, masks: [], crop: createDefaultParams().crop },
+      params: { ...p, masks: [], overlays: [], crop: createDefaultParams().crop },
     };
     setPresets((prev) => [custom, ...prev]);
     showToast(t('toast.presetSaved', { name }));
@@ -1145,6 +1153,7 @@ export const App: React.FC = () => {
       return !['range', 'checkbox', 'radio', 'button', 'submit', 'color', 'file'].includes(type);
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (personalCardOpenRef.current) return;
       if (isTextField(e.target)) return;
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key.toLowerCase() === 's') {
@@ -1678,6 +1687,8 @@ export const App: React.FC = () => {
     showToast(t('toast.exporting'));
     await new Promise((r) => setTimeout(r, 30));
     try {
+      await loadOverlayAssets(params.overlays);
+      if (loadedPhotoIdRef.current !== currentPhoto.id || engineRef.current !== live) throw new Error(t('err.render'));
       const data = live.renderFull(params);
       if (!data) throw new Error(t('err.render'));
       const full = document.createElement('canvas');
@@ -1939,6 +1950,7 @@ export const App: React.FC = () => {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
+        if (personalCardOpenRef.current) return;
         handleDrop(e.dataTransfer.files);
       }}
     >
@@ -2000,6 +2012,8 @@ export const App: React.FC = () => {
             </Tabs.List>
           </Tabs.ListContainer>
         </Tabs>
+
+        <Button size="sm" variant="ghost" onPress={() => setPersonalCardOpen(true)}>{t('card.title')}</Button>
 
         <div className="topbar-center toolbar-pill">
           <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
@@ -2327,6 +2341,12 @@ export const App: React.FC = () => {
               <canvas ref={glCanvasRef} className="webgl-main-canvas" />
               <div ref={stageRef} className="canvas-stage-inner" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, width: cssW, height: cssH }}>
 
+                {activeTool === 'layers' && !bypassPreview && !splitCompare && (
+                  <OverlayHandles layers={params.overlays ?? []} selectedId={activeOverlayId} onSelect={setActiveOverlayId}
+                    width={cssW} height={cssH} zoom={zoom} panning={spaceDown} onChange={overlays => handleUpdateParams({ overlays })}
+                    onCommit={() => handleCommitHistory(t('layers.transform'))} />
+                )}
+
                 {splitCompare && !bypassPreview && !cropMode && (
                   <div
                     className="split-wipe-line"
@@ -2468,6 +2488,8 @@ export const App: React.FC = () => {
           onApplyXSplit={handleApplyXSplit}
           outSize={cropDims}
           subjectAiStatus={photoAiStatus.subject ?? 'idle'}
+          activeOverlayId={activeOverlayId}
+          onSelectOverlay={setActiveOverlayId}
           maskPanel={{
             masks: params.masks,
             activeMaskId,
@@ -2531,6 +2553,7 @@ export const App: React.FC = () => {
         onImportClick={handleImportClick}
       />
 
+      <PersonalCardModal open={personalCardOpen} onClose={() => setPersonalCardOpen(false)} photos={photos} />
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}

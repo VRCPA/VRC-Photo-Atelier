@@ -1,0 +1,16 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { PersonalCardModal } from '../src/components/PersonalCardModal';
+import { updateSettings } from '../src/settings/settings';
+import '../src/styles/app.css';
+import type { PhotoItem } from '../src/types/editor';
+updateSettings({ language: 'zh' });
+const sample = document.createElement('canvas'); sample.width = 1200; sample.height = 800;
+const ctx = sample.getContext('2d')!;
+const gradient = ctx.createLinearGradient(0, 0, 1200, 800);
+gradient.addColorStop(0, '#354a82'); gradient.addColorStop(.5, '#9e6bb8'); gradient.addColorStop(1, '#f0b5a5');
+ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1200, 800);
+ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.arc(820, 260, 130, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#283b6c'; ctx.beginPath(); ctx.moveTo(0, 650); ctx.lineTo(380, 340); ctx.lineTo(770, 800); ctx.lineTo(0, 800); ctx.fill();
+const photos = [{ id: 'sample', name: 'Original landscape · demo', url: sample.toDataURL() } as PhotoItem];
+createRoot(document.getElementById('root')!).render(<PersonalCardModal open onClose={() => {}} photos={photos} />);

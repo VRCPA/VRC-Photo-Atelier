@@ -205,6 +205,8 @@ export interface CropSettings {
 }
 
 export interface DevelopParams {
+  /** Bottom to top; normalized to the cropped output. Embedded PNGs travel with .rps files. */
+  overlays?: OverlayLayer[];
   // White Balance
   temp: number; // -100 to 100
   tint: number; // -100 to 100
@@ -279,6 +281,36 @@ export interface DevelopParams {
   // Preset / LUT
   activePresetId: string | null;
   presetIntensity: number; // 0 to 100
+}
+
+export type FrameStyle = 'simple' | 'kawaii' | 'scrapbook' | 'sakura' | 'neon' | 'hud' | 'stage';
+
+export interface OverlayLayer {
+  frameStyle?: FrameStyle;
+  id: string;
+  name: string;
+  kind: 'image' | 'text' | 'bubble' | 'burst' | 'surprise' | 'anger' | 'frame';
+  visible: boolean;
+  locked: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+  opacity: number;
+  behindMaskId: string | null;
+  src?: string;
+  text: string;
+  fontFamily: string;
+  /** Font size as a percentage of output short edge. */
+  fontSize: number;
+  bold: boolean;
+  vertical: boolean;
+  align: 'left' | 'center' | 'right';
+  color: string;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
 }
 
 export interface HistoryEntry {
@@ -371,6 +403,8 @@ export interface VrcMeta {
 
 /** 照片旁的保存文件（<文件名>.rps，JSON） */
 export interface SidecarFile {
+  /** Deduplicated PNG data shared by current edits, history and snapshots. */
+  overlayAssets?: Record<string, string>;
   app: 'Rom Photo Studio';
   version: 1;
   file: string;

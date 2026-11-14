@@ -1,3 +1,4 @@
+import { sanitizeOverlays } from '../engine/overlays';
 import {
   AiMaskKind,
   DevelopParams,
@@ -130,6 +131,7 @@ export function createDefaultParams(): DevelopParams {
       h: 1,
     },
     masks: [],
+    overlays: [],
     activePresetId: null,
     presetIntensity: 100,
   };
@@ -242,6 +244,7 @@ export function sanitizeParams(input: any): DevelopParams {
   p.crop.xSplit = sanitizeXSplit(p.crop.xSplit);
   if (!p.crop.xSplit && p.crop.aspectRatio === 'x') p.crop.aspectRatio = 'free';
   const masks: any[] = Array.isArray(input?.masks) ? input.masks : [];
+  p.overlays = sanitizeOverlays(input?.overlays);
   p.masks = masks
     .map((m, i) => {
       if (Array.isArray(m.components)) {

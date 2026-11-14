@@ -1,3 +1,4 @@
+import { FS_OVERLAY, rasterOverlay, loadOverlayAssets, assertOverlayAssets } from './overlays';
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
 import { HSL_BANDS } from '../constants/defaults';
 import { t } from '../i18n';
@@ -9,7 +10,7 @@ import {
   linearToOklab,
   srgbToLinear,
 } from './colorMath';
-import { computeGeometry, outputSize } from './geometry';
+import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './geometry';
 import {
   FS_BLUR1,
   FS_BLUR2,
@@ -252,6 +253,7 @@ export class WebGLPhotoEngine {
       luma: FS_LUMA,
       mask: FS_MASK_COMPONENT,
       develop: FS_DEVELOP,
+      overlay: FS_OVERLAY,
       present: FS_PRESENT,
       pack4: FS_PACK4,
       copy: FS_COPY,
@@ -1259,6 +1261,7 @@ export class WebGLPhotoEngine {
       }
     }
 
+    this.overlayLiquify = { values: liq, radius: liqR };
     const p = this.progs.develop;
     const setup = (view: { x: number; y: number; w: number; h: number }, lod: number, display: boolean) => {
       const u1 = (n: string, v: number) => gl.uniform1f(p.loc(n), v);
@@ -1436,6 +1439,7 @@ export class WebGLPhotoEngine {
       this.viewTex = this.makeTex(vw, vh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     }
     this.pass(this.progs.develop, [this.viewTex], vw, vh, () => setup(view, lod, true));
+    this.drawOverlays(params, this.viewTex, view, options);
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw;
       this.canvas.height = ch;
@@ -1471,8 +1475,84 @@ export class WebGLPhotoEngine {
     });
   }
 
+  private overlayLiquify = { values: [] as number[], radius: 1 };
+  private overlayTextures = new Map<string, { key: string; tex: Tex }>();
+  private overlayLoading = new Set<string>();
+  private disposed = false;
+
+  private drawOverlays(params: DevelopParams, target: Tex, view: { x: number; y: number; w: number; h: number }, options: RenderOptions = {}) {
+    if (options.bypass) return;
+    const gl = this.gl;
+    const layers = params.overlays ?? [];
+    const ids = new Set(layers.map(l => l.id));
+    for (const [id, entry] of this.overlayTextures) if (!ids.has(id)) {
+      this.freeTex(entry.tex); this.overlayTextures.delete(id);
+    }
+    if (!layers.length) return;
+    const out = outputSize(this.imageWidth, this.imageHeight, params.crop);
+    const mapSource = (x: number, y: number) => outputToSource({ x, y }, this.imageWidth, this.imageHeight, params.crop, options.ignoreCrop);
+    const affine = (fn: (x: number, y: number) => { x: number; y: number }) => {
+      const a = fn(0, 0), b = fn(1, 0), c = fn(0, 1);
+      return new Float32Array([b.x-a.x, b.y-a.y, 0, c.x-a.x, c.y-a.y, 0, a.x, a.y, 1]);
+    };
+    const source = affine(mapSource);
+    const composition = affine((x, y) => sourceToOutput(mapSource(x, y), this.imageWidth, this.imageHeight, params.crop));
+    const masks = params.masks.slice(0, MAX_MASKS).filter(m => m.enabled && m.components.length > 0);
+    const p = this.progs.overlay;
+    for (const l of layers) {
+      if (!l.visible || l.opacity <= 0) continue;
+      // Placement changes do not rerasterize artwork.
+      const key = JSON.stringify([out, l.kind, l.w, l.h, l.src, l.text, l.fontFamily, l.fontSize, l.bold, l.vertical, l.align, l.color, l.fill, l.stroke, l.strokeWidth, l.frameStyle]);
+      let entry = this.overlayTextures.get(l.id);
+      if (!entry || entry.key !== key) {
+        const canvas = rasterOverlay(l, out.w, out.h, Math.min(this.maxTex, 8192));
+        if (!canvas) {
+          if (!this.overlayLoading.has(l.id)) {
+            this.overlayLoading.add(l.id);
+            void loadOverlayAssets([l]).then(() => {
+              if (!this.disposed && this.lastParams) this.render(this.lastParams, this.lastOptions);
+            }).catch(console.error).finally(() => this.overlayLoading.delete(l.id));
+          }
+          continue;
+        }
+        if (entry) this.freeTex(entry.tex);
+        const tex = this.makeTex(canvas.width, canvas.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+        gl.bindTexture(gl.TEXTURE_2D, tex.tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+        entry = { key, tex }; this.overlayTextures.set(l.id, entry);
+      }
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      try {
+        this.pass(p, [target], target.w, target.h, () => {
+          this.bindTex(p, 'u_art', entry!.tex.tex, 0);
+          this.bindTex(p, 'u_masks', this.maskArr ?? this.dummyArr, 1, true);
+          gl.uniform4f(p.loc('u_view'), view.x, view.y, view.w, view.h);
+          gl.uniform4f(p.loc('u_rect'), l.x, l.y, l.w, l.h);
+          gl.uniform2f(p.loc('u_outputSize'), out.w, out.h);
+          gl.uniformMatrix3fv(p.loc('u_source'), false, source);
+          gl.uniformMatrix3fv(p.loc('u_composition'), false, composition);
+          gl.uniform1f(p.loc('u_angle'), l.rotation * Math.PI / 180);
+          gl.uniform1f(p.loc('u_opacity'), l.opacity / 100);
+          gl.uniform1f(p.loc('u_split'), options.splitPos ?? -1);
+          gl.uniform2f(p.loc('u_srcSize'), this.imageWidth, this.imageHeight);
+          gl.uniform1f(p.loc('u_lensK'), params.lensDistortion / 100 * .3);
+          const liq = new Float32Array(MAX_LIQUIFY * 4);
+          liq.set(this.overlayLiquify.values.slice(0, MAX_LIQUIFY * 4));
+          gl.uniform4fv(p.loc('u_liq'), liq);
+          gl.uniform1i(p.loc('u_liqCount'), Math.min(MAX_LIQUIFY, this.overlayLiquify.values.length / 4));
+          gl.uniform1f(p.loc('u_liqR'), this.overlayLiquify.radius);
+          gl.uniform1i(p.loc('u_mask'), masks.findIndex(m => m.id === l.behindMaskId));
+        });
+      } finally { gl.disable(gl.BLEND); }
+    }
+  }
+
   /** 导出：按输出分辨率分块渲染 (每块 ≤2048)，返回自上而下行序的 ImageData */
   public renderFull(params: DevelopParams): ImageData {
+    assertOverlayAssets(params.overlays);
     const gl = this.gl;
     const { setup, out } = this.prepare(params, {});
     const W = out.w;
@@ -1489,6 +1569,7 @@ export class WebGLPhotoEngine {
           tile = this.makeTex(tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
         }
         this.pass(this.progs.develop, [tile], tw, th, () => setup({ x: tx / W, y: ty / H, w: tw / W, h: th / H }, 0, false));
+        this.drawOverlays(params, tile, { x: tx / W, y: ty / H, w: tw / W, h: th / H });
         const buf = new Uint8Array(tw * th * 4);
         gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (let r = 0; r < th; r++) {
@@ -1520,6 +1601,7 @@ export class WebGLPhotoEngine {
     const H = Math.max(1, Math.round(rh * s));
     const tile = this.makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
     this.pass(this.progs.develop, [tile], W, H, () => setup(region, Math.max(0, Math.log2(1 / s)), false));
+    this.drawOverlays(params, tile, region);
     const buf = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     this.freeTex(tile);
@@ -1606,6 +1688,7 @@ export class WebGLPhotoEngine {
   }
 
   public dispose() {
+    this.disposed = true;
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }

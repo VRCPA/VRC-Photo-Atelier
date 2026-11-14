@@ -97,6 +97,20 @@ On Windows you can also double-click `一键启动.bat`. It checks dependencies,
 
 After upgrading `onnxruntime-web` or `@mediapipe/tasks-vision`, the script reports which SHA-256 values in the manifest are out of date. Update them in `scripts/assets.manifest.json`.
 
+## Overlay layers
+
+Open **Layers** in the right toolbar to import transparent PNGs or add text, speech bubbles, bursts, surprise/anger marks and frames. Drag layers on the canvas and use the corner handle for proportional resizing. The upper-right handle rotates around the layer center (Shift snaps to 15°). The inspector provides rotation, opacity, colors, text wrapping, horizontal/vertical layout and installed system fonts. Layers support ordering, duplication, visibility, locking and undo/redo.
+
+Original procedural frames include kawaii doodles, sticker journals, sakura walks, neon nights, cyber HUD and stage lights. Select a frame to browse thumbnail presets and customize colors. All frame artwork ships under the project license; no external images are used.
+
+**Place below mask** lets the photo inside an existing mask occlude a layer, including feathering and inversion. This creates effects such as a subject extending over a frame. Disabled or deleted masks stop occluding. Layers are included in normal and X-split exports, and PNGs are embedded once per `.rps` file across edits, history and snapshots. Applying a color preset preserves overlays.
+
+Layer coordinates are relative to the cropped output; crop before arranging artwork. Font files are not embedded, so another computer needs the same fonts. Limits: 64 layers per photo; 20 MB / 64 megapixels per imported PNG.
+
+### Overlay development checks
+
+Start `npx vite --host 127.0.0.1 --port 5174 --strictPort`, then open `http://127.0.0.1:5174/scripts/test-overlays.html` for rendering and persistence checks, or run `npx electron scripts/test-overlays.cjs` in another terminal. `http://127.0.0.1:5174/scripts/preview-layers.html` provides an interactive component preview using synthetic artwork.
+
 ## Keyboard shortcuts
 
 | Action | Keys | Action | Keys |
@@ -162,3 +176,13 @@ If you fork this project for commercial use, replace those models or get commerc
 
 VRChat is a trademark of VRChat Inc. X is a trademark of X Corp. Rom Photo Studio is an independent project and is not affiliated with or endorsed by any of them.
 
+
+## Personal cards
+
+Open **Personal card** from the top bar to design a standalone VRChat-inspired dark profile or X-inspired light profile. Customize the name, handle, biography, status, identity, links, statistics, and notes. Both templates share your text and images.
+
+Choose a library original or local PNG / JPEG / WebP for the banner and avatar. Drag or use the zoom/position sliders to crop: banners are 3:1 and avatars use a square crop displayed as a circle. The draft, including cropped images, is saved locally without changing library photos. It is application data, separate from photo `.rps` sidecars.
+
+Export a 1500-pixel-wide PNG whose height adapts to the text. Templates are drawn in code without third-party image assets.
+
+For development checks, start Vite on port 5174 and run `electron scripts/test-personal-card.cjs`. This covers crop bounds, both renderers, long text, and draft persistence. Open `scripts/preview-personal-card.html` for an isolated UI preview.

@@ -1,3 +1,4 @@
+import { LayersPanel } from './LayersPanel';
 import React, { useState } from 'react';
 import { Button, Chip } from '@heroui/react';
 import {
@@ -29,9 +30,11 @@ import type { AiStatus } from './MaskingPanel';
 import { DictKey, useT } from '../i18n';
 import { useSettings } from '../settings/settings';
 
-type Tool = 'develop' | 'crop' | 'mask';
+type Tool = 'develop' | 'crop' | 'mask' | 'layers';
 
 interface RightDevelopDockProps {
+  activeOverlayId: string | null;
+  onSelectOverlay: (id: string | null) => void;
   photo: PhotoItem;
   params: DevelopParams;
   onUpdateParams: (patch: Partial<DevelopParams>) => void;
@@ -72,6 +75,8 @@ const WB_TEMP = 'linear-gradient(to right, #3b6fd8, #8b95a5, #e0a030)';
 const WB_TINT = 'linear-gradient(to right, #2fb36e, #8b95a5, #d84a9a)';
 
 export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
+  activeOverlayId,
+  onSelectOverlay,
   photo,
   params,
   onUpdateParams,
@@ -173,9 +178,10 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               ariaLabel: t('tool.mask'),
               tip: t('tool.maskTip'),
             },
+            { id: 'layers', icon: <Layers size={14} />, label: t('layers.title'), tip: t('layers.hint') },
           ]}
         />
-        <div className="dock-quick-actions">
+        <div className="dock-quick-actions" style={{ display: activeTool === 'layers' ? 'none' : undefined }}>
           <Tip tip={autoStyle === 'vrchat' ? t('tool.autoTipVrc') : t('tool.autoTip')}>
             <Button size="sm" variant="secondary" className="grow" onPress={onAutoTone}>
               <Wand2 size={14} />
@@ -325,7 +331,11 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
           </PanelSection>
         )}
 
-        {activeTool !== 'mask' && (
+        {activeTool === 'layers' && <PanelSection title={t('layers.title')} icon={<Layers size={14} />}>
+          <LayersPanel key={photo.id} layers={params.overlays ?? []} masks={params.masks} selectedId={activeOverlayId}
+            onSelect={onSelectOverlay} onChange={overlays => onUpdateParams({ overlays })} onCommit={onCommit} outSize={outSize} />
+        </PanelSection>}
+        {activeTool !== 'mask' && activeTool !== 'layers' && (
           <>
             <PanelSection
               title={t('panel.basic')}
