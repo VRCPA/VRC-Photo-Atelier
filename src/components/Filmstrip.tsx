@@ -1,7 +1,8 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@heroui/react';
-import { Check, ClipboardPaste, Copy, Flag, FolderPlus, RefreshCw, Star, XCircle } from 'lucide-react';
-import { ColorLabel, PhotoItem } from '../types/editor';
+import { Check, ClipboardPaste, Copy, Flag, FolderPlus, RefreshCw, Star, Tag, XCircle } from 'lucide-react';
+import { ColorLabel, PhotoItem, TagDef } from '../types/editor';
 import { isPhotoDirty } from '../workspace/workspace';
 import { Tip } from './ui';
 import { DictKey, useT } from '../i18n';
@@ -10,7 +11,12 @@ interface FilmstripProps {
   photos: PhotoItem[];
   currentPhotoId: string;
   onSelectPhoto: (id: string) => void;
-  onUpdatePhotoMeta: (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel'>>) => void;
+  onUpdatePhotoMeta: (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>) => void;
+  /** 右键照片：打开标记菜单 */
+  onContextMenu: (e: React.MouseEvent, id: string) => void;
+  tags: TagDef[];
+  tagFilter: string | 'all';
+  onChangeTagFilter: (id: string | 'all') => void;
   minRatingFilter: number;
   onChangeRatingFilter: (r: number) => void;
   flagFilter: 'all' | 'picked' | 'rejected';
@@ -37,6 +43,10 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   currentPhotoId,
   onSelectPhoto,
   onUpdatePhotoMeta,
+  onContextMenu,
+  tags,
+  tagFilter,
+  onChangeTagFilter,
   minRatingFilter,
   onChangeRatingFilter,
   flagFilter,
@@ -54,8 +64,25 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
     if (p.rating < minRatingFilter) return false;
     if (flagFilter !== 'all' && p.flag !== flagFilter) return false;
     if (colorFilter !== 'all' && p.colorLabel !== colorFilter) return false;
+    if (tagFilter !== 'all' && !(p.tags ?? []).includes(tagFilter)) return false;
     return true;
   });
+  const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
+  const [tagMenuAt, setTagMenuAt] = React.useState<{ left: number; bottom: number } | null>(null);
+  const tagBtnRef = React.useRef<HTMLButtonElement>(null);
+  const openTagMenu = () => {
+    const r = tagBtnRef.current?.getBoundingClientRect();
+    if (r) setTagMenuAt({ left: Math.min(r.left, window.innerWidth - 170), bottom: window.innerHeight - r.top + 6 });
+    setTagMenuOpen((v) => !v);
+  };
+  React.useEffect(() => {
+    if (!tagMenuOpen) return;
+    const close = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest('.tag-filter-pop')) setTagMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', close, true);
+    return () => window.removeEventListener('pointerdown', close, true);
+  }, [tagMenuOpen]);
 
   return (
     <footer className="filmstrip">
@@ -134,6 +161,63 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
             ))}
           </div>
 
+          <div className="tag-filter">
+            <button
+              ref={tagBtnRef}
+              type="button"
+              className={`filter-pill ${tagFilter !== 'all' ? 'is-active' : ''}`}
+              aria-pressed={tagFilter !== 'all'}
+              aria-haspopup="listbox"
+              aria-expanded={tagMenuOpen}
+              title={t('strip.tagFilter')}
+              onClick={openTagMenu}
+            >
+              <Tag size={11} />
+              {tagFilter === 'all' ? t('strip.tagFilter') : tags.find((x) => x.id === tagFilter)?.name ?? t('strip.tagFilter')}
+            </button>
+            {tagMenuOpen &&
+              tagMenuAt &&
+              createPortal(
+              <div
+                className="tag-filter-pop"
+                role="listbox"
+                aria-label={t('strip.tagFilter')}
+                style={{ left: tagMenuAt.left, bottom: tagMenuAt.bottom }}
+              >
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={tagFilter === 'all'}
+                  className={`tag-filter-option ${tagFilter === 'all' ? 'is-active' : ''}`}
+                  onClick={() => {
+                    onChangeTagFilter('all');
+                    setTagMenuOpen(false);
+                  }}
+                >
+                  {t('strip.anyTag')}
+                </button>
+                {tags.map((tag) => (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    role="option"
+                    aria-selected={tagFilter === tag.id}
+                    className={`tag-filter-option ${tagFilter === tag.id ? 'is-active' : ''}`}
+                    onClick={() => {
+                      onChangeTagFilter(tag.id);
+                      setTagMenuOpen(false);
+                    }}
+                  >
+                    <span className="ctx-tag-dot" style={{ backgroundColor: `color-mix(in srgb, ${tag.color} 70%, transparent)` }} />
+                    {tag.name}
+                  </button>
+                ))}
+                {!tags.length && <span className="tag-filter-empty">{t('ctx.noTags')}</span>}
+              </div>,
+                document.body
+              )}
+          </div>
+
           <div className="color-filter">
             {COLOR_LABELS.map((c) => (
               <button
@@ -161,11 +245,27 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
               key={photo.id}
               className={`film-card ${isCurrent ? 'is-current' : ''} ${photo.flag === 'rejected' ? 'is-rejected' : ''}`}
               onClick={() => onSelectPhoto(photo.id)}
+              onContextMenu={(e) => onContextMenu(e, photo.id)}
             >
               <div className="film-thumb">
                 <img src={photo.thumbUrl ?? photo.url} alt={photo.name} loading="lazy" decoding="async" />
                 <span className="film-index">{idx + 1}</span>
                 {labelMeta && <span className="film-color-tag" style={{ backgroundColor: labelMeta.hex }} />}
+                {!!(photo.tags ?? []).length && (
+                  <div className="film-tags">
+                    {(photo.tags ?? []).map((id) => {
+                      const tag = tags.find((x) => x.id === id);
+                      return tag ? (
+                        <span
+                          key={id}
+                          className="film-tag"
+                          style={{ backgroundColor: `color-mix(in srgb, ${tag.color} 70%, transparent)` }}
+                          title={tag.name}
+                        />
+                      ) : null;
+                    })}
+                  </div>
+                )}
                 {dirty ? (
                   <span className="film-badge is-unsaved" title={t('strip.unsavedTip')}>
                     ●

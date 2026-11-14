@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { rps } from '../workspace/bridge';
+import { TagDef } from '../types/editor';
 
 export type Locale = 'en' | 'zh' | 'ja';
 export type ThemeMode = 'dark' | 'light' | 'system';
@@ -52,6 +53,8 @@ export interface AppSettings {
   autoStyle: 'vrchat' | 'standard';
   /** 画布右上角的 VRChat 信息卡是否收起 */
   vrcInfoCollapsed: boolean;
+  /** 自定义标签（照片里只存 id） */
+  tags: TagDef[];
   export: ExportSettings;
 }
 
@@ -90,7 +93,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   saveOnSwitch: false,
   historyLimit: 60,
   autoStyle: 'vrchat',
-  vrcInfoCollapsed: false,
+    vrcInfoCollapsed: false,
+    tags: [],
   export: DEFAULT_EXPORT,
 };
 
@@ -106,6 +110,28 @@ const str = (v: unknown, fallback: string, max = 200) => (typeof v === 'string' 
 const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
 
 /** 校验外部数据（配置文件可能被手动修改或来自旧版本） */
+/** 标签可选颜色 */
+export const TAG_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#94a3b8'];
+
+export function createTag(name: string, color = TAG_COLORS[3]): TagDef {
+  return { id: `tag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name: name.slice(0, 24), color };
+}
+
+function sanitizeTags(input: any): TagDef[] {
+  if (!Array.isArray(input)) return [];
+  const out: TagDef[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = typeof raw.id === 'string' ? raw.id : '';
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 24) : '';
+    if (!id || !name || out.some((t) => t.id === id)) continue;
+    const color = /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : TAG_COLORS[out.length % TAG_COLORS.length];
+    out.push({ id, name, color });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
 export function sanitizeSettings(input: any): AppSettings {
   const s = input && typeof input === 'object' ? input : {};
   const e = s.export && typeof s.export === 'object' ? s.export : {};
@@ -121,6 +147,7 @@ export function sanitizeSettings(input: any): AppSettings {
     historyLimit: num(s.historyLimit, 1, 500, DEFAULT_SETTINGS.historyLimit),
     vrcInfoCollapsed: bool(s.vrcInfoCollapsed, false),
     autoStyle: pick(s.autoStyle, ['vrchat', 'standard'] as const, 'vrchat'),
+    tags: sanitizeTags(s.tags),
     export: {
       location: pick(e.location, ['workspace', 'custom', 'ask'] as const, d.location),
       customDir: str(e.customDir, '', 1024),

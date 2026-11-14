@@ -18,10 +18,13 @@ import {
   Upload,
   ZoomIn,
   ZoomOut,
+  Check,
+  XCircle,
 } from 'lucide-react';
 import { Button, Tabs, toast } from '@heroui/react';
 import {
   AiMaskKind,
+  TagDef,
   BrushStroke,
   ColorLabel,
   CropSettings,
@@ -57,9 +60,10 @@ import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop, IconButton, Tip } from './components/ui';
 import type { AiStatus, BrushSettings } from './components/MaskingPanel';
 import { LOCALE_TAG, getLocale, t, timeString, useT } from './i18n';
-import { ExportSettings, getSettings, updateSettings, useSettings } from './settings/settings';
+import { ExportSettings, TAG_COLORS, createTag, getSettings, updateSettings, useSettings } from './settings/settings';
 import { buildExportName, exportScale, fillWatermark, FORMAT_MIME, splitName } from './export/exportUtils';
 import { VrcInfoCard } from './components/VrcInfoCard';
+import { PhotoContextMenu } from './components/PhotoContextMenu';
 import { parseVrcMeta, readPngTextChunks } from './vrchat/metadata';
 
 type DragMode =
@@ -183,6 +187,7 @@ export const App: React.FC = () => {
 
   const [minRatingFilter, setMinRatingFilter] = useState(0);
   const [flagFilter, setFlagFilter] = useState<'all' | 'picked' | 'rejected'>('all');
+  const [tagFilter, setTagFilter] = useState<string | 'all'>('all');
   const [colorFilter, setColorFilter] = useState<ColorLabel | 'all'>('all');
   const [copiedParams, setCopiedParams] = useState<DevelopParams | null>(null);
   const [maskClip, setMaskClip] = useState<MaskSettingsClip | null>(null);
@@ -194,6 +199,8 @@ export const App: React.FC = () => {
     setExportOpen(true);
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 右键标记菜单：照片 id 与弹出位置 */
+  const [ctxMenu, setCtxMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [lastAutoSave, setLastAutoSave] = useState<string | null>(null);
 
   const glCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -617,6 +624,7 @@ export const App: React.FC = () => {
         if (p.rating < minRatingFilter) return p;
         if (flagFilter !== 'all' && p.flag !== flagFilter) return p;
         if (colorFilter !== 'all' && p.colorLabel !== colorFilter) return p;
+        if (tagFilter !== 'all' && !(p.tags ?? []).includes(tagFilter)) return p;
         if (p.id === currentPhoto.id) return p;
         count++;
         const synced = { ...cloneParams(sourceParams), crop: cloneParams(p.params.crop) };
@@ -636,11 +644,67 @@ export const App: React.FC = () => {
   };
 
   const updatePhotoMeta = useCallback(
-    (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel'>>) => {
+    (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>) => {
       setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch, metaDirty: true } : p)));
     },
     []
   );
+
+  /** 给照片加上 / 去掉一个自定义标签 */
+  const togglePhotoTag = useCallback(
+    (id: string, tagId: string) => {
+      setPhotos((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p;
+          const list = p.tags ?? [];
+          return { ...p, tags: list.includes(tagId) ? list.filter((x) => x !== tagId) : [...list, tagId], metaDirty: true };
+        })
+      );
+    },
+    []
+  );
+
+  /** 新建标签（同名复用已有的），返回标签 id */
+  const createPhotoTag = useCallback((name: string) => {
+    const s = getSettings();
+    const trimmed = name.trim().slice(0, 24);
+    if (!trimmed) return null;
+    const existing = s.tags.find((x) => x.name === trimmed);
+    if (existing) return existing.id;
+    const tag = createTag(trimmed, TAG_COLORS[s.tags.length % TAG_COLORS.length]);
+    updateSettings({ tags: [...s.tags, tag] });
+    return tag.id;
+  }, []);
+
+  // 打开工作目录时，若设置里没有某个标签（换电脑 / 重置过设置），用保存文件里的定义恢复
+  useEffect(() => {
+    const known = new Set(settings.tags.map((x) => x.id));
+    const found: TagDef[] = [];
+    photos.forEach((p) => {
+      (p.tags ?? []).forEach((id) => {
+        if (known.has(id) || found.some((x) => x.id === id)) return;
+        const def = (p.tagDefs ?? []).find((x) => x.id === id);
+        if (def) found.push(def);
+      });
+    });
+    if (found.length) {
+      const s = getSettings();
+      updateSettings({ tags: [...s.tags, ...found.filter((f) => !s.tags.some((x) => x.id === f.id))] });
+    }
+  }, [photos, settings.tags]);
+
+  /** 删除标签：同时清掉照片上的标记与对应的定义 */
+  const deleteTag = useCallback((id: string) => {
+    const s = getSettings();
+    updateSettings({ tags: s.tags.filter((x) => x.id !== id) });
+    setPhotos((prev) =>
+      prev.map((p) =>
+        p.tags?.includes(id)
+          ? { ...p, tags: p.tags.filter((x) => x !== id), tagDefs: (p.tagDefs ?? []).filter((x) => x.id !== id), metaDirty: true }
+          : p
+      )
+    );
+  }, []);
 
   // 开发调试钩子（仅 dev 模式）
 
@@ -653,7 +717,7 @@ export const App: React.FC = () => {
       aiStatus,
       selectPhoto: setCurrentPhotoId,
       photos: photos.map((p) => p.id),
-      photoList: photos.map((p) => ({ id: p.id, rel: p.relPath, dirty: isPhotoDirty(p), rating: p.rating, steps: p.history.length })),
+      photoList: photos.map((p) => ({ id: p.id, rel: p.relPath, dirty: isPhotoDirty(p), rating: p.rating, flag: p.flag, tags: p.tags ?? [], steps: p.history.length })),
       workspace,
       setMode: setModuleMode,
       setTool: setActiveTool,
@@ -667,6 +731,7 @@ export const App: React.FC = () => {
         return !!preset;
       },
       presetIds: presets.map((x) => x.id),
+      settings: () => getSettings(),
       setParams: (raw: unknown) => {
         const next = sanitizeParams(raw);
         handleUpdateParams(next);
@@ -1714,6 +1779,7 @@ export const App: React.FC = () => {
       isDesktop={!!rps}
       workspace={workspace}
       onBrowseDir={browseDir}
+      onDeleteTag={deleteTag}
       onResetDone={() => showToast(t('settings.resetDone'))}
     />
   );
@@ -2010,6 +2076,11 @@ export const App: React.FC = () => {
                       key={p.id}
                       className={`library-grid-card ${p.id === currentPhoto.id ? 'is-selected' : ''}`}
                       onClick={() => setCurrentPhotoId(p.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setCurrentPhotoId(p.id);
+                        setCtxMenu({ id: p.id, x: e.clientX, y: e.clientY });
+                      }}
                       onDoubleClick={() => {
                         setCurrentPhotoId(p.id);
                         setModuleMode('develop');
@@ -2036,7 +2107,28 @@ export const App: React.FC = () => {
                             {p.vrc.world}
                           </div>
                         )}
-                        <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>{'★'.repeat(p.rating) || t('lib.unrated')}</div>
+                        <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>
+                          {'★'.repeat(p.rating) || t('lib.unrated')}
+                          {p.flag === 'picked' && <Check size={11} className="library-card-flag is-picked" />}
+                          {p.flag === 'rejected' && <XCircle size={11} className="library-card-flag is-rejected" />}
+                        </div>
+                        {!!(p.tags ?? []).length && (
+                          <div className="library-card-tags">
+                            {(p.tags ?? []).map((id) => {
+                              const tag = settings.tags.find((x) => x.id === id);
+                              return tag ? (
+                                <span
+                                  key={id}
+                                  className="library-card-tag"
+                                  style={{ ['--tag' as string]: tag.color } as React.CSSProperties}
+                                  title={tag.name}
+                                >
+                                  {tag.name}
+                                </span>
+                              ) : null;
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -2249,6 +2341,16 @@ export const App: React.FC = () => {
           setActiveComponentId(null);
         }}
         onUpdatePhotoMeta={updatePhotoMeta}
+        onContextMenu={(e, id) => {
+          e.preventDefault();
+          setCurrentPhotoId(id);
+          setActiveMaskId(null);
+          setActiveComponentId(null);
+          setCtxMenu({ id, x: e.clientX, y: e.clientY });
+        }}
+        tags={settings.tags}
+        tagFilter={tagFilter}
+        onChangeTagFilter={setTagFilter}
         minRatingFilter={minRatingFilter}
         onChangeRatingFilter={setMinRatingFilter}
         flagFilter={flagFilter}
@@ -2276,6 +2378,19 @@ export const App: React.FC = () => {
         onExportPresetJson={handleExportPresetJson}
       />
       {settingsModal}
+      <PhotoContextMenu
+        target={ctxMenu}
+        photo={ctxMenu ? photos.find((p) => p.id === ctxMenu.id) ?? null : null}
+        tags={settings.tags}
+        onClose={() => setCtxMenu(null)}
+        onUpdateMeta={updatePhotoMeta}
+        onToggleTag={togglePhotoTag}
+        onCreateTag={createPhotoTag}
+        onOpenSettings={() => {
+          setSettingsOpen(true);
+          setCtxMenu(null);
+        }}
+      />
     </div>
   );
 };

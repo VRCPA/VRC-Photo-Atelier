@@ -718,6 +718,27 @@ export const en = {
   'preset.vrc-afternoon-sun.desc': 'Warm golden sunlight with creamy highlights and cool green shadows, plus a hint of grain',
   'preset.vrc-neon-night.name': 'Neon Pink',
   'preset.vrc-neon-night.desc': 'High contrast against a dark background: rosy skin, bloom around lights and a soft vignette',
+  // ---------- 图片标记 / 自定义标签 ----------
+  'ctx.title': 'Photo marks',
+  'ctx.flag': 'Flag',
+  'ctx.rating': 'Rating',
+  'ctx.labels': 'Color label',
+  'ctx.tags': 'Tags',
+  'ctx.noTags': 'No tags yet. Add one below.',
+  'ctx.newTag': 'Create tag',
+  'ctx.newTagPlaceholder': 'New tag name',
+  'ctx.untagged': 'No tag',
+  'ctx.clear': 'Clear',
+  'ctx.manageTags': 'Manage tags…',
+  'strip.tagFilter': 'Tag',
+  'strip.anyTag': 'Any tag',
+  'settings.groupTags': 'Tags',
+  'settings.tagsDesc': 'Tags you create here appear in the right-click menu in the Library and the filmstrip. Photos store tags by name, so renaming a tag updates every photo that uses it.',
+  'settings.tagName': 'Tag name',
+  'settings.tagNamePlaceholder': 'Tag name',
+  'settings.tagColor': 'Tag color',
+  'settings.addTag': 'Add tag',
+  'settings.deleteTag': 'Delete tag',
 };
 
 export type DictKey = keyof typeof en;

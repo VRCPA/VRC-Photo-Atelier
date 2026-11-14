@@ -78,6 +78,10 @@ export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
     rating: typeof sc?.rating === 'number' ? sc.rating : 0,
     flag: sc?.flag ?? 'none',
     colorLabel: sc?.colorLabel ?? 'none',
+    tags: Array.isArray(sc?.tags) ? sc!.tags!.filter((x): x is string => typeof x === 'string') : [],
+    tagDefs: Array.isArray(sc?.tagDefs)
+      ? sc!.tagDefs!.filter((t): t is any => !!t && typeof t.id === 'string' && typeof t.name === 'string')
+      : [],
     params,
     history,
     historyIndex,
@@ -110,6 +114,10 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
     rating: p.rating,
     flag: p.flag,
     colorLabel: p.colorLabel,
+    tags: p.tags ?? [],
+    tagDefs: (p.tags ?? [])
+      .map((id) => getSettings().tags.find((x) => x.id === id) ?? p.tagDefs?.find((x) => x.id === id))
+      .filter((x): x is NonNullable<typeof x> => !!x),
     params: p.params,
     history,
     historyIndex,

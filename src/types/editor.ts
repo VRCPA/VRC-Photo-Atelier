@@ -298,6 +298,20 @@ export interface SnapshotItem {
 export type FlagStatus = 'none' | 'picked' | 'rejected';
 export type ColorLabel = 'none' | 'red' | 'yellow' | 'green' | 'blue' | 'purple';
 
+/** 用户自定义标签（名称与颜色存在软件设置里，照片只记 id） */
+export interface TagDef {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** 用户自定义标签（名称与颜色存在软件设置里，照片只记 id） */
+export interface TagDef {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface PhotoItem {
   id: string;
   name: string;
@@ -316,6 +330,10 @@ export interface PhotoItem {
   rating: number; // 0 to 5
   flag: FlagStatus;
   colorLabel: ColorLabel;
+  /** 自定义标签（TagDef.id） */
+  tags?: string[];
+  /** 从保存文件里带出来的标签定义（设置里丢失时用来恢复） */
+  tagDefs?: TagDef[];
   params: DevelopParams;
   history: HistoryEntry[];
   historyIndex: number;
@@ -362,6 +380,9 @@ export interface SidecarFile {
   rating: number;
   flag: FlagStatus;
   colorLabel: ColorLabel;
+  tags?: string[];
+  /** 照片上使用到的标签定义（随照片保存，换电脑也能恢复） */
+  tagDefs?: TagDef[];
   params: DevelopParams;
   history: HistoryEntry[];
   historyIndex: number;

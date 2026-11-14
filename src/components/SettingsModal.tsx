@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
 import { Button, Kbd, Modal, Tabs } from '@heroui/react';
-import { Keyboard, Save, Settings2, Share, SlidersHorizontal } from 'lucide-react';
+import { Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
 import {
   AUTO_SAVE_INTERVALS,
   HISTORY_LIMITS,
   Locale,
   ThemeMode,
+  TAG_COLORS,
+  createTag,
   resetSettings,
   updateSettings,
   useSettings,
 } from '../settings/settings';
 import { SIDECAR_EXT } from '../workspace/workspace';
 import { ExportSettingsForm } from './ExportSettingsForm';
-import { Segmented, SelectField, SettingRow, Toggle } from './ui';
+import { IconButton, Segmented, SelectField, SettingRow, Toggle } from './ui';
 import { DictKey, LOCALES, useT } from '../i18n';
 
 interface SettingsModalProps {
@@ -22,6 +24,8 @@ interface SettingsModalProps {
   workspace: string | null;
   onBrowseDir: (current: string) => Promise<string | null>;
   onResetDone: () => void;
+  /** 删除标签：App 同时清理照片上的标记 */
+  onDeleteTag: (id: string) => void;
 }
 
 type TabKey = 'general' | 'saving' | 'export' | 'shortcuts';
@@ -93,10 +97,18 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
 );
 
 /** 软件设置（对标 Lightroom “首选项”）：修改即时生效并保存 */
-export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, onBrowseDir, onResetDone }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, onBrowseDir, onResetDone, onDeleteTag }) => {
   const t = useT();
   const s = useSettings();
   const [tab, setTab] = useState<TabKey>('general');
+  const [newTagName, setNewTagName] = useState('');
+  const addTag = () => {
+    const name = newTagName.trim();
+    if (!name) return;
+    if (s.tags.some((x) => x.name === name)) return;
+    updateSettings({ tags: [...s.tags, createTag(name, TAG_COLORS[s.tags.length % TAG_COLORS.length])] });
+    setNewTagName('');
+  };
 
   const fmtInterval = (n: number) => (n < 60 ? t('settings.sec', { n }) : t('settings.min', { n: n / 60 }));
 
@@ -186,6 +198,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                       ]}
                     />
                   </SettingRow>
+                </div>
+                <h4 className="settings-group-title">{t('settings.groupTags')}</h4>
+                <div className="settings-group">
+                  <p className="settings-group-hint">{t('settings.tagsDesc')}</p>
+                  <div className="settings-tag-list">
+                    {s.tags.map((tag) => (
+                      <div key={tag.id} className="settings-tag-row">
+                        <span className="settings-tag-dot" style={{ backgroundColor: `color-mix(in srgb, ${tag.color} 70%, transparent)` }} />
+                        <input
+                          className="rps-input settings-tag-name"
+                          value={tag.name}
+                          maxLength={24}
+                          aria-label={t('settings.tagName')}
+                          onChange={(e) =>
+                            updateSettings({
+                              tags: s.tags.map((x) => (x.id === tag.id ? { ...x, name: e.target.value.slice(0, 24) } : x)),
+                            })
+                          }
+                        />
+                        <div className="settings-tag-colors" role="group" aria-label={t('settings.tagColor')}>
+                          {TAG_COLORS.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              className={`settings-tag-color ${tag.color === c ? 'is-active' : ''}`}
+                              style={{ backgroundColor: c }}
+                              aria-label={c}
+                              aria-pressed={tag.color === c}
+                              onClick={() => updateSettings({ tags: s.tags.map((x) => (x.id === tag.id ? { ...x, color: c } : x)) })}
+                            />
+                          ))}
+                        </div>
+                        <IconButton
+                          icon={<Trash2 size={13} />}
+                          label={t('settings.deleteTag')}
+                          className="danger-hover"
+                          onPress={() => onDeleteTag(tag.id)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="settings-tag-add">
+                    <input
+                      className="rps-input"
+                      value={newTagName}
+                      maxLength={24}
+                      placeholder={t('settings.tagNamePlaceholder')}
+                      onChange={(e) => setNewTagName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') addTag();
+                      }}
+                    />
+                    <Button size="sm" variant="secondary" isDisabled={!newTagName.trim()} onPress={addTag}>
+                      <Plus size={13} /> {t('settings.addTag')}
+                    </Button>
+                  </div>
                 </div>
                 <h4 className="settings-group-title">{t('settings.groupStartup')}</h4>
                 <div className="settings-group">
