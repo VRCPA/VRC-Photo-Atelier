@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Checkbox } from '@heroui/react';
-import { Bot, Check, Copy, Eye, EyeOff, RefreshCw, ShieldAlert } from 'lucide-react';
-import { MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
-import { rps, type McpInfo } from '../workspace/bridge';
-import { SettingRow, Toggle } from './ui';
+import { Bot, Check, Copy, Eye, EyeOff, KeyRound, RefreshCw, ShieldAlert } from 'lucide-react';
+import { AI_PROVIDERS, AiProvider, MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
+import { rps, type AiKeyStatus, type McpInfo } from '../workspace/bridge';
+import { SelectField, SettingRow, Toggle } from './ui';
 import { DictKey, useT } from '../i18n';
 
 const TERMS: DictKey[] = [
@@ -15,7 +15,124 @@ const TERMS: DictKey[] = [
   'mcp.terms.6',
   'mcp.terms.7',
   'mcp.terms.8',
+  'mcp.terms.9',
 ];
+
+const PROVIDER_LABEL: Record<AiProvider, DictKey> = {
+  anthropic: 'sb.provider.anthropic',
+  openai: 'sb.provider.openai',
+  gemini: 'sb.provider.gemini',
+  compat: 'sb.provider.compat',
+};
+
+/** Shadowban 检测：服务商、模型与 API Key（Key 由主进程加密保存，页面只知道“是否已保存”） */
+const ShadowbanSettingsGroup: React.FC = () => {
+  const t = useT();
+  const s = useSettings();
+  const sb = s.shadowban;
+  const [status, setStatus] = useState<AiKeyStatus | null>(null);
+  const [keyText, setKeyText] = useState('');
+  const [modelText, setModelText] = useState(sb.model);
+  const [urlText, setUrlText] = useState(sb.baseUrl);
+  const refresh = useCallback(() => {
+    rps?.aiKeyStatus?.().then(setStatus).catch(() => setStatus(null));
+  }, []);
+  useEffect(refresh, [refresh]);
+  useEffect(() => setModelText(sb.model), [sb.model, sb.provider]);
+  useEffect(() => setUrlText(sb.baseUrl), [sb.baseUrl]);
+
+  const set = (patch: Partial<typeof sb>) => updateSettings({ shadowban: { ...sb, ...patch } });
+  const hasKey = !!status?.keys[sb.provider];
+  const needsKey = sb.provider !== 'compat';
+  const saveKey = (value: string | null) =>
+    rps?.aiSetKey?.(sb.provider, value).then(() => {
+      setKeyText('');
+      refresh();
+    });
+
+  return (
+    <>
+      <h4 className="settings-group-title">{t('sb.title')}</h4>
+      <p className="settings-group-hint">{t('sb.desc')}</p>
+      <div className="settings-group">
+        <SettingRow label={t('sb.enable')} description={t('sb.enableDesc')}>
+          <Toggle ariaLabel={t('sb.enable')} isSelected={sb.enabled} onChange={(enabled) => set({ enabled })} />
+        </SettingRow>
+        <SettingRow label={t('sb.provider')} description={t('sb.providerDesc')}>
+          <SelectField<AiProvider>
+            ariaLabel={t('sb.provider')}
+            value={sb.provider}
+            onChange={(provider) => set({ provider, model: '' })}
+            options={AI_PROVIDERS.map((p) => ({ id: p, label: t(PROVIDER_LABEL[p]) }))}
+            className="setting-select"
+          />
+        </SettingRow>
+        <SettingRow label={t('sb.model')} description={t('sb.modelDesc', { model: status?.defaults[sb.provider] ?? '' })}>
+          <input
+            className="rps-input sb-text"
+            value={modelText}
+            placeholder={status?.defaults[sb.provider] ?? ''}
+            aria-label={t('sb.model')}
+            spellCheck={false}
+            onChange={(e) => setModelText(e.target.value)}
+            onBlur={() => modelText.trim() !== sb.model && set({ model: modelText.trim() })}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </SettingRow>
+        {sb.provider === 'compat' && (
+          <SettingRow label={t('sb.baseUrl')} description={t('sb.baseUrlDesc')}>
+            <input
+              className="rps-input sb-text"
+              value={urlText}
+              placeholder={status?.compatUrl ?? ''}
+              aria-label={t('sb.baseUrl')}
+              spellCheck={false}
+              onChange={(e) => setUrlText(e.target.value)}
+              onBlur={() => urlText.trim() !== sb.baseUrl && set({ baseUrl: urlText.trim() })}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+          </SettingRow>
+        )}
+        <SettingRow
+          label={t('sb.apiKey')}
+          description={
+            hasKey
+              ? t(status?.encrypted ? 'sb.keySavedEnc' : 'sb.keySaved')
+              : needsKey
+                ? t('sb.keyMissing')
+                : t('sb.keyOptional')
+          }
+        >
+          <form
+            className="sb-key"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (keyText.trim()) saveKey(keyText.trim());
+            }}
+          >
+            <input
+              className="rps-input sb-text"
+              type="password"
+              autoComplete="off"
+              value={keyText}
+              placeholder={hasKey ? '••••••••••••' : t('sb.keyPlaceholder')}
+              aria-label={t('sb.apiKey')}
+              onChange={(e) => setKeyText(e.target.value)}
+            />
+            <Button size="sm" variant="secondary" type="submit" isDisabled={!keyText.trim()}>
+              <KeyRound size={12} /> {t('common.save')}
+            </Button>
+            {hasKey && (
+              <Button size="sm" variant="ghost" className="danger-hover" onPress={() => saveKey(null)}>
+                {t('sb.keyClear')}
+              </Button>
+            )}
+          </form>
+        </SettingRow>
+      </div>
+    </>
+  );
+};
 
 /** 显示时可隐藏令牌（截图分享设置页时不泄露），复制时始终是完整内容 */
 const CopyBlock: React.FC<{ title: string; hint?: string; code: string; secret?: string; reveal?: boolean }> = ({
@@ -202,6 +319,8 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean }> = ({ isDesktop }
           </div>
         </SettingRow>
       </div>
+
+      <ShadowbanSettingsGroup />
 
       {s.mcp.enabled && token && (
         <>

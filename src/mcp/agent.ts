@@ -335,7 +335,7 @@ async function settle(ctx: Ctx, next?: DevelopParams) {
   await sleep(60);
 }
 
-function toJpeg(img: ImageData, quality = 0.85): string {
+export function toJpeg(img: ImageData, quality = 0.85): string {
   const cv = document.createElement('canvas');
   cv.width = img.width;
   cv.height = img.height;

@@ -7,7 +7,7 @@
  * 所有文件访问都限制在当前工作目录之内。
  */
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, safeStorage, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -75,11 +75,12 @@ function loadConfig() {
 
 const L10N = require('./l10n.cjs');
 const { createMcpServer, CALL_TIMEOUT } = require('./mcp.cjs');
+const shadowban = require('./shadowban.cjs');
 
 /* ------------------------------ MCP（AI 接入） ------------------------------ */
 
 /** 用户协议版本：协议内容变化时加 1，旧的同意记录随之失效 */
-const MCP_TERMS_VERSION = 1;
+const MCP_TERMS_VERSION = 2;
 const MCP_DEFAULT_PORT = 39517;
 let mcpWin = null;
 const mcpPending = new Map();
@@ -519,6 +520,20 @@ function registerIpc() {
     return path.basename(dest);
   });
 
+  /** 删除照片：图片和它的 .rps 保存文件一起移到系统回收站（可以还原） */
+  ipcMain.handle('ws:deletePhoto', async (_e, rel) => {
+    const abs = typeof rel === 'string' && rel ? resolveInWorkspace(rel) : null;
+    if (!abs || !isPhoto(abs)) return { ok: false, error: 'badPath' };
+    try {
+      const side = abs + SIDECAR_EXT;
+      if (fs.existsSync(side)) await shell.trashItem(side);
+      await shell.trashItem(abs);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 200) };
+    }
+  });
+
   ipcMain.handle('ws:reveal', (_e, rel) => {
     if (!workspace) return;
     const abs = rel ? resolveInWorkspace(rel) : null;
@@ -569,6 +584,58 @@ function registerIpc() {
     saveConfig();
     return config.mcpToken;
   });
+  /* ---------- Shadowban 检测（AI 服务商的 API Key 只保存在主进程，经系统加密） ---------- */
+
+  const aiKeys = () => (config.aiKeys && typeof config.aiKeys === 'object' ? config.aiKeys : (config.aiKeys = {}));
+  const readKey = (provider) => {
+    const v = aiKeys()[provider];
+    if (typeof v !== 'string' || !v) return null;
+    try {
+      if (v.startsWith('enc:')) return safeStorage.decryptString(Buffer.from(v.slice(4), 'base64'));
+      if (v.startsWith('plain:')) return v.slice(6);
+    } catch {
+      /* 换了电脑或系统账户，旧的密文无法解开 */
+    }
+    return null;
+  };
+  ipcMain.handle('ai:keyStatus', () => {
+    const out = {};
+    for (const p of shadowban.PROVIDERS) out[p] = !!readKey(p);
+    return { keys: out, encrypted: safeStorage.isEncryptionAvailable(), defaults: shadowban.DEFAULT_MODELS, compatUrl: shadowban.DEFAULT_COMPAT_URL };
+  });
+  ipcMain.handle('ai:setKey', (_e, provider, key) => {
+    if (!shadowban.PROVIDERS.includes(provider)) return false;
+    const k = typeof key === 'string' ? key.trim() : '';
+    if (!k) delete aiKeys()[provider];
+    else if (k.length > 512) return false;
+    else
+      aiKeys()[provider] = safeStorage.isEncryptionAvailable()
+        ? 'enc:' + safeStorage.encryptString(k).toString('base64')
+        : 'plain:' + k;
+    saveConfig();
+    return true;
+  });
+  ipcMain.handle('ai:shadowban', async (_e, req) => {
+    const m = mcpSettings();
+    const sb = (config.settings && config.settings.shadowban) || {};
+    if (Number(m.consentVersion) < MCP_TERMS_VERSION) return { ok: false, error: 'consent' };
+    if (sb.enabled !== true) return { ok: false, error: 'disabled' };
+    const provider = shadowban.PROVIDERS.includes(sb.provider) ? sb.provider : 'anthropic';
+    try {
+      const result = await shadowban.detect({
+        provider,
+        model: sb.model,
+        baseUrl: sb.baseUrl,
+        apiKey: readKey(provider),
+        image: req && req.image,
+        lang: req && req.lang,
+      });
+      return { ok: true, result };
+    } catch (err) {
+      return { ok: false, error: err.code || 'unknown', message: String((err && err.message) || err).slice(0, 300) };
+    }
+  });
+
   ipcMain.handle('mcp:reply', (_e, msg) => {
     if (!msg || typeof msg !== 'object') return;
     const p = mcpPending.get(msg.id);

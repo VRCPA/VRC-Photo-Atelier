@@ -40,9 +40,34 @@ function collect(ids: Iterable<string>) {
   }
 }
 
+/** 主进程直接 require 的生产依赖（如 @anthropic-ai/sdk）及其依赖：随 node_modules 一起打进安装包 */
+function productionDeps(): string[] {
+  const out: string[] = [];
+  const visit = (name: string, from: string) => {
+    // 按 Node 的查找规则向上找 node_modules/<name>
+    for (let dir = from; ; ) {
+      const cand = path.join(dir, 'node_modules', name);
+      if (fs.existsSync(path.join(cand, 'package.json'))) {
+        const key = cand.replace(/\\/g, '/');
+        if (out.includes(key)) return;
+        out.push(key);
+        const pj = JSON.parse(fs.readFileSync(path.join(cand, 'package.json'), 'utf8'));
+        for (const d of Object.keys(pj.dependencies ?? {})) visit(d, cand);
+        return;
+      }
+      const up = path.dirname(dir);
+      if (up === dir) return;
+      dir = up;
+    }
+  };
+  const root = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  for (const d of Object.keys(root.dependencies ?? {})) visit(d, ROOT);
+  return out;
+}
+
 function render(): string {
   const pkgs = new Map<string, { name: string; version: string; license: string; text: string | null }>();
-  const roots = [...seen, ...ALWAYS.map((n) => path.join(ROOT, 'node_modules', n).replace(/\\/g, '/'))];
+  const roots = [...seen, ...ALWAYS.map((n) => path.join(ROOT, 'node_modules', n).replace(/\\/g, '/')), ...productionDeps()];
   for (const root of roots) {
     const pj = path.join(root, 'package.json');
     if (!fs.existsSync(pj)) continue;

@@ -2792,3 +2792,216 @@ html.light .library-card-tag {
   font-size: 12px;
   color: var(--fg-3);
 }
+
+/* ------------------------- Shadowban 检测 ------------------------- */
+.sb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12px;
+}
+.vrc-card-body > .sb-row:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.sb-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--fg-3);
+}
+.sb-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.sb-value:focus-visible {
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.sb-value.is-low {
+  color: var(--success-text, #30d158);
+}
+.sb-value.is-medium {
+  color: var(--warning-text, #ff9f0a);
+}
+.sb-value.is-high {
+  color: var(--danger-text, #ff453a);
+}
+.sb-value.is-loading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--fg-3);
+}
+.sb-value.is-error {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  color: var(--danger-text, #ff453a);
+}
+.sb-value.is-error.is-link {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.sb-spin {
+  animation: sb-spin 0.9s linear infinite;
+}
+@keyframes sb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sb-recheck.button--sm {
+  flex: none;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+.sb-tip {
+  max-width: 280px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sb-tip p {
+  margin: 0;
+}
+.sb-tip-foot {
+  margin-top: 6px !important;
+  font-size: 11px;
+  opacity: 0.65;
+}
+.sb-text {
+  width: 220px;
+  height: 28px;
+  font-size: 12px;
+}
+.sb-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sb-key .sb-text {
+  width: 170px;
+}
+
+/* ------------------------- 右键菜单：删除照片 ------------------------- */
+.ctx-delete {
+  color: var(--danger-text, #ff453a);
+}
+.ctx-delete:hover,
+.ctx-delete.is-open {
+  background: rgba(255, 69, 58, 0.14);
+  color: var(--danger-text, #ff453a);
+}
+.ctx-arrow {
+  margin-left: auto;
+  color: var(--fg-3);
+}
+.ctx-sub {
+  position: absolute;
+  z-index: 1;
+  width: 236px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 14px;
+  background: var(--glass-strong, rgba(30, 32, 38, 0.92));
+  border: 1px solid var(--hairline);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(22px) saturate(1.4);
+  color: var(--fg);
+  font-size: 12.5px;
+  animation: ctx-sub-in 0.12s ease-out;
+}
+@keyframes ctx-sub-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+.ctx-sub-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--danger-text, #ff453a);
+}
+.ctx-sub-photo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ctx-sub-photo img {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgba(127, 127, 127, 0.16);
+}
+.ctx-sub-photo span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg-2);
+}
+.ctx-sub-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--fg-3);
+}
+.ctx-sub-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.ctx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--fg-2);
+  background: rgba(127, 127, 127, 0.1);
+}
+.ctx-btn:hover {
+  background: rgba(127, 127, 127, 0.18);
+  color: var(--fg);
+}
+.ctx-btn.is-danger {
+  color: #fff;
+  background: var(--danger, #ff453a);
+}
+.ctx-btn.is-danger:hover {
+  background: color-mix(in srgb, var(--danger, #ff453a) 86%, #000);
+  color: #fff;
+}
+.ctx-btn:disabled {
+  opacity: 0.6;
+}

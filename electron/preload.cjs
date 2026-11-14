@@ -32,6 +32,10 @@ contextBridge.exposeInMainWorld('rps', {
   setWindowTheme: (theme) => ipcRenderer.invoke('win:setTheme', theme),
   mcpInfo: () => ipcRenderer.invoke('mcp:info'),
   mcpRegenToken: () => ipcRenderer.invoke('mcp:regenToken'),
+  deletePhoto: (rel) => ipcRenderer.invoke('ws:deletePhoto', rel),
+  aiKeyStatus: () => ipcRenderer.invoke('ai:keyStatus'),
+  aiSetKey: (provider, key) => ipcRenderer.invoke('ai:setKey', provider, key),
+  shadowbanCheck: (image, lang) => ipcRenderer.invoke('ai:shadowban', { image, lang }),
   /** AI 客户端的工具调用：handler 返回 MCP 工具结果（content 数组） */
   onMcpCall: (handler) => {
     const h = async (_e, msg) => {

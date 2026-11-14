@@ -65,7 +65,8 @@ import { ExportSettings, MCP_TERMS_VERSION, TAG_COLORS, createTag, getSettings, 
 import { buildExportName, exportScale, fillWatermark, FORMAT_MIME, splitName } from './export/exportUtils';
 import { VrcInfoCard } from './components/VrcInfoCard';
 import { PhotoContextMenu } from './components/PhotoContextMenu';
-import { AgentContext, createAgent } from './mcp/agent';
+import { AgentContext, createAgent, toJpeg } from './mcp/agent';
+import type { ShadowbanResult } from './workspace/bridge';
 import { parseVrcMeta, readPngTextChunks } from './vrchat/metadata';
 
 type DragMode =
@@ -767,6 +768,74 @@ export const App: React.FC = () => {
   }, [aiActivity]);
   const aiBusy = !!aiActivity && aiNow - aiActivity.at < 8000;
 
+  /* ------------------------------ Shadowban 检测 ------------------------------ */
+
+  const sbOn = !!rps?.shadowbanCheck && settings.shadowban.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
+  /** 每张照片的检测结果（本次运行内缓存；打开照片时自动检测一次，之后只在点击“重新检测”时更新） */
+  const [sbState, setSbState] = useState<
+    Record<string, { status: 'loading' } | { status: 'done'; result: ShadowbanResult } | { status: 'error'; error: string; message?: string }>
+  >({});
+  const sbRunning = useRef(new Set<string>());
+
+  const runShadowban = useCallback(async (photoId: string) => {
+    const engine = engineRef.current;
+    if (!rps?.shadowbanCheck || !engine || loadedPhotoIdRef.current !== photoId || sbRunning.current.has(photoId)) return;
+    sbRunning.current.add(photoId);
+    setSbState((s) => ({ ...s, [photoId]: { status: 'loading' } }));
+    try {
+      // 检测调整后的效果（也就是要发到 X 上的样子）
+      const image = toJpeg(engine.renderPreview(agentCtxRef.current.params, 1024), 0.85);
+      const r = await rps.shadowbanCheck(image, getLocale());
+      setSbState((s) => ({ ...s, [photoId]: r.ok ? { status: 'done', result: r.result } : { status: 'error', error: r.error, message: r.message } }));
+    } catch (e) {
+      setSbState((s) => ({ ...s, [photoId]: { status: 'error', error: 'unknown', message: String((e as Error)?.message ?? e) } }));
+    } finally {
+      sbRunning.current.delete(photoId);
+    }
+  }, []);
+
+  // 打开照片时自动检测一次（等预览稳定一下再截图，切换太快就不检测）
+  useEffect(() => {
+    if (!sbOn || moduleMode !== 'develop' || !hasPhoto || loadedPhotoId !== currentPhoto.id || sbState[currentPhoto.id]) return;
+    const id = currentPhoto.id;
+    const timer = window.setTimeout(() => runShadowban(id), 900);
+    return () => window.clearTimeout(timer);
+  }, [sbOn, moduleMode, hasPhoto, loadedPhotoId, currentPhoto.id, sbState, runShadowban]);
+
+  /** 删除照片：图片与它的 .rps 保存文件一起移到回收站；成功后从列表里移除 */
+  const deletePhoto = useCallback(
+    async (id: string) => {
+      const photo = photos.find((p) => p.id === id);
+      if (!photo) return false;
+      if (!rps?.deletePhoto || !photo.relPath) {
+        showToast(t('toast.deleteUnavailable'));
+        return false;
+      }
+      const r = await rps.deletePhoto(photo.relPath);
+      if (!r.ok) {
+        showToast(t('toast.deleteFailed', { err: r.error ?? '' }));
+        return false;
+      }
+      const idx = photos.findIndex((p) => p.id === id);
+      const next = photos[idx + 1] ?? photos[idx - 1] ?? null;
+      setPhotos((prev) => prev.filter((p) => p.id !== id));
+      if (currentPhotoId === id) {
+        setCurrentPhotoId(next ? next.id : '');
+        setActiveMaskId(null);
+        setActiveComponentId(null);
+      }
+      setSbState((s) => {
+        if (!(id in s)) return s;
+        const n = { ...s };
+        delete n[id];
+        return n;
+      });
+      showToast(t('toast.deleted', { name: photo.name }));
+      return true;
+    },
+    [photos, currentPhotoId, showToast]
+  );
+
   // 开发调试钩子（仅 dev 模式）
 
   useEffect(() => {
@@ -793,6 +862,7 @@ export const App: React.FC = () => {
       },
       presetIds: presets.map((x) => x.id),
       settings: () => getSettings(),
+      updateSettings: (patch: Parameters<typeof updateSettings>[0]) => updateSettings(patch),
       setParams: (raw: unknown) => {
         const next = sanitizeParams(raw);
         handleUpdateParams(next);
@@ -2100,9 +2170,21 @@ export const App: React.FC = () => {
         />
 
         <main className="center-stage">
-          {moduleMode === 'develop' && hasPhoto && !cropMode && currentPhoto.vrc && (
+          {moduleMode === 'develop' && hasPhoto && !cropMode && (currentPhoto.vrc || sbOn) && (
             <VrcInfoCard
-              meta={currentPhoto.vrc}
+              meta={currentPhoto.vrc ?? undefined}
+              shadowban={
+                sbOn
+                  ? {
+                      state: sbState[currentPhoto.id] ?? { status: 'loading' },
+                      onRecheck: () => runShadowban(currentPhoto.id),
+                      onOpenSettings: () => {
+                        setSettingsTab('mcp');
+                        setSettingsOpen(true);
+                      },
+                    }
+                  : undefined
+              }
               collapsed={settings.vrcInfoCollapsed}
               onToggle={() => updateSettings({ vrcInfoCollapsed: !settings.vrcInfoCollapsed })}
               onCopy={(text) => {
@@ -2475,6 +2557,7 @@ export const App: React.FC = () => {
           setSettingsOpen(true);
           setCtxMenu(null);
         }}
+        onDelete={deletePhoto}
       />
     </div>
   );

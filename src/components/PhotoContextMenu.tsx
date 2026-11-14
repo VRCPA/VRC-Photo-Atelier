@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Minus, Plus, Settings2, Star, Tag, X, XCircle } from 'lucide-react';
+import { Check, ChevronRight, Minus, Plus, Settings2, Star, Tag, Trash2, X, XCircle } from 'lucide-react';
 import { ColorLabel, PhotoItem, TagDef } from '../types/editor';
 import { COLOR_LABELS } from './Filmstrip';
 import { useT } from '../i18n';
@@ -20,6 +20,8 @@ interface PhotoContextMenuProps {
   onToggleTag: (id: string, tagId: string) => void;
   onCreateTag: (name: string) => string | null;
   onOpenSettings: () => void;
+  /** 删除照片（移到回收站）；返回是否成功 */
+  onDelete: (id: string) => Promise<boolean> | boolean;
 }
 
 /** 图片右键菜单：旗标、星级、颜色标签、自定义标签（图库与胶片栏共用） */
@@ -32,11 +34,18 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
   onToggleTag,
   onCreateTag,
   onOpenSettings,
+  onDelete,
 }) => {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [newTag, setNewTag] = useState('');
+  /** 二级确认菜单：删除照片 */
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const subRef = useRef<HTMLDivElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const [subPos, setSubPos] = useState<{ left?: number; right?: number; top: number }>({ top: 0 });
 
   // 先按点击位置摆好，再按实际尺寸收回窗口内；换了照片或标签数量变化时重新测量
   useLayoutEffect(() => {
@@ -49,10 +58,30 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
     });
   }, [target, photo?.id, tags.length]);
 
-  // 每次打开都是新的输入
+  // 每次打开都是新的输入，并收起二级菜单
   useEffect(() => {
     setNewTag('');
+    setConfirmDelete(false);
+    setDeleting(false);
   }, [target?.id, target?.x, target?.y]);
+
+  // 二级菜单贴在主菜单右侧；右边放不下就放左边，并保证不超出窗口
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    const sub = subRef.current;
+    if (!confirmDelete || !menu || !sub) return;
+    const m = menu.getBoundingClientRect();
+    const s = sub.getBoundingClientRect();
+    const pad = 8;
+    const gap = 6;
+    // 与“删除照片”这一行的底边对齐，再收回到窗口内
+    const btn = deleteRef.current;
+    const wanted = btn ? btn.offsetTop + btn.offsetHeight - s.height : 0;
+    const min = pad - m.top;
+    const max = window.innerHeight - pad - s.height - m.top;
+    const top = Math.max(min, Math.min(wanted, max));
+    setSubPos(m.right + gap + s.width + pad <= window.innerWidth ? { left: m.width + gap, top } : { right: m.width + gap, top });
+  }, [confirmDelete]);
 
   useEffect(() => {
     if (!target) return;
@@ -60,10 +89,11 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      // 先关上二级确认
+      if (confirmDelete) setConfirmDelete(false);
+      else onClose();
     };
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);
@@ -71,7 +101,7 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
     };
-  }, [target, onClose]);
+  }, [target, onClose, confirmDelete]);
 
   if (!target || !photo) return null;
   const photoTags = photo.tags ?? [];
@@ -212,6 +242,60 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
       >
         <Settings2 size={13} /> {t('ctx.manageTags')}
       </button>
+
+      <div className="ctx-sep" />
+      <button
+        type="button"
+        ref={deleteRef}
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={confirmDelete}
+        className={`ctx-item ctx-delete ${confirmDelete ? 'is-open' : ''}`}
+        onClick={() => setConfirmDelete((v) => !v)}
+      >
+        <Trash2 size={13} /> {t('ctx.delete')}
+        <ChevronRight size={12} className="ctx-arrow" />
+      </button>
+
+      {confirmDelete && (
+        <div
+          ref={subRef}
+          className="ctx-sub"
+          role="menu"
+          aria-label={t('ctx.deleteTitle')}
+          style={{ left: subPos.left, right: subPos.right, top: subPos.top }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="ctx-sub-head">
+            <Trash2 size={13} /> {t('ctx.deleteTitle')}
+          </div>
+          <div className="ctx-sub-photo">
+            <img src={photo.thumbUrl ?? photo.url} alt="" />
+            <span title={photo.relPath ?? photo.name}>{photo.relPath ?? photo.name}</span>
+          </div>
+          <p className="ctx-sub-desc">{t('ctx.deleteDesc')}</p>
+          <div className="ctx-sub-actions">
+            <button type="button" role="menuitem" className="ctx-btn" onClick={() => setConfirmDelete(false)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="ctx-btn is-danger"
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true);
+                const ok = await onDelete(photo.id);
+                setDeleting(false);
+                if (ok) onClose();
+                else setConfirmDelete(false);
+              }}
+            >
+              <Trash2 size={12} /> {t('ctx.deleteConfirm')}
+            </button>
+          </div>
+        </div>
+      )}
     </div>,
     document.body
   );

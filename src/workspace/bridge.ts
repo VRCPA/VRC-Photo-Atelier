@@ -40,12 +40,38 @@ export interface McpToolResult {
   structuredContent?: Record<string, unknown>;
 }
 
+export type AiProviderId = 'anthropic' | 'openai' | 'gemini' | 'compat';
+export interface AiKeyStatus {
+  keys: Record<AiProviderId, boolean>;
+  /** 系统是否支持加密保存（Windows 一般为 true） */
+  encrypted: boolean;
+  defaults: Record<AiProviderId, string>;
+  compatUrl: string;
+}
+export interface ShadowbanResult {
+  /** 0–100 */
+  probability: number;
+  reason: string;
+  model: string;
+  provider: AiProviderId;
+  at: string;
+}
+export type ShadowbanResponse =
+  | { ok: true; result: ShadowbanResult }
+  | { ok: false; error: string; message?: string };
+
 export interface RpsBridge {
   isDesktop: true;
   /** 同步系统标题栏按钮颜色（旧版本桌面端没有） */
   setWindowTheme?: (theme: 'light' | 'dark') => Promise<void>;
   mcpInfo?: () => Promise<McpInfo>;
   mcpRegenToken?: () => Promise<string>;
+  /** 把照片和它的 .rps 保存文件移到系统回收站 */
+  deletePhoto?: (relPath: string) => Promise<{ ok: boolean; error?: string }>;
+  aiKeyStatus?: () => Promise<AiKeyStatus>;
+  aiSetKey?: (provider: AiProviderId, key: string | null) => Promise<boolean>;
+  /** image：JPEG base64；lang：结果说明使用的语言 */
+  shadowbanCheck?: (image: string, lang: string) => Promise<ShadowbanResponse>;
   onMcpCall?: (handler: (name: string, args: Record<string, unknown>) => Promise<McpToolResult>) => () => void;
   onMcpStatus?: (cb: (s: McpStatus) => void) => () => void;
   getState(): Promise<{ workspace: string | null; lastWorkspace: string | null; recent: string[] }>;

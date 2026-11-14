@@ -15,8 +15,19 @@ export interface McpSettings {
   /** 同意时间（ISO 8601） */
   consentAt: string | null;
 }
-/** 与 electron/main.cjs 中的 MCP_TERMS_VERSION 保持一致 */
-export const MCP_TERMS_VERSION = 1;
+/** 与 electron/main.cjs 中的 MCP_TERMS_VERSION 保持一致（2：加入 Shadowban 检测条款） */
+export const MCP_TERMS_VERSION = 2;
+
+export type AiProvider = 'anthropic' | 'openai' | 'gemini' | 'compat';
+export const AI_PROVIDERS: AiProvider[] = ['anthropic', 'openai', 'gemini', 'compat'];
+export interface ShadowbanSettings {
+  enabled: boolean;
+  provider: AiProvider;
+  /** 空字符串 = 使用该服务商的默认模型 */
+  model: string;
+  /** 仅 compat：OpenAI 兼容接口地址（如 Ollama） */
+  baseUrl: string;
+}
 export const MCP_DEFAULT_PORT = 39517;
 
 export type Locale = 'en' | 'zh' | 'ja';
@@ -69,6 +80,7 @@ export interface AppSettings {
   tags: TagDef[];
   /** AI 接入（MCP）。consentVersion 低于当前协议版本时视为未同意，主进程不会启动服务 */
   mcp: McpSettings;
+  shadowban: ShadowbanSettings;
   export: ExportSettings;
 }
 
@@ -110,6 +122,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     vrcInfoCollapsed: false,
     tags: [],
     mcp: { enabled: false, port: MCP_DEFAULT_PORT, consentVersion: 0, consentAt: null },
+    shadowban: { enabled: false, provider: 'anthropic', model: '', baseUrl: '' },
   export: DEFAULT_EXPORT,
 };
 
@@ -175,6 +188,12 @@ export function sanitizeSettings(input: any): AppSettings {
     autoStyle: pick(s.autoStyle, ['vrchat', 'standard'] as const, 'vrchat'),
     tags: sanitizeTags(s.tags),
     mcp: sanitizeMcp(s.mcp),
+    shadowban: {
+      enabled: bool(s.shadowban?.enabled, false),
+      provider: pick(s.shadowban?.provider, AI_PROVIDERS, 'anthropic'),
+      model: str(s.shadowban?.model, '', 120).trim(),
+      baseUrl: str(s.shadowban?.baseUrl, '', 300).trim(),
+    },
     export: {
       location: pick(e.location, ['workspace', 'custom', 'ask'] as const, d.location),
       customDir: str(e.customDir, '', 1024),

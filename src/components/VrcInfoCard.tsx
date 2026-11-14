@@ -1,12 +1,95 @@
 import React, { useState } from 'react';
-import { ChevronDown, Clock, ExternalLink, Globe2, Info, MapPin, User, Users } from 'lucide-react';
+import { Button, Tooltip } from '@heroui/react';
+import { ChevronDown, Clock, ExternalLink, EyeOff, Globe2, Info, Loader2, MapPin, RefreshCw, User, Users } from 'lucide-react';
 import type { VrcMeta } from '../types/editor';
+import type { ShadowbanResult } from '../workspace/bridge';
 import { vrchatWorldUrl } from '../vrchat/metadata';
 import { IconButton } from './ui';
-import { LOCALE_TAG, getLocale, useT } from '../i18n';
+import { DictKey, LOCALE_TAG, getLocale, useT } from '../i18n';
+
+export type ShadowbanState =
+  | { status: 'loading' }
+  | { status: 'done'; result: ShadowbanResult }
+  | { status: 'error'; error: string; message?: string };
+
+const SB_ERRORS = ['nokey', 'auth', 'rate', 'model', 'network', 'timeout', 'refusal', 'parse', 'baseUrl', 'consent', 'disabled'];
+/** 这些错误需要用户去设置里处理 */
+const SB_FIX_IN_SETTINGS = ['nokey', 'auth', 'model', 'baseUrl', 'consent', 'disabled'];
+
+/** 普通元素（非 Button）上的悬停提示 */
+const SbTip: React.FC<{ tip: React.ReactNode; className: string; onClick?: () => void; children: React.ReactNode }> = ({
+  tip,
+  className,
+  onClick,
+  children,
+}) => (
+  <Tooltip delay={300} closeDelay={0}>
+    <Tooltip.Trigger className={className} onClick={onClick}>
+      {children}
+    </Tooltip.Trigger>
+    <Tooltip.Content placement="bottom" className="rps-tooltip">
+      {tip}
+    </Tooltip.Content>
+  </Tooltip>
+);
+
+/** 照片详情里的一行：被 Shadowban 几率 + 重新检测 */
+const ShadowbanRow: React.FC<{ state: ShadowbanState; onRecheck: () => void; onOpenSettings: () => void }> = ({
+  state,
+  onRecheck,
+  onOpenSettings,
+}) => {
+  const t = useT();
+  const loading = state.status === 'loading';
+  let value: React.ReactNode;
+  if (state.status === 'loading') {
+    value = (
+      <span className="sb-value is-loading">
+        <Loader2 size={12} className="sb-spin" /> {t('sb.checking')}
+      </span>
+    );
+  } else if (state.status === 'error') {
+    const key = (SB_ERRORS.includes(state.error) ? `sb.err.${state.error}` : 'sb.err.unknown') as DictKey;
+    const fix = SB_FIX_IN_SETTINGS.includes(state.error);
+    value = (
+      <SbTip tip={state.message || t(key)} className={`sb-value is-error ${fix ? 'is-link' : ''}`} onClick={fix ? onOpenSettings : undefined}>
+        {t(key)}
+      </SbTip>
+    );
+  } else {
+    const r = state.result;
+    const level = r.probability <= 20 ? 'low' : r.probability <= 45 ? 'medium' : 'high';
+    value = (
+      <SbTip
+        className={`sb-value is-${level}`}
+        tip={
+          <div className="sb-tip">
+            {r.reason && <p>{r.reason}</p>}
+            <p className="sb-tip-foot">{t('sb.disclaimer', { model: r.model })}</p>
+          </div>
+        }
+      >
+        {String(r.probability).padStart(2, '0')}%
+      </SbTip>
+    );
+  }
+  return (
+    <div className="sb-row">
+      <span className="sb-label">
+        <EyeOff size={12} /> {t('sb.label')}
+      </span>
+      {value}
+      <Button size="sm" variant="ghost" className="sb-recheck" isDisabled={loading} onPress={onRecheck}>
+        <RefreshCw size={12} /> {t('sb.recheck')}
+      </Button>
+    </div>
+  );
+};
 
 interface Props {
-  meta: VrcMeta;
+  meta?: VrcMeta;
+  /** 开启 Shadowban 检测时传入 */
+  shadowban?: { state: ShadowbanState; onRecheck: () => void; onOpenSettings: () => void };
   collapsed: boolean;
   onToggle: () => void;
   onCopy: (text: string) => void;
@@ -27,12 +110,12 @@ const fmtDate = (iso?: string) => {
 };
 
 /** 画布右上角：VRChat 截图的世界 / 拍摄者 / 时间 / 同房玩家（可折叠） */
-export const VrcInfoCard: React.FC<Props> = ({ meta, collapsed, onToggle, onCopy }) => {
+export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, collapsed, onToggle, onCopy }) => {
   const t = useT();
   const [showPlayers, setShowPlayers] = useState(false);
-  const worldUrl = meta.worldId ? vrchatWorldUrl(meta.worldId) : null;
-  const taken = fmtDate(meta.takenAt);
-  const players = meta.players ?? [];
+  const worldUrl = meta?.worldId ? vrchatWorldUrl(meta.worldId) : null;
+  const taken = fmtDate(meta?.takenAt);
+  const players = meta?.players ?? [];
 
   const Copyable: React.FC<{ text: string; className?: string }> = ({ text, className = '' }) => (
     <button type="button" className={`vrc-copy ${className}`} title={t('vrc.copy')} onClick={() => onCopy(text)}>
@@ -60,6 +143,8 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, collapsed, onToggle, onCopy
 
       {!collapsed && (
         <div className="vrc-card-body">
+          {shadowban && <ShadowbanRow {...shadowban} />}
+          {meta && (
           <dl className="vrc-rows">
             <div>
               <dt>
@@ -110,6 +195,7 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, collapsed, onToggle, onCopy
               </div>
             )}
           </dl>
+          )}
 
           {players.length > 0 && (
             <div className="vrc-players">

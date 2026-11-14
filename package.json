@@ -53,9 +53,18 @@
       "package.json"
     ],
     "extraFiles": [
-      { "from": "LICENSE", "to": "LICENSE.txt" },
-      { "from": "dist/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" },
-      { "from": "licenses", "to": "licenses" }
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "dist/THIRD_PARTY_NOTICES.txt",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      },
+      {
+        "from": "licenses",
+        "to": "licenses"
+      }
     ],
     "asar": true,
     "asarUnpack": [
@@ -78,5 +87,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Rom Photo Studio"
     }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0"
   }
 }
