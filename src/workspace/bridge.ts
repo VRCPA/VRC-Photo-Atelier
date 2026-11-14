@@ -20,6 +20,8 @@ export type ExportWriteResult =
 /** 桌面版预加载脚本暴露的 API（网页版为 null） */
 export interface RpsBridge {
   isDesktop: true;
+  /** 同步系统标题栏按钮颜色（旧版本桌面端没有） */
+  setWindowTheme?: (theme: 'light' | 'dark') => Promise<void>;
   getState(): Promise<{ workspace: string | null; lastWorkspace: string | null; recent: string[] }>;
   chooseWorkspace(): Promise<string | null>;
   openWorkspace(dir: string): Promise<string>;

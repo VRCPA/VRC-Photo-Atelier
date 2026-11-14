@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('rps', {
   writeExport: (req) => ipcRenderer.invoke('export:write', req),
   copyImage: (data) => ipcRenderer.invoke('clipboard:writeImage', data),
   openXCompose: () => ipcRenderer.invoke('app:openXCompose'),
+  setWindowTheme: (theme) => ipcRenderer.invoke('win:setTheme', theme),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file) || null;

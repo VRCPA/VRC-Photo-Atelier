@@ -6,7 +6,7 @@
  *  - IPC：选择/打开工作目录、扫描、导入（复制到工作目录）、写入 .rps 保存文件
  * 所有文件访问都限制在当前工作目录之内。
  */
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -47,6 +47,19 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192');
 
 const CONFIG_FILE = () => path.join(app.getPath('userData'), 'rps-config.json');
 let config = { lastWorkspace: null, recent: [], settings: null };
+
+/** 顶栏高度与页面 .topbar 一致，系统按钮垂直居中对齐页面按钮 */
+const TITLEBAR_HEIGHT = 52;
+function resolveTheme(t) {
+  if (t === 'light' || t === 'dark') return t;
+  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+function titleBarOverlay(theme) {
+  // 背景透明：透出页面的毛玻璃顶栏
+  return theme === 'light'
+    ? { color: '#00000000', symbolColor: '#1d1d1f', height: TITLEBAR_HEIGHT }
+    : { color: '#00000000', symbolColor: '#f5f5f7', height: TITLEBAR_HEIGHT };
+}
 function loadConfig() {
   try {
     config = { ...config, ...JSON.parse(fs.readFileSync(CONFIG_FILE(), 'utf8')) };
@@ -568,6 +581,17 @@ function registerIpc() {
   });
 
   // 只打开固定的 X 发帖页面
+  // 页面切换明暗主题时，同步标题栏按钮的颜色
+  ipcMain.handle('win:setTheme', (e, theme) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!win || win.isDestroyed() || process.platform === 'darwin') return;
+    try {
+      win.setTitleBarOverlay(titleBarOverlay(theme === 'light' ? 'light' : 'dark'));
+    } catch {
+      /* 旧系统不支持时忽略 */
+    }
+  });
+
   ipcMain.handle('app:openXCompose', () => shell.openExternal('https://x.com/compose/post'));
 
   ipcMain.handle('app:cancelClose', (e) => {
@@ -588,6 +612,9 @@ function registerIpc() {
 
 function createWindow() {
   const win = new BrowserWindow({
+    // 隐藏系统标题栏，由页面顶栏充当标题栏；最小化 / 最大化 / 关闭仍是系统按钮（保留 Win11 贴靠布局）
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarOverlay(resolveTheme(config.settings?.theme)),
     width: 1600,
     height: 1000,
     minWidth: 1200,

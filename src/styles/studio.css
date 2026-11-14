@@ -53,10 +53,11 @@
 /* ------------------------------ 顶栏 ------------------------------ */
 
 .topbar {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) auto auto minmax(240px, 1fr);
+  /* 两侧等宽弹性列让中间居中；右侧按内容取宽，不会再压到中间的工具上 */
+  display: flex;
   align-items: center;
   gap: 12px;
+  container: topbar / inline-size;
   height: 52px;
   padding: 0 4px;
   flex-shrink: 0;
@@ -2238,4 +2239,104 @@ input[type="range"].pro-range-input:focus-visible {
 .mask-combine-item:hover {
   background: rgba(127, 127, 127, 0.14);
   color: var(--fg);
+}
+
+/* ------------------------- 自绘标题栏（桌面端） ------------------------- */
+/* 右侧系统按钮占用的宽度；网页版没有这些环境变量，结果为 0 */
+:root {
+  --caption-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+.topbar {
+  app-region: drag;
+  -webkit-app-region: drag;
+  padding-right: calc(4px + var(--caption-w));
+}
+.topbar button,
+.topbar a,
+.topbar input,
+.topbar [role='button'],
+.topbar [role='tab'],
+.topbar [role='tablist'],
+.topbar .toolbar-pill {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.window-drag-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: var(--caption-w);
+  height: 52px;
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+.welcome-corner {
+  right: calc(14px + var(--caption-w));
+  z-index: 1;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* ------------------------- 顶栏：窄窗口逐级收起文字 ------------------------- */
+.topbar-brand {
+  flex: 1 1 0;
+}
+.topbar-actions {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+.module-tabs,
+.topbar-center {
+  flex: none;
+}
+.brand-titles {
+  overflow: hidden;
+}
+.brand-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* 收起的文字用 clip 隐藏而不是 display:none，屏幕阅读器仍能读到按钮名称 */
+@container topbar (max-width: 1640px) {
+  .autosave-note {
+    display: none;
+  }
+}
+@container topbar (max-width: 1500px) {
+  .brand-main {
+    display: none;
+  }
+  .topbar-center .tb-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .topbar-center .rps-toggle-btn {
+    min-width: 32px;
+    padding: 0 8px;
+  }
+}
+@container topbar (max-width: 1340px) {
+  .topbar-actions .button--secondary .tb-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .topbar-actions .button--secondary {
+    min-width: 32px;
+    padding: 0 9px;
+  }
+  .topbar-brand .ws-switch-btn {
+    max-width: 120px;
+  }
+}
+@container topbar (max-width: 1180px) {
+  .topbar-brand .ws-switch-btn .ws-name {
+    display: none;
+  }
 }

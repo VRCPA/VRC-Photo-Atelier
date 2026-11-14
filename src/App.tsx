@@ -1815,7 +1815,7 @@ export const App: React.FC = () => {
               onPress={() => setSplitCompare((v) => !v)}
             >
               <Columns size={15} />
-              {t('top.compare')}
+              <span className="tb-label">{t('top.compare')}</span>
             </Button>
           </Tip>
           <button
@@ -1827,7 +1827,7 @@ export const App: React.FC = () => {
             title={t('top.originalTip')}
           >
             <Eye size={15} />
-            {t('top.original')}
+            <span className="tb-label">{t('top.original')}</span>
           </button>
           <span className="toolbar-sep" />
           <div className="zoom-controls">
@@ -1870,10 +1870,10 @@ export const App: React.FC = () => {
           <Tip tip={t('top.importTip')}>
             <Button size="sm" variant="secondary" onPress={handleImportClick}>
               <FolderOpen size={14} />
-              {t('top.import')}
+              <span className="tb-label">{t('top.import')}</span>
             </Button>
           </Tip>
-          <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}`}>
+          <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}${lastAutoSave && rps && settings.autoSaveEnabled ? `\n${t('top.autoSaved', { time: lastAutoSave })}` : ''}`}>
             <Button
               size="sm"
               variant="secondary"
@@ -1882,7 +1882,7 @@ export const App: React.FC = () => {
               isDisabled={!hasPhoto}
             >
               <Save size={14} />
-              {currentDirty ? t('top.save') : t('top.saved')}
+              <span className="tb-label">{currentDirty ? t('top.save') : t('top.saved')}</span>
             </Button>
           </Tip>
           <IconButton
@@ -1894,13 +1894,13 @@ export const App: React.FC = () => {
           <Tip tip={t('top.exportXTip')}>
             <Button size="sm" variant="secondary" onPress={handleExportForX} isDisabled={!hasPhoto}>
               <Send size={14} />
-              {t('top.exportX')}
+              <span className="tb-label">{t('top.exportX')}</span>
             </Button>
           </Tip>
           <Tip tip={t('top.exportTip')}>
             <Button size="sm" variant="primary" onPress={() => openExport(false)} isDisabled={!hasPhoto}>
               <Download size={14} />
-              {t('top.export')}
+              <span className="tb-label">{t('top.export')}</span>
             </Button>
           </Tip>
           <IconButton icon={<Settings2 size={16} />} label={t('top.settings')} onPress={() => setSettingsOpen(true)} />

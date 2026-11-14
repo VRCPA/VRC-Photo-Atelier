@@ -24,6 +24,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, erro
 
   return (
     <div className="welcome-screen">
+      <div className="window-drag-strip" />
       <div className="welcome-corner">
         <IconButton icon={<Settings2 size={16} />} label={t('settings.title')} onPress={onOpenSettings} />
       </div>

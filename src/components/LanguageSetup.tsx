@@ -16,6 +16,7 @@ export const LanguageSetup: React.FC = () => {
 
   return (
     <div className="welcome-screen" lang={lang}>
+      <div className="window-drag-strip" />
       <Card className="welcome-card lang-card">
         <Card.Header className="welcome-brand">
           <div className="brand-logo welcome-logo">
