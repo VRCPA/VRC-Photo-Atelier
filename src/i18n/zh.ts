@@ -2,6 +2,11 @@ import type { Dict } from './en';
 
 /** 简体中文（术语对齐 Lightroom Classic 中文版） */
 export const zh: Dict = {
+"mask.blurSec": "景深虚化",
+"mask.blur": "虚化强度",
+"mask.blurFeather": "虚化羽化",
+"mask.blurHint": "羽化仅柔化虚化边缘，不改变该蒙版其他调整的范围。",
+
   "card.title": "个人卡片",
   "card.subtitle": "用你的照片，制作自己的个人主页卡片。",
   "card.banner": "Banner · 3:1",

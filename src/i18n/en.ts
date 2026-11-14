@@ -3,6 +3,11 @@
  * Placeholders use {name}. Terms follow Adobe Lightroom Classic.
  */
 export const en = {
+"mask.blurSec": "Depth blur",
+"mask.blur": "Blur amount",
+"mask.blurFeather": "Blur feather",
+"mask.blurHint": "Feather softens only the blur boundary. Other mask adjustments keep their original coverage.",
+
   "card.title": "Personal card",
   "card.subtitle": "Your profile, in your own style.",
   "card.banner": "Banner · 3:1",

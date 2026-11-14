@@ -2,6 +2,11 @@ import type { Dict } from './en';
 
 /** 日本語（Lightroom Classic 日本語版の用語に準拠） */
 export const ja: Dict = {
+"mask.blurSec": "被写界深度ぼかし",
+"mask.blur": "ぼかし量",
+"mask.blurFeather": "ぼかしの境界",
+"mask.blurHint": "ぼかしの境界だけを滑らかにします。他の調整範囲は変わりません。",
+
   "card.title": "プロフィールカード",
   "card.subtitle": "あなたの写真で、自分らしいプロフィールを。",
   "card.banner": "バナー · 3:1",

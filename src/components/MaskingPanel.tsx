@@ -881,6 +881,10 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           {slider('clarity', t('basic.clarity'))}
           {slider('dehaze', t('basic.dehaze'))}
           {slider('skinSmooth', t('mask.softenSkin'), 0, 100)}
+          <SubTitle>{t('mask.blurSec')}</SubTitle>
+          {slider('blur', t('mask.blur'), 0, 100)}
+          {slider('blurFeather', t('mask.blurFeather'), 0, 100)}
+          <p className="hint-text">{t('mask.blurHint')}</p>
           <SubTitle>{t('mask.detailSec')}</SubTitle>
           {slider('sharpness', t('mask.sharpness'))}
           {slider('noise', t('mask.noise'), 0, 100)}

@@ -53,6 +53,8 @@ export interface ColorGradingSettings {
 
 /** 局部调整（所有值都是叠加在全局参数上的增量） */
 export interface LocalAdjustments {
+  blur?: number; // 0..100 独立景深虚化
+  blurFeather?: number; // 0..100 仅作用于虚化的边缘羽化
   exposure: number; // -4 to 4
   contrast: number; // -100 to 100
   highlights: number; // -100 to 100

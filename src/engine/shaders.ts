@@ -221,9 +221,9 @@ uniform int u_mode;
 out vec4 o;
 void main() {
   vec3 c = textureLod(u_src, v_uv, u_lod).rgb;
-  if (u_mode == 0) {
+  if (u_mode == 0 || u_mode == 2) {
     float m = textureLod(u_mask, v_uv, 0.0).r;
-    float w = 1.0 - smoothstep(0.06, 0.5, m);
+    float w = u_mode == 2 ? smoothstep(0.06, 0.5, m) : 1.0 - smoothstep(0.06, 0.5, m);
     // 亮点稍微增强，模糊后形成光斑
     c *= 1.0 + 0.5 * smoothstep(0.75, 1.0, lumaW(c));
     o = vec4(c * w, w);
@@ -563,11 +563,14 @@ void main() {
 
   // ---------- 0. 背景虚化（AI 主体之外替换为模糊背景，后续调整照常作用） ----------
   float bokehW = 0.0;
-  if (u_bokehLayer >= 0) {
-    float m = textureLod(u_masks, vec3(suv, float(u_bokehLayer)), 0.0).r;
+  if (u_bokehLayer >= 0 || u_bokehLayer == -2) {
     vec4 bk = textureLod(u_bokeh, suv, 0.0);
     if (bk.a > 1e-3) {
-      bokehW = (1.0 - m) * smoothstep(0.0, 0.25, bk.a);
+      if (u_bokehLayer == -2) bokehW = clamp(bk.a, 0.0, 1.0);
+      else {
+        float m = textureLod(u_masks, vec3(suv, float(u_bokehLayer)), 0.0).r;
+        bokehW = (1.0 - m) * smoothstep(0.0, 0.25, bk.a);
+      }
       lin0 = mix(lin0, bk.rgb / bk.a, bokehW);
       origPer = toSrgb(lin0);
       Yg = lumaW(origPer);

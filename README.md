@@ -186,3 +186,9 @@ Choose a library original or local PNG / JPEG / WebP for the banner and avatar. 
 Export a 1500-pixel-wide PNG whose height adapts to the text. Templates are drawn in code without third-party image assets.
 
 For development checks, start Vite on port 5174 and run `electron scripts/test-personal-card.cjs`. This covers crop bounds, both renderers, long text, and draft persistence. Open `scripts/preview-personal-card.html` for an isolated UI preview.
+
+### Per-mask depth blur
+
+Select a mask and use **Depth blur → Blur amount / Blur feather**. Blur respects mask coverage, amount, inversion, and visibility. Feather softens only the blur boundary and does not change the coverage of other local adjustments. Local blur can coexist with global background blur; settings persist with photo edits, history, and snapshots.
+
+Development checks: with Vite on port 5174, run `electron scripts/test-mask-blur.cjs`.

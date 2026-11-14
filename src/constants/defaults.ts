@@ -1,3 +1,4 @@
+import { localBlurValue } from '../engine/maskBlur';
 import { sanitizeOverlays } from '../engine/overlays';
 import {
   AiMaskKind,
@@ -158,6 +159,8 @@ export function createDefaultLocalAdjustments(): LocalAdjustments {
     dehaze: 0,
     sharpness: 0,
     noise: 0,
+    blur: 0,
+    blurFeather: 0,
     skinSmooth: 0,
     colorHue: 30,
     colorSat: 0,
@@ -253,7 +256,7 @@ export function sanitizeParams(input: any): DevelopParams {
           amount: m.amount ?? 100,
           effect: m.effect === 'holyLight' || m.effect === 'mosaic' ? m.effect : undefined,
           effectAmount: typeof m.effectAmount === 'number' ? Math.max(0, Math.min(100, m.effectAmount)) : 50,
-          adjustments: { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}) },
+          adjustments: { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}), blur: localBlurValue(m.adjustments?.blur), blurFeather: localBlurValue(m.adjustments?.blurFeather) },
           components: m.components.map(sanitizeComponent),
         } as MaskLayer;
       }
@@ -268,7 +271,7 @@ export function sanitizeParams(input: any): DevelopParams {
         const mk = createMask(comp, i + 1, m.name);
         mk.inverted = !!m.inverted;
         mk.enabled = m.enabled !== false;
-        mk.adjustments = { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}) };
+        mk.adjustments = { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}), blur: localBlurValue(m.adjustments?.blur), blurFeather: localBlurValue(m.adjustments?.blurFeather) };
         return mk;
       }
       return null;

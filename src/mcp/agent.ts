@@ -126,6 +126,8 @@ const GLOBAL_RANGES: Record<string, [number, number]> = {
 };
 
 const LOCAL_RANGES: Record<string, [number, number]> = {
+  blur: [0, 100],
+  blurFeather: [0, 100],
   exposure: [-4, 4],
   contrast: [-100, 100],
   highlights: [-100, 100],

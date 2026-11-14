@@ -1,4 +1,5 @@
 import { FS_OVERLAY, rasterOverlay, loadOverlayAssets, assertOverlayAssets } from './overlays';
+import { FS_MASK_BLUR_COMPOSITE, localBlurValue } from './maskBlur';
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
 import { HSL_BANDS } from '../constants/defaults';
 import { t } from '../i18n';
@@ -213,6 +214,8 @@ export class WebGLPhotoEngine {
   // 输出
   // 背景虚化 / 光晕
   private bokehTex: Tex | null = null;
+  private localBokehTex: Tex | null = null;
+  private localBokehKey = '';
   private bokehKey = '';
   private bokehLayerKey = '';
   private glowTex: Tex | null = null;
@@ -259,6 +262,7 @@ export class WebGLPhotoEngine {
       copy: FS_COPY,
       resample: FS_RESAMPLE,
       fxdown: FS_FX_DOWN,
+      maskBlurComposite: FS_MASK_BLUR_COMPOSITE,
     };
     for (const [k, src] of Object.entries(defs)) this.progs[k] = new Prog(gl, this.vs, src, k);
     this.vao = gl.createVertexArray()!;
@@ -474,6 +478,9 @@ export class WebGLPhotoEngine {
     this.faces = [];
     this.freeTex(this.bokehTex);
     this.bokehTex = null;
+    this.freeTex(this.localBokehTex);
+    this.localBokehTex = null;
+    this.localBokehKey = '';
     this.bokehKey = '';
     this.bokehLayerKey = '';
     this.freeTex(this.glowTex);
@@ -756,7 +763,7 @@ export class WebGLPhotoEngine {
    * 生成低分辨率模糊纹理。sigmaFrac = 模糊半径（相对长边）。
    * 分辨率随半径自动降低，使单次可分离高斯的半径保持在 16 像素以内。
    */
-  private blurredSource(mode: 0 | 1, sigmaFrac: number, maxRes: number, mask: Tex | null): Tex {
+  private blurredSource(mode: 0 | 1 | 2, sigmaFrac: number, maxRes: number, mask: Tex | null): Tex {
     const gl = this.gl;
     const L = this.longEdge;
     const res = Math.max(96, Math.min(maxRes, Math.round(14 / Math.max(1e-4, sigmaFrac))));
@@ -796,6 +803,70 @@ export class WebGLPhotoEngine {
     this.bokehTex = this.blurredSource(0, 0.004 + amount * 0.045, 1024, subject);
     this.bokehKey = key;
     return true;
+  }
+
+  /** Local blur uses the same weighted linear-light source as global bokeh.
+   * Feather affects only blur coverage; the original mask still drives all color edits.
+   */
+  private ensureLocalBokeh(masks: MaskLayer[], k: number, global: boolean): boolean {
+    const list = masks.filter(m => localBlurValue(m.adjustments.blur) * k > 0.5 && m.amount > 0);
+    if (!list.length) {
+      this.freeTex(this.localBokehTex); this.localBokehTex = null; this.localBokehKey = '';
+      return false;
+    }
+    const key = JSON.stringify([global ? this.bokehKey : '', k, ...list.map(m => [m.id, this.maskSignature(m), m.amount, localBlurValue(m.adjustments.blur), localBlurValue(m.adjustments.blurFeather)])]);
+    if (this.localBokehTex && key === this.localBokehKey) return true;
+    const gl = this.gl;
+    const scale = Math.min(1, 1536 / Math.max(this.maskW, this.maskH));
+    const w = Math.max(8, Math.round(this.maskW * scale)), h = Math.max(8, Math.round(this.maskH * scale));
+    const make = (width = w, height = h) => this.makeTex(width, height, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    let accumulated = make(), next = make();
+    const mask = make(this.maskW, this.maskH);
+    // Feather at a bounded resolution so large images retain the same relative softness.
+    const fs = Math.min(1, 512 / Math.max(w, h));
+    const soft = make(Math.max(8, Math.round(w * fs)), Math.max(8, Math.round(h * fs)));
+    const temp = make(soft.w, soft.h);
+    const p = this.progs.maskBlurComposite;
+    let first = true;
+    const composite = (blur: Tex, coverage: Tex, amount: number, inverse: boolean) => {
+      this.pass(p, [next], w, h, () => {
+        this.bindTex(p, 'u_previous', first ? this.dummy2D.tex : accumulated.tex, 0);
+        this.bindTex(p, 'u_blur', blur.tex, 1);
+        this.bindTex(p, 'u_coverage', coverage.tex, 2);
+        gl.uniform1f(p.loc('u_amount'), amount);
+        gl.uniform1i(p.loc('u_inverse'), inverse ? 1 : 0);
+      });
+      [accumulated, next] = [next, accumulated]; first = false;
+    };
+    try {
+      if (global) composite(this.bokehTex!, this.aiRefined.get('subject')!, 1, true);
+      for (const m of list) {
+        this.foldComponents(m.components, m.inverted, [mask]);
+        const amount = Math.min(1, localBlurValue(m.adjustments.blur) / 100 * k);
+        const blur = this.blurredSource(2, 0.004 + amount * 0.045, 1024, mask);
+        try {
+          const feather = localBlurValue(m.adjustments.blurFeather) / 100;
+          if (feather > 0) {
+            const b = this.progs.blur1;
+            const sigma = Math.max(0.5, feather * 0.03 * Math.max(soft.w, soft.h));
+            const run = (input: Tex, output: Tex, horizontal: boolean) => this.pass(b, [output], output.w, output.h, () => {
+              this.bindTex(b, 'u_t0', input.tex, 0);
+              gl.uniform2f(b.loc('u_dir'), horizontal ? 1 / soft.w : 0, horizontal ? 0 : 1 / soft.h);
+              gl.uniform1f(b.loc('u_sigma'), sigma);
+              gl.uniform1i(b.loc('u_radius'), Math.min(48, Math.ceil(sigma * 3)));
+            });
+            run(mask, temp, true); run(temp, soft, false);
+          }
+          composite(blur, feather > 0 ? soft : mask, Math.max(0, Math.min(1, m.amount / 100)), false);
+        } finally { this.freeTex(blur); }
+      }
+      this.freeTex(this.localBokehTex);
+      this.localBokehTex = accumulated; this.localBokehKey = key;
+      return true;
+    } finally {
+      if (this.localBokehTex !== accumulated) this.freeTex(accumulated);
+      this.freeTex(next); this.freeTex(mask); this.freeTex(soft); this.freeTex(temp);
+    }
   }
 
   /** 把主体蒙版复制到蒙版数组的指定层，供 develop pass 以全分辨率读取 */
@@ -1218,6 +1289,7 @@ export class WebGLPhotoEngine {
     if (enabledMasks.length || useBokeh) this.updateMasks(enabledMasks, useBokeh ? 1 : 0);
     if (enabledMasks.length) this.updateMaskExtras(enabledMasks, k);
     if (useBokeh) this.ensureBokehLayer(bokehLayer);
+    const useLocalBokeh = this.ensureLocalBokeh(enabledMasks, k, useBokeh);
     const glowSoft = ((P.glowSoft ?? 0) / 100) * k;
     const glowBloom = ((P.glowBloom ?? 0) / 100) * k;
     const useGlow = glowSoft > 0.005 || glowBloom > 0.005;
@@ -1281,9 +1353,9 @@ export class WebGLPhotoEngine {
       this.bindTex(p, 'u_maskParams', this.maskParamTex.tex, 11);
       this.bindTex(p, 'u_portrait', hasPortrait && this.portraitTex ? this.portraitTex.tex : d, 12);
       this.bindTex(p, 'u_masks', (enabledMasks.length || useBokeh) && this.maskArr ? this.maskArr : this.dummyArr, 13, true);
-      this.bindTex(p, 'u_bokeh', useBokeh && this.bokehTex ? this.bokehTex.tex : d, 14);
+      this.bindTex(p, 'u_bokeh', useLocalBokeh ? this.localBokehTex!.tex : useBokeh && this.bokehTex ? this.bokehTex.tex : d, 14);
       this.bindTex(p, 'u_glow', useGlow && this.glowTex ? this.glowTex.tex : d, 15);
-      i1('u_bokehLayer', bokehLayer);
+      i1('u_bokehLayer', useLocalBokeh ? -2 : bokehLayer);
       i1('u_hasGlow', useGlow ? 1 : 0);
       u1('u_glowSoft', glowSoft);
       u1('u_glowBloom', glowBloom);

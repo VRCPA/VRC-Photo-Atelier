@@ -183,3 +183,9 @@ VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。Rom Photo Studio �
 点击「导出 PNG」保存宽 1500 像素的卡片，高度随文字内容自动调整。模板由代码绘制，无外部图片素材。草稿属于本机应用数据，不包含在照片的 `.rps` 文件中。
 
 开发验证：启动端口 5174 的 Vite 后运行 `electron scripts/test-personal-card.cjs`，检查裁剪边界、模板渲染、长文本与草稿恢复。`scripts/preview-personal-card.html` 提供独立界面预览。
+
+### 蒙版独立虚化
+
+选中蒙版后，在「景深虚化」中调整「虚化强度」和「虚化羽化」。虚化作用于该蒙版选区，遵循蒙版强度、反相及启用状态；羽化只柔化虚化边缘，不改变调色的蒙版范围。可与全局背景虚化同时使用，参数随照片设置、历史和快照保存。
+
+开发验证：Vite 运行于 5174 时执行 `electron scripts/test-mask-blur.cjs`。
