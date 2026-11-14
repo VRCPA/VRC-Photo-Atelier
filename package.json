@@ -1,0 +1,71 @@
+{
+  "name": "rom-photo-studio",
+  "private": true,
+  "version": "1.1.0",
+  "description": "Rom Photo Studio (RPS) · 线性光 / 导向滤波 / AI 蒙版 修图工作台",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "node scripts/fetch-assets.mjs --quiet && tsc -b && vite build",
+    "preview": "vite preview",
+    "fetch-assets": "node scripts/fetch-assets.mjs",
+    "check-assets": "node scripts/fetch-assets.mjs --check",
+    "app": "vite build && electron .",
+    "app:dev": "electron . --dev",
+    "pack": "node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win dir",
+    "dist": "node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win nsis"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "~5.6.2",
+    "vite": "^5.4.10",
+    "@mediapipe/tasks-vision": "^0.10.21",
+    "lucide-react": "^0.460.0",
+    "onnxruntime-web": "^1.22.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "productName": "Rom Photo Studio",
+  "main": "electron/main.cjs",
+  "author": "Rom",
+  "build": {
+    "appId": "local.rom.photostudio",
+    "productName": "Rom Photo Studio",
+    "executableName": "RPS",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "dist/models/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "RPS-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Rom Photo Studio"
+    }
+  }
+}

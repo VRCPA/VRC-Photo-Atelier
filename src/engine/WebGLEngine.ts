@@ -1,0 +1,1440 @@
+import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
+import { HSL_BANDS } from '../constants/defaults';
+import {
+  LUT_SIZE,
+  buildCurveLUT,
+  hueToOklabDir,
+  isIdentityCurve,
+  linearToOklab,
+  srgbToLinear,
+} from './colorMath';
+import { computeGeometry, outputSize } from './geometry';
+import {
+  FS_BLUR1,
+  FS_BLUR2,
+  FS_COPY,
+  FS_DEVELOP,
+  FS_GF_COEF,
+  FS_GF_PREP,
+  FS_GF_RESOLVE,
+  FS_LUMA,
+  FS_MASK_COMPONENT,
+  FS_PACK4,
+  FS_PRESENT,
+  FS_RESAMPLE,
+  MAX_LIQUIFY,
+  MAX_MASKS,
+  VS_FULLSCREEN,
+} from './shaders';
+
+export { evaluateCurveSpline, buildToneCurveLUT } from './colorMath';
+
+/** AI 原始蒙版（模型输出，0..255） */
+export interface RawMask {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
+/** 人脸关键点（原图 UV） */
+export interface FaceGeometry {
+  landmarks: Array<{ x: number; y: number }>;
+}
+
+/** 输出画面中当前可见的区域 (输出 UV) 及画布像素尺寸 */
+export interface ViewInfo {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  canvasW: number;
+  canvasH: number;
+}
+
+export interface RenderOptions {
+  bypass?: boolean;
+  splitPos?: number;
+  showClipping?: boolean;
+  showMaskOverlay?: boolean;
+  activeMaskId?: string | null;
+  /** 裁剪工具激活时显示完整画面 */
+  ignoreCrop?: boolean;
+  view?: ViewInfo;
+}
+
+interface Tex {
+  tex: WebGLTexture;
+  w: number;
+  h: number;
+  id: number;
+}
+
+/** 导向滤波结果：低分辨率线性系数，q = A·I + B */
+interface GfCoef {
+  A: Tex;
+  B: Tex;
+}
+
+class Prog {
+  program: WebGLProgram;
+  private locs = new Map<string, WebGLUniformLocation | null>();
+  constructor(private gl: WebGL2RenderingContext, vs: WebGLShader, fsSrc: string, name: string) {
+    const fs = compile(gl, gl.FRAGMENT_SHADER, fsSrc, name);
+    const p = gl.createProgram()!;
+    gl.attachShader(p, vs);
+    gl.attachShader(p, fs);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(`Program link error (${name}): ${gl.getProgramInfoLog(p)}`);
+    }
+    gl.deleteShader(fs);
+    this.program = p;
+  }
+  loc(n: string): WebGLUniformLocation | null {
+    let l = this.locs.get(n);
+    if (l === undefined) {
+      l = this.gl.getUniformLocation(this.program, n);
+      this.locs.set(n, l);
+    }
+    return l;
+  }
+}
+
+function compile(gl: WebGL2RenderingContext, type: number, src: string, name: string) {
+  const s = gl.createShader(type)!;
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const info = gl.getShaderInfoLog(s);
+    gl.deleteShader(s);
+    throw new Error(`Shader compile error (${name}): ${info}`);
+  }
+  return s;
+}
+
+/** 浅比较：同一对象引用 → 同一版本号 */
+const objVersion = new WeakMap<object, number>();
+let versionCounter = 1;
+function versionOf(o: object): number {
+  let v = objVersion.get(o);
+  if (!v) {
+    v = versionCounter++;
+    objVersion.set(o, v);
+  }
+  return v;
+}
+
+/** AI 蒙版边缘精修参数（半径相对蒙版长边） */
+const AI_REFINE: Partial<Record<AiMaskKind, { r: number; eps: number }>> = {
+  subject: { r: 0.003, eps: 0.0005 },
+  background: { r: 0.003, eps: 0.0005 },
+  person: { r: 0.003, eps: 0.0005 },
+  sky: { r: 0.006, eps: 0.0012 },
+  vegetation: { r: 0.005, eps: 0.0015 },
+  water: { r: 0.006, eps: 0.0015 },
+  mountain: { r: 0.006, eps: 0.0015 },
+  architecture: { r: 0.005, eps: 0.0015 },
+  ground: { r: 0.006, eps: 0.0015 },
+  hair: { r: 0.004, eps: 0.0006 },
+  faceSkin: { r: 0.003, eps: 0.0012 },
+  bodySkin: { r: 0.004, eps: 0.0012 },
+  clothes: { r: 0.004, eps: 0.0012 },
+};
+
+const PARAM_TEXELS = 10;
+
+export class WebGLPhotoEngine {
+  private canvas: HTMLCanvasElement;
+  private gl: WebGL2RenderingContext;
+  private vao: WebGLVertexArrayObject;
+  private vs: WebGLShader;
+  private progs: Record<string, Prog> = {};
+  private texId = 1;
+  private fboCache = new Map<string, WebGLFramebuffer>();
+  private usedUnits = 0;
+  private maxTex: number;
+
+  private sourceCanvas: HTMLCanvasElement;
+  private sourceCtx: CanvasRenderingContext2D;
+  private maxWorkDim: number;
+  private imageWidth = 0;
+  private imageHeight = 0;
+  private origWidth = 0;
+  private origHeight = 0;
+  private hasImage = false;
+
+  private srcTex: Tex | null = null;
+  private dummy2D: Tex;
+  private dummyArr: WebGLTexture;
+  private lutTex: Tex;
+  private lutKey = '';
+  private maskLutTex: Tex;
+  private maskLutKeys: string[] = [];
+  private maskParamTex: Tex;
+
+  // 衍生（全部是低分辨率系数，与显示缩放无关）
+  private packA: Tex | null = null;
+  private packB: Tex | null = null;
+  private basesReady = false;
+  private airlight: [number, number, number] = [1, 1, 1];
+  private darkRaw: RawMask | null = null;
+  private skin: GfCoef | null = null;
+  private nr: GfCoef | null = null;
+  private nrKey = '';
+  private chromaAB: Tex | null = null;
+  private chromaKey = '';
+  private sharpTex: Tex | null = null;
+  private sharpKey = '';
+  private sharpTmp: Tex | null = null;
+  private gfScratch = new Map<string, Tex[]>();
+
+  // 蒙版
+  private maskW = 0;
+  private maskH = 0;
+  private maskArr: WebGLTexture | null = null;
+  private maskLayers = 0;
+  private maskSigs: string[] = [];
+  private ping: Tex | null = null;
+  private pong: Tex | null = null;
+  private compTex = new Map<string, { tex: Tex; key: string }>();
+  private brushCache = new Map<
+    string,
+    { base: HTMLCanvasElement; work: HTMLCanvasElement; baseStrokes: unknown[] }
+  >();
+  private aiRefined = new Map<AiMaskKind, Tex>();
+  private aiVersion = new Map<AiMaskKind, number>();
+  private portraitTex: Tex | null = null;
+  private portraitDirty = true;
+  private faces: FaceGeometry[] = [];
+
+  // 输出
+  private viewTex: Tex | null = null;
+  private halfTex: Tex | null = null;
+  private histTex: Tex | null = null;
+  private lastParams: DevelopParams | null = null;
+  private lastOptions: RenderOptions = {};
+  private lastView: ViewInfo | null = null;
+
+  constructor(canvas: HTMLCanvasElement, opts: { maxWorkDim?: number } = {}) {
+    this.canvas = canvas;
+    const gl = canvas.getContext('webgl2', {
+      preserveDrawingBuffer: true,
+      premultipliedAlpha: false,
+      antialias: false,
+      alpha: true,
+    });
+    if (!gl) throw new Error('当前浏览器不支持 WebGL2');
+    this.gl = gl;
+    if (!gl.getExtension('EXT_color_buffer_float')) {
+      throw new Error('GPU 不支持 EXT_color_buffer_float（浮点渲染），无法运行专业管线');
+    }
+    gl.getExtension('OES_texture_float_linear');
+    this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    // 默认以原始分辨率工作（最长边 10240，超大图才缩小）
+    this.maxWorkDim = Math.min(opts.maxWorkDim ?? 10240, this.maxTex);
+
+    this.vs = compile(gl, gl.VERTEX_SHADER, VS_FULLSCREEN, 'vs');
+    const defs: Record<string, string> = {
+      prep: FS_GF_PREP,
+      coef: FS_GF_COEF,
+      resolve: FS_GF_RESOLVE,
+      blur2: FS_BLUR2,
+      blur1: FS_BLUR1,
+      luma: FS_LUMA,
+      mask: FS_MASK_COMPONENT,
+      develop: FS_DEVELOP,
+      present: FS_PRESENT,
+      pack4: FS_PACK4,
+      copy: FS_COPY,
+      resample: FS_RESAMPLE,
+    };
+    for (const [k, src] of Object.entries(defs)) this.progs[k] = new Prog(gl, this.vs, src, k);
+    this.vao = gl.createVertexArray()!;
+
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    this.dummy2D = this.makeTex(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST, new Uint8Array([0, 0, 0, 0]));
+    this.dummyArr = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.dummyArr);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, 1, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
+    this.setFilter(gl.TEXTURE_2D_ARRAY, gl.NEAREST);
+    this.lutTex = this.makeTex(LUT_SIZE, 1, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    this.maskLutTex = this.makeTex(LUT_SIZE, MAX_MASKS, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    this.maskParamTex = this.makeTex(PARAM_TEXELS, MAX_MASKS, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+
+    this.sourceCanvas = document.createElement('canvas');
+    this.sourceCtx = this.sourceCanvas.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  public getCanvas(): HTMLCanvasElement {
+    return this.canvas;
+  }
+  public getWorkSize() {
+    return { w: this.imageWidth, h: this.imageHeight };
+  }
+  /** 原图（未调整，工作分辨率）供 AI 推理、取色 */
+  public getSourceCanvas(): HTMLCanvasElement {
+    return this.sourceCanvas;
+  }
+
+  /* ============================ GL helpers ============================ */
+
+  private setFilter(target: number, filter: number, minFilter = filter) {
+    const gl = this.gl;
+    gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, minFilter);
+    gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, filter);
+  }
+
+  private makeTex(
+    w: number,
+    h: number,
+    ifmt: number,
+    fmt: number,
+    type: number,
+    filter: number,
+    data: ArrayBufferView | null = null
+  ): Tex {
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
+    this.setFilter(gl.TEXTURE_2D, filter);
+    return { tex, w, h, id: this.texId++ };
+  }
+
+  private freeTex(t: Tex | null | undefined) {
+    if (!t) return;
+    for (const [k, fb] of this.fboCache) {
+      if (k.split('|').includes(String(t.id))) {
+        this.gl.deleteFramebuffer(fb);
+        this.fboCache.delete(k);
+      }
+    }
+    this.gl.deleteTexture(t.tex);
+  }
+
+  private freeCoef(c: GfCoef | null) {
+    if (!c) return;
+    this.freeTex(c.A);
+    this.freeTex(c.B);
+  }
+
+  private fbo(targets: Tex[]): WebGLFramebuffer {
+    const key = targets.map((t) => t.id).join('|');
+    let fb = this.fboCache.get(key);
+    const gl = this.gl;
+    if (!fb) {
+      fb = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      targets.forEach((t, i) =>
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t.tex, 0)
+      );
+      const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (st !== gl.FRAMEBUFFER_COMPLETE) console.warn('FBO incomplete', st);
+      this.fboCache.set(key, fb);
+    }
+    return fb;
+  }
+
+  private unbindUnits() {
+    const gl = this.gl;
+    for (let i = 0; i < this.usedUnits; i++) {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    }
+    this.usedUnits = 0;
+  }
+
+  private bindTex(p: Prog, name: string, tex: WebGLTexture, unit: number, array = false) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, tex);
+    gl.uniform1i(p.loc(name), unit);
+    this.usedUnits = Math.max(this.usedUnits, unit + 1);
+  }
+
+  private pass(
+    p: Prog,
+    targets: Tex[] | null,
+    w: number,
+    h: number,
+    setup: (p: Prog) => void,
+    opts: { layer?: { tex: WebGLTexture; layer: number }; colorMask?: [boolean, boolean, boolean, boolean] } = {}
+  ) {
+    const gl = this.gl;
+    this.unbindUnits();
+    if (opts.layer) {
+      const fb = this.fboCache.get('layer') ?? gl.createFramebuffer()!;
+      this.fboCache.set('layer', fb);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, opts.layer.tex, 0, opts.layer.layer);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    } else if (targets) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo(targets));
+      gl.drawBuffers(targets.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(p.program);
+    gl.bindVertexArray(this.vao);
+    setup(p);
+    if (opts.colorMask) gl.colorMask(...opts.colorMask);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (opts.colorMask) gl.colorMask(true, true, true, true);
+  }
+
+  /* ============================ 图像载入 ============================ */
+
+  public setImage(img: HTMLImageElement | HTMLCanvasElement | ImageBitmap): void {
+    const gl = this.gl;
+    const rawW = (img as HTMLImageElement).naturalWidth || img.width || 1200;
+    const rawH = (img as HTMLImageElement).naturalHeight || img.height || 800;
+    this.origWidth = rawW;
+    this.origHeight = rawH;
+    const scale = Math.min(1, this.maxWorkDim / Math.max(rawW, rawH));
+    const w = Math.max(16, Math.round(rawW * scale));
+    const h = Math.max(16, Math.round(rawH * scale));
+    this.imageWidth = w;
+    this.imageHeight = h;
+
+    this.sourceCanvas.width = w;
+    this.sourceCanvas.height = h;
+    this.sourceCtx.imageSmoothingEnabled = true;
+    this.sourceCtx.imageSmoothingQuality = 'high';
+    this.sourceCtx.clearRect(0, 0, w, h);
+    this.sourceCtx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+
+    this.freeTex(this.srcTex);
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, this.sourceCanvas);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this.setFilter(gl.TEXTURE_2D, gl.LINEAR, gl.LINEAR_MIPMAP_LINEAR);
+    this.srcTex = { tex, w, h, id: this.texId++ };
+
+    this.freeTex(this.packA);
+    this.freeTex(this.packB);
+    this.packA = this.packB = null;
+    this.basesReady = false;
+    this.freeCoef(this.skin);
+    this.skin = null;
+    this.freeCoef(this.nr);
+    this.nr = null;
+    this.nrKey = '';
+    this.freeTex(this.chromaAB);
+    this.chromaAB = null;
+    this.chromaKey = '';
+    this.freeTex(this.sharpTex);
+    this.sharpTex = null;
+    this.freeTex(this.sharpTmp);
+    this.sharpTmp = null;
+    this.sharpKey = '';
+    for (const set of this.gfScratch.values()) set.forEach((t) => this.freeTex(t));
+    this.gfScratch.clear();
+
+    // 蒙版分辨率：长边最多 3072
+    const ms = Math.min(1, 3072 / Math.max(w, h));
+    this.maskW = Math.max(16, Math.round(w * ms));
+    this.maskH = Math.max(16, Math.round(h * ms));
+    this.freeTex(this.ping);
+    this.freeTex(this.pong);
+    this.ping = this.makeTex(this.maskW, this.maskH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+    this.pong = this.makeTex(this.maskW, this.maskH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+    if (this.maskArr) gl.deleteTexture(this.maskArr);
+    this.maskArr = null;
+    this.maskLayers = 0;
+    this.maskSigs = [];
+    this.maskLutKeys = [];
+    for (const c of this.compTex.values()) this.freeTex(c.tex);
+    this.compTex.clear();
+    this.brushCache.clear();
+    for (const t of this.aiRefined.values()) this.freeTex(t);
+    this.aiRefined.clear();
+    this.aiVersion.clear();
+    this.freeTex(this.portraitTex);
+    this.portraitTex = null;
+    this.portraitDirty = true;
+    this.faces = [];
+
+    this.estimateAirlight();
+    this.hasImage = true;
+  }
+
+  /* ============================ 导向滤波 ============================ */
+
+  private scratch(wl: number, hl: number): Tex[] {
+    const key = `${wl}x${hl}`;
+    let set = this.gfScratch.get(key);
+    if (!set) {
+      const gl = this.gl;
+      set = [0, 1, 2, 3].map(() => this.makeTex(wl, hl, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST));
+      set.push(...[0, 1].map(() => this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR)));
+      this.gfScratch.set(key, set);
+      if (this.gfScratch.size > 6) {
+        const first = this.gfScratch.keys().next().value as string;
+        this.gfScratch.get(first)!.forEach((t) => this.freeTex(t));
+        this.gfScratch.delete(first);
+      }
+    }
+    return set;
+  }
+
+  private blur2(a: Tex, b: Tex, oa: Tex, ob: Tex, sigma: number, horizontal: boolean) {
+    const p = this.progs.blur2;
+    this.pass(p, [oa, ob], oa.w, oa.h, () => {
+      this.bindTex(p, 'u_t0', a.tex, 0);
+      this.bindTex(p, 'u_t1', b.tex, 1);
+      this.gl.uniform2f(p.loc('u_dir'), horizontal ? 1 / a.w : 0, horizontal ? 0 : 1 / a.h);
+      this.gl.uniform1f(p.loc('u_sigma'), Math.max(0.3, sigma));
+      this.gl.uniform1i(p.loc('u_radius'), Math.min(48, Math.ceil(sigma * 3)));
+    });
+  }
+
+  /**
+   * 快速导向滤波 (He et al.)：在低分辨率计算线性系数 A,B（返回值），
+   * 使用时在任意分辨率求 q = A·I + B，边缘始终贴合全分辨率引导图 → 无光晕、无重影、缩放不糊。
+   * @param r 半径（以 refW×refH 网格的像素计）
+   */
+  private guided(o: {
+    mode: 0 | 1 | 2 | 3;
+    r: number;
+    eps: number;
+    refW: number;
+    refH: number;
+    pTex?: Tex;
+    minS?: number;
+  }): GfCoef {
+    const gl = this.gl;
+    const src = this.srcTex!;
+    const s = Math.max(o.minS ?? 2, o.r / 3);
+    const wl = Math.max(4, Math.ceil(o.refW / s));
+    const hl = Math.max(4, Math.ceil(o.refH / s));
+    const sigma = o.r / s;
+    const [m0, m1, n0, n1, t0, t1] = this.scratch(wl, hl);
+    const A = this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    const B = this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    const lodP = Math.max(0, Math.log2(src.w / wl));
+
+    const prep = this.progs.prep;
+    this.pass(prep, [m0, m1], wl, hl, () => {
+      this.bindTex(prep, 'u_src', src.tex, 0);
+      this.bindTex(prep, 'u_p', (o.pTex ?? this.dummy2D).tex, 1);
+      gl.uniform1f(prep.loc('u_lod'), lodP);
+      gl.uniform1i(prep.loc('u_mode'), o.mode);
+    });
+    this.blur2(m0, m1, n0, n1, sigma, true);
+    this.blur2(n0, n1, m0, m1, sigma, false);
+    const coef = this.progs.coef;
+    this.pass(coef, [t0, t1], wl, hl, () => {
+      this.bindTex(coef, 'u_m0', m0.tex, 0);
+      this.bindTex(coef, 'u_m1', m1.tex, 1);
+      gl.uniform1f(coef.loc('u_eps'), o.eps);
+    });
+    this.blur2(t0, t1, n0, n1, sigma, true);
+    this.blur2(n0, n1, A, B, sigma, false);
+    return { A, B };
+  }
+
+  /** 把系数 A/B（或其 rg）写入目标纹理的指定通道 */
+  private copyChannel(src: Tex, dst: Tex, channel: number) {
+    const cm: [boolean, boolean, boolean, boolean] = [channel === 0, channel === 1, channel === 2, channel === 3];
+    const cp = this.progs.copy;
+    this.pass(
+      cp,
+      [dst],
+      dst.w,
+      dst.h,
+      () => {
+        this.bindTex(cp, 'u_t0', src.tex, 0);
+        this.bindTex(cp, 'u_t1', src.tex, 1);
+        this.gl.uniform1i(cp.loc('u_mode'), 0);
+      },
+      { colorMask: cm }
+    );
+  }
+
+  private get longEdge() {
+    return Math.max(this.imageWidth, this.imageHeight);
+  }
+
+  /** 大气光估计 + 暗通道（CPU, 低分辨率） */
+  private estimateAirlight() {
+    const L = 384;
+    const sc = Math.min(1, L / Math.max(this.imageWidth, this.imageHeight));
+    const w = Math.max(8, Math.round(this.imageWidth * sc));
+    const h = Math.max(8, Math.round(this.imageHeight * sc));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.sourceCanvas, 0, 0, w, h);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const n = w * h;
+    const lin = new Float32Array(n * 3);
+    const lut = new Float32Array(256);
+    for (let i = 0; i < 256; i++) lut[i] = srgbToLinear(i / 255);
+    const minc = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = lut[px[i * 4]];
+      const g = lut[px[i * 4 + 1]];
+      const b = lut[px[i * 4 + 2]];
+      lin[i * 3] = r;
+      lin[i * 3 + 1] = g;
+      lin[i * 3 + 2] = b;
+      minc[i] = Math.min(r, g, b);
+    }
+    const rad = 4;
+    const minFilter = (src: Float32Array) => {
+      const tmp = new Float32Array(n);
+      const out = new Float32Array(n);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          let m = 1e9;
+          for (let k = -rad; k <= rad; k++) m = Math.min(m, src[y * w + Math.min(w - 1, Math.max(0, x + k))]);
+          tmp[y * w + x] = m;
+        }
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          let m = 1e9;
+          for (let k = -rad; k <= rad; k++) m = Math.min(m, tmp[Math.min(h - 1, Math.max(0, y + k)) * w + x]);
+          out[y * w + x] = m;
+        }
+      return out;
+    };
+    const dark0 = minFilter(minc);
+    const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => dark0[b] - dark0[a]);
+    const top = Math.max(1, Math.floor(n * 0.002));
+    let ar = 0,
+      ag = 0,
+      ab = 0;
+    for (let i = 0; i < top; i++) {
+      const k = idx[i];
+      ar += lin[k * 3];
+      ag += lin[k * 3 + 1];
+      ab += lin[k * 3 + 2];
+    }
+    const A: [number, number, number] = [
+      Math.min(1, Math.max(0.45, ar / top)),
+      Math.min(1, Math.max(0.45, ag / top)),
+      Math.min(1, Math.max(0.45, ab / top)),
+    ];
+    this.airlight = A;
+    const norm = new Float32Array(n);
+    for (let i = 0; i < n; i++) norm[i] = Math.min(lin[i * 3] / A[0], lin[i * 3 + 1] / A[1], lin[i * 3 + 2] / A[2]);
+    const dark = minFilter(norm);
+    const data = new Uint8Array(n);
+    for (let i = 0; i < n; i++) data[i] = Math.max(0, Math.min(255, Math.round(dark[i] * 255)));
+    this.darkRaw = { data, width: w, height: h };
+  }
+
+  private ensureBases() {
+    if (this.basesReady) return;
+    const gl = this.gl;
+    const W = this.imageWidth;
+    const H = this.imageHeight;
+    const L = this.longEdge;
+    const ref = { refW: W, refH: H };
+    const tone = this.guided({ mode: 0, r: 0.03 * L, eps: 0.14, ...ref });
+    const clar = this.guided({ mode: 0, r: 0.011 * L, eps: 0.05, ...ref });
+    const tex = this.guided({ mode: 0, r: Math.max(2.5, 0.0022 * L), eps: 0.012, ...ref });
+    let dark: GfCoef | null = null;
+    if (this.darkRaw) {
+      const d = this.darkRaw;
+      const dt = this.makeTex(d.width, d.height, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR, d.data);
+      dark = this.guided({ mode: 3, r: 0.02 * L, eps: 0.002, pTex: dt, ...ref });
+      this.freeTex(dt);
+    }
+    // 打包到纹理系数网格（最细的那一级）
+    const pw = tex.A.w;
+    const ph = tex.A.h;
+    this.packA = this.makeTex(pw, ph, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    this.packB = this.makeTex(pw, ph, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    [tone, clar, tex, dark].forEach((c, ch) => {
+      if (!c) return;
+      this.copyChannel(c.A, this.packA!, ch);
+      this.copyChannel(c.B, this.packB!, ch);
+    });
+    [tone, clar, tex, dark].forEach((c) => this.freeCoef(c));
+    this.basesReady = true;
+  }
+
+  private ensureSkin() {
+    if (this.skin) return;
+    this.skin = this.guided({ mode: 1, r: 0.0065 * this.longEdge, eps: 0.0035, refW: this.imageWidth, refH: this.imageHeight });
+  }
+
+  private ensureNr(amount: number, detail: number) {
+    const key = `${amount.toFixed(2)}|${detail.toFixed(2)}`;
+    if (this.nr && this.nrKey === key) return;
+    this.freeCoef(this.nr);
+    const pxScale = Math.max(1, this.longEdge / 3000);
+    const r = (2 + amount * 4) * pxScale;
+    const eps = (0.00025 + amount * amount * 0.0045) * (1 - detail * 0.85);
+    this.nr = this.guided({ mode: 1, r, eps, refW: this.imageWidth, refH: this.imageHeight });
+    this.nrKey = key;
+  }
+
+  private ensureChroma(amount: number) {
+    const key = amount.toFixed(2);
+    if (this.chromaAB && this.chromaKey === key) return;
+    const gl = this.gl;
+    const r = (0.002 + amount * 0.008) * this.longEdge;
+    const c = this.guided({ mode: 2, r, eps: 0.0015 + amount * 0.004, refW: this.imageWidth, refH: this.imageHeight });
+    this.freeTex(this.chromaAB);
+    this.chromaAB = this.makeTex(c.A.w, c.A.h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    const cp = this.progs.copy;
+    this.pass(cp, [this.chromaAB], c.A.w, c.A.h, () => {
+      this.bindTex(cp, 'u_t0', c.A.tex, 0);
+      this.bindTex(cp, 'u_t1', c.B.tex, 1);
+      gl.uniform1i(cp.loc('u_mode'), 1);
+    });
+    this.freeCoef(c);
+    this.chromaKey = key;
+  }
+
+  private ensureSharp(radiusOrigPx: number) {
+    const sigma = Math.max(0.6, radiusOrigPx * (this.imageWidth / Math.max(1, this.origWidth)));
+    const key = sigma.toFixed(3);
+    if (this.sharpTex && this.sharpKey === key) return;
+    const gl = this.gl;
+    const W = this.imageWidth;
+    const H = this.imageHeight;
+    if (!this.sharpTex) this.sharpTex = this.makeTex(W, H, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR);
+    if (!this.sharpTmp) this.sharpTmp = this.makeTex(W, H, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR);
+    const setMin = (t: Tex, f: number) => {
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+    };
+    setMin(this.sharpTex, gl.LINEAR);
+    setMin(this.sharpTmp, gl.LINEAR);
+    const lp = this.progs.luma;
+    this.pass(lp, [this.sharpTmp], W, H, () => this.bindTex(lp, 'u_src', this.srcTex!.tex, 0));
+    const b = this.progs.blur1;
+    const run = (inp: Tex, out: Tex, hor: boolean) =>
+      this.pass(b, [out], W, H, () => {
+        this.bindTex(b, 'u_t0', inp.tex, 0);
+        gl.uniform2f(b.loc('u_dir'), hor ? 1 / W : 0, hor ? 0 : 1 / H);
+        gl.uniform1f(b.loc('u_sigma'), sigma);
+        gl.uniform1i(b.loc('u_radius'), Math.min(48, Math.ceil(sigma * 3)));
+      });
+    run(this.sharpTmp, this.sharpTex, true);
+    run(this.sharpTex, this.sharpTmp, false);
+    [this.sharpTex, this.sharpTmp] = [this.sharpTmp, this.sharpTex];
+    setMin(this.sharpTex, gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    this.sharpKey = key;
+  }
+
+  /* ============================ AI 蒙版 ============================ */
+
+  public hasAiMask(kind: AiMaskKind): boolean {
+    return this.aiRefined.has(kind);
+  }
+
+  /** 设置 AI 原始蒙版：上传 → 导向滤波边缘精修（发丝级） → 缓存 */
+  public setAiMask(kind: AiMaskKind, raw: RawMask | null) {
+    const gl = this.gl;
+    if (!this.hasImage) return;
+    const old = this.aiRefined.get(kind);
+    if (old) this.freeTex(old);
+    this.aiRefined.delete(kind);
+    if (raw) {
+      const rt = this.makeTex(raw.width, raw.height, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR, raw.data);
+      const out = this.makeTex(this.maskW, this.maskH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+      const cfg = AI_REFINE[kind];
+      if (cfg) {
+        const ML = Math.max(this.maskW, this.maskH);
+        const c = this.guided({ mode: 3, r: Math.max(2.5, cfg.r * ML), eps: cfg.eps, pTex: rt, refW: this.maskW, refH: this.maskH, minS: 1.5 });
+        const res = this.progs.resolve;
+        this.pass(res, [out], this.maskW, this.maskH, () => {
+          this.bindTex(res, 'u_src', this.srcTex!.tex, 0);
+          this.bindTex(res, 'u_A', c.A.tex, 1);
+          this.bindTex(res, 'u_B', c.B.tex, 2);
+          gl.uniform1f(res.loc('u_lod'), Math.max(0, Math.log2(this.imageWidth / this.maskW)));
+          gl.uniform1i(res.loc('u_mode'), 3);
+          gl.uniform1i(res.loc('u_clamp01'), 1);
+        });
+        this.freeCoef(c);
+      } else {
+        const p = this.progs.mask;
+        this.pass(p, [out], this.maskW, this.maskH, () => {
+          this.bindTex(p, 'u_prev', rt.tex, 0);
+          this.bindTex(p, 'u_compTex', this.dummy2D.tex, 1);
+          this.bindTex(p, 'u_src', this.srcTex!.tex, 2);
+          gl.uniform1i(p.loc('u_type'), 99);
+          gl.uniform1i(p.loc('u_inv'), 0);
+        });
+      }
+      this.freeTex(rt);
+      this.aiRefined.set(kind, out);
+    }
+    this.aiVersion.set(kind, (this.aiVersion.get(kind) ?? 0) + 1);
+    this.portraitDirty = true;
+  }
+
+  public setFaces(faces: FaceGeometry[]) {
+    this.faces = faces;
+  }
+
+  private ensurePortrait(): boolean {
+    const kinds: AiMaskKind[] = ['faceSkin', 'sclera', 'iris', 'teeth', 'bodySkin'];
+    if (!kinds.some((k) => this.aiRefined.has(k))) return false;
+    if (!this.portraitDirty && this.portraitTex) return true;
+    const gl = this.gl;
+    if (!this.portraitTex) {
+      this.portraitTex = this.makeTex(this.maskW, this.maskH, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    }
+    const p = this.progs.pack4;
+    this.pass(p, [this.portraitTex], this.maskW, this.maskH, () => {
+      kinds.forEach((k, i) => this.bindTex(p, `u_t${i}`, (this.aiRefined.get(k) ?? this.dummy2D).tex, i));
+      gl.uniform4f(
+        p.loc('u_has'),
+        this.aiRefined.has('faceSkin') ? 1 : 0,
+        this.aiRefined.has('sclera') ? 1 : 0,
+        this.aiRefined.has('iris') ? 1 : 0,
+        this.aiRefined.has('teeth') ? 1 : 0
+      );
+      gl.uniform1f(p.loc('u_has4'), this.aiRefined.has('bodySkin') ? 1 : 0);
+    });
+    this.portraitDirty = false;
+    return true;
+  }
+
+  /* ============================ 蒙版合成 ============================ */
+
+  private brushRaster(comp: MaskComponent): HTMLCanvasElement {
+    const W = this.maskW;
+    const H = this.maskH;
+    let entry = this.brushCache.get(comp.id);
+    if (!entry || entry.base.width !== W || entry.base.height !== H) {
+      const mk = () => {
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const x = c.getContext('2d')!;
+        x.fillStyle = '#000';
+        x.fillRect(0, 0, W, H);
+        return c;
+      };
+      entry = { base: mk(), work: mk(), baseStrokes: [] };
+      this.brushCache.set(comp.id, entry);
+    }
+    const strokes = comp.strokes;
+    const n = strokes.length;
+    const prefixOk =
+      entry.baseStrokes.length <= Math.max(0, n - 1) && entry.baseStrokes.every((s, i) => s === strokes[i]);
+    const bctx = entry.base.getContext('2d')!;
+    if (!prefixOk) {
+      bctx.globalCompositeOperation = 'source-over';
+      bctx.globalAlpha = 1;
+      bctx.fillStyle = '#000';
+      bctx.fillRect(0, 0, W, H);
+      entry.baseStrokes = [];
+    }
+    while (entry.baseStrokes.length < n - 1) {
+      const s = strokes[entry.baseStrokes.length];
+      this.drawStroke(bctx, s, W, H);
+      entry.baseStrokes.push(s);
+    }
+    const wctx = entry.work.getContext('2d')!;
+    wctx.globalCompositeOperation = 'copy';
+    wctx.globalAlpha = 1;
+    wctx.drawImage(entry.base, 0, 0);
+    wctx.globalCompositeOperation = 'source-over';
+    if (n > 0) this.drawStroke(wctx, strokes[n - 1], W, H);
+    return entry.work;
+  }
+
+  private dabCache = new Map<string, HTMLCanvasElement>();
+  private dab(feather: number, erase: boolean): HTMLCanvasElement {
+    const key = `${feather.toFixed(2)}|${erase}`;
+    let c = this.dabCache.get(key);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const x = c.getContext('2d')!;
+      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      const col = erase ? '0,0,0' : '255,255,255';
+      const inner = Math.max(0, Math.min(0.98, 1 - feather));
+      g.addColorStop(0, `rgba(${col},1)`);
+      g.addColorStop(inner, `rgba(${col},1)`);
+      g.addColorStop(1, `rgba(${col},0)`);
+      x.fillStyle = g;
+      x.fillRect(0, 0, 128, 128);
+      this.dabCache.set(key, c);
+    }
+    return c;
+  }
+
+  private drawStroke(ctx: CanvasRenderingContext2D, s: MaskComponent['strokes'][number], W: number, H: number) {
+    if (!s.points.length) return;
+    const rPx = Math.max(1.5, s.radius * Math.max(W, H));
+    const sprite = this.dab(s.feather, !!s.erase);
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = Math.max(0.02, Math.min(1, s.flow ?? 1));
+    const spacing = Math.max(1, rPx * 0.18);
+    let px = s.points[0].x * W;
+    let py = s.points[0].y * H;
+    ctx.drawImage(sprite, px - rPx, py - rPx, rPx * 2, rPx * 2);
+    let carry = 0;
+    for (let i = 1; i < s.points.length; i++) {
+      const nx = s.points[i].x * W;
+      const ny = s.points[i].y * H;
+      const dx = nx - px;
+      const dy = ny - py;
+      const dist = Math.hypot(dx, dy);
+      let t = spacing - carry;
+      while (t <= dist) {
+        ctx.drawImage(sprite, px + (dx * t) / dist - rPx, py + (dy * t) / dist - rPx, rPx * 2, rPx * 2);
+        t += spacing;
+      }
+      carry = dist - (t - spacing);
+      px = nx;
+      py = ny;
+    }
+    ctx.restore();
+  }
+
+  private componentTexture(comp: MaskComponent): Tex | null {
+    const gl = this.gl;
+    if (comp.type === 'ai') return comp.aiKind ? this.aiRefined.get(comp.aiKind) ?? null : null;
+    if (comp.type !== 'brush') return null;
+    const key = `${versionOf(comp.strokes)}`;
+    let e = this.compTex.get(comp.id);
+    if (e && e.key === key) return e.tex;
+    const canvas = this.brushRaster(comp);
+    if (!e) {
+      e = { tex: this.makeTex(this.maskW, this.maskH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR), key };
+      this.compTex.set(comp.id, e);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, e.tex.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, canvas);
+    e.key = key;
+    return e.tex;
+  }
+
+  private maskSignature(m: MaskLayer): string {
+    return (
+      `${m.inverted ? 1 : 0}|` +
+      m.components
+        .map((c) => {
+          const ai = c.type === 'ai' && c.aiKind ? `@${this.aiVersion.get(c.aiKind) ?? 0}` : '';
+          return `${c.id}:${versionOf(c)}${ai}`;
+        })
+        .join(',')
+    );
+  }
+
+  private updateMasks(masks: MaskLayer[]) {
+    const gl = this.gl;
+    const list = masks.slice(0, MAX_MASKS);
+    const need = Math.max(1, list.length);
+    if (!this.maskArr || this.maskLayers < need) {
+      if (this.maskArr) gl.deleteTexture(this.maskArr);
+      const layers = Math.min(MAX_MASKS, Math.max(need, this.maskLayers + 2, 2));
+      this.maskArr = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.maskArr);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, this.maskW, this.maskH, layers, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      this.setFilter(gl.TEXTURE_2D_ARRAY, gl.LINEAR);
+      this.maskLayers = layers;
+      this.maskSigs = [];
+    }
+    const p = this.progs.mask;
+    const srcLod = Math.max(0, Math.log2(this.imageWidth / this.maskW) + 0.5);
+    list.forEach((m, li) => {
+      const sig = this.maskSignature(m);
+      if (this.maskSigs[li] === sig) return;
+      let cur = this.ping!;
+      let other = this.pong!;
+      this.pass(p, [cur], this.maskW, this.maskH, () => {
+        this.bindTex(p, 'u_prev', this.dummy2D.tex, 0);
+        gl.uniform1i(p.loc('u_type'), 99);
+        gl.uniform1i(p.loc('u_inv'), 0);
+      });
+      m.components.forEach((c, ci) => {
+        const ctex = this.componentTexture(c);
+        const typeNum =
+          c.type === 'linear' ? 0 : c.type === 'radial' ? 1 : c.type === 'colorRange' ? 3 : c.type === 'lumRange' ? 4 : 2;
+        this.pass(p, [other], this.maskW, this.maskH, () => {
+          this.bindTex(p, 'u_prev', cur.tex, 0);
+          this.bindTex(p, 'u_compTex', (ctex ?? this.dummy2D).tex, 1);
+          this.bindTex(p, 'u_src', this.srcTex!.tex, 2);
+          gl.uniform2f(p.loc('u_srcSize'), this.maskW, this.maskH);
+          gl.uniform1f(p.loc('u_srcLod'), srcLod);
+          gl.uniform1i(p.loc('u_type'), typeNum);
+          gl.uniform1i(p.loc('u_mode'), c.mode === 'add' ? 0 : c.mode === 'subtract' ? 1 : 2);
+          gl.uniform1i(p.loc('u_first'), ci === 0 ? 1 : 0);
+          gl.uniform1i(p.loc('u_inv'), c.inverted ? 1 : 0);
+          if (c.type === 'linear') gl.uniform4f(p.loc('u_g0'), c.x1, c.y1, c.x2, c.y2);
+          else gl.uniform4f(p.loc('u_g0'), c.cx, c.cy, c.rx, c.ry);
+          gl.uniform4f(p.loc('u_g1'), ((c.angle ?? 0) * Math.PI) / 180, (c.feather ?? 50) / 100, 0, 0);
+          const samples = new Float32Array(15);
+          (c.samples ?? []).slice(0, 5).forEach((s, i) => {
+            samples.set(linearToOklab(srgbToLinear(s.r), srgbToLinear(s.g), srgbToLinear(s.b)), i * 3);
+          });
+          gl.uniform3fv(p.loc('u_samples'), samples);
+          gl.uniform1i(p.loc('u_sampleCount'), Math.min(5, c.samples?.length ?? 0));
+          gl.uniform1f(p.loc('u_tol'), 0.03 + ((c.refine ?? 40) / 100) * 0.3);
+          gl.uniform3f(p.loc('u_lum'), c.lumMin ?? 0.5, c.lumMax ?? 1, Math.max(0.002, c.lumFeather ?? 0.15));
+        });
+        [cur, other] = [other, cur];
+      });
+      this.pass(
+        p,
+        null,
+        this.maskW,
+        this.maskH,
+        () => {
+          this.bindTex(p, 'u_prev', cur.tex, 0);
+          gl.uniform1i(p.loc('u_type'), 99);
+          gl.uniform1i(p.loc('u_inv'), m.inverted ? 1 : 0);
+        },
+        { layer: { tex: this.maskArr!, layer: li } }
+      );
+      this.maskSigs[li] = sig;
+    });
+    this.maskSigs.length = list.length;
+  }
+
+  /** 每个蒙版的独立曲线 LUT 与 HSL/色彩分级参数 */
+  private updateMaskExtras(masks: MaskLayer[], k: number) {
+    const gl = this.gl;
+    const params = new Float32Array(PARAM_TEXELS * MAX_MASKS * 4);
+    masks.forEach((m, i) => {
+      const a = m.adjustments;
+      const row = i * PARAM_TEXELS * 4;
+      if (a.hsl) {
+        HSL_BANDS.forEach((b, bi) => {
+          const ch = a.hsl![b.key];
+          if (!ch) return;
+          params[row + bi] = (ch.hue / 100) * k;
+          params[row + 8 + bi] = (ch.sat / 100) * k;
+          params[row + 16 + bi] = (ch.lum / 100) * k;
+        });
+      }
+      const cg = a.colorGrading;
+      if (cg) {
+        const wheel = (w: { hue: number; sat: number; lum: number } | undefined, mag: number, off: number) => {
+          if (!w) return;
+          const d = hueToOklabDir(w.hue);
+          const s = (w.sat / 100) * mag * k;
+          params[row + off] = d[0] * s;
+          params[row + off + 1] = d[1] * s;
+          params[row + off + 2] = (w.lum / 100) * k;
+        };
+        wheel(cg.shadows, 0.1, 24);
+        wheel(cg.midtones, 0.08, 28);
+        wheel(cg.highlights, 0.09, 32);
+        wheel(cg.global, 0.06, 36);
+        params[row + 35] = (cg.blending ?? 50) / 100;
+        params[row + 39] = (cg.balance ?? 0) / 100;
+      }
+      const hasCurve = !!a.toneCurve && !isIdentityCurve(a.toneCurve);
+      params[row + 31] = hasCurve ? 1 : 0;
+      if (hasCurve) {
+        const key = JSON.stringify(a.toneCurve);
+        if (this.maskLutKeys[i] !== key) {
+          const lut = buildCurveLUT(a.toneCurve!);
+          gl.bindTexture(gl.TEXTURE_2D, this.maskLutTex.tex);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i, LUT_SIZE, 1, gl.RGBA, gl.FLOAT, lut);
+          this.maskLutKeys[i] = key;
+        }
+      }
+    });
+    gl.bindTexture(gl.TEXTURE_2D, this.maskParamTex.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, PARAM_TEXELS, MAX_MASKS, 0, gl.RGBA, gl.FLOAT, params);
+  }
+
+  /* ============================ 渲染 ============================ */
+
+  public getOutputSize(params: DevelopParams, ignoreCrop = false) {
+    return outputSize(this.imageWidth, this.imageHeight, params.crop, ignoreCrop);
+  }
+
+  /** 准备所有依赖纹理并返回 develop pass 的 uniform 设置函数 */
+  private prepare(params: DevelopParams, options: RenderOptions) {
+    const gl = this.gl;
+    const P = params;
+    const k = (P.presetIntensity ?? 100) / 100;
+    const enabledMasks = P.masks.slice(0, MAX_MASKS).filter((m) => m && m.enabled && m.components.length > 0);
+
+    const anyLocal = (f: (m: MaskLayer) => number) => enabledMasks.some((m) => Math.abs(f(m) || 0) > 0.01);
+    const needBases =
+      [P.highlights, P.shadows, P.clarity, P.texture, P.dehaze].some((v) => Math.abs(v) > 0.01) ||
+      anyLocal((m) => m.adjustments.highlights) ||
+      anyLocal((m) => m.adjustments.shadows) ||
+      anyLocal((m) => m.adjustments.clarity) ||
+      anyLocal((m) => m.adjustments.texture) ||
+      anyLocal((m) => m.adjustments.dehaze);
+    if (needBases) this.ensureBases();
+
+    const hasPortrait = this.ensurePortrait();
+    const needSkin = P.skinSmooth > 0.5 || P.skinUnify > 0.5 || anyLocal((m) => m.adjustments.skinSmooth);
+    if (needSkin) this.ensureSkin();
+
+    const localNoise = Math.max(0, ...enabledMasks.map((m) => (m.adjustments.noise || 0) / 100));
+    const nrAmount = Math.max(P.noiseLuminance / 100, localNoise);
+    if (nrAmount > 0.005) this.ensureNr(nrAmount, (P.noiseLumDetail ?? 50) / 100);
+    if (P.noiseColor > 0.5) this.ensureChroma(P.noiseColor / 100);
+    const needSharp = P.sharpenAmount > 0.5 || needSkin || P.eyeBrighten > 0.5 || anyLocal((m) => m.adjustments.sharpness);
+    if (needSharp) this.ensureSharp(P.sharpenRadius ?? 1);
+
+    if (enabledMasks.length) {
+      this.updateMasks(enabledMasks);
+      this.updateMaskExtras(enabledMasks, k);
+    }
+
+    const useCurve = !isIdentityCurve(P.toneCurve);
+    if (useCurve) {
+      const key = JSON.stringify(P.toneCurve);
+      if (key !== this.lutKey) {
+        const lut = buildCurveLUT(P.toneCurve);
+        gl.bindTexture(gl.TEXTURE_2D, this.lutTex.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT_SIZE, 1, 0, gl.RGBA, gl.FLOAT, lut);
+        this.lutKey = key;
+      }
+    }
+
+    const geo = computeGeometry(this.imageWidth, this.imageHeight, P.crop);
+    const crop = options.ignoreCrop ? { x: 0, y: 0, w: 1, h: 1 } : P.crop;
+    const out = outputSize(this.imageWidth, this.imageHeight, P.crop, options.ignoreCrop);
+
+    const liq: number[] = [];
+    let liqR = 1;
+    if (P.faceSlim > 0.5 && this.faces.length) {
+      const amt = (P.faceSlim / 100) * k;
+      const jaw = [93, 58, 136, 149, 148, 152, 377, 378, 365, 288, 323];
+      for (const f of this.faces.slice(0, 2)) {
+        const lm = f.landmarks;
+        if (lm.length < 400) continue;
+        const ctr = lm[1] ?? lm[4];
+        const left = lm[234];
+        const right = lm[454];
+        const faceW = Math.hypot((right.x - left.x) * this.imageWidth, (right.y - left.y) * this.imageHeight);
+        liqR = Math.max(liqR, faceW * 0.2);
+        for (const idx of jaw) {
+          const p = lm[idx];
+          if (!p) continue;
+          const px = p.x * this.imageWidth;
+          const py = p.y * this.imageHeight;
+          liq.push(px, py, (ctr.x * this.imageWidth - px) * 0.075 * amt, (ctr.y * this.imageHeight - py) * 0.05 * amt);
+        }
+      }
+    }
+
+    const p = this.progs.develop;
+    const setup = (view: { x: number; y: number; w: number; h: number }, lod: number, display: boolean) => {
+      const u1 = (n: string, v: number) => gl.uniform1f(p.loc(n), v);
+      const i1 = (n: string, v: number) => gl.uniform1i(p.loc(n), v);
+      const d = this.dummy2D.tex;
+      this.bindTex(p, 'u_src', this.srcTex!.tex, 0);
+      this.bindTex(p, 'u_packA', needBases && this.packA ? this.packA.tex : d, 1);
+      this.bindTex(p, 'u_packB', needBases && this.packB ? this.packB.tex : d, 2);
+      this.bindTex(p, 'u_skinA', needSkin && this.skin ? this.skin.A.tex : d, 3);
+      this.bindTex(p, 'u_skinB', needSkin && this.skin ? this.skin.B.tex : d, 4);
+      this.bindTex(p, 'u_nrA', nrAmount > 0.005 && this.nr ? this.nr.A.tex : d, 5);
+      this.bindTex(p, 'u_nrB', nrAmount > 0.005 && this.nr ? this.nr.B.tex : d, 6);
+      this.bindTex(p, 'u_chromaAB', P.noiseColor > 0.5 && this.chromaAB ? this.chromaAB.tex : d, 7);
+      this.bindTex(p, 'u_sharpTex', needSharp && this.sharpTex ? this.sharpTex.tex : d, 8);
+      this.bindTex(p, 'u_lut', this.lutTex.tex, 9);
+      this.bindTex(p, 'u_maskLut', this.maskLutTex.tex, 10);
+      this.bindTex(p, 'u_maskParams', this.maskParamTex.tex, 11);
+      this.bindTex(p, 'u_portrait', hasPortrait && this.portraitTex ? this.portraitTex.tex : d, 12);
+      this.bindTex(p, 'u_masks', enabledMasks.length && this.maskArr ? this.maskArr : this.dummyArr, 13, true);
+
+      gl.uniform4f(p.loc('u_view'), view.x, view.y, view.w, view.h);
+      u1('u_lod', lod);
+      gl.uniform2f(p.loc('u_srcSize'), this.imageWidth, this.imageHeight);
+      gl.uniform2f(p.loc('u_outSize'), out.w, out.h);
+      u1('u_refScale', Math.max(out.w, out.h) / 2048);
+      i1('u_hasBases', needBases ? 1 : 0);
+      i1('u_hasSkin', needSkin ? 1 : 0);
+      i1('u_hasNr', nrAmount > 0.005 ? 1 : 0);
+      i1('u_hasChroma', P.noiseColor > 0.5 ? 1 : 0);
+      i1('u_hasSharp', needSharp ? 1 : 0);
+      i1('u_useCurve', useCurve ? 1 : 0);
+      i1('u_portraitMode', hasPortrait ? 1 : 0);
+
+      gl.uniform4f(p.loc('u_crop'), crop.x, crop.y, crop.w, crop.h);
+      gl.uniform2f(p.loc('u_orientSize'), geo.orientedW, geo.orientedH);
+      u1('u_theta', geo.theta);
+      // 裁剪模式：显示完整旋转后的画面（不自动放大），由裁剪框表示最终范围
+      u1('u_kStraight', options.ignoreCrop ? 1 : geo.straightenScale);
+      i1('u_rot90', P.crop.rotate90);
+      gl.uniform2f(p.loc('u_flip'), P.crop.flipH ? 1 : 0, P.crop.flipV ? 1 : 0);
+      u1('u_lensK', (P.lensDistortion / 100) * 0.3);
+      u1('u_lensVig', (P.lensVignette ?? 0) / 100);
+      u1('u_ca', ((P.chromaticAberration ?? 0) / 100) * 0.004);
+      const liqArr = new Float32Array(MAX_LIQUIFY * 4);
+      liqArr.set(liq.slice(0, MAX_LIQUIFY * 4));
+      gl.uniform4fv(p.loc('u_liq'), liqArr);
+      i1('u_liqCount', Math.min(MAX_LIQUIFY, liq.length / 4));
+      u1('u_liqR', liqR);
+
+      u1('u_temp', (P.temp / 100) * k);
+      u1('u_tint', (P.tint / 100) * k);
+      u1('u_exposure', P.exposure * k);
+      u1('u_contrast', (P.contrast / 100) * k);
+      u1('u_highlights', (P.highlights / 100) * k);
+      u1('u_shadows', (P.shadows / 100) * k);
+      u1('u_whites', (P.whites / 100) * k);
+      u1('u_blacks', (P.blacks / 100) * k);
+      u1('u_texture', (P.texture / 100) * k);
+      u1('u_clarity', (P.clarity / 100) * k);
+      u1('u_dehaze', (P.dehaze / 100) * k);
+      u1('u_vibrance', (P.vibrance / 100) * k);
+      u1('u_saturation', (P.saturation / 100) * k);
+      gl.uniform3f(p.loc('u_airlight'), ...this.airlight);
+
+      const hh = new Float32Array(8);
+      const hs = new Float32Array(8);
+      const hl = new Float32Array(8);
+      HSL_BANDS.forEach((b, i) => {
+        const ch = P.hsl[b.key];
+        hh[i] = (ch.hue / 100) * k;
+        hs[i] = (ch.sat / 100) * k;
+        hl[i] = (ch.lum / 100) * k;
+      });
+      gl.uniform1fv(p.loc('u_hslHue'), hh);
+      gl.uniform1fv(p.loc('u_hslSat'), hs);
+      gl.uniform1fv(p.loc('u_hslLum'), hl);
+
+      const cg = P.colorGrading;
+      const wheel = (w: { hue: number; sat: number; lum: number } | undefined, mag: number): [number, number, number] => {
+        if (!w) return [0, 0, 0];
+        const dd = hueToOklabDir(w.hue);
+        const s = (w.sat / 100) * mag * k;
+        return [dd[0] * s, dd[1] * s, (w.lum / 100) * k];
+      };
+      gl.uniform3f(p.loc('u_cgS'), ...wheel(cg.shadows, 0.1));
+      gl.uniform3f(p.loc('u_cgM'), ...wheel(cg.midtones, 0.08));
+      gl.uniform3f(p.loc('u_cgH'), ...wheel(cg.highlights, 0.09));
+      gl.uniform3f(p.loc('u_cgG'), ...wheel(cg.global, 0.06));
+      u1('u_cgBalance', cg.balance / 100);
+      u1('u_cgBlending', cg.blending / 100);
+
+      u1('u_skinSmooth', (P.skinSmooth / 100) * k);
+      u1('u_skinUnify', (P.skinUnify / 100) * k);
+      u1('u_skinWhiten', (P.skinWhiten / 100) * k);
+      u1('u_skinRuddy', (P.skinRuddy / 50) * k);
+      u1('u_eyeBrighten', (P.eyeBrighten / 100) * k);
+      u1('u_teethWhiten', (P.teethWhiten / 100) * k);
+      u1('u_sharpAmt', (P.sharpenAmount / 100) * k);
+      u1('u_sharpDetail', (P.sharpenDetail ?? 25) / 100);
+      u1('u_sharpMask', (P.sharpenMasking ?? 0) / 100);
+      u1('u_nrLum', (P.noiseLuminance / 100) * k);
+      u1('u_nrColor', (P.noiseColor / 100) * k);
+
+      gl.uniform4f(p.loc('u_vig'), (P.vignetteAmount / 100) * k, P.vignetteMidpoint / 100, (P.vignetteRoundness ?? 0) / 100, P.vignetteFeather / 100);
+      u1('u_vigHi', (P.vignetteHighlights ?? 0) / 100);
+      gl.uniform4f(p.loc('u_grain'), (P.grainAmount / 100) * k, P.grainSize / 100, (P.grainRoughness ?? 50) / 100, 17.0);
+
+      const la = new Float32Array(MAX_MASKS * 5 * 4);
+      let overlayIdx = -1;
+      enabledMasks.forEach((m, i) => {
+        const a = m.adjustments;
+        const o = i * 20;
+        la.set([a.exposure, a.contrast / 100, a.highlights / 100, a.shadows / 100], o);
+        la.set([(a.whites ?? 0) / 100, (a.blacks ?? 0) / 100, a.temp / 100, a.tint / 100], o + 4);
+        la.set([(a.hue ?? 0) / 100, a.saturation / 100, (a.texture ?? 0) / 100, a.clarity / 100], o + 8);
+        la.set([(a.dehaze ?? 0) / 100, (a.sharpness ?? 0) / 100, (a.noise ?? 0) / 100, (a.skinSmooth ?? 0) / 100], o + 12);
+        const dd = hueToOklabDir(a.colorHue ?? 0);
+        const cs = ((a.colorSat ?? 0) / 100) * 0.09;
+        la.set([dd[0] * cs, dd[1] * cs, (m.amount ?? 100) / 100, (a.vibrance ?? 0) / 100], o + 16);
+        if (display && options.showMaskOverlay && m.id === options.activeMaskId) overlayIdx = i;
+      });
+      gl.uniform4fv(p.loc('u_la'), la);
+      i1('u_maskCount', enabledMasks.length);
+      i1('u_overlayMask', overlayIdx);
+      gl.uniform3f(p.loc('u_overlayColor'), 1.0, 0.18, 0.22);
+
+      i1('u_bypass', display && options.bypass ? 1 : 0);
+      u1('u_split', display ? options.splitPos ?? -1 : -1);
+      i1('u_showClip', display && options.showClipping ? 1 : 0);
+    };
+    return { setup, out };
+  }
+
+  /**
+   * 视口渲染：只渲染当前可见区域，分辨率 = 屏幕像素 ×2（缩小显示时）→ Lanczos 抽取上屏。
+   * 原图始终以原始分辨率参与计算，因此放大到 100%+ 仍然是真实像素。
+   */
+  public render(params: DevelopParams, options: RenderOptions = {}): void {
+    if (!this.hasImage || !this.srcTex) return;
+    const gl = this.gl;
+    this.lastParams = params;
+    this.lastOptions = options;
+    const { setup, out } = this.prepare(params, options);
+    const view: ViewInfo = options.view ?? { x: 0, y: 0, w: 1, h: 1, canvasW: Math.min(out.w, 1600), canvasH: Math.round((Math.min(out.w, 1600) * out.h) / out.w) };
+    this.lastView = view;
+    const cw = Math.max(1, Math.round(view.canvasW));
+    const ch = Math.max(1, Math.round(view.canvasH));
+    // 每个屏幕像素对应多少原图像素 → 超采样倍数（最多 4×），剩余部分才交给 mip
+    const ratio = (out.w * view.w) / cw;
+    // 超采样像素总量上限约 4000 万，避免低端 GPU 卡顿
+    const ssCap = Math.max(1, Math.floor(Math.sqrt(40e6 / Math.max(1, cw * ch))));
+    const ss = Math.max(1, Math.min(6, ssCap, Math.ceil(ratio - 0.05)));
+    const vw = cw * ss;
+    const vh = ch * ss;
+    const rawLod = Math.log2(ratio / ss) - 0.5;
+    const lod = rawLod < 0.2 ? 0 : rawLod;
+    if (!this.viewTex || this.viewTex.w !== vw || this.viewTex.h !== vh) {
+      this.freeTex(this.viewTex);
+      this.viewTex = this.makeTex(vw, vh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    }
+    this.pass(this.progs.develop, [this.viewTex], vw, vh, () => setup(view, lod, true));
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
+    }
+    const rs = this.progs.resample;
+    if (ss === 1) {
+      const pr = this.progs.present;
+      this.pass(pr, null, cw, ch, () => {
+        this.bindTex(pr, 'u_img', this.viewTex!.tex, 0);
+        gl.uniform1i(pr.loc('u_flipY'), 1);
+        gl.uniform1i(pr.loc('u_ss'), 1);
+      });
+      return;
+    }
+    // 可分离 Lanczos-2：先水平（vw→cw），再垂直（vh→ch）上屏
+    if (!this.halfTex || this.halfTex.w !== cw || this.halfTex.h !== vh) {
+      this.freeTex(this.halfTex);
+      this.halfTex = this.makeTex(cw, vh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+    }
+    this.pass(rs, [this.halfTex], cw, vh, () => {
+      this.bindTex(rs, 'u_img', this.viewTex!.tex, 0);
+      gl.uniform2f(rs.loc('u_dir'), 1, 0);
+      gl.uniform1f(rs.loc('u_scale'), ss);
+      gl.uniform2f(rs.loc('u_dstSize'), cw, vh);
+      gl.uniform1i(rs.loc('u_flipY'), 0);
+    });
+    this.pass(rs, null, cw, ch, () => {
+      this.bindTex(rs, 'u_img', this.halfTex!.tex, 0);
+      gl.uniform2f(rs.loc('u_dir'), 0, 1);
+      gl.uniform1f(rs.loc('u_scale'), ss);
+      gl.uniform2f(rs.loc('u_dstSize'), cw, ch);
+      gl.uniform1i(rs.loc('u_flipY'), 1);
+    });
+  }
+
+  /** 导出：按输出分辨率分块渲染 (每块 ≤2048)，返回自上而下行序的 ImageData */
+  public renderFull(params: DevelopParams): ImageData {
+    const gl = this.gl;
+    const { setup, out } = this.prepare(params, {});
+    const W = out.w;
+    const H = out.h;
+    const data = new Uint8ClampedArray(W * H * 4);
+    const T = 2048;
+    let tile: Tex | null = null;
+    for (let ty = 0; ty < H; ty += T) {
+      for (let tx = 0; tx < W; tx += T) {
+        const tw = Math.min(T, W - tx);
+        const th = Math.min(T, H - ty);
+        if (!tile || tile.w !== tw || tile.h !== th) {
+          this.freeTex(tile);
+          tile = this.makeTex(tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+        }
+        this.pass(this.progs.develop, [tile], tw, th, () => setup({ x: tx / W, y: ty / H, w: tw / W, h: th / H }, 0, false));
+        const buf = new Uint8Array(tw * th * 4);
+        gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        for (let r = 0; r < th; r++) {
+          data.set(buf.subarray(r * tw * 4, (r + 1) * tw * 4), ((ty + r) * W + tx) * 4);
+        }
+      }
+    }
+    this.freeTex(tile);
+    // 恢复显示
+    if (this.lastParams) this.render(this.lastParams, this.lastOptions);
+    return new ImageData(data, W, H);
+  }
+
+  public computeHistogram(): {
+    r: Uint32Array;
+    g: Uint32Array;
+    b: Uint32Array;
+    lum: Uint32Array;
+    highlightClipped: boolean;
+    shadowClipped: boolean;
+  } {
+    const r = new Uint32Array(256);
+    const g = new Uint32Array(256);
+    const b = new Uint32Array(256);
+    const lum = new Uint32Array(256);
+    if (!this.lastParams || !this.hasImage) return { r, g, b, lum, highlightClipped: false, shadowClipped: false };
+    const gl = this.gl;
+    const { setup, out } = this.prepare(this.lastParams, { ignoreCrop: this.lastOptions.ignoreCrop });
+    const sc = Math.min(1, 360 / Math.max(out.w, out.h));
+    const w = Math.max(1, Math.round(out.w * sc));
+    const h = Math.max(1, Math.round(out.h * sc));
+    if (!this.histTex || this.histTex.w !== w || this.histTex.h !== h) {
+      this.freeTex(this.histTex);
+      this.histTex = this.makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+    }
+    const lod = Math.max(0, Math.log2(1 / sc));
+    this.pass(this.progs.develop, [this.histTex], w, h, () => setup({ x: 0, y: 0, w: 1, h: 1 }, lod, false));
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let hi = 0;
+    let lo = 0;
+    const n = w * h;
+    for (let i = 0; i < px.length; i += 4) {
+      const rv = px[i];
+      const gv = px[i + 1];
+      const bv = px[i + 2];
+      r[rv]++;
+      g[gv]++;
+      b[bv]++;
+      lum[Math.min(255, Math.round(0.2126 * rv + 0.7152 * gv + 0.0722 * bv))]++;
+      if (rv >= 254 || gv >= 254 || bv >= 254) hi++;
+      if (rv <= 1 && gv <= 1 && bv <= 1) lo++;
+    }
+    return { r, g, b, lum, highlightClipped: hi > n * 0.002, shadowClipped: lo > n * 0.002 };
+  }
+
+  /** 读取画面某点颜色（u,v 为输出 UV） */
+  public samplePixel(u: number, v: number): { r: number; g: number; b: number } {
+    const view = this.lastView;
+    if (!view) return { r: 0, g: 0, b: 0 };
+    const gl = this.gl;
+    const x = Math.floor(((u - view.x) / view.w) * this.canvas.width);
+    const y = Math.floor(((v - view.y) / view.h) * this.canvas.height);
+    if (x < 0 || y < 0 || x >= this.canvas.width || y >= this.canvas.height) return { r: 0, g: 0, b: 0 };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const px = new Uint8Array(4);
+    gl.readPixels(x, this.canvas.height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return { r: px[0], g: px[1], b: px[2] };
+  }
+
+  /** 读取原图（未调整）某点颜色，sRGB 0..1 */
+  public sampleSource(su: number, sv: number, radius = 2): { r: number; g: number; b: number } {
+    const x = Math.max(0, Math.min(this.imageWidth - 1, Math.floor(su * this.imageWidth)));
+    const y = Math.max(0, Math.min(this.imageHeight - 1, Math.floor(sv * this.imageHeight)));
+    const x0 = Math.max(0, x - radius);
+    const y0 = Math.max(0, y - radius);
+    const w = Math.min(this.imageWidth - x0, radius * 2 + 1);
+    const h = Math.min(this.imageHeight - y0, radius * 2 + 1);
+    const d = this.sourceCtx.getImageData(x0, y0, w, h).data;
+    let r = 0,
+      g = 0,
+      b = 0;
+    const n = w * h;
+    for (let i = 0; i < n; i++) {
+      r += d[i * 4];
+      g += d[i * 4 + 1];
+      b += d[i * 4 + 2];
+    }
+    return { r: r / n / 255, g: g / n / 255, b: b / n / 255 };
+  }
+
+  public dispose() {
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}

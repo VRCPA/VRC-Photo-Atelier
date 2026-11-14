@@ -1,0 +1,620 @@
+import {
+  AiMaskKind,
+  DevelopParams,
+  HSLColorBand,
+  HSLSettings,
+  LocalAdjustments,
+  MaskComponent,
+  MaskComponentType,
+  MaskLayer,
+  PresetItem,
+} from '../types/editor';
+
+export const HSL_BANDS: Array<{
+  key: HSLColorBand;
+  label: string;
+  short: string;
+  color: string;
+  hueCenter: number;
+}> = [
+  { key: 'red', label: '红', short: 'R', color: '#ff4d4f', hueCenter: 0 },
+  { key: 'orange', label: '橙', short: 'O', color: '#ff8c38', hueCenter: 30 },
+  { key: 'yellow', label: '黄', short: 'Y', color: '#fadb14', hueCenter: 60 },
+  { key: 'green', label: '绿', short: 'G', color: '#52c41a', hueCenter: 120 },
+  { key: 'aqua', label: '浅绿', short: 'A', color: '#13c2c2', hueCenter: 180 },
+  { key: 'blue', label: '蓝', short: 'B', color: '#1677ff', hueCenter: 240 },
+  { key: 'purple', label: '紫', short: 'P', color: '#9254de', hueCenter: 270 },
+  { key: 'magenta', label: '洋红', short: 'M', color: '#eb2f96', hueCenter: 300 },
+];
+
+export function createDefaultHSL(): HSLSettings {
+  return {
+    red: { hue: 0, sat: 0, lum: 0 },
+    orange: { hue: 0, sat: 0, lum: 0 },
+    yellow: { hue: 0, sat: 0, lum: 0 },
+    green: { hue: 0, sat: 0, lum: 0 },
+    aqua: { hue: 0, sat: 0, lum: 0 },
+    blue: { hue: 0, sat: 0, lum: 0 },
+    purple: { hue: 0, sat: 0, lum: 0 },
+    magenta: { hue: 0, sat: 0, lum: 0 },
+  };
+}
+
+export function createDefaultParams(): DevelopParams {
+  return {
+    temp: 0,
+    tint: 0,
+    exposure: 0,
+    contrast: 0,
+    highlights: 0,
+    shadows: 0,
+    whites: 0,
+    blacks: 0,
+    texture: 0,
+    clarity: 0,
+    dehaze: 0,
+    vibrance: 0,
+    saturation: 0,
+    toneCurve: {
+      parametricHighlights: 0,
+      parametricLights: 0,
+      parametricDarks: 0,
+      parametricShadows: 0,
+      rgb: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+      r: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+      g: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+      b: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+    },
+    hsl: createDefaultHSL(),
+    colorGrading: {
+      shadows: { hue: 220, sat: 0, lum: 0 },
+      midtones: { hue: 40, sat: 0, lum: 0 },
+      highlights: { hue: 45, sat: 0, lum: 0 },
+      global: { hue: 0, sat: 0, lum: 0 },
+      blending: 50,
+      balance: 0,
+    },
+    skinSmooth: 0,
+    skinUnify: 0,
+    skinWhiten: 0,
+    skinRuddy: 0,
+    faceSlim: 0,
+    eyeBrighten: 0,
+    teethWhiten: 0,
+    sharpenAmount: 0,
+    sharpenRadius: 1.0,
+    sharpenDetail: 25,
+    sharpenMasking: 0,
+    noiseLuminance: 0,
+    noiseLumDetail: 50,
+    noiseColor: 0,
+    vignetteAmount: 0,
+    vignetteMidpoint: 50,
+    vignetteRoundness: 0,
+    vignetteFeather: 50,
+    vignetteHighlights: 0,
+    grainAmount: 0,
+    grainSize: 25,
+    grainRoughness: 50,
+    lensDistortion: 0,
+    lensVignette: 0,
+    chromaticAberration: 0,
+    crop: {
+      aspectRatio: 'original',
+      rotate90: 0,
+      straighten: 0,
+      flipH: false,
+      flipV: false,
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 1,
+    },
+    masks: [],
+    activePresetId: null,
+    presetIntensity: 100,
+  };
+}
+
+export function cloneParams<T = DevelopParams>(params: T): T {
+  return JSON.parse(JSON.stringify(params));
+}
+
+export function createDefaultLocalAdjustments(): LocalAdjustments {
+  return {
+    exposure: 0,
+    contrast: 0,
+    highlights: 0,
+    shadows: 0,
+    whites: 0,
+    blacks: 0,
+    temp: 0,
+    tint: 0,
+    hue: 0,
+    saturation: 0,
+    texture: 0,
+    clarity: 0,
+    dehaze: 0,
+    sharpness: 0,
+    noise: 0,
+    skinSmooth: 0,
+    colorHue: 30,
+    colorSat: 0,
+  };
+}
+
+const uid = (p: string) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+export function createMaskComponent(
+  type: MaskComponentType,
+  opts: Partial<MaskComponent> = {}
+): MaskComponent {
+  return {
+    id: uid('mc'),
+    type,
+    mode: 'add',
+    inverted: false,
+    feather: type === 'radial' ? 50 : 0,
+    x1: 0.5,
+    y1: 0.15,
+    x2: 0.5,
+    y2: 0.55,
+    cx: 0.5,
+    cy: 0.5,
+    rx: 0.25,
+    ry: 0.3,
+    angle: 0,
+    strokes: [],
+    refine: 40,
+    lumMin: 0.6,
+    lumMax: 1,
+    lumFeather: 0.15,
+    samples: [],
+    ...opts,
+  };
+}
+
+export const AI_MASK_LABELS: Record<AiMaskKind, string> = {
+  subject: '主体',
+  background: '背景',
+  sky: '天空',
+  person: '人物',
+  faceSkin: '面部皮肤',
+  bodySkin: '身体皮肤',
+  hair: '头发',
+  clothes: '衣服',
+  eyebrows: '眉毛',
+  sclera: '眼白',
+  iris: '虹膜和瞳孔',
+  lips: '嘴唇',
+  teeth: '牙齿',
+  vegetation: '植被',
+  water: '水体',
+  mountain: '山地',
+  architecture: '建筑',
+  ground: '地面',
+};
+
+export const COMPONENT_LABELS: Record<MaskComponentType, string> = {
+  linear: '线性渐变',
+  radial: '径向渐变',
+  brush: '画笔',
+  ai: 'AI',
+  colorRange: '颜色范围',
+  lumRange: '亮度范围',
+};
+
+export function componentLabel(c: MaskComponent): string {
+  if (c.type === 'ai' && c.aiKind) return AI_MASK_LABELS[c.aiKind];
+  return COMPONENT_LABELS[c.type];
+}
+
+export function createMask(component: MaskComponent, index: number, name?: string): MaskLayer {
+  return {
+    id: uid('mask'),
+    name: name ?? `蒙版 ${index} · ${componentLabel(component)}`,
+    enabled: true,
+    inverted: false,
+    amount: 100,
+    components: [component],
+    adjustments: createDefaultLocalAdjustments(),
+  };
+}
+
+/** 兼容旧版本数据（旧蒙版结构 / 缺失的新参数） */
+export function sanitizeParams(input: any): DevelopParams {
+  const base = createDefaultParams();
+  const p: any = { ...base, ...(input || {}) };
+  p.toneCurve = { ...base.toneCurve, ...(input?.toneCurve || {}) };
+  p.hsl = { ...base.hsl, ...(input?.hsl || {}) };
+  p.colorGrading = { ...base.colorGrading, ...(input?.colorGrading || {}) };
+  if (!p.colorGrading.global) p.colorGrading.global = { hue: 0, sat: 0, lum: 0 };
+  p.crop = { ...base.crop, ...(input?.crop || {}) };
+  const masks: any[] = Array.isArray(input?.masks) ? input.masks : [];
+  p.masks = masks
+    .map((m, i) => {
+      if (Array.isArray(m.components)) {
+        return {
+          ...m,
+          amount: m.amount ?? 100,
+          adjustments: { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}) },
+          components: m.components.map((c: any) => ({ ...createMaskComponent(c.type), ...c })),
+        } as MaskLayer;
+      }
+      // 旧结构：type/x1.../strokes 在蒙版本身
+      if (m.type === 'linear' || m.type === 'radial' || m.type === 'brush') {
+        const comp = createMaskComponent(m.type, {
+          x1: m.x1, y1: m.y1, x2: m.x2, y2: m.y2,
+          cx: m.cx, cy: m.cy, rx: m.rx, ry: m.ry,
+          feather: m.type === 'radial' ? m.feather ?? 50 : 0,
+          strokes: (m.strokes || []).map((s: any) => ({ flow: 1, ...s, radius: (s.radius ?? 0.05) * 0.5 })),
+        });
+        const mk = createMask(comp, i + 1, m.name);
+        mk.inverted = !!m.inverted;
+        mk.enabled = m.enabled !== false;
+        mk.adjustments = { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}) };
+        return mk;
+      }
+      return null;
+    })
+    .filter(Boolean);
+  return p as DevelopParams;
+}
+
+export const BUILTIN_PRESETS: PresetItem[] = [
+  {
+    id: 'pt-cold-white',
+    name: '冷白皮通透感',
+    category: 'portrait',
+    categoryLabel: '人像',
+    badge: 'HOT',
+    description: '提亮橙黄肤色明度、微降饱和度，搭配双频磨皮与眼神光增强',
+    params: {
+      temp: -8,
+      tint: 6,
+      exposure: 0.28,
+      contrast: -8,
+      highlights: -26,
+      shadows: 32,
+      whites: 14,
+      blacks: 8,
+      clarity: -6,
+      vibrance: 14,
+      saturation: -4,
+      skinSmooth: 58,
+      skinUnify: 50,
+      skinWhiten: 48,
+      skinRuddy: 12,
+      eyeBrighten: 35,
+      hsl: {
+        ...createDefaultHSL(),
+        red: { hue: 4, sat: -6, lum: 12 },
+        orange: { hue: 6, sat: -18, lum: 28 },
+        yellow: { hue: -8, sat: -22, lum: 18 },
+      },
+    },
+  },
+  {
+    id: 'pt-cream-portrait',
+    name: '奶油柔焦写真',
+    category: 'portrait',
+    categoryLabel: '人像',
+    badge: '人像',
+    description: '温暖柔和的高光过渡，暗部微提灰调，适合室内与逆光人像',
+    params: {
+      temp: 10,
+      tint: 4,
+      exposure: 0.2,
+      contrast: -16,
+      highlights: -38,
+      shadows: 42,
+      whites: -10,
+      blacks: 22,
+      texture: -12,
+      clarity: -10,
+      vibrance: 10,
+      skinSmooth: 65,
+      skinUnify: 42,
+      skinWhiten: 32,
+      toneCurve: {
+        parametricHighlights: -12,
+        parametricLights: 8,
+        parametricDarks: 10,
+        parametricShadows: 18,
+        rgb: [
+          { x: 0, y: 0.05 },
+          { x: 0.25, y: 0.27 },
+          { x: 0.75, y: 0.78 },
+          { x: 1, y: 0.96 },
+        ],
+        r: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        g: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        b: [{ x: 0, y: 0.03 }, { x: 1, y: 0.97 }],
+      },
+    },
+  },
+  {
+    id: 'pt-korean-studio',
+    name: '韩系画报质感',
+    category: 'portrait',
+    categoryLabel: '人像',
+    description: '干净低饱和底色，强化五官立体度与发丝锐度，商业级棚拍利器',
+    params: {
+      temp: -4,
+      tint: 2,
+      exposure: 0.15,
+      contrast: 12,
+      highlights: -20,
+      shadows: 18,
+      whites: 18,
+      blacks: -8,
+      texture: 15,
+      clarity: 8,
+      vibrance: -8,
+      saturation: -10,
+      skinSmooth: 48,
+      skinUnify: 60,
+      skinWhiten: 36,
+      faceSlim: 25,
+      eyeBrighten: 40,
+      teethWhiten: 35,
+    },
+  },
+  {
+    id: 'pt-hk-vintage',
+    name: '复古港风胶片',
+    category: 'portrait',
+    categoryLabel: '人像',
+    description: '浓郁暖红唇色与复古暗部绿调，搭配微弱胶片颗粒与暗角',
+    params: {
+      temp: 14,
+      tint: -4,
+      exposure: 0.05,
+      contrast: 18,
+      highlights: -32,
+      shadows: -12,
+      whites: -6,
+      blacks: 14,
+      clarity: 10,
+      vibrance: 16,
+      skinSmooth: 42,
+      skinRuddy: 22,
+      vignetteAmount: -28,
+      grainAmount: 18,
+      colorGrading: {
+        shadows: { hue: 165, sat: 18, lum: -5 },
+        midtones: { hue: 32, sat: 14, lum: 0 },
+        highlights: { hue: 42, sat: 22, lum: 0 },
+        blending: 60,
+        balance: 10,
+      },
+    },
+  },
+  {
+    id: 'film-classic-neg',
+    name: '经典负片',
+    category: 'filmsim',
+    categoryLabel: '胶片模拟',
+    badge: 'FILM',
+    description: '硬朗反差、青绿暗部与暖洋红肤色过渡的负片色彩',
+    params: {
+      temp: 4,
+      tint: -6,
+      exposure: 0.1,
+      contrast: 22,
+      highlights: -28,
+      shadows: -16,
+      whites: 10,
+      blacks: -12,
+      clarity: 12,
+      vibrance: 8,
+      saturation: -8,
+      grainAmount: 14,
+      hsl: {
+        ...createDefaultHSL(),
+        red: { hue: 8, sat: 10, lum: -4 },
+        orange: { hue: 5, sat: -8, lum: 10 },
+        green: { hue: 22, sat: -32, lum: -18 },
+        aqua: { hue: -12, sat: 14, lum: -8 },
+        blue: { hue: -10, sat: -16, lum: -12 },
+      },
+      colorGrading: {
+        shadows: { hue: 190, sat: 16, lum: -6 },
+        midtones: { hue: 28, sat: 8, lum: 0 },
+        highlights: { hue: 48, sat: 14, lum: 4 },
+        blending: 55,
+        balance: -8,
+      },
+    },
+  },
+  {
+    id: 'film-reportage',
+    name: '纪实正片',
+    category: 'filmsim',
+    categoryLabel: '胶片模拟',
+    badge: 'FILM',
+    description: '纪实杂志感色调，压暗天空与绿叶明度，呈现稳重克制的胶片叙事感',
+    params: {
+      temp: -2,
+      tint: -4,
+      exposure: 0,
+      contrast: 16,
+      highlights: -35,
+      shadows: 12,
+      whites: -12,
+      blacks: -15,
+      clarity: 16,
+      vibrance: -12,
+      saturation: -14,
+      hsl: {
+        ...createDefaultHSL(),
+        yellow: { hue: -14, sat: -24, lum: -8 },
+        green: { hue: 18, sat: -42, lum: -22 },
+        blue: { hue: -14, sat: -20, lum: -20 },
+      },
+    },
+  },
+  {
+    id: 'jp-hamada',
+    name: '日系空气感',
+    category: 'film',
+    categoryLabel: '日系与胶片',
+    badge: 'POP',
+    description: '高明度过曝清透感，树叶偏青翠、天空偏粉青，阳光空气感拉满',
+    params: {
+      temp: -6,
+      tint: -5,
+      exposure: 0.55,
+      contrast: -26,
+      highlights: -42,
+      shadows: 58,
+      whites: 22,
+      blacks: 34,
+      clarity: -12,
+      vibrance: 18,
+      saturation: -8,
+      hsl: {
+        ...createDefaultHSL(),
+        orange: { hue: 4, sat: -14, lum: 22 },
+        yellow: { hue: 16, sat: -28, lum: 18 },
+        green: { hue: 28, sat: -24, lum: 24 },
+        aqua: { hue: 8, sat: 20, lum: 16 },
+        blue: { hue: -18, sat: -12, lum: 22 },
+      },
+      toneCurve: {
+        parametricHighlights: -10,
+        parametricLights: 16,
+        parametricDarks: 18,
+        parametricShadows: 24,
+        rgb: [
+          { x: 0, y: 0.07 },
+          { x: 0.3, y: 0.38 },
+          { x: 0.75, y: 0.84 },
+          { x: 1, y: 0.98 },
+        ],
+        r: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        g: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        b: [{ x: 0, y: 0.04 }, { x: 1, y: 1 }],
+      },
+    },
+  },
+  {
+    id: 'cine-teal-orange',
+    name: '青橙电影感',
+    category: 'cinematic',
+    categoryLabel: '电影感调色',
+    badge: 'LUT',
+    description: '经典冷青色暗部与暖金橙肤色高光强烈冷暖对比，瞬间提升大片质感',
+    params: {
+      temp: -4,
+      tint: 0,
+      exposure: 0.05,
+      contrast: 24,
+      highlights: -30,
+      shadows: 16,
+      whites: 12,
+      blacks: -18,
+      clarity: 18,
+      dehaze: 14,
+      vibrance: 16,
+      vignetteAmount: -22,
+      hsl: {
+        ...createDefaultHSL(),
+        orange: { hue: -4, sat: 24, lum: 10 },
+        yellow: { hue: -28, sat: -18, lum: 4 },
+        green: { hue: -35, sat: -55, lum: -15 },
+        aqua: { hue: 12, sat: 30, lum: -6 },
+        blue: { hue: -18, sat: 26, lum: -16 },
+      },
+      colorGrading: {
+        shadows: { hue: 202, sat: 34, lum: -8 },
+        midtones: { hue: 34, sat: 12, lum: 0 },
+        highlights: { hue: 38, sat: 28, lum: 4 },
+        blending: 65,
+        balance: 5,
+      },
+    },
+  },
+  {
+    id: 'land-golden-hour',
+    name: '落日熔金 · 黄金时刻',
+    category: 'landscape',
+    categoryLabel: '风光与建筑',
+    description: '强化晚霞紫金渐变与暗部细节，去朦胧通透度大幅提升',
+    params: {
+      temp: 22,
+      tint: 14,
+      exposure: 0.12,
+      contrast: 16,
+      highlights: -48,
+      shadows: 46,
+      whites: 20,
+      blacks: -10,
+      texture: 18,
+      clarity: 22,
+      dehaze: 24,
+      vibrance: 32,
+      saturation: 10,
+      colorGrading: {
+        shadows: { hue: 265, sat: 18, lum: -4 },
+        midtones: { hue: 28, sat: 22, lum: 4 },
+        highlights: { hue: 42, sat: 35, lum: 6 },
+        blending: 60,
+        balance: 15,
+      },
+    },
+  },
+  {
+    id: 'bw-silver',
+    name: '银盐黑白',
+    category: 'bw',
+    categoryLabel: '黑白银盐',
+    badge: 'B&W',
+    description: '高阶银盐质感：深邃黑位、绵密高光灰阶与细腻光学银盐颗粒',
+    params: {
+      temp: 0,
+      tint: 0,
+      exposure: 0.1,
+      contrast: 32,
+      highlights: -24,
+      shadows: -14,
+      whites: 24,
+      blacks: -22,
+      texture: 24,
+      clarity: 28,
+      dehaze: 12,
+      vibrance: -100,
+      saturation: -100,
+      vignetteAmount: -30,
+      grainAmount: 26,
+      grainSize: 32,
+      toneCurve: {
+        parametricHighlights: 12,
+        parametricLights: 14,
+        parametricDarks: -16,
+        parametricShadows: -10,
+        rgb: [
+          { x: 0, y: 0.02 },
+          { x: 0.22, y: 0.16 },
+          { x: 0.78, y: 0.85 },
+          { x: 1, y: 0.99 },
+        ],
+        r: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        g: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+        b: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+      },
+    },
+  },
+];

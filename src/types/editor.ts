@@ -1,0 +1,334 @@
+export type HSLColorBand =
+  | 'red'
+  | 'orange'
+  | 'yellow'
+  | 'green'
+  | 'aqua'
+  | 'blue'
+  | 'purple'
+  | 'magenta';
+
+export interface HSLChannelValues {
+  hue: number; // -100 to 100
+  sat: number; // -100 to 100
+  lum: number; // -100 to 100
+}
+
+export type HSLSettings = Record<HSLColorBand, HSLChannelValues>;
+
+export interface CurvePoint {
+  x: number; // 0 to 1
+  y: number; // 0 to 1
+}
+
+export interface ToneCurveSettings {
+  parametricHighlights: number; // -100 to 100
+  parametricLights: number; // -100 to 100
+  parametricDarks: number; // -100 to 100
+  parametricShadows: number; // -100 to 100
+  /** 参数曲线的三个分区点 (0..1)，默认 0.25 / 0.5 / 0.75 */
+  splitShadows?: number;
+  splitMidtones?: number;
+  splitHighlights?: number;
+  rgb: CurvePoint[];
+  r: CurvePoint[];
+  g: CurvePoint[];
+  b: CurvePoint[];
+}
+
+export interface ColorWheelState {
+  hue: number; // 0 to 360
+  sat: number; // 0 to 100
+  lum: number; // -100 to 100
+}
+
+export interface ColorGradingSettings {
+  shadows: ColorWheelState;
+  midtones: ColorWheelState;
+  highlights: ColorWheelState;
+  global?: ColorWheelState;
+  blending: number; // 0 to 100
+  balance: number; // -100 to 100
+}
+
+/** 局部调整（所有值都是叠加在全局参数上的增量） */
+export interface LocalAdjustments {
+  exposure: number; // -4 to 4
+  contrast: number; // -100 to 100
+  highlights: number; // -100 to 100
+  shadows: number; // -100 to 100
+  whites: number; // -100 to 100
+  blacks: number; // -100 to 100
+  temp: number; // -100 to 100
+  tint: number; // -100 to 100
+  hue: number; // -100 to 100 (色相偏移)
+  saturation: number; // -100 to 100
+  texture: number; // -100 to 100
+  clarity: number; // -100 to 100
+  dehaze: number; // -100 to 100
+  sharpness: number; // -100 to 100
+  noise: number; // -100 to 100 (正值 = 降噪)
+  skinSmooth: number; // 0 to 100 (局部柔肤)
+  colorHue: number; // 0..360 着色色相
+  colorSat: number; // 0..100 着色饱和度 (0 = 不着色)
+  vibrance?: number; // -100 to 100
+  /** 蒙版独立色调曲线（未设置 = 不作用） */
+  toneCurve?: ToneCurveSettings;
+  /** 蒙版独立 HSL 混色器（增量叠加在全局上） */
+  hsl?: HSLSettings;
+  /** 蒙版独立色彩分级（增量叠加在全局上） */
+  colorGrading?: ColorGradingSettings;
+}
+
+export interface BrushStroke {
+  points: Array<{ x: number; y: number }>; // 原图 UV 坐标 (0..1)
+  radius: number; // 相对原图长边的半径 0.005 .. 0.3
+  feather: number; // 0 .. 1
+  flow: number; // 0 .. 1
+  erase?: boolean;
+}
+
+export type AiMaskKind =
+  | 'subject'
+  | 'background'
+  | 'sky'
+  | 'person'
+  | 'faceSkin'
+  | 'bodySkin'
+  | 'hair'
+  | 'clothes'
+  | 'eyebrows'
+  | 'sclera'
+  | 'iris'
+  | 'lips'
+  | 'teeth'
+  | 'vegetation'
+  | 'water'
+  | 'mountain'
+  | 'architecture'
+  | 'ground';
+
+export type MaskComponentType =
+  | 'linear'
+  | 'radial'
+  | 'brush'
+  | 'ai'
+  | 'colorRange'
+  | 'lumRange';
+
+export type MaskCombineMode = 'add' | 'subtract' | 'intersect';
+
+export interface MaskComponent {
+  id: string;
+  type: MaskComponentType;
+  mode: MaskCombineMode;
+  inverted: boolean;
+  /** 0..100 */
+  feather: number;
+  // linear (原图 UV)
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  // radial (原图 UV，rx/ry 为相对宽/高的半径)
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  angle: number; // 度
+  // brush
+  strokes: BrushStroke[];
+  // ai
+  aiKind?: AiMaskKind;
+  // color range (取样颜色，sRGB 0..1)
+  samples?: Array<{ r: number; g: number; b: number }>;
+  /** 颜色/亮度范围的容差 0..100 */
+  refine?: number;
+  // luminance range (0..1)
+  lumMin?: number;
+  lumMax?: number;
+  lumFeather?: number; // 0..1
+}
+
+export interface MaskLayer {
+  id: string;
+  name: string;
+  enabled: boolean;
+  inverted: boolean;
+  /** 整体蒙版强度 0..100 */
+  amount: number;
+  components: MaskComponent[];
+  adjustments: LocalAdjustments;
+}
+
+export interface CropSettings {
+  aspectRatio: 'original' | 'free' | '1:1' | '4:3' | '3:2' | '16:9' | '4:5' | '9:16';
+  rotate90: 0 | 90 | 180 | 270;
+  straighten: number; // -45 to 45 degrees
+  flipH: boolean;
+  flipV: boolean;
+  x: number; // 0 to 1
+  y: number; // 0 to 1
+  w: number; // 0 to 1
+  h: number; // 0 to 1
+}
+
+export interface DevelopParams {
+  // White Balance
+  temp: number; // -100 to 100
+  tint: number; // -100 to 100
+
+  // Basic Tone
+  exposure: number; // -5.0 to 5.0
+  contrast: number; // -100 to 100
+  highlights: number; // -100 to 100
+  shadows: number; // -100 to 100
+  whites: number; // -100 to 100
+  blacks: number; // -100 to 100
+
+  // Presence
+  texture: number; // -100 to 100
+  clarity: number; // -100 to 100
+  dehaze: number; // -100 to 100
+  vibrance: number; // -100 to 100
+  saturation: number; // -100 to 100
+
+  // Tone Curve
+  toneCurve: ToneCurveSettings;
+
+  // 8-channel HSL
+  hsl: HSLSettings;
+
+  // 3-Way Color Grading
+  colorGrading: ColorGradingSettings;
+
+  // AI Portrait
+  skinSmooth: number; // 0 to 100
+  skinUnify: number; // 0 to 100
+  skinWhiten: number; // 0 to 100
+  skinRuddy: number; // -50 to 50
+  faceSlim: number; // 0 to 100
+  eyeBrighten: number; // 0 to 100
+  teethWhiten: number; // 0 to 100
+
+  // Detail & Denoise
+  sharpenAmount: number; // 0 to 150
+  sharpenRadius: number; // 0.5 to 3.0
+  sharpenDetail: number; // 0 to 100
+  sharpenMasking: number; // 0 to 100
+  noiseLuminance: number; // 0 to 100
+  noiseLumDetail: number; // 0 to 100
+  noiseColor: number; // 0 to 100
+
+  // Effects & Optics
+  vignetteAmount: number; // -100 to 100
+  vignetteMidpoint: number; // 0 to 100
+  vignetteRoundness: number; // -100 to 100
+  vignetteFeather: number; // 0 to 100
+  vignetteHighlights: number; // 0 to 100
+  grainAmount: number; // 0 to 100
+  grainSize: number; // 0 to 100
+  grainRoughness: number; // 0 to 100
+  lensDistortion: number; // -100 to 100
+  lensVignette: number; // -100 to 100 (镜头暗角校正)
+  chromaticAberration: number; // -100 to 100 (横向色差校正)
+
+  // Crop & Transform
+  crop: CropSettings;
+
+  // Local Masks
+  masks: MaskLayer[];
+
+  // Preset / LUT
+  activePresetId: string | null;
+  presetIntensity: number; // 0 to 100
+}
+
+export interface HistoryEntry {
+  id: string;
+  label: string;
+  timestamp: string;
+  params: DevelopParams;
+}
+
+export interface SnapshotItem {
+  id: string;
+  name: string;
+  timestamp: string;
+  params: DevelopParams;
+}
+
+export type FlagStatus = 'none' | 'picked' | 'rejected';
+export type ColorLabel = 'none' | 'red' | 'yellow' | 'green' | 'blue' | 'purple';
+
+export interface PhotoItem {
+  id: string;
+  name: string;
+  url: string;
+  width: number;
+  height: number;
+  meta: {
+    camera: string;
+    lens: string;
+    iso: number;
+    shutter: string;
+    aperture: string;
+    focalLength: string;
+    format: string;
+  };
+  rating: number; // 0 to 5
+  flag: FlagStatus;
+  colorLabel: ColorLabel;
+  params: DevelopParams;
+  history: HistoryEntry[];
+  historyIndex: number;
+  snapshots: SnapshotItem[];
+  /** 工作目录内的相对路径（桌面版） */
+  relPath?: string;
+  /** 缩略图地址 */
+  thumbUrl?: string;
+  /** 最近一次保存时所在的历史记录 id；与当前历史 id 不同即为“未保存” */
+  savedHistoryId?: string | null;
+  /** 星级/旗标/色标/快照在保存后被修改 */
+  metaDirty?: boolean;
+  /** 参数已改动但尚未写入历史记录（如拖动滑块中） */
+  pendingEdit?: boolean;
+  fileSize?: number;
+  mtime?: number;
+}
+
+/** 照片旁的保存文件（<文件名>.rps，JSON） */
+export interface SidecarFile {
+  app: 'Rom Photo Studio';
+  version: 1;
+  file: string;
+  savedAt: string;
+  width: number;
+  height: number;
+  rating: number;
+  flag: FlagStatus;
+  colorLabel: ColorLabel;
+  params: DevelopParams;
+  history: HistoryEntry[];
+  historyIndex: number;
+  snapshots: SnapshotItem[];
+}
+
+/** 工作目录扫描结果中的一项 */
+export interface WorkspaceEntry {
+  rel: string;
+  name: string;
+  size: number;
+  mtime: number;
+  sidecar: unknown | null;
+}
+
+export interface PresetItem {
+  id: string;
+  name: string;
+  category: 'portrait' | 'film' | 'cinematic' | 'filmsim' | 'landscape' | 'bw' | 'custom';
+  categoryLabel: string;
+  badge?: string;
+  description: string;
+  params: Partial<DevelopParams>;
+}

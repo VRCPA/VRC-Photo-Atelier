@@ -1,0 +1,219 @@
+/* ==========================================================================
+   Rom Photo Studio · 工作目录 / 启动页 / 保存状态
+   ========================================================================== */
+
+.welcome-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(1200px 600px at 30% 20%, #1b2233 0%, #0d0f14 70%);
+  color: var(--text-primary);
+  padding: 16px;
+}
+
+.welcome-card {
+  width: min(560px, 100%);
+  background: rgba(22, 25, 33, 0.92);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 28px 28px 22px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+
+.welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.welcome-brand h1 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: 0.3px;
+}
+
+.welcome-brand p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.welcome-logo {
+  width: 46px;
+  height: 46px;
+}
+
+.welcome-desc {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.7;
+  margin: 0 0 18px;
+}
+
+.welcome-desc kbd {
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font-size: 11px;
+  background: #1c2029;
+}
+
+.welcome-main-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 14px;
+  font-size: 13.5px;
+}
+
+.welcome-error {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.welcome-recent {
+  margin-top: 20px;
+}
+
+.welcome-recent-title {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.welcome-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.welcome-recent-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 18px auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.welcome-recent-open:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--border-subtle);
+}
+
+.welcome-recent-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.welcome-recent-path {
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 顶栏：工作目录切换 / 保存状态 */
+.ws-switch-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-switch-btn:hover {
+  color: var(--brand-color);
+}
+
+.secondary-btn.is-unsaved {
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fcd34d;
+}
+
+/* 图库 */
+.library-ws-path {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  max-width: 60vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.library-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+  padding: 40px 16px;
+  min-height: 300px;
+}
+
+.library-empty p {
+  max-width: 420px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+.library-card-img-wrap {
+  position: relative;
+}
+
+.library-card-unsaved {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  color: #f59e0b;
+  font-size: 14px;
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+}
+
+.film-unsaved-badge {
+  color: #f59e0b !important;
+}
+
+.library-card-edited {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: rgba(16, 185, 129, 0.85);
+  color: #04130d;
+  font-weight: 700;
+}

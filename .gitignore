@@ -1,0 +1,66 @@
+# ── 依赖 ──────────────────────────────────────────────
+node_modules/
+.pnpm-store/
+
+# ── 构建产物 ──────────────────────────────────────────
+dist/
+dist-electron/
+release/
+out/
+*.tsbuildinfo
+.vite/
+.cache/
+
+# ── 运行时资源（不进 git）──────────────────────────────
+# 这些文件由 `npm run fetch-assets` 按 scripts/assets.manifest.json 重建：
+#   public/models/    AI 模型 277MB，其中单个文件超过 GitHub 100MB 上限，推不上去
+#   public/ort/       onnxruntime-web 的 wasm，与 node_modules 内文件逐字节相同
+#   public/mediapipe/ MediaPipe 的 wasm，同样可从上一次 npm install 复原
+public/models/
+public/ort/
+public/mediapipe/
+
+# 注意：build/ 不放行 —— 里面是 electron-builder 的图标资源（build/icon.png），需要提交
+
+# ── 日志 ──────────────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+
+# ── 环境变量 / 本地配置 ───────────────────────────────
+.env
+.env.local
+.env.*.local
+*.local
+
+# ── 编辑器 / IDE ──────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+
+# ── 系统文件 ──────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# ── 运行期产物 ────────────────────────────────────────
+# 修图工作目录里的导出图与 .rps 存档（如放在仓库内）
+导出/
+*.rps
+
+# ── 缓存 / 临时 ───────────────────────────────────────
+.tmp/
+tmp/
+*.tmp
+*.bak

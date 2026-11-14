@@ -1,0 +1,111 @@
+import React, { useId, useRef, useEffect } from 'react';
+
+interface ProSliderProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  defaultValue?: number;
+  unit?: string;
+  trackGradient?: string;
+  accentColor?: string;
+  formatValue?: (val: number) => string;
+  onChange: (val: number) => void;
+  onCommit?: (label: string) => void;
+}
+
+export const ProSlider: React.FC<ProSliderProps> = ({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  defaultValue = 0,
+  unit = '',
+  trackGradient,
+  accentColor,
+  formatValue,
+  onChange,
+  onCommit,
+}) => {
+  const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Sync CSS custom properties for progress() and attr() fallback per modern-web-guidance `slider`
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.setProperty('--attr-min', String(min));
+    el.style.setProperty('--attr-max', String(max));
+    el.style.setProperty('--control-value', String(value));
+  }, [min, max, value]);
+
+  const handleReset = () => {
+    if (value !== defaultValue) {
+      onChange(defaultValue);
+      onCommit?.(`${label} 复位`);
+    }
+  };
+
+  const formatted = formatValue
+    ? formatValue(value)
+    : `${value > 0 && min < 0 ? '+' : ''}${
+        step < 1 ? value.toFixed(2) : Math.round(value)
+      }${unit}`;
+
+  const isModified = Math.abs(value - defaultValue) > (step < 1 ? 0.005 : 0.1);
+
+  return (
+    <div className="pro-slider-row" onDoubleClick={handleReset} title="双击滑块或标题可复位默认值">
+      <div className="pro-slider-header">
+        <label htmlFor={id} className={`pro-slider-label ${isModified ? 'is-modified' : ''}`}>
+          {label}
+        </label>
+        <span
+          className={`pro-slider-value ${isModified ? 'is-modified' : ''}`}
+          aria-live="off"
+        >
+          {formatted}
+        </span>
+      </div>
+      <div className="pro-slider-track-wrap">
+        <input
+          ref={inputRef}
+          id={id}
+          type="range"
+          className={`pro-range-input ${trackGradient ? 'has-custom-gradient' : ''}`}
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          aria-valuetext={`${label} ${formatted}`}
+          style={
+            {
+              '--attr-min': min,
+              '--attr-max': max,
+              '--control-value': value,
+              ...(trackGradient ? { '--custom-track-bg': trackGradient } : {}),
+              ...(accentColor ? { '--slider-fill-color': accentColor } : {}),
+            } as React.CSSProperties
+          }
+          onChange={(e) => {
+            const v = parseFloat(e.target.value);
+            e.currentTarget.style.setProperty('--control-value', String(v));
+            onChange(v);
+          }}
+          onPointerUp={(e) => {
+            const v = parseFloat((e.currentTarget as HTMLInputElement).value);
+            onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
+          }}
+          onKeyUp={(e) => {
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+              const v = parseFloat((e.currentTarget as HTMLInputElement).value);
+              onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+};

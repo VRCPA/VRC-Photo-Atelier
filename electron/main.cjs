@@ -1,0 +1,512 @@
+/**
+ * Rom Photo Studio (RPS) 桌面版（Electron 主进程）
+ *  - app://   加载打包后的界面（附带 COOP/COEP → 多线程 AI 推理）
+ *  - rps://ws/<相对路径>     读取工作目录内的照片原图
+ *  - rps://thumb/<相对路径>  读取缩略图（系统缩略图 / RAW 内嵌预览）
+ *  - IPC：选择/打开工作目录、扫描、导入（复制到工作目录）、写入 .rps 保存文件
+ * 所有文件访问都限制在当前工作目录之内。
+ */
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, protocol, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const APP_NAME = 'Rom Photo Studio';
+const DEV_URL = process.argv.includes('--dev') ? 'http://localhost:5173/' : null;
+const DIST = path.join(__dirname, '..', 'dist');
+const DIST_UNPACKED = DIST.replace('app.asar', 'app.asar.unpacked');
+const SIDECAR_EXT = '.rps';
+const EXPORT_DIR = '导出';
+
+const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.bmp', '.gif']);
+const RAW_EXTS = new Set(['.arw', '.cr2', '.cr3', '.nef', '.dng', '.orf', '.rw2', '.pef', '.raf', '.srw']);
+const isPhoto = (name) => {
+  const e = path.extname(name).toLowerCase();
+  return IMAGE_EXTS.has(e) || RAW_EXTS.has(e);
+};
+
+app.setName(APP_NAME);
+// 仅供自动化测试：使用独立的配置目录，不影响日常使用的“最近工作目录”
+if (process.env.RPS_USER_DATA) app.setPath('userData', process.env.RPS_USER_DATA);
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'app',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
+  },
+  {
+    scheme: 'rps',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+  },
+]);
+
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192');
+
+/* ------------------------------ 配置 ------------------------------ */
+
+const CONFIG_FILE = () => path.join(app.getPath('userData'), 'rps-config.json');
+let config = { lastWorkspace: null, recent: [] };
+function loadConfig() {
+  try {
+    config = { ...config, ...JSON.parse(fs.readFileSync(CONFIG_FILE(), 'utf8')) };
+  } catch {
+    /* 首次启动 */
+  }
+  config.recent = (config.recent || []).filter((p) => typeof p === 'string');
+}
+function saveConfig() {
+  try {
+    fs.mkdirSync(path.dirname(CONFIG_FILE()), { recursive: true });
+    fs.writeFileSync(CONFIG_FILE(), JSON.stringify(config, null, 2));
+  } catch (e) {
+    console.error('save config failed', e);
+  }
+}
+
+/* ------------------------------ 工作目录 ------------------------------ */
+
+let workspace = null; // 绝对路径
+
+function isDir(p) {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function setWorkspace(dir) {
+  const abs = path.resolve(dir);
+  if (!isDir(abs)) throw new Error(`工作目录不存在：${abs}`);
+  workspace = abs;
+  config.lastWorkspace = abs;
+  config.recent = [abs, ...config.recent.filter((p) => path.resolve(p) !== abs)].slice(0, 8);
+  saveConfig();
+  for (const w of BrowserWindow.getAllWindows()) w.setTitle(`${APP_NAME} — ${abs}`);
+  return abs;
+}
+
+/** 把相对路径解析为工作目录内的绝对路径；越界返回 null */
+function resolveInWorkspace(rel) {
+  if (!workspace || typeof rel !== 'string') return null;
+  const abs = path.resolve(workspace, rel);
+  const root = workspace.endsWith(path.sep) ? workspace : workspace + path.sep;
+  return abs.startsWith(root) ? abs : null;
+}
+
+const toRel = (abs) => path.relative(workspace, abs).split(path.sep).join('/');
+
+async function readSidecar(abs) {
+  try {
+    return JSON.parse(await fs.promises.readFile(abs + SIDECAR_EXT, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function entryFor(abs) {
+  const st = await fs.promises.stat(abs);
+  return { rel: toRel(abs), name: path.basename(abs), size: st.size, mtime: st.mtimeMs, sidecar: await readSidecar(abs) };
+}
+
+async function scanWorkspace() {
+  if (!workspace) return [];
+  const out = [];
+  const walk = async (dir, depth) => {
+    if (depth > 6 || out.length >= 10000) return;
+    let items;
+    try {
+      items = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    items.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
+    for (const it of items) {
+      if (it.name.startsWith('.')) continue;
+      const abs = path.join(dir, it.name);
+      if (it.isDirectory()) {
+        if (depth === 0 && it.name === EXPORT_DIR) continue; // 导出目录不当作素材
+        await walk(abs, depth + 1);
+      } else if (it.isFile() && isPhoto(it.name)) {
+        try {
+          out.push(await entryFor(abs));
+        } catch {
+          /* 无权限等 */
+        }
+      }
+    }
+  };
+  await walk(workspace, 0);
+  return out;
+}
+
+/** 复制文件到工作目录根目录（重名自动加序号；已在工作目录内则不复制） */
+async function importPaths(paths) {
+  if (!workspace) throw new Error('尚未选择工作目录');
+  const results = [];
+  for (const src of paths) {
+    if (typeof src !== 'string' || !src) continue;
+    const abs = path.resolve(src);
+    let st;
+    try {
+      st = await fs.promises.stat(abs);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
+      // 拖入文件夹：导入其中的照片（不递归子文件夹）
+      const items = await fs.promises.readdir(abs);
+      results.push(...(await importPaths(items.filter(isPhoto).map((n) => path.join(abs, n)))));
+      continue;
+    }
+    if (!isPhoto(abs)) continue;
+    if (resolveInWorkspace(toRel(abs)) === abs && !toRel(abs).startsWith('..')) {
+      results.push(await entryFor(abs));
+      continue;
+    }
+    const ext = path.extname(abs);
+    const base = path.basename(abs, ext);
+    let dest = path.join(workspace, base + ext);
+    for (let i = 1; fs.existsSync(dest); i++) {
+      const ds = fs.statSync(dest);
+      if (ds.size === st.size) break; // 同名同大小视为已导入
+      dest = path.join(workspace, `${base} (${i})${ext}`);
+    }
+    if (!fs.existsSync(dest)) await fs.promises.copyFile(abs, dest, fs.constants.COPYFILE_EXCL);
+    results.push(await entryFor(dest));
+  }
+  return results;
+}
+
+/* ------------------------------ 缩略图 ------------------------------ */
+
+const thumbCache = new Map();
+
+function extractLargestJpeg(buf) {
+  let best = null;
+  for (let i = 0; i < buf.length - 4; i++) {
+    if (buf[i] !== 0xff || buf[i + 1] !== 0xd8 || buf[i + 2] !== 0xff) continue;
+    const m = buf[i + 3];
+    if (![0xe0, 0xe1, 0xdb, 0xc0, 0xfe].includes(m)) continue;
+    let end = -1;
+    const max = Math.min(buf.length - 1, i + 30 * 1024 * 1024);
+    for (let j = i + 4; j < max; j++) {
+      if (buf[j] === 0xff && buf[j + 1] === 0xd9) {
+        end = j + 2;
+        if (end - i > 150 * 1024) break;
+      }
+    }
+    if (end > 0 && (!best || end - i > best[1] - best[0])) best = [i, end];
+    i = end > 0 ? end : i + 4096;
+  }
+  return best ? buf.subarray(best[0], best[1]) : null;
+}
+
+async function makeThumb(abs, size) {
+  const st = await fs.promises.stat(abs);
+  const key = `${abs}|${st.mtimeMs}|${size}`;
+  const hit = thumbCache.get(key);
+  if (hit) return hit;
+  let img = null;
+  try {
+    img = await nativeImage.createThumbnailFromPath(abs, { width: size, height: size });
+  } catch {
+    img = null;
+  }
+  if (!img || img.isEmpty()) {
+    const ext = path.extname(abs).toLowerCase();
+    let full = null;
+    if (RAW_EXTS.has(ext)) {
+      const jpg = extractLargestJpeg(await fs.promises.readFile(abs));
+      if (jpg) full = nativeImage.createFromBuffer(Buffer.from(jpg));
+    } else {
+      full = nativeImage.createFromPath(abs);
+    }
+    if (full && !full.isEmpty()) {
+      const s = full.getSize();
+      const k = Math.min(1, size / Math.max(s.width, s.height));
+      img = full.resize({ width: Math.max(1, Math.round(s.width * k)), quality: 'good' });
+    }
+  }
+  if (!img || img.isEmpty()) return null;
+  const data = img.toJPEG(85);
+  thumbCache.set(key, data);
+  if (thumbCache.size > 600) thumbCache.delete(thumbCache.keys().next().value);
+  return data;
+}
+
+/* ------------------------------ 协议 ------------------------------ */
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.wasm': 'application/wasm',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+const ISOLATION = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+const CROSS = {
+  'Access-Control-Allow-Origin': '*',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
+  'Cache-Control': 'no-cache',
+};
+
+function resolveDist(rel) {
+  for (const root of [DIST, DIST_UNPACKED]) {
+    const file = path.normalize(path.join(root, rel));
+    if (file.startsWith(root) && fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+function registerProtocols() {
+  protocol.handle('app', async (request) => {
+    let rel = decodeURIComponent(new URL(request.url).pathname);
+    if (rel === '/' || rel === '') rel = '/index.html';
+    const file = resolveDist(rel);
+    if (!file) return new Response('Not Found', { status: 404 });
+    const data = await fs.promises.readFile(file);
+    return new Response(data, {
+      headers: { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...ISOLATION },
+    });
+  });
+
+  protocol.handle('rps', async (request) => {
+    const url = new URL(request.url);
+    const rel = decodeURIComponent(url.pathname.replace(/^\//, ''));
+    const abs = resolveInWorkspace(rel);
+    if (!abs || !fs.existsSync(abs)) return new Response('Not Found', { status: 404, headers: CROSS });
+    try {
+      if (url.host === 'thumb') {
+        const size = Math.max(64, Math.min(1024, Number(url.searchParams.get('s')) || 360));
+        const data = await makeThumb(abs, size);
+        if (!data) return new Response('No thumbnail', { status: 415, headers: CROSS });
+        return new Response(data, { headers: { 'Content-Type': 'image/jpeg', ...CROSS } });
+      }
+      const data = await fs.promises.readFile(abs);
+      return new Response(data, {
+        headers: { 'Content-Type': MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream', ...CROSS },
+      });
+    } catch (err) {
+      return new Response(String(err), { status: 500, headers: CROSS });
+    }
+  });
+}
+
+/* ------------------------------ IPC ------------------------------ */
+
+function registerIpc() {
+  ipcMain.handle('ws:getState', () => ({
+    workspace,
+    lastWorkspace: config.lastWorkspace && isDir(config.lastWorkspace) ? config.lastWorkspace : null,
+    recent: config.recent.filter(isDir),
+  }));
+
+  ipcMain.handle('ws:choose', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: '选择工作目录（照片与保存文件都将存放在这里）',
+      defaultPath: workspace || config.lastWorkspace || app.getPath('pictures'),
+      properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    fs.mkdirSync(r.filePaths[0], { recursive: true });
+    return setWorkspace(r.filePaths[0]);
+  });
+
+  ipcMain.handle('ws:open', (_e, dir) => setWorkspace(dir));
+
+  ipcMain.handle('ws:forget', (_e, dir) => {
+    config.recent = config.recent.filter((p) => p !== dir);
+    if (config.lastWorkspace === dir) config.lastWorkspace = null;
+    saveConfig();
+    return config.recent;
+  });
+
+  ipcMain.handle('ws:scan', () => scanWorkspace());
+
+  ipcMain.handle('ws:importDialog', async (e) => {
+    if (!workspace) throw new Error('尚未选择工作目录');
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showOpenDialog(win, {
+      title: '导入照片到工作目录',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '照片', extensions: [...IMAGE_EXTS, ...RAW_EXTS].map((x) => x.slice(1)) },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    });
+    if (r.canceled) return [];
+    return importPaths(r.filePaths);
+  });
+
+  ipcMain.handle('ws:importPaths', (_e, paths) => importPaths(Array.isArray(paths) ? paths : []));
+
+  ipcMain.handle('ws:saveSidecar', async (_e, rel, text) => {
+    const abs = resolveInWorkspace(rel);
+    if (!abs || !isPhoto(abs)) throw new Error('无效的照片路径');
+    if (typeof text !== 'string' || text.length > 200 * 1024 * 1024) throw new Error('保存数据无效');
+    const dest = abs + SIDECAR_EXT;
+    const tmp = dest + '.tmp';
+    await fs.promises.writeFile(tmp, text, 'utf8');
+    await fs.promises.rename(tmp, dest);
+    return path.basename(dest);
+  });
+
+  ipcMain.handle('ws:reveal', (_e, rel) => {
+    if (!workspace) return;
+    const abs = rel ? resolveInWorkspace(rel) : null;
+    if (abs) shell.showItemInFolder(abs);
+    else shell.openPath(workspace);
+  });
+
+  ipcMain.handle('ui:unsaved', async (e, count) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const r = await dialog.showMessageBox(win, {
+      type: 'question',
+      buttons: ['保存', '不保存', '取消'],
+      defaultId: 0,
+      cancelId: 2,
+      title: APP_NAME,
+      message: `有 ${count} 张照片的修改尚未保存。`,
+      detail: '保存后，下次打开这些照片会自动载入修改。',
+    });
+    return ['save', 'discard', 'cancel'][r.response];
+  });
+
+  ipcMain.handle('app:cancelClose', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (win) win.__pendingClose = 0;
+  });
+
+  ipcMain.handle('app:confirmClose', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (win) {
+      win.__allowClose = true;
+      win.close();
+    }
+  });
+}
+
+/* ------------------------------ 窗口 ------------------------------ */
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1600,
+    height: 1000,
+    minWidth: 1200,
+    minHeight: 720,
+    show: false,
+    title: APP_NAME,
+    backgroundColor: '#111318',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.once('ready-to-show', () => {
+    win.maximize();
+    win.show();
+  });
+
+  // 关闭：交给页面判断是否有未保存修改；页面 3 秒无响应时再次点击关闭则直接退出
+  win.__pendingClose = 0;
+  win.on('close', (e) => {
+    if (win.__allowClose || win.webContents.isCrashed()) return;
+    if (win.__pendingClose && Date.now() - win.__pendingClose > 3000) return;
+    e.preventDefault();
+    if (!win.__pendingClose) {
+      win.__pendingClose = Date.now();
+      win.webContents.send('app:requestClose');
+    }
+  });
+
+  const wc = win.webContents;
+  wc.on('did-finish-load', () => {
+    wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
+    wc.setZoomFactor(1);
+  });
+  wc.on('zoom-changed', () => wc.setZoomFactor(1));
+  wc.on('render-process-gone', (_e, details) => {
+    if (details.reason === 'clean-exit') return;
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'error',
+      buttons: ['重新加载', '退出'],
+      title: APP_NAME,
+      message: `界面进程异常退出（${details.reason}），可能是显存/内存不足。已保存的修改不会丢失。`,
+    });
+    if (choice === 0) wc.reload();
+    else {
+      win.__allowClose = true;
+      app.quit();
+    }
+  });
+  wc.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F12') {
+      wc.toggleDevTools();
+      event.preventDefault();
+    }
+  });
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (e, url) => {
+    if (DEV_URL ? !url.startsWith(DEV_URL) : !url.startsWith('app://')) e.preventDefault();
+  });
+  // 导出：“另存为”，默认放到工作目录下的“导出”文件夹
+  wc.session.on('will-download', (_e, item) => {
+    let dir = app.getPath('pictures');
+    if (workspace) {
+      dir = path.join(workspace, EXPORT_DIR);
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+      } catch {
+        dir = workspace;
+      }
+    }
+    item.setSaveDialogOptions({ title: '导出照片', defaultPath: path.join(dir, item.getFilename()) });
+  });
+
+  win.loadURL(DEV_URL ?? 'app://local/index.html');
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const w = BrowserWindow.getAllWindows()[0];
+    if (w) {
+      if (w.isMinimized()) w.restore();
+      w.focus();
+    }
+  });
+  app.whenReady().then(() => {
+    loadConfig();
+    Menu.setApplicationMenu(null);
+    registerProtocols();
+    registerIpc();
+    createWindow();
+  });
+  app.on('window-all-closed', () => app.quit());
+}

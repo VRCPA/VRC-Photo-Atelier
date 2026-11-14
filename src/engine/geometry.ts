@@ -1,0 +1,134 @@
+import { CropSettings } from '../types/editor';
+
+/**
+ * 几何映射（与 shader 中 mapToSource 完全一致）
+ *  输出 UV  →  定向图像 UV (rotate90 + flip 之后的图)  →  拉直旋转  →  原图 UV
+ * 所有 UV 均为 y 轴向下 (0,0 = 左上角)。
+ */
+
+export interface GeometryInfo {
+  srcW: number;
+  srcH: number;
+  orientedW: number;
+  orientedH: number;
+  /** 拉直后为避免黑边而自动放大的倍数 */
+  straightenScale: number;
+  theta: number;
+}
+
+export function computeGeometry(srcW: number, srcH: number, crop: CropSettings): GeometryInfo {
+  const rotated = crop.rotate90 === 90 || crop.rotate90 === 270;
+  const oW = rotated ? srcH : srcW;
+  const oH = rotated ? srcW : srcH;
+  const theta = (crop.straighten * Math.PI) / 180;
+  const c = Math.abs(Math.cos(theta));
+  const s = Math.abs(Math.sin(theta));
+  const k = Math.max(c + (oH / oW) * s, (oW / oH) * s + c);
+  return { srcW, srcH, orientedW: oW, orientedH: oH, straightenScale: k, theta };
+}
+
+export function outputSize(
+  srcW: number,
+  srcH: number,
+  crop: CropSettings,
+  ignoreCrop = false
+): { w: number; h: number } {
+  const g = computeGeometry(srcW, srcH, crop);
+  const cw = ignoreCrop ? 1 : crop.w;
+  const ch = ignoreCrop ? 1 : crop.h;
+  return {
+    w: Math.max(16, Math.round(g.orientedW * cw)),
+    h: Math.max(16, Math.round(g.orientedH * ch)),
+  };
+}
+
+function orientedToSource(o: { x: number; y: number }, crop: CropSettings) {
+  let x = o.x;
+  let y = o.y;
+  if (crop.flipH) x = 1 - x;
+  if (crop.flipV) y = 1 - y;
+  switch (crop.rotate90) {
+    case 90:
+      return { x: y, y: 1 - x };
+    case 180:
+      return { x: 1 - x, y: 1 - y };
+    case 270:
+      return { x: 1 - y, y: x };
+    default:
+      return { x, y };
+  }
+}
+
+function sourceToOriented(s: { x: number; y: number }, crop: CropSettings) {
+  let o: { x: number; y: number };
+  switch (crop.rotate90) {
+    case 90:
+      o = { x: 1 - s.y, y: s.x };
+      break;
+    case 180:
+      o = { x: 1 - s.x, y: 1 - s.y };
+      break;
+    case 270:
+      o = { x: s.y, y: 1 - s.x };
+      break;
+    default:
+      o = { x: s.x, y: s.y };
+  }
+  if (crop.flipH) o.x = 1 - o.x;
+  if (crop.flipV) o.y = 1 - o.y;
+  return o;
+}
+
+/** 输出画面 UV → 原图 UV */
+export function outputToSource(
+  p: { x: number; y: number },
+  srcW: number,
+  srcH: number,
+  crop: CropSettings,
+  ignoreCrop = false
+): { x: number; y: number } {
+  const g = computeGeometry(srcW, srcH, crop);
+  const cx = ignoreCrop ? 0 : crop.x;
+  const cy = ignoreCrop ? 0 : crop.y;
+  const cw = ignoreCrop ? 1 : crop.w;
+  const ch = ignoreCrop ? 1 : crop.h;
+  const ox = cx + p.x * cw;
+  const oy = cy + p.y * ch;
+  // 拉直旋转（像素空间）
+  const Px = (ox - 0.5) * g.orientedW;
+  const Py = (oy - 0.5) * g.orientedH;
+  const c = Math.cos(g.theta);
+  const s = Math.sin(g.theta);
+  const k = ignoreCrop ? 1 : g.straightenScale;
+  const Rx = (c * Px - s * Py) / k;
+  const Ry = (s * Px + c * Py) / k;
+  const o = { x: Rx / g.orientedW + 0.5, y: Ry / g.orientedH + 0.5 };
+  return orientedToSource(o, crop);
+}
+
+/** 原图 UV → 输出画面 UV（用于把蒙版控制点画到画布上） */
+export function sourceToOutput(
+  sp: { x: number; y: number },
+  srcW: number,
+  srcH: number,
+  crop: CropSettings,
+  ignoreCrop = false
+): { x: number; y: number } {
+  const g = computeGeometry(srcW, srcH, crop);
+  const o = sourceToOriented(sp, crop);
+  const k = ignoreCrop ? 1 : g.straightenScale;
+  const Rx = (o.x - 0.5) * g.orientedW * k;
+  const Ry = (o.y - 0.5) * g.orientedH * k;
+  const c = Math.cos(g.theta);
+  const s = Math.sin(g.theta);
+  // 逆旋转
+  const Px = c * Rx + s * Ry;
+  const Py = -s * Rx + c * Ry;
+  const ox = Px / g.orientedW + 0.5;
+  const oy = Py / g.orientedH + 0.5;
+  const cx = ignoreCrop ? 0 : crop.x;
+  const cy = ignoreCrop ? 0 : crop.y;
+  const cw = ignoreCrop ? 1 : crop.w;
+  const ch = ignoreCrop ? 1 : crop.h;
+  return { x: (ox - cx) / cw, y: (oy - cy) / ch };
+}
