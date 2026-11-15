@@ -1,0 +1,87 @@
+name: Windows installer
+
+on:
+  push:
+    tags: ['v*']
+  # Manual runs produce a downloadable installer, never a Release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Validate version and tag
+        run: node scripts/check-release-version.mjs
+      - run: npm ci
+      - name: Cache downloaded runtime assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            public/models
+            public/mediapipe
+            public/ort
+          key: runtime-windows-${{ hashFiles('scripts/assets.manifest.json', 'package-lock.json') }}
+      - name: Restore assets, type check and build
+        run: npm run build
+      - name: Verify runtime assets
+        run: npm run check-assets
+      - name: Build Windows x64 installer
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Create checksum
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -LiteralPath release -Filter 'RPS-Setup-*.exe')
+          if ($installers.Count -ne 1) { throw 'Expected exactly one Windows installer.' }
+          $hash = (Get-FileHash -LiteralPath $installers[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installers[0].Name)" | Set-Content -LiteralPath release/SHA256SUMS.txt -Encoding utf8NoBOM
+      - name: Save installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-installer
+          path: |
+            release/RPS-Setup-*.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  draft-release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-installer
+          path: release
+      - name: Create or refresh draft only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: ./scripts/create-release-draft.ps1
+
