@@ -52,20 +52,6 @@
       "build/icon.png",
       "package.json"
     ],
-    "extraFiles": [
-      {
-        "from": "LICENSE",
-        "to": "LICENSE.txt"
-      },
-      {
-        "from": "dist/THIRD_PARTY_NOTICES.txt",
-        "to": "THIRD_PARTY_NOTICES.txt"
-      },
-      {
-        "from": "licenses",
-        "to": "licenses"
-      }
-    ],
     "asar": true,
     "asarUnpack": [
       "dist/models/**",
@@ -73,6 +59,11 @@
     ],
     "npmRebuild": false,
     "win": {
+      "extraFiles": [
+        { "from": "LICENSE", "to": "LICENSE.txt" },
+        { "from": "dist/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" },
+        { "from": "licenses", "to": "licenses" }
+      ],
       "target": [
         "nsis"
       ],
@@ -80,6 +71,11 @@
       "artifactName": "RPS-Setup-${version}.${ext}"
     },
     "mac": {
+      "extraResources": [
+        { "from": "LICENSE", "to": "LICENSE.txt" },
+        { "from": "dist/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" },
+        { "from": "licenses", "to": "licenses" }
+      ],
       "target": ["dmg"],
       "icon": "build/icon.png",
       "category": "public.app-category.photography",
