@@ -34,10 +34,10 @@ self.addEventListener('unhandledrejection', (ev) => {
 
 const sessions = new Map<string, Promise<ort.InferenceSession>>();
 
-function getSession(name: string) {
+function getSession(name: string, desktop: boolean) {
   let s = sessions.get(name);
   if (!s) {
-    s = ort.InferenceSession.create(MODELS[name], {
+    s = ort.InferenceSession.create(desktop ? 'app://local' + MODELS[name] : MODELS[name], {
       executionProviders: ['wasm'],
       graphOptimizationLevel: 'all',
     });
@@ -48,16 +48,24 @@ function getSession(name: string) {
 }
 
 self.onmessage = async (e: MessageEvent) => {
-  const { id, model, input, dims, threads } = e.data as {
+  if ((e.data as { action?: string })?.action === 'reset') {
+    for (const s of sessions.values()) {
+      s.then((sess) => (sess as any).release?.()).catch(() => {});
+    }
+    sessions.clear();
+    return;
+  }
+  const { id, model, input, dims, threads, desktop } = e.data as {
     id: number;
     model: string;
     input: Float32Array;
     dims: number[];
     threads?: boolean;
+    desktop?: boolean;
   };
   configure(threads !== false);
   try {
-    const session = await getSession(model);
+    const session = await getSession(model, !!desktop);
     const feeds: Record<string, ort.Tensor> = {
       [session.inputNames[0]]: new ort.Tensor('float32', input, dims),
     };

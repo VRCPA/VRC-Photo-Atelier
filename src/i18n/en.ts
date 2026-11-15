@@ -3,6 +3,27 @@
  * Placeholders use {name}. Terms follow Adobe Lightroom Classic.
  */
 export const en = {
+  "extra.title": "Extra features",
+  "extra.intro": "Optional models are not included in the installer. Review each model’s terms before downloading. Verified downloads enable their features automatically.",
+  "extra.desktop": "Downloads require the desktop app.",
+  "extra.subject": "Subject/background masks and background blur",
+  "extra.scene": "Sky and landscape masks",
+  "extra.faceparse": "Enhanced face parsing; basic people detection remains available",
+  "extra.terms.subject": "Non-commercial restrictions apply. Review the upstream license for permitted uses and redistribution.",
+  "extra.terms.scene": "Restricted to non-commercial research or evaluation. Free distribution does not remove this restriction.",
+  "extra.terms.faceparse": "The upstream model provides no clear license. This acknowledgment does not grant permission; you must independently confirm your authorization.",
+  "extra.license": "View upstream terms",
+  "extra.installed": "Downloaded · Enabled",
+  "extra.accept": "I have read and agree to the model terms and confirm my intended use is authorized.",
+  "extra.ackUnknown": "I understand the license is unclear and confirm that I am authorized to download and use this model.",
+  "extra.download": "Download and enable",
+  "extra.downloading": "Downloading…",
+  "extra.remove": "Delete and disable",
+  "extra.removing": "Deleting…",
+  "extra.skip": "Skip for now",
+  "extra.laterHint": "You can download or remove models anytime in Settings → Extra features.",
+  "extra.unavailable": "This feature requires an optional model. Open Settings → Extra features to review the terms and download it.",
+
 "mask.blurSec": "Depth blur",
 "mask.blur": "Blur amount",
 "mask.blurFeather": "Blur feather",

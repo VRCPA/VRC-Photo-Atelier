@@ -21,7 +21,26 @@ export const LOCALES: Array<{ code: Locale; native: string; english: string }> =
 /** BCP-47 标签（日期/数字格式、<html lang>） */
 export const LOCALE_TAG: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' };
 
-export const getLocale = (): Locale => getSettings().language ?? 'en';
+let previewLocale: Locale = 'en';
+const previewListeners = new Set<() => void>();
+
+/** 首次启动向导在未正式保存语言前实时预览所选语言 */
+export function setPreviewLocale(locale: Locale) {
+  if (previewLocale === locale) return;
+  previewLocale = locale;
+  previewListeners.forEach((l) => l());
+}
+
+function subscribeLocale(fn: () => void) {
+  const unsubSettings = subscribeSettings(fn);
+  previewListeners.add(fn);
+  return () => {
+    unsubSettings();
+    previewListeners.delete(fn);
+  };
+}
+
+export const getLocale = (): Locale => getSettings().language ?? previewLocale;
 
 export type TVars = Record<string, string | number>;
 
@@ -42,6 +61,6 @@ export const timeString = (d = new Date()) => d.toLocaleTimeString(LOCALE_TAG[ge
 
 /** 订阅语言变化并返回 t（组件内使用，语言切换时重新渲染） */
 export function useT() {
-  useSyncExternalStore(subscribeSettings, getLocale);
+  useSyncExternalStore(subscribeLocale, getLocale);
   return t;
 }

@@ -28,7 +28,7 @@ const TOOLS = [
     name: 'get_editor_state',
     title: 'Get editor state',
     description:
-      'Returns the current photo, its non-default adjustments, masks, history position and whether there are unsaved changes. Call this first.',
+      'Returns the current photo, its non-default adjustments, masks, history position and whether there are unsaved changes. Call this first. Also returns optional-model capabilities: unavailable features require the user to review terms and download in Settings > Extra features. Never accept terms or download models for the user.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },

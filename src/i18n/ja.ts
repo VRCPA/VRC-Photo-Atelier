@@ -2,6 +2,27 @@ import type { Dict } from './en';
 
 /** 日本語（Lightroom Classic 日本語版の用語に準拠） */
 export const ja: Dict = {
+  "extra.title": "追加機能",
+  "extra.intro": "これらのモデルはインストーラーに含まれません。各モデルの利用条件を確認してダウンロードしてください。検証完了後、対応機能が自動で有効になります。",
+  "extra.desktop": "モデルのダウンロードにはデスクトップ版が必要です。",
+  "extra.subject": "被写体・背景マスクと背景ぼかし",
+  "extra.scene": "空・風景マスク",
+  "extra.faceparse": "高精度な顔解析。未導入でも基本の人物認識は利用できます",
+  "extra.terms.subject": "非商用の利用制限があります。用途や再配布条件を上流のライセンスで確認してください。",
+  "extra.terms.scene": "非商用の研究・評価目的に限定されています。無料配布でも用途の制限はなくなりません。",
+  "extra.terms.faceparse": "上流に明確なライセンスがありません。この確認によって権利は付与されません。ダウンロード・利用の許可を別途確認してください。",
+  "extra.license": "上流の利用条件を確認",
+  "extra.installed": "ダウンロード済み・有効",
+  "extra.accept": "利用条件を読み、同意し、予定する用途について許可があることを確認しました。",
+  "extra.ackUnknown": "ライセンスが不明確であることを理解し、ダウンロード・利用の許可があることを確認しました。",
+  "extra.download": "ダウンロードして有効化",
+  "extra.downloading": "ダウンロード中…",
+  "extra.remove": "削除して無効化",
+  "extra.removing": "削除中…",
+  "extra.skip": "スキップして今は有効にしない",
+  "extra.laterHint": "あとから「環境設定 → 追加機能」でいつでも管理できます。",
+  "extra.unavailable": "この機能には追加モデルが必要です。設定 → 追加機能で利用条件を確認し、ダウンロードしてください。",
+
 "mask.blurSec": "被写界深度ぼかし",
 "mask.blur": "ぼかし量",
 "mask.blurFeather": "ぼかしの境界",

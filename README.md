@@ -47,7 +47,7 @@ Rom Photo Studio (RPS) is a non-destructive photo editor for Windows built aroun
 2. Run the installer. You can choose the install folder, and it creates desktop and Start menu shortcuts.
 3. Launch **Rom Photo Studio**, pick your language, then choose or create a workspace folder.
 
-The installer includes every AI model, so it works offline and does not need Node.js.
+The installer includes the basic MediaPipe models and requires no Node.js installation. In **Settings → Extra features**, review and acknowledge each optional model’s terms before downloading RMBG, SegFormer or face-parsing. Features enable after verification; uninstalled features are unavailable to both the UI and MCP. Installed models run locally offline. Unclear licensing is labeled explicitly; acknowledgment does not grant rights.
 
 > The installer is not code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info → Run anyway**.
 
@@ -64,7 +64,7 @@ Requires **Node.js 18+** (22 LTS recommended) on Windows 10 or 11.
 
 ```bash
 npm install          # install dependencies
-npm run fetch-assets # download AI models and copy the wasm runtimes (~277 MB, once)
+npm run fetch-assets # download AI models and copy the wasm runtimes (bundled models and runtimes only)
 npm run app          # build and run the desktop app
 ```
 
@@ -77,12 +77,27 @@ On Windows you can also double-click `一键启动.bat`. It checks dependencies,
 | `npm run pack` | Package without an installer: `release/win-unpacked/RPS.exe` |
 | `npm run dist` | Build the NSIS installer: `release/RPS-Setup-x.y.z.exe` |
 | `npm run check-assets` | Verify assets without downloading; exits with 1 if anything is missing |
+| `npm run sandbox` | Launch the desktop app with an isolated config directory to test fresh-install flows |
+| `npm run sandbox:fresh` | Reset the sandbox, then launch (starts at the first-run wizard) |
+
+### Sandbox
+
+Flows that only happen on a fresh install — the first-run wizard, language choice, optional model download and removal — are easiest to test in a sandbox run. It points `RPS_USER_DATA` at `tmp/env/<name>`, so your everyday `%APPDATA%\Rom Photo Studio` stays untouched.
+
+```bash
+npm run sandbox                                # create or reuse a sandbox, build, then launch
+npm run sandbox:fresh                          # reset to a first launch, then launch
+node scripts/sandbox.mjs --fresh --keep-models # reset but keep downloaded optional models
+node scripts/sandbox.mjs --list                # list sandboxes and their state
+node scripts/sandbox.mjs --clean               # delete a sandbox
+```
+
+You can also double-click `沙盒启动.bat`. By default it runs `npm run build` and then `electron .`, matching the real startup path; `--no-build` reuses the existing `dist/`, and `--dev` attaches to the Vite dev server (`/models/` is then served by Vite, so downloaded optional models cannot actually load).
 
 ### AI assets
 
 `public/models/`, `public/ort/` and `public/mediapipe/` are not committed:
 
-- The models total about 277 MB, and `rmbg-1.4-fp32.onnx` alone is 168 MB, which is over GitHub's 100 MB per-file limit.
 - The wasm runtimes are byte-for-byte copies of files already in `node_modules`.
 
 `npm run fetch-assets` rebuilds these folders from `scripts/assets.manifest.json`. It copies the wasm files from `node_modules` and downloads each model from a pinned commit URL, then checks its SHA-256. Use `node scripts/fetch-assets.mjs --force` to download everything again.
@@ -169,7 +184,7 @@ The AI models are separate works and keep their own licenses. **Several of them 
 |---|---|---|
 | [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | Subject / background | Non-commercial only |
 | [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | Sky / landscape | Non-commercial only (research or evaluation) |
-| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | Face parts | Non-commercial only (NVIDIA base model, CelebAMask-HQ data) |
+| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | Face parts | No clear independent license; permission must be confirmed |
 | MediaPipe Face Landmarker, Selfie Multiclass | Face landmarks, people parts | Apache-2.0 |
 
 If you fork this project for commercial use, replace those models or get commercial licenses from their owners. Full terms and the licenses of bundled libraries are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [`licenses/`](licenses). The installer also ships them as `THIRD_PARTY_NOTICES.txt` in the app folder.

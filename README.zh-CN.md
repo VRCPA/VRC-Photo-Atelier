@@ -43,7 +43,7 @@ Rom Photo Studio（RPS）是一款非破坏性修图软件，分为图库和修�
 2. 运行安装程序。可以选择安装目录，并会创建桌面与开始菜单快捷方式。
 3. 启动 **Rom Photo Studio**，选择语言，然后选择或新建一个工作目录。
 
-安装包已内置全部 AI 模型，不需要联网，也不需要安装 Node.js。
+安装包内置基础 MediaPipe 模型，无需安装 Node.js。RMBG、SegFormer 和 face-parsing 需在 **设置 → 额外功能** 分别查看许可说明、确认并下载，校验通过后自动启用。未下载的功能在界面和 MCP 中均不可用；已安装模型可离线运行。许可不明确会如实标注，用户确认不等于获得授权。
 
 > 安装包没有数字签名，Windows SmartScreen 可能提示"Windows 已保护你的电脑"。点 **更多信息 → 仍要运行** 即可。
 
@@ -73,12 +73,27 @@ npm run app          # 构建并运行桌面版
 | `npm run pack` | 只打包不生成安装程序：`release/win-unpacked/RPS.exe` |
 | `npm run dist` | 生成 NSIS 安装包：`release/RPS-Setup-x.y.z.exe` |
 | `npm run check-assets` | 只校验不下载，缺文件时退出码为 1 |
+| `npm run sandbox` | 用独立配置目录启动桌面版，验证首次启动等“干净环境”流程 |
+| `npm run sandbox:fresh` | 清空沙盒配置后启动，每次都从首次启动向导开始 |
+
+### 沙盒环境
+
+测试首次启动、语言选择、可选模型下载与移除这类只在全新安装时出现的流程时，用沙盒启动：它把 `RPS_USER_DATA` 指向 `tmp/env/<名字>` 作为独立配置目录，日常使用的 `%APPDATA%\Rom Photo Studio` 完全不受影响。
+
+```bash
+npm run sandbox                                # 新建或复用沙盒，构建后启动
+npm run sandbox:fresh                          # 重置为“首次启动”后再启动
+node scripts/sandbox.mjs --fresh --keep-models # 重置但保留已下载的可选模型
+node scripts/sandbox.mjs --list                # 查看所有沙盒及其状态
+node scripts/sandbox.mjs --clean               # 删除沙盒
+```
+
+也可以双击 `沙盒启动.bat`。默认先执行 `npm run build` 再以 `electron .` 启动，与真实启动流程一致；`--no-build` 复用现有 `dist/`，`--dev` 连接 Vite 热更新（此时 `/models/` 由 Vite 提供，可选模型下载后无法真正加载）。
 
 ### AI 资源
 
 `public/models/`、`public/ort/`、`public/mediapipe/` 不在仓库里：
 
-- 模型共约 277 MB，其中 `rmbg-1.4-fp32.onnx` 单文件 168 MB，超过 GitHub 单文件 100 MB 的限制。
 - wasm 运行时与 `node_modules` 中的文件逐字节相同。
 
 `npm run fetch-assets` 会依据 `scripts/assets.manifest.json` 重建这些目录：wasm 从 `node_modules` 复制，模型从固定 commit 的 URL 下载并校验 SHA-256。运行 `node scripts/fetch-assets.mjs --force` 可全部重新下载。
@@ -166,7 +181,7 @@ AI 模型是独立的作品，各自遵循自己的许可证。**其中几个模
 |---|---|---|
 | [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | 主体 / 背景 | 仅限非商业 |
 | [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | 天空 / 风景 | 仅限非商业（研究或评估） |
-| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 面部部件 | 仅限非商业（基于 NVIDIA 模型，使用 CelebAMask-HQ 数据） |
+| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 面部部件 | 独立许可不明确，需确认使用授权 |
 | MediaPipe Face Landmarker、Selfie Multiclass | 人脸关键点、人物部件 | Apache-2.0 |
 
 如果把本项目 fork 后用于商业用途，请替换这些模型，或向各自的权利人取得商业授权。完整条款和打包库的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [`licenses/`](licenses)。安装包也会把它们以 `THIRD_PARTY_NOTICES.txt` 放在软件目录里。

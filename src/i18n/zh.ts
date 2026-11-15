@@ -2,6 +2,27 @@ import type { Dict } from './en';
 
 /** 简体中文（术语对齐 Lightroom Classic 中文版） */
 export const zh: Dict = {
+  "extra.title": "额外功能",
+  "extra.intro": "安装包不包含这些可选模型。请逐项查看许可说明后下载，校验完成后对应功能会自动开启。",
+  "extra.desktop": "请在桌面版中下载模型。",
+  "extra.subject": "主体/背景蒙版与背景虚化",
+  "extra.scene": "天空与风景蒙版",
+  "extra.faceparse": "增强人脸解析；未下载仍可使用基础人物识别",
+  "extra.terms.subject": "存在非商业用途限制，请查看上游许可，确认允许的用途与再分发条件。",
+  "extra.terms.scene": "仅限非商业研究或评估用途；免费分发不代表可以用于任意用途。",
+  "extra.terms.faceparse": "上游未提供明确许可证。勾选确认不会授予使用权，请自行确认已获得下载和使用授权。",
+  "extra.license": "查看上游许可说明",
+  "extra.installed": "已下载 · 已启用",
+  "extra.accept": "我已阅读并同意该模型的许可条款，确认我的用途已获授权。",
+  "extra.ackUnknown": "我了解该模型许可不明确，并确认我已获得下载和使用授权。",
+  "extra.download": "下载并启用",
+  "extra.downloading": "正在下载…",
+  "extra.remove": "删除并停用",
+  "extra.removing": "正在删除…",
+  "extra.skip": "跳过，暂不开启",
+  "extra.laterHint": "之后可随时在「设置 → 额外功能」中下载或移除模型。",
+  "extra.unavailable": "此功能需要可选模型。请前往 设置 → 额外功能，查看许可说明并下载。",
+
 "mask.blurSec": "景深虚化",
 "mask.blur": "虚化强度",
 "mask.blurFeather": "虚化羽化",

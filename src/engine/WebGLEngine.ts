@@ -1,3 +1,4 @@
+import { componentsAvailable, modelInstalled } from '../ai/optionalModels';
 import { FS_OVERLAY, rasterOverlay, loadOverlayAssets, assertOverlayAssets } from './overlays';
 import { FS_MASK_BLUR_COMPOSITE, localBlurValue } from './maskBlur';
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
@@ -1260,7 +1261,7 @@ export class WebGLPhotoEngine {
     const gl = this.gl;
     const P = params;
     const k = (P.presetIntensity ?? 100) / 100;
-    const enabledMasks = P.masks.slice(0, MAX_MASKS).filter((m) => m && m.enabled && m.components.length > 0);
+    const enabledMasks = P.masks.slice(0, MAX_MASKS).filter((m) => m && m.enabled && m.components.length > 0 && componentsAvailable(m.components));
 
     const anyLocal = (f: (m: MaskLayer) => number) => enabledMasks.some((m) => Math.abs(f(m) || 0) > 0.01);
     const needBases =
@@ -1283,7 +1284,7 @@ export class WebGLPhotoEngine {
     const needSharp = P.sharpenAmount > 0.5 || needSkin || P.eyeBrighten > 0.5 || anyLocal((m) => m.adjustments.sharpness);
     if (needSharp) this.ensureSharp(P.sharpenRadius ?? 1);
 
-    const bgAmt = Math.min(1, ((P.bgBlur ?? 0) / 100) * k);
+    const bgAmt = modelInstalled('subject') ? Math.min(1, ((P.bgBlur ?? 0) / 100) * k) : 0;
     const useBokeh = bgAmt > 0.005 && this.ensureBokeh(bgAmt);
     const bokehLayer = useBokeh ? enabledMasks.length : -1;
     if (enabledMasks.length || useBokeh) this.updateMasks(enabledMasks, useBokeh ? 1 : 0);
@@ -1435,8 +1436,8 @@ export class WebGLPhotoEngine {
       u1('u_skinUnify', (P.skinUnify / 100) * k);
       u1('u_skinWhiten', (P.skinWhiten / 100) * k);
       u1('u_skinRuddy', (P.skinRuddy / 50) * k);
-      u1('u_eyeBrighten', (P.eyeBrighten / 100) * k);
-      u1('u_teethWhiten', (P.teethWhiten / 100) * k);
+      u1('u_eyeBrighten', modelInstalled('faceparse') ? (P.eyeBrighten / 100) * k : 0);
+      u1('u_teethWhiten', modelInstalled('faceparse') ? (P.teethWhiten / 100) * k : 0);
       u1('u_sharpAmt', (P.sharpenAmount / 100) * k);
       u1('u_sharpDetail', (P.sharpenDetail ?? 25) / 100);
       u1('u_sharpMask', (P.sharpenMasking ?? 0) / 100);
@@ -1569,7 +1570,7 @@ export class WebGLPhotoEngine {
     };
     const source = affine(mapSource);
     const composition = affine((x, y) => sourceToOutput(mapSource(x, y), this.imageWidth, this.imageHeight, params.crop));
-    const masks = params.masks.slice(0, MAX_MASKS).filter(m => m.enabled && m.components.length > 0);
+    const masks = params.masks.slice(0, MAX_MASKS).filter(m => m.enabled && m.components.length > 0 && componentsAvailable(m.components));
     const p = this.progs.overlay;
     for (const l of layers) {
       if (!l.visible || l.opacity <= 0) continue;

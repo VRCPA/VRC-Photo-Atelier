@@ -1,3 +1,4 @@
+import { ExtraFeaturesPanel } from './ExtraFeaturesPanel';
 import React, { useEffect, useState } from 'react';
 import { Button, Kbd, Modal, Tabs } from '@heroui/react';
 import { Bot, Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
@@ -31,7 +32,7 @@ interface SettingsModalProps {
   initialTab?: TabKey;
 }
 
-type TabKey = 'general' | 'saving' | 'export' | 'mcp' | 'shortcuts';
+type TabKey = 'general' | 'saving' | 'export' | 'extra' | 'mcp' | 'shortcuts';
 
 const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = [
   {
@@ -150,6 +151,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     <Share size={14} /> {t('settings.export')}
                     <Tabs.Indicator />
                   </Tabs.Tab>
+                  <Tabs.Tab id="extra"><Plus size={14} /> {t('extra.title')}<Tabs.Indicator /></Tabs.Tab>
                   <Tabs.Tab id="mcp">
                     <Bot size={14} /> {t('mcp.tab')}
                     <Tabs.Indicator />
@@ -161,6 +163,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                 </Tabs.List>
               </Tabs.ListContainer>
 
+              <Tabs.Panel id="extra" className="settings-panel"><ExtraFeaturesPanel /></Tabs.Panel>
               <Tabs.Panel id="general" className="settings-panel">
                 <h4 className="settings-group-title">{t('settings.groupInterface')}</h4>
                 <div className="settings-group">

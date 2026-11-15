@@ -1,65 +1,48 @@
 {
   "_comment": "运行时资源清单。npm run fetch-assets 依据本文件重建 public/ 下的 wasm 与模型；sha256 用于校验，URL 全部固定到具体版本/commit，不随上游更新漂移。",
   "copy": [
-    { "dest": "public/ort/ort-wasm-simd-threaded.jsep.mjs", "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs", "sha256": "1cbcba8f2c769c1eecbab66a1b1e55ef11704515bf4306373e3db3c37cf6dcd8" },
-    { "dest": "public/ort/ort-wasm-simd-threaded.jsep.wasm", "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm", "sha256": "b45970d0632383a057c27ca5b660b216f8e00c17cf8db9f6207b5e4abc839368" },
-    { "dest": "public/ort/ort-wasm-simd-threaded.mjs", "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.mjs", "sha256": "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8" },
-    { "dest": "public/ort/ort-wasm-simd-threaded.wasm", "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.wasm", "sha256": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4" },
-    { "dest": "public/mediapipe/wasm/vision_wasm_internal.js", "from": "@mediapipe/tasks-vision/wasm/vision_wasm_internal.js", "sha256": "4a97e2520ba506c680ecd6ba6acfb146888afa0e2746d57f205352bc6ebb82eb" },
-    { "dest": "public/mediapipe/wasm/vision_wasm_internal.wasm", "from": "@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm", "sha256": "f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7" },
-    { "dest": "public/mediapipe/wasm/vision_wasm_nosimd_internal.js", "from": "@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.js", "sha256": "927def7b465c51b86e4b3060f93646aca4e27121f4b8fc0483786e407ea9cf1f" },
-    { "dest": "public/mediapipe/wasm/vision_wasm_nosimd_internal.wasm", "from": "@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.wasm", "sha256": "3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4" }
+    {
+      "dest": "public/ort/ort-wasm-simd-threaded.jsep.mjs",
+      "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs",
+      "sha256": "1cbcba8f2c769c1eecbab66a1b1e55ef11704515bf4306373e3db3c37cf6dcd8"
+    },
+    {
+      "dest": "public/ort/ort-wasm-simd-threaded.jsep.wasm",
+      "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm",
+      "sha256": "b45970d0632383a057c27ca5b660b216f8e00c17cf8db9f6207b5e4abc839368"
+    },
+    {
+      "dest": "public/ort/ort-wasm-simd-threaded.mjs",
+      "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+      "sha256": "30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8"
+    },
+    {
+      "dest": "public/ort/ort-wasm-simd-threaded.wasm",
+      "from": "onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+      "sha256": "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4"
+    },
+    {
+      "dest": "public/mediapipe/wasm/vision_wasm_internal.js",
+      "from": "@mediapipe/tasks-vision/wasm/vision_wasm_internal.js",
+      "sha256": "4a97e2520ba506c680ecd6ba6acfb146888afa0e2746d57f205352bc6ebb82eb"
+    },
+    {
+      "dest": "public/mediapipe/wasm/vision_wasm_internal.wasm",
+      "from": "@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm",
+      "sha256": "f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7"
+    },
+    {
+      "dest": "public/mediapipe/wasm/vision_wasm_nosimd_internal.js",
+      "from": "@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.js",
+      "sha256": "927def7b465c51b86e4b3060f93646aca4e27121f4b8fc0483786e407ea9cf1f"
+    },
+    {
+      "dest": "public/mediapipe/wasm/vision_wasm_nosimd_internal.wasm",
+      "from": "@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.wasm",
+      "sha256": "3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4"
+    }
   ],
   "download": [
-    {
-      "dest": "public/models/rmbg-1.4-fp32.onnx",
-      "url": "https://huggingface.co/briaai/RMBG-1.4/resolve/2ceba5a5efaec153162aedea169f76caf9b46cf8/onnx/model.onnx",
-      "size": 176153355,
-      "sha256": "8cafcf770b06757c4eaced21b1a88e57fd2b66de01b8045f35f01535ba742e0f",
-      "note": "BRIA RMBG-1.4 fp32，主体抠图"
-    },
-    {
-      "dest": "public/models/rmbg-preprocessor.json",
-      "url": "https://huggingface.co/briaai/RMBG-1.4/resolve/2ceba5a5efaec153162aedea169f76caf9b46cf8/preprocessor_config.json",
-      "size": 345,
-      "sha256": "6f9c2cfdb87edd9b83c1314629657d5b320a6a89f8481c872a36253132e33afa",
-      "note": "RMBG 前处理参数"
-    },
-    {
-      "dest": "public/models/face-parsing-quant.onnx",
-      "url": "https://huggingface.co/jonathandinu/face-parsing/resolve/758b82e15a0178c9db39c1ff666a8b56e3a550c8/onnx/model_quantized.onnx",
-      "size": 89439678,
-      "sha256": "5bab9bfb3cb979f3098ac3b934b1641dbf87f835e0b03c2ca6d88dcf18c83d27",
-      "note": "SegFormer 人脸解析（19 类）"
-    },
-    {
-      "dest": "public/models/face-parsing-config.json",
-      "url": "https://huggingface.co/jonathandinu/face-parsing/resolve/758b82e15a0178c9db39c1ff666a8b56e3a550c8/config.json",
-      "size": 1689,
-      "sha256": "01d82e818569beda6aec804642e34ce187bed43326337d52ce370ff015964d68",
-      "note": "人脸解析类别表"
-    },
-    {
-      "dest": "public/models/face-parsing-pre.json",
-      "url": "https://huggingface.co/jonathandinu/face-parsing/resolve/758b82e15a0178c9db39c1ff666a8b56e3a550c8/preprocessor_config.json",
-      "size": 374,
-      "sha256": "e5a25d8fc054bf780be930e161b47d188bec1b0bf0a44fd5fdfb3f3312c0be0b",
-      "note": "人脸解析前处理参数"
-    },
-    {
-      "dest": "public/models/segformer-b0-ade-quant.onnx",
-      "url": "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/d3e5499fa8701ff0453ca940a8dfeae39b2f1504/onnx/model_quantized.onnx",
-      "size": 4418863,
-      "sha256": "9a98d6daf3d926869ab8cc4c2ed7374a2bc23b889bb7ca3b0915d15e3c4756bb",
-      "note": "nvidia SegFormer-B0 ADE20K，场景分割"
-    },
-    {
-      "dest": "public/models/segformer-ade-config.json",
-      "url": "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/d3e5499fa8701ff0453ca940a8dfeae39b2f1504/config.json",
-      "size": 6957,
-      "sha256": "435799652b2b64c3e422dea20fed4c59651dae9f0e291fd885e9e067fee0ce2a",
-      "note": "场景分割类别表"
-    },
     {
       "dest": "public/models/face_landmarker.task",
       "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",

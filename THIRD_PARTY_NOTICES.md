@@ -6,8 +6,12 @@ with their own licenses, and those licenses still apply when you use or redistri
 
 ## AI models
 
-The model files are not stored in this repository. `npm run fetch-assets` downloads them from the pinned URLs
-in `scripts/assets.manifest.json`. Release builds include them so the app works offline.
+The model files are not stored in this repository. `npm run fetch-assets` restores only the bundled MediaPipe
+models and runtimes from `scripts/assets.manifest.json`. RMBG, SegFormer and face-parsing are optional downloads
+listed in `electron/optional-models.json`, excluded from release builds even when old copies remain in public/.
+Settings → Extra features shows their terms separately. Users must acknowledge each model before downloading;
+files are stored in the application user-data directory and activated only after SHA-256 verification.
+Acknowledgment is not a grant of rights. In particular, an absent license must not be interpreted as permission.
 
 **Several of these models allow non-commercial use only.** Rom Photo Studio is free, non-commercial software.
 If you fork it, sell it, or use it in a commercial product, you must replace these models or obtain
@@ -15,14 +19,13 @@ commercial licenses from their owners. The GPL on this project's code does not g
 
 | Model | Used for | Owner | License |
 |---|---|---|---|
-| [RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | Subject / background masks | BRIA AI | `bria-rmbg-1.4`: source-available, **non-commercial use only**; commercial use needs an agreement with BRIA. Terms: <https://bria.ai/bria-huggingface-model-license-agreement/> |
+| [RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | Subject / background masks | BRIA AI | `bria-rmbg-1.4`: source-available, **non-commercial use only**; commercial use needs an agreement with BRIA. Model card and terms: <https://huggingface.co/briaai/RMBG-1.4> |
 | [SegFormer-B0, ADE20K](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) (ONNX export by [Xenova](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512)) | Sky and landscape masks | NVIDIA | NVIDIA Source Code License for SegFormer, **non-commercial (research or evaluation) use only**. Full text: `licenses/NVIDIA-SegFormer-LICENSE.txt` |
-| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) (ONNX export by Xenova) | Face part masks | jonathandinu | No license is stated on the model card. It is fine-tuned from NVIDIA's [mit-b5](https://huggingface.co/nvidia/mit-b5) (NVIDIA Source Code License for SegFormer, see above) on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), a dataset for **non-commercial research and educational purposes only**. Treat it as non-commercial. |
+| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) (ONNX export by Xenova) | Face part masks | jonathandinu | No license is stated on the model card. It is fine-tuned from NVIDIA's [mit-b5](https://huggingface.co/nvidia/mit-b5) (NVIDIA Source Code License for SegFormer, see above) on [CelebAMask-HQ](https://github.com/switchablenorms/CelebAMask-HQ), a dataset for **non-commercial research and educational purposes only**. Independent permission to use and redistribute this model has not been established. The UI explicitly labels this uncertainty; user acknowledgment does not resolve it. |
 | [Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) | Face landmarks for portrait tools | Google | Apache License 2.0. Full text: `licenses/Apache-2.0.txt` |
 | [Selfie Multiclass Segmentation](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) | Person / hair / skin / clothes masks | Google | Apache License 2.0. Full text: `licenses/Apache-2.0.txt` |
 
-The models run as data files loaded at run time. They are not compiled into or linked with this program's code,
-so they are distributed alongside it as separate works ("aggregate" in the sense of GPL v3, section 5).
+The models are loaded as data files at run time. The project's GPL does not replace their individual terms.
 
 ## Runtime libraries with bundled WebAssembly
 

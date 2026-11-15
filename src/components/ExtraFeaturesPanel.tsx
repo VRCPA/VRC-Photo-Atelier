@@ -1,0 +1,172 @@
+import React, { useEffect, useState } from 'react';
+import { Button, Checkbox, Chip, Label, ProgressBar } from '@heroui/react';
+import { Check, Download, ExternalLink, Trash2 } from 'lucide-react';
+import { rps, OptionalModelStatus } from '../workspace/bridge';
+import { refreshModels, useModels } from '../ai/optionalModels';
+import { useT, DictKey } from '../i18n';
+
+export function ExtraFeaturesPanel() {
+  const t = useT();
+  const models = useModels();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
+    const timer = window.setInterval(() => {
+      void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
+    }, 300);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className="extra-panel">
+      <p className="settings-group-hint extra-intro">{t('extra.intro')}</p>
+      {!rps?.modelDownload && <p className="settings-group-hint extra-intro">{t('extra.desktop')}</p>}
+      <div className="extra-model-list">
+        {models.map((m) => (
+          <ModelCard key={m.id} model={m} />
+        ))}
+      </div>
+      {error && (
+        <p role="alert" className="extra-model-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Each model card owns its independent consent and request state; other cards cannot enable or block it. */
+function ModelCard({ model: m }: { model: OptionalModelStatus }) {
+  const t = useT();
+  const [accepted, setAccepted] = useState(false);
+  const [action, setAction] = useState<'idle' | 'downloading' | 'removing'>('idle');
+  const [error, setError] = useState('');
+  const busy = action !== 'idle';
+  const isDownloading = m.downloading || action === 'downloading';
+
+  useEffect(() => {
+    if (m.installed) setAccepted(false);
+  }, [m.installed]);
+
+  const download = async () => {
+    if (!accepted || busy || m.downloading || !rps?.modelDownload) return;
+    setError('');
+    setAction('downloading');
+    try {
+      await rps.modelDownload(m.id, m.revision, true);
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setAction('idle');
+      await refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
+    }
+  };
+
+  const remove = async () => {
+    if (busy || m.downloading || !rps?.modelRemove) return;
+    setError('');
+    setAction('removing');
+    try {
+      await rps.modelRemove(m.id);
+      setAccepted(false);
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setAction('idle');
+      await refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
+    }
+  };
+
+  const pct = m.size > 0 ? Math.min(100, Math.round((m.downloaded / m.size) * 100)) : 0;
+
+  return (
+    <section className="settings-group extra-model-card">
+      <div className="extra-model-head">
+        <div className="extra-model-info">
+          <div className="extra-model-title-row">
+            <strong className="extra-model-name">{m.name}</strong>
+            <span className="extra-model-size mono">{(m.size / 1048576).toFixed(1)} MB</span>
+          </div>
+          <p className="extra-model-desc">{t(`extra.${m.id}` as DictKey)}</p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="extra-model-license-btn"
+          onPress={() => void rps?.modelLicense?.(m.id)}
+        >
+          {t('extra.license')} <ExternalLink size={13} />
+        </Button>
+      </div>
+
+      <div className="extra-model-footer">
+        {m.installed ? (
+          <div className="extra-model-action-row">
+            <Chip size="sm" variant="soft" color="success" className="extra-model-badge">
+              <Check size={12} /> {t('extra.installed')}
+            </Chip>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="danger-hover extra-model-remove-btn"
+              isDisabled={!rps?.modelRemove || busy || m.downloading}
+              onPress={() => void remove()}
+            >
+              <Trash2 size={13} /> {action === 'removing' ? t('extra.removing') : t('extra.remove')}
+            </Button>
+          </div>
+        ) : isDownloading ? (
+          <ProgressBar
+            color="accent"
+            size="sm"
+            minValue={0}
+            maxValue={Math.max(1, m.size)}
+            value={Math.min(m.size, m.downloaded)}
+            isIndeterminate={m.downloaded <= 0}
+            className="extra-model-progress"
+          >
+            <Label>{t('extra.downloading')}</Label>
+            <ProgressBar.Output className="mono">
+              {m.size > 0
+                ? `${(m.downloaded / 1048576).toFixed(1)} / ${(m.size / 1048576).toFixed(1)} MB · ${pct}%`
+                : undefined}
+            </ProgressBar.Output>
+            <ProgressBar.Track>
+              <ProgressBar.Fill />
+            </ProgressBar.Track>
+          </ProgressBar>
+        ) : (
+          <div className="extra-model-action-row">
+            <Checkbox
+              isSelected={accepted}
+              onChange={setAccepted}
+              isDisabled={!rps?.modelDownload || busy}
+              className="rps-checkbox extra-model-checkbox"
+            >
+              <Checkbox.Content>
+                <Checkbox.Control>
+                  <Checkbox.Indicator />
+                </Checkbox.Control>
+                <span>{t('extra.accept')}</span>
+              </Checkbox.Content>
+            </Checkbox>
+            <Button
+              size="sm"
+              variant="primary"
+              className="extra-model-download-btn"
+              isDisabled={!accepted || !rps?.modelDownload || busy}
+              onPress={() => void download()}
+            >
+              <Download size={13} /> {t('extra.download')}
+            </Button>
+          </div>
+        )}
+
+        {(error || m.error) && (
+          <p role="alert" className="extra-model-error">
+            {error || m.error}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

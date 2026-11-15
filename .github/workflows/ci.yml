@@ -33,6 +33,8 @@ jobs:
         run: node scripts/check-release-version.mjs
       - name: Type check
         run: npx tsc -b
+      - name: Test optional model downloads
+        run: node --test scripts/test-optional-models.cjs
       # Fast code check only. Release builds separately restore all AI/wasm assets.
       - name: Compile frontend
         run: npx vite build

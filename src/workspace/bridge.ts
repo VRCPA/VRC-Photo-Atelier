@@ -12,6 +12,11 @@ export interface ExportWriteRequest {
   reveal: boolean;
 }
 
+export interface OptionalModelStatus {
+  id: string; name: string; revision: string; source: string; licenseUrl: string;
+  size: number; installed: boolean; downloading: boolean; downloaded: number; error: string | null;
+}
+
 export type ExportWriteResult =
   | { status: 'written'; path: string; name: string }
   | { status: 'skipped'; name: string }
@@ -71,6 +76,10 @@ export type ShadowbanResponse =
   | { ok: false; error: string; message?: string };
 
 export interface RpsBridge {
+  modelStatus?: () => Promise<OptionalModelStatus[]>;
+  modelDownload?: (id: string, revision: string, accepted: boolean) => Promise<void>;
+  modelRemove?: (id: string) => Promise<void>;
+  modelLicense?: (id: string) => Promise<void>;
   isDesktop: true;
   listFonts?: () => Promise<string[]>;
   /** 同步系统标题栏按钮颜色（旧版本桌面端没有） */

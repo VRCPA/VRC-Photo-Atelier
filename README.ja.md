@@ -43,7 +43,7 @@ Rom Photo Studio（RPS）は、ライブラリと現像の 2 つのモジュー�
 2. インストーラーを実行します。インストール先を選択でき、デスクトップとスタートメニューにショートカットが作成されます。
 3. **Rom Photo Studio** を起動し、言語を選んでから、ワークスペースフォルダーを選択または作成します。
 
-インストーラーにはすべての AI モデルが含まれているため、オフラインで動作し、Node.js も不要です。
+インストーラーには基本の MediaPipe モデルが含まれ、Node.js は不要です。RMBG・SegFormer・face-parsing は **設定 → 追加機能** で個別に利用条件を確認してダウンロードします。検証後に自動で有効になり、未導入の機能は UI と MCP の両方で利用不可になります。導入済みモデルはオフラインで動作します。ライセンスが不明確な場合はその旨を表示し、確認によって権利が付与されるわけではありません。
 
 > インストーラーにはコード署名がないため、Windows SmartScreen に「Windows によって PC が保護されました」と表示されることがあります。**詳細情報 → 実行** をクリックしてください。
 
@@ -60,7 +60,7 @@ Windows 10 / 11 と **Node.js 18 以降**（22 LTS を推奨）が必要です�
 
 ```bash
 npm install          # 依存パッケージをインストール
-npm run fetch-assets # AI モデルのダウンロードと wasm のコピー（約 277 MB、初回のみ）
+npm run fetch-assets # AI モデルのダウンロードと wasm のコピー（基本モデルとランタイムのみ）
 npm run app          # ビルドしてデスクトップ版を起動
 ```
 
@@ -73,12 +73,27 @@ Windows では `一键启动.bat` をダブルクリックしても起動でき�
 | `npm run pack` | インストーラーなしでパッケージ化：`release/win-unpacked/RPS.exe` |
 | `npm run dist` | NSIS インストーラーを作成：`release/RPS-Setup-x.y.z.exe` |
 | `npm run check-assets` | ダウンロードせずにアセットを検証。不足があれば終了コード 1 |
+| `npm run sandbox` | 独立した設定ディレクトリでデスクトップ版を起動し、初回起動などの「クリーンな環境」を検証 |
+| `npm run sandbox:fresh` | サンドボックスを初期化してから起動（必ず初回起動ウィザードから） |
+
+### サンドボックス
+
+初回起動ウィザード、言語の選択、オプション AI モデルのダウンロード／削除など、新規インストール時だけに起きる流れはサンドボックスで検証します。`RPS_USER_DATA` を `tmp/env/<名前>` に向けるため、日常使いの `%APPDATA%\Rom Photo Studio` には一切触れません。
+
+```bash
+npm run sandbox                                # サンドボックスを作成または再利用してビルド後に起動
+npm run sandbox:fresh                          # 「初回起動」に戻してから起動
+node scripts/sandbox.mjs --fresh --keep-models # 初期化するがダウンロード済みのモデルは保持
+node scripts/sandbox.mjs --list                # サンドボックスの一覧と状態
+node scripts/sandbox.mjs --clean               # サンドボックスを削除
+```
+
+`沙盒启动.bat` をダブルクリックしても起動できます。既定では `npm run build` の後に `electron .` で起動し、実際の起動経路と同じになります。`--no-build` は既存の `dist/` を再利用し、`--dev` は Vite 開発サーバーに接続します（この場合 `/models/` は Vite が配信するため、ダウンロードしたオプション モデルは実際には読み込まれません）。
 
 ### AI アセット
 
 `public/models/`、`public/ort/`、`public/mediapipe/` はリポジトリに含まれていません。
 
-- モデルは合計約 277 MB で、`rmbg-1.4-fp32.onnx` だけで 168 MB あり、GitHub の 1 ファイル 100 MB の上限を超えます。
 - wasm ランタイムは `node_modules` 内のファイルとまったく同じです。
 
 `npm run fetch-assets` が `scripts/assets.manifest.json` をもとにこれらのフォルダーを再構築します。wasm は `node_modules` からコピーし、モデルは固定したコミットの URL からダウンロードして SHA-256 を検証します。すべて再ダウンロードするには `node scripts/fetch-assets.mjs --force` を実行します。
@@ -151,7 +166,7 @@ AI モデルは別の著作物で、それぞれのライセンスに従いま�
 |---|---|---|
 | [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | 被写体 / 背景 | 非商用のみ |
 | [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | 空 / 風景 | 非商用のみ（研究・評価目的） |
-| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 顔のパーツ | 非商用のみ（NVIDIA のベースモデル、CelebAMask-HQ データ） |
+| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 顔のパーツ | 独立したライセンスが不明確。利用許可の確認が必要 |
 | MediaPipe Face Landmarker、Selfie Multiclass | 顔のランドマーク、人物のパーツ | Apache-2.0 |
 
 このプロジェクトをフォークして商用で使う場合は、これらのモデルを置き換えるか、各権利者から商用ライセンスを取得してください。条件の全文と同梱ライブラリのライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と [`licenses/`](licenses) にあります。インストーラーにも、アプリのフォルダに `THIRD_PARTY_NOTICES.txt` として同梱しています。

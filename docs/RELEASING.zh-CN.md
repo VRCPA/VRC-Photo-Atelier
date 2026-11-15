@@ -11,6 +11,8 @@
 
 Actions 配置合并到 `master` 后生效。普通推送不会自动增加版本号。工作流使用 GitHub 自动提供的 `GITHUB_TOKEN`，无需新建个人 Token 或配置 Secrets。
 
+安装包只包含基础 MediaPipe 模型与运行时。RMBG、SegFormer、face-parsing 不随包分发，由用户在“设置 → 额外功能”中逐项查看说明、确认并下载。发布流程会检查这些可选模型没有混入 `dist/models`；本地旧 `public/models` 文件也不会自动进入构建产物。
+
 ## 第一次使用
 
 1. 合并包含 `.github/workflows/` 的配置到 `master`。

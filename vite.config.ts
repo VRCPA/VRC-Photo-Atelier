@@ -4,6 +4,25 @@ import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { collectLicenses, thirdPartyNotices } from './scripts/licenses-plugin';
+import assetManifest from './scripts/assets.manifest.json';
+
+// Explicit allowlist: old optional models left in public/ must never enter a release.
+function bundledRuntimeAssets(): Plugin {
+  let outDir = '';
+  return {
+    name: 'rps-bundled-runtime-assets',
+    configResolved(config) { outDir = path.resolve(config.root, config.build.outDir); },
+    writeBundle() {
+      for (const entry of [...assetManifest.copy, ...assetManifest.download]) {
+        const source = path.resolve(__dirname, entry.dest);
+        if (!fs.existsSync(source)) continue; // Code-only CI does not restore runtime assets.
+        const target = path.join(outDir, entry.dest.replace(/^public\//, ''));
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(source, target);
+      }
+    },
+  };
+}
 
 // COOP/COEP：开启 crossOriginIsolated，让 ONNX Runtime 使用多线程 WASM（AI 蒙版推理快数倍）
 const isolation = {
@@ -18,10 +37,11 @@ function serveOrtRaw(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? '';
-        if (!url.startsWith('/ort/')) return next();
+        const allowed = [...assetManifest.copy, ...assetManifest.download].some(e => '/' + e.dest.replace(/^public\//, '') === url.split('?')[0]);
+        if (!allowed) return next();
         const file = path.join(__dirname, 'public', decodeURIComponent(url.split('?')[0]));
         if (!fs.existsSync(file)) return next();
-        const type = file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript';
+        const type = file.endsWith('.wasm') ? 'application/wasm' : /\.(js|mjs)$/.test(file) ? 'text/javascript' : 'application/octet-stream';
         res.setHeader('Content-Type', type);
         for (const [k, v] of Object.entries(isolation)) res.setHeader(k, v);
         res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -32,7 +52,8 @@ function serveOrtRaw(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [serveOrtRaw(), react(), tailwindcss(), thirdPartyNotices()],
+  publicDir: false,
+  plugins: [serveOrtRaw(), react(), tailwindcss(), thirdPartyNotices(), bundledRuntimeAssets()],
   server: {
     port: 5173,
     host: true,

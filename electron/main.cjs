@@ -7,7 +7,7 @@
  * 所有文件访问都限制在当前工作目录之内。
  */
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, protocol, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -29,6 +29,10 @@ const isPhoto = (name) => {
 app.setName(APP_NAME);
 // 仅供自动化测试：使用独立的配置目录，不影响日常使用的“最近工作目录”
 if (process.env.RPS_USER_DATA) app.setPath('userData', process.env.RPS_USER_DATA);
+const optionalModels = require('./optional-models.cjs').createModelStore(
+  path.join(app.getPath('userData'), 'optional-models'),
+  (url, options) => net.fetch(url, options)
+);
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -475,11 +479,12 @@ function registerProtocols() {
   protocol.handle('app', async (request) => {
     let rel = decodeURIComponent(new URL(request.url).pathname);
     if (rel === '/' || rel === '') rel = '/index.html';
-    const file = resolveDist(rel);
+    const optionalFile = rel.startsWith('/models/') ? await optionalModels.resolve(rel.slice('/models/'.length)) : undefined;
+    const file = optionalFile === undefined ? resolveDist(rel) : optionalFile;
     if (!file) return new Response('Not Found', { status: 404 });
     const data = await fs.promises.readFile(file);
     return new Response(data, {
-      headers: { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...ISOLATION },
+      headers: { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...ISOLATION, ...(optionalFile !== undefined ? CROSS : {}) },
     });
   });
 
@@ -508,6 +513,10 @@ function registerProtocols() {
 /* ------------------------------ IPC ------------------------------ */
 
 function registerIpc() {
+  ipcMain.handle('models:status', () => optionalModels.status());
+  ipcMain.handle('models:download', (_e, id, revision, accepted) => optionalModels.download(id, revision, accepted));
+  ipcMain.handle('models:remove', (_e, id) => optionalModels.remove(id));
+  ipcMain.handle('models:license', (_e, id) => shell.openExternal(optionalModels.group(id).licenseUrl));
   // Enumerate installed font family names only; no caller-provided shell commands or paths.
   let fontListPromise;
   ipcMain.handle('fonts:list', () => {

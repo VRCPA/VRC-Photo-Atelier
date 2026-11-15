@@ -12,6 +12,8 @@
     "check-assets": "node scripts/fetch-assets.mjs --check",
     "app": "vite build && electron .",
     "app:dev": "electron . --dev",
+    "sandbox": "node scripts/sandbox.mjs",
+    "sandbox:fresh": "node scripts/sandbox.mjs --fresh",
     "pack": "node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win dir",
     "dist": "node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win nsis"
   },

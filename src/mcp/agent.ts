@@ -1,3 +1,4 @@
+import { modelCapabilities, componentsAvailable, requireMask, ensureModels, modelInstalled } from '../ai/optionalModels';
 /**
  * MCP 工具在页面里的实现。主进程把 AI 客户端的 tools/call 转发过来，这里读写照片参数并渲染预览。
  *
@@ -280,6 +281,7 @@ function maskSummary(m: MaskLayer) {
     mask_id: m.id,
     name: m.name,
     enabled: m.enabled,
+    available: componentsAvailable(m.components),
     inverted: m.inverted,
     amount: m.amount,
     shape: m.components.map((c) => (c.type === 'ai' ? `ai:${c.aiKind}` : c.type) + (c.mode !== 'add' ? `(${c.mode})` : '')).join(' '),
@@ -380,7 +382,7 @@ async function previewContent(ctx: Ctx, size: number, view: 'after' | 'before' |
 /** 修改类工具的统一收尾：等生效 → 可选附带预览 */
 async function finishEdit(ctx: Ctx, next: DevelopParams | undefined, summary: unknown, args: Args): Promise<McpToolResult> {
   await settle(ctx, next);
-  const content: McpContent[] = [text(summary)];
+  const content: McpContent[] = [text(summary), text({ capabilities: await modelCapabilities() })];
   if (args.return_preview !== false) content.push(...(await previewContent(ctx, 768)));
   return { content };
 }
@@ -395,12 +397,14 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
 
   const tools: Record<string, (a: Args) => Promise<McpToolResult>> = {
     async get_editor_state() {
+      const capabilities = await modelCapabilities();
       const c = ctx();
       const p = c.currentPhoto;
       return {
         content: [
           text({
             workspace: c.workspace ? c.workspace.split(/[\\/]/).filter(Boolean).pop() : null,
+            capabilities,
             photo_count: c.photos.length,
             module: c.moduleMode,
             current_photo: c.hasPhoto
@@ -454,6 +458,9 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
 
     async set_adjustments(a) {
       if (!isObj(a.adjustments)) throw new Error('adjustments must be an object');
+      await ensureModels();
+      if ((Number(a.adjustments.eyeBrighten) > 0 || Number(a.adjustments.teethWhiten) > 0) && !modelInstalled('faceparse')) throw new Error('Enhanced face features unavailable. User must download Face Parsing in Settings > Extra features.');
+      if (Number(a.adjustments.bgBlur) > 0 && !modelInstalled('subject')) throw new Error('Background blur unavailable. User must download RMBG in Settings > Extra features.');
       await ensureLoaded(ctx);
       const c = ctx();
       const notes: string[] = [];
@@ -506,6 +513,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       const c = ctx();
       if (c.params.masks.length >= 12) throw new Error('This photo already has 12 masks (the maximum). Delete one first.');
       const kind = String(a.kind || '');
+      await requireMask(kind);
       const notes: string[] = [];
       let comp;
       if ((AI_KINDS as string[]).includes(kind)) comp = createMaskComponent('ai', { aiKind: kind as AiMaskKind });

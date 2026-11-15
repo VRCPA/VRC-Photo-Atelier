@@ -1,10 +1,12 @@
+import { ensureModels, modelInstalled, requireMask } from './optionalModels';
+import { rps } from '../workspace/bridge';
 /**
  * AI 蒙版服务（选择主体 / 天空 / 背景 / 人物 / 风景）
  *  - 主体/背景：BRIA RMBG-1.4（1024² 显著目标抠图，发丝级 alpha）
  *  - 天空/风景：SegFormer-B0 ADE20K（150 类语义分割 → 天空/植被/水体/山地/建筑/地面）
  *  - 人物部件：MediaPipe Selfie Multiclass（头发/面部皮肤/身体皮肤/衣服）
  *             + Face Landmarker 478 点（眼白/虹膜/眉毛/嘴唇/牙齿，及瘦脸液化）
- * 所有模型都在本地 /public/models 下，离线可用。
+ * MediaPipe 随包提供；可选 ONNX 模型从用户数据目录读取，仅在确认下载并校验后可用。
  */
 import type { AiMaskKind } from '../types/editor';
 import type { FaceGeometry, RawMask } from '../engine/WebGLEngine';
@@ -75,11 +77,12 @@ function send(model: string, input: Float32Array, dims: number[], retries: numbe
     pending.set(id, { resolve, reject, model, input, dims, retries });
     // 传副本给 worker（原数组保留用于崩溃重试）
     const copy = input.slice();
-    getWorker().postMessage({ id, model, input: copy, dims, threads: crashCount === 0 }, [copy.buffer]);
+    getWorker().postMessage({ id, model, desktop: !!rps, input: copy, dims, threads: crashCount === 0 }, [copy.buffer]);
   });
 }
 
 function infer(model: string, input: Float32Array, dims: number[]) {
+  if (!modelInstalled(model)) return Promise.reject(new Error(t('extra.unavailable')));
   return send(model, input, dims, 0);
 }
 
@@ -504,11 +507,11 @@ async function runPeople(src: HTMLCanvasElement, matteRaw: RawMask | null): Prom
   const lips = empty();
   const mouth = empty();
   const glasses = empty();
-  if (faces.length) faceSkin = empty();
+  if (faces.length && modelInstalled('faceparse')) faceSkin = empty();
   for (const f of faces.slice(0, 4)) {
     let fp: FaceParse | null = null;
     try {
-      fp = await parseFace(src, w, h, f);
+      if (modelInstalled('faceparse')) fp = await parseFace(src, w, h, f);
     } catch (e) {
       console.warn('Face parsing failed', e);
     }
@@ -691,6 +694,7 @@ export function isAiCached(photoId: string, kind: AiMaskKind) {
 }
 
 export async function getPeople(photoId: string, src: HTMLCanvasElement): Promise<PeopleResult> {
+  await ensureModels();
   const e = entry(photoId);
   if (!e.people) {
     const snap = snapshot(src);
@@ -698,7 +702,7 @@ export async function getPeople(photoId: string, src: HTMLCanvasElement): Promis
       // 先取高分辨率主体抠图（与“主体/背景”共用缓存）
       let matte: RawMask | null = null;
       try {
-        matte = await getAiMask(photoId, src, 'subject');
+        if (modelInstalled('subject')) matte = await getAiMask(photoId, src, 'subject');
       } catch (err) {
         console.warn('subject matte failed, fallback to multiclass only', err);
       }
@@ -710,6 +714,7 @@ export async function getPeople(photoId: string, src: HTMLCanvasElement): Promis
 }
 
 export async function getAiMask(photoId: string, src: HTMLCanvasElement, kind: AiMaskKind): Promise<RawMask | null> {
+  await requireMask(kind);
   const e = entry(photoId);
   const g = aiGroupOf(kind);
   if (g === 'subject') {
@@ -739,7 +744,12 @@ export async function getAiMask(photoId: string, src: HTMLCanvasElement, kind: A
 
 export function clearAiCache(photoId?: string) {
   if (photoId) cache.delete(photoId);
-  else cache.clear();
+  else {
+    cache.clear();
+    worker?.postMessage({ action: 'reset' });
+  }
 }
 
 export { PEOPLE_KINDS, SCENE_KINDS };
+
+window.addEventListener('rps-models-changed', () => clearAiCache());

@@ -1,3 +1,4 @@
+import { useModels, maskAvailable, modelInstalled } from './ai/optionalModels';
 import { PersonalCardModal } from './components/PersonalCardModal';
 import { loadOverlayAssets } from './engine/overlays';
 import { OverlayHandles } from './components/OverlayHandles';
@@ -152,6 +153,7 @@ const EMPTY_PHOTO: PhotoItem = {
 };
 
 export const App: React.FC = () => {
+  const optionalModels = useModels();
   useT(); // 语言切换时重新渲染
   const settings = useSettings();
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
@@ -368,7 +370,7 @@ export const App: React.FC = () => {
       };
       job()
         .then(({ raw, faces }) => {
-          if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine) return;
+          if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine || !maskAvailable(kind)) return;
           let nonEmpty = false;
           if (raw) {
             let cnt = 0;
@@ -389,12 +391,21 @@ export const App: React.FC = () => {
     [showToast]
   );
 
+  const installedModelKey = optionalModels.filter(m => m.installed).map(m => m.id).join(',');
+  useEffect(() => {
+    // Recompute existing photo masks when an optional enhancement becomes available.
+    setAiStatus({});
+    const engine = engineRef.current;
+    for (const kind of ['subject', 'background', 'sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground', 'person', 'hair', 'clothes', 'eyebrows', 'lips', ...PORTRAIT_KINDS]) engine?.setAiMask(kind as AiMaskKind, null);
+    setAiTick(t => t + 1);
+  }, [installedModelKey]);
+
   const neededAi = useMemo(() => {
     const k = new Set(maskNeedsAi(params.masks));
     if (portraitActive(params)) PORTRAIT_KINDS.forEach((x) => k.add(x));
     if ((params.bgBlur ?? 0) > 0) k.add('subject');
-    return [...k].sort().join(',');
-  }, [params]);
+    return [...k].filter(maskAvailable).sort().join(',');
+  }, [params, optionalModels]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -587,6 +598,7 @@ export const App: React.FC = () => {
     const src = engine.getSourceCanvas();
     let subject = null;
     try {
+      if (!modelInstalled('subject')) throw new Error('Optional subject model unavailable; using whole-image metering');
       if (!isAiCached(photoId, 'subject')) showToast(t('toast.aiSubject'));
       subject = await getAiMask(photoId, src, 'subject');
       if (subject && engineRef.current === engine && !engine.hasAiMask('subject')) {

@@ -1,3 +1,4 @@
+import { useModels, modelInstalled } from '../ai/optionalModels';
 import { LayersPanel } from './LayersPanel';
 import React, { useState } from 'react';
 import { Button, Chip } from '@heroui/react';
@@ -99,6 +100,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   outSize,
 }) => {
   const t = useT();
+  useModels();
   const autoStyle = useSettings().autoStyle;
   const [open, setOpen] = useState<Record<string, boolean>>({
     basic: true,
@@ -126,7 +128,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
     max: number,
     extra: Partial<React.ComponentProps<typeof ProSlider>> = {}
   ) => (
-    <ProSlider
+    ['eyeBrighten', 'teethWhiten'].includes(key) && !modelInstalled('faceparse') ? <p key={key} className="hint-text">{t(label)}: {t('extra.unavailable')}</p> : <ProSlider
       key={key}
       label={t(label)}
       value={(params[key] as number | undefined) ?? (extra.defaultValue ?? 0)}
@@ -494,7 +496,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               resetLabel={t('common.resetPanel', { panel: t('panel.fx') })}
               onReset={() => resetPanel('panel.fx', { bgBlur: 0, glowSoft: 0, glowBloom: 0, glowSize: 50 })}
             >
-              {S('bgBlur', 'fx.bgBlur', 0, 100)}
+              {modelInstalled('subject') ? S('bgBlur', 'fx.bgBlur', 0, 100) : <p className="hint-text">{t('fx.bgBlur')}: {t('extra.unavailable')}</p>}
               {(params.bgBlur ?? 0) > 0 && <p className="hint-text">{t('fx.bgHint')}</p>}
               {S('glowSoft', 'fx.glowSoft', 0, 100)}
               {S('glowBloom', 'fx.glowBloom', 0, 100)}

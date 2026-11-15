@@ -59,6 +59,8 @@ jobs:
         run: npm run build
       - name: Verify runtime assets
         run: npm run check-assets
+      - name: Verify optional models are excluded
+        run: node scripts/check-bundled-assets.mjs
       - name: Build installer
         run: npx electron-builder ${{ matrix.args }} --publish never
       - name: Create checksum

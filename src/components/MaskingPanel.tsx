@@ -1,3 +1,4 @@
+import { useModels, maskAvailable, modelInstalled } from '../ai/optionalModels';
 import React, { useState } from 'react';
 import {
   Brush,
@@ -173,6 +174,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   onCopyMaskSettings,
 }) => {
   const t = useT();
+  useModels();
   const activeMask = masks.find((m) => m.id === activeMaskId) || null;
   const activeComp = activeMask?.components.find((c) => c.id === activeComponentId) || null;
   /** 当前打开的创建菜单：new = 新建蒙版，add/subtract/intersect = 向当前蒙版添加组件 */
@@ -200,6 +202,8 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
 
   const apply = (spec: ToolSpec, kinds?: AiMaskKind[]) => {
     if (!menu) return;
+    if (spec.kind === 'ai' && !maskAvailable(spec.ai)) return;
+    if (spec.kind === 'aiMulti' && kinds?.some(k => !maskAvailable(k))) return;
     if (menu.target === 'new') {
       if (masks.length >= 12) {
         alert(t('toast.maxMasks'));
@@ -338,10 +342,12 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           <div className="mask-menu-title">
             {menu.group === 'people' ? t('mask.pickPeople') : t('mask.pickLandscape')}
           </div>
+          {parts.some((k) => !maskAvailable(k)) && <p className="hint-text">{t('extra.unavailable')}</p>}
           <div className="mask-part-grid">
             {parts.map((k) => (
               <Checkbox
                 key={k}
+                isDisabled={!maskAvailable(k)}
                 isSelected={multiSel.includes(k)}
                 onChange={(on) => setMultiSel((prev) => (on ? [...prev, k] : prev.filter((x) => x !== k)))}
                 className="rps-checkbox"
@@ -380,12 +386,14 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           </span>
           <IconButton icon={<X size={14} />} label={t('common.close')} onPress={() => setMenu(null)} />
         </div>
+        {(!modelInstalled('subject') || !modelInstalled('scene')) && <p className="hint-text">{t('extra.unavailable')}</p>}
         <div className="mask-create-grid">
           {MAIN_TOOLS.map((tool) => (
             <button
               key={tool.label}
               type="button"
               className="mask-create-btn"
+              disabled={tool.spec.kind === 'ai' ? !maskAvailable(tool.spec.ai) : tool.spec.kind === 'aiMulti' && tool.spec.group === 'landscape' && !modelInstalled('scene')}
               title={t(tool.hint)}
               onClick={() => {
                 if (tool.spec.kind === 'aiMulti') {
@@ -436,6 +444,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       ) : null;
     }
     if (c.type !== 'ai' || !c.aiKind) return null;
+    if (!maskAvailable(c.aiKind)) return <span className="hint-text" title={t('extra.unavailable')}>{t('extra.unavailable')}</span>;
     const s = aiStatus[c.aiKind];
     if (s === 'loading')
       return (

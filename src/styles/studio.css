@@ -1292,7 +1292,11 @@ input[type="range"].pro-range-input:focus-visible {
 .mask-create-btn svg {
   color: var(--fg-2);
 }
-.mask-create-btn:hover {
+.mask-create-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.mask-create-btn:hover:not(:disabled) {
   background: var(--surface);
 }
 .mask-create-btn:focus-visible {
@@ -3004,4 +3008,133 @@ html.light .library-card-tag {
 }
 .ctx-btn:disabled {
   opacity: 0.6;
+}
+
+/* ------------------------- 额外功能（可选模型管理） ------------------------- */
+.extra-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.extra-intro {
+  margin: 0 2px;
+}
+.extra-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.settings-group.extra-model-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 16px;
+}
+.extra-model-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.extra-model-info {
+  min-width: 0;
+  flex: 1;
+}
+.extra-model-title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.extra-model-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.extra-model-size {
+  font-size: 11.5px;
+  color: var(--fg-3);
+}
+.extra-model-desc {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-2);
+}
+.extra-model-license-btn {
+  flex: none;
+}
+.extra-model-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.extra-model-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.extra-model-badge {
+  gap: 5px;
+  height: 24px;
+  padding-inline: 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.extra-model-remove-btn {
+  flex: none;
+}
+.extra-model-checkbox {
+  flex: 1;
+  min-width: 0;
+}
+.extra-model-checkbox .checkbox__content {
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--fg-2);
+}
+.extra-model-checkbox .checkbox__control {
+  border-radius: 5px;
+  border: 0;
+  box-shadow: 0 0 0 1px rgba(127, 127, 127, 0.42) inset;
+}
+.extra-model-checkbox .checkbox__control::before {
+  border-radius: 5px;
+}
+.extra-model-checkbox[data-selected="true"] .checkbox__control,
+.extra-model-checkbox[aria-checked="true"] .checkbox__control,
+.extra-model-checkbox:has(input:checked) .checkbox__control {
+  box-shadow: none;
+}
+.extra-model-download-btn {
+  flex: none;
+}
+.extra-model-progress {
+  padding: 2px 0 1px;
+}
+.extra-model-progress [data-slot="label"],
+.extra-model-progress .progress-bar__output {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg-2);
+}
+.extra-model-progress .progress-bar__track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--slider-track);
+}
+.extra-model-progress .progress-bar__fill {
+  border-radius: 999px;
+}
+.extra-model-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--danger-text, #ff453a);
 }
