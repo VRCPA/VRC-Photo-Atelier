@@ -192,7 +192,7 @@ body,
   --button-bg-hover: var(--fill);
   --button-bg-pressed: var(--fill-2);
 }
-.button--ghost:hover:not([data-disabled]) {
+.button--ghost:hover:not([data-disabled]):not(.is-active) {
   color: var(--fg);
 }
 
@@ -200,9 +200,35 @@ body,
 .rps-toggle-btn.is-active {
   --button-bg: var(--inverse-bg);
   --button-bg-hover: var(--inverse-bg);
+  --button-bg-pressed: var(--inverse-bg);
   --button-fg: var(--inverse-fg);
   background: var(--inverse-bg);
   color: var(--inverse-fg);
+}
+
+/* Selected buttons keep their contrast; hover adds a quiet rim without resizing
+   the pill or replacing HeroUI's keyboard-focus ring. */
+:is(.rps-icon-btn, .rps-toggle-btn).is-active::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 1px rgba(135, 193, 255, 0.8),
+    inset 0 0 0 1px rgba(135, 193, 255, 0.4);
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+@media (hover: hover) {
+  :is(.rps-icon-btn, .rps-toggle-btn).is-active:not(:disabled):not([data-disabled]):not([aria-disabled='true']):is(:hover, [data-hovered='true'])::after {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.rps-icon-btn, .rps-toggle-btn).is-active::after {
+    transition: none;
+  }
 }
 
 /* 分段控件（胶囊） */
