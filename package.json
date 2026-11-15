@@ -79,6 +79,14 @@
       "icon": "build/icon.png",
       "artifactName": "RPS-Setup-${version}.${ext}"
     },
+    "mac": {
+      "target": ["dmg"],
+      "icon": "build/icon.png",
+      "category": "public.app-category.photography",
+      "artifactName": "RPS-${version}-mac-${arch}.${ext}",
+      "identity": "-",
+      "notarize": false
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,

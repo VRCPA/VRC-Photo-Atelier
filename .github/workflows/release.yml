@@ -1,4 +1,4 @@
-name: Windows installer
+name: Desktop installers
 
 on:
   push:
@@ -15,7 +15,24 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-latest
+            args: --win nsis --x64
+            installer: RPS-Setup-*.exe
+          - platform: mac-arm64
+            runner: macos-15
+            args: --mac dmg --arm64
+            installer: RPS-*-mac-arm64.dmg
+          - platform: mac-x64
+            runner: macos-15-intel
+            args: --mac dmg --x64
+            installer: RPS-*-mac-x64.dmg
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -37,27 +54,27 @@ jobs:
             public/models
             public/mediapipe
             public/ort
-          key: runtime-windows-${{ hashFiles('scripts/assets.manifest.json', 'package-lock.json') }}
+          key: runtime-${{ matrix.platform }}-${{ hashFiles('scripts/assets.manifest.json', 'package-lock.json') }}
       - name: Restore assets, type check and build
         run: npm run build
       - name: Verify runtime assets
         run: npm run check-assets
-      - name: Build Windows x64 installer
-        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Build installer
+        run: npx electron-builder ${{ matrix.args }} --publish never
       - name: Create checksum
         shell: pwsh
         run: |
-          $installers = @(Get-ChildItem -LiteralPath release -Filter 'RPS-Setup-*.exe')
-          if ($installers.Count -ne 1) { throw 'Expected exactly one Windows installer.' }
+          $installers = @(Get-ChildItem -LiteralPath release -Filter '${{ matrix.installer }}')
+          if ($installers.Count -ne 1) { throw 'Expected exactly one installer.' }
           $hash = (Get-FileHash -LiteralPath $installers[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($installers[0].Name)" | Set-Content -LiteralPath release/SHA256SUMS.txt -Encoding utf8NoBOM
+          "$hash  $($installers[0].Name)" | Set-Content -LiteralPath release/SHA256SUMS-${{ matrix.platform }}.txt -Encoding utf8NoBOM
       - name: Save installer
         uses: actions/upload-artifact@v4
         with:
-          name: windows-x64-installer
+          name: ${{ matrix.platform }}-installer
           path: |
-            release/RPS-Setup-*.exe
-            release/SHA256SUMS.txt
+            release/${{ matrix.installer }}
+            release/SHA256SUMS-${{ matrix.platform }}.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -75,7 +92,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: windows-x64-installer
+          pattern: '*-installer'
+          merge-multiple: true
           path: release
       - name: Create or refresh draft only
         shell: pwsh
