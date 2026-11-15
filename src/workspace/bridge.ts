@@ -17,6 +17,16 @@ export type ExportWriteResult =
   | { status: 'skipped'; name: string }
   | { status: 'canceled' };
 
+/** 工作目录探测结果：VRChat 照片目录需要用户确认后才能打开 */
+export interface WorkspacePick {
+  /** 目录绝对路径 */
+  dir: string;
+  /** 命中的 VRChat 照片目录；不是 VRChat 目录时为 null */
+  vrcDir: string | null;
+  /** 之前已经确认过这个 VRChat 目录（最近目录 / 启动时自动打开不重复提醒） */
+  acknowledged: boolean;
+}
+
 /** 桌面版预加载脚本暴露的 API（网页版为 null） */
 export interface McpStatus {
   running: boolean;
@@ -76,8 +86,12 @@ export interface RpsBridge {
   onMcpCall?: (handler: (name: string, args: Record<string, unknown>) => Promise<McpToolResult>) => () => void;
   onMcpStatus?: (cb: (s: McpStatus) => void) => () => void;
   getState(): Promise<{ workspace: string | null; lastWorkspace: string | null; recent: string[] }>;
-  chooseWorkspace(): Promise<string | null>;
-  openWorkspace(dir: string): Promise<string>;
+  /** 选择工作目录：只选择并探测，确认后由 commitWorkspace 真正打开 */
+  chooseWorkspace(): Promise<WorkspacePick | null>;
+  /** 打开已有的工作目录（最近目录 / 启动时自动打开） */
+  openWorkspace(dir: string): Promise<WorkspacePick | null>;
+  /** 把目录设为工作目录；VRChat 照片目录需要 confirmed 为 true 或之前确认过 */
+  commitWorkspace(dir: string, confirmed: boolean): Promise<string>;
   forgetWorkspace(dir: string): Promise<string[]>;
   scan(): Promise<WorkspaceEntry[]>;
   importDialog(): Promise<WorkspaceEntry[]>;

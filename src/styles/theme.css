@@ -309,6 +309,33 @@ body,
   color: var(--fg);
 }
 
+/* VRChat 照片目录确认框：警告色调图标 + 弱化的目录路径 */
+.vrc-ws-dialog .vrc-ws-icon {
+  background: color-mix(in oklab, var(--warning-text) 14%, transparent);
+  color: var(--warning-text);
+}
+.vrc-ws-header {
+  align-items: flex-start;
+}
+.vrc-ws-path {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg-3);
+  word-break: break-all;
+}
+.vrc-ws-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fg-2);
+}
+.vrc-ws-hint {
+  color: var(--fg);
+}
+
 .rps-toasts {
   margin-bottom: 158px;
   font-size: 13px;

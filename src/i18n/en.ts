@@ -76,6 +76,13 @@ export const en = {
   'welcome.recent': 'Recent',
   'welcome.forget': 'Remove from list',
 
+  // ---------- VRChat workspace warning ----------
+  'vrcWs.title': 'VRChat Photo Folder',
+  'vrcWs.path': 'VRChat keeps its screenshots here: {path}',
+  'vrcWs.desc': "Using VRChat's photo folder as the workspace can delete, damage or irreversibly change your VRChat screenshots. Rom Photo Studio saves its .rps edit files in this folder, and deleting a photo here deletes the original from this folder.",
+  'vrcWs.hint': 'Choose a separate folder as the workspace and copy the photos you want to edit into it.',
+  'vrcWs.confirm': 'Use This Folder',
+
   // ---------- top bar ----------
   'top.workspaceTip': 'Workspace: {path}\nClick to switch workspace',
   'top.switch': 'Switch',

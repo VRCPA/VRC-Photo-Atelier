@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('rps', {
   getState: () => ipcRenderer.invoke('ws:getState'),
   chooseWorkspace: () => ipcRenderer.invoke('ws:choose'),
   openWorkspace: (dir) => ipcRenderer.invoke('ws:open', dir),
+  commitWorkspace: (dir, confirmed) => ipcRenderer.invoke('ws:commit', dir, confirmed),
   forgetWorkspace: (dir) => ipcRenderer.invoke('ws:forget', dir),
   scan: () => ipcRenderer.invoke('ws:scan'),
   importDialog: () => ipcRenderer.invoke('ws:importDialog'),

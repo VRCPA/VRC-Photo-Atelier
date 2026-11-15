@@ -2,6 +2,7 @@
 module.exports = {
   en: {
     chooseWs: 'Choose a workspace (photos and save files are kept here)',
+    vrcConfirm: 'Confirm the VRChat photo folder warning before using it as the workspace.',
     wsMissing: 'Workspace folder not found: {p}',
     noWs: 'No workspace selected',
     importTitle: 'Import photos into the workspace',
@@ -29,6 +30,7 @@ module.exports = {
   },
   zh: {
     chooseWs: '选择工作目录（照片与保存文件都将存放在这里）',
+    vrcConfirm: '请先确认 VRChat 照片目录的提示，再把它设为工作目录。',
     wsMissing: '工作目录不存在：{p}',
     noWs: '尚未选择工作目录',
     importTitle: '导入照片到工作目录',
@@ -55,6 +57,7 @@ module.exports = {
   },
   ja: {
     chooseWs: 'ワークスペースを選択（写真と保存ファイルはここに保存されます）',
+    vrcConfirm: 'VRChat の写真フォルダーの警告を確認してからワークスペースに設定してください。',
     wsMissing: 'ワークスペースのフォルダーが見つかりません：{p}',
     noWs: 'ワークスペースが選択されていません',
     importTitle: 'ワークスペースに写真を読み込む',

@@ -75,6 +75,13 @@ export const zh: Dict = {
   'welcome.recent': '最近使用',
   'welcome.forget': '从列表中移除',
 
+  // ---------- VRChat 照片目录提醒 ----------
+  'vrcWs.title': 'VRChat 照片目录',
+  'vrcWs.path': 'VRChat 的照片存放在这里：{path}',
+  'vrcWs.desc': '如果使用 VRChat 的照片目录作为工作目录，照片可能被误删、损坏，以及造成不可逆的损失：本软件会在这个文件夹里保存 .rps 修图记录，并可能在这里删除照片。',
+  'vrcWs.hint': '建议另选一个工作目录，把需要修图的照片复制进去。',
+  'vrcWs.confirm': '仍要继续',
+
   // ---------- top bar ----------
   'top.workspaceTip': '工作目录：{path}\n点击切换工作目录',
   'top.switch': '切换',

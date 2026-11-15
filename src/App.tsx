@@ -52,7 +52,9 @@ import {
 import { WebGLPhotoEngine } from './engine/WebGLEngine';
 import { decodeUserImageFile, loadPhotoSource } from './engine/imageLoader';
 import { buildSidecar, currentHistoryId, isPhotoDirty, photoFromEntry, rps, SIDECAR_EXT } from './workspace/workspace';
+import type { WorkspacePick } from './workspace/bridge';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './engine/geometry';
 import { computeAutoTone, computeVrcAuto, neutralWhiteBalance } from './engine/autoTone';
 import { getAiMask, getPeople, isAiCached } from './ai/segmentation';
@@ -164,6 +166,9 @@ export const App: React.FC = () => {
   const [wsBusy, setWsBusy] = useState(false);
   const [wsError, setWsError] = useState<string | null>(null);
   const [recentWs, setRecentWs] = useState<string[]>([]);
+  // VRChat 照片目录确认（HeroUI 对话框）：确认之前不会打开该目录
+  const [vrcAsk, setVrcAsk] = useState<{ dir: string; vrcDir: string } | null>(null);
+  const vrcAnswer = useRef<((ok: boolean) => void) | null>(null);
   const photosRef = useRef<PhotoItem[]>([]);
   photosRef.current = photos;
   const [presets, setPresets] = useState<PresetItem[]>(BUILTIN_PRESETS);
@@ -1013,15 +1018,32 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savePhotos]);
 
+  /** 打开 VRChat 照片目录前先让用户确认（确认返回 true） */
+  const askVrcFolder = useCallback((pick: WorkspacePick) => new Promise<boolean>((resolve) => {
+    vrcAnswer.current?.(false);
+    vrcAnswer.current = resolve;
+    setVrcAsk({ dir: pick.dir, vrcDir: pick.vrcDir ?? pick.dir });
+  }), []);
+
+  const answerVrcFolder = useCallback((ok: boolean) => {
+    setVrcAsk(null);
+    const resolve = vrcAnswer.current;
+    vrcAnswer.current = null;
+    resolve?.(ok);
+  }, []);
+
   const loadWorkspace = useCallback(
-    async (open: () => Promise<string | null>) => {
+    async (open: () => Promise<WorkspacePick | null>) => {
       if (!rps) return;
       if (!(await resolveUnsaved())) return;
       setWsBusy(true);
       setWsError(null);
       try {
-        const dir = await open();
-        if (!dir) return;
+        const pick = await open();
+        if (!pick) return;
+        // VRChat 的照片目录：先确认（HeroUI 对话框），确认之前不改动任何文件
+        if (pick.vrcDir && !pick.acknowledged && !(await askVrcFolder(pick))) return;
+        const dir = await rps.commitWorkspace(pick.dir, !!pick.vrcDir);
         const entries = await rps.scan();
         const list = entries.map((e) => photoFromEntry(e, dir));
         resetSelection();
@@ -1042,7 +1064,7 @@ export const App: React.FC = () => {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resolveUnsaved, showToast]
+    [resolveUnsaved, showToast, askVrcFolder]
   );
 
   // 启动：按设置自动打开上次的工作目录
@@ -1940,6 +1962,7 @@ export const App: React.FC = () => {
           onOpenSettings={() => setSettingsOpen(true)}
         />
         {settingsModal}
+        <VrcWorkspaceDialog ask={vrcAsk} onConfirm={() => answerVrcFolder(true)} onCancel={() => answerVrcFolder(false)} />
       </>
     );
   }
@@ -2568,6 +2591,7 @@ export const App: React.FC = () => {
         onExportPresetJson={handleExportPresetJson}
       />
       {settingsModal}
+      <VrcWorkspaceDialog ask={vrcAsk} onConfirm={() => answerVrcFolder(true)} onCancel={() => answerVrcFolder(false)} />
       <PhotoContextMenu
         target={ctxMenu}
         photo={ctxMenu ? photos.find((p) => p.id === ctxMenu.id) ?? null : null}

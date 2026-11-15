@@ -68,6 +68,7 @@ function loadConfig() {
     /* 首次启动 */
   }
   config.recent = (config.recent || []).filter((p) => typeof p === 'string');
+  config.vrcWarned = (Array.isArray(config.vrcWarned) ? config.vrcWarned : []).filter((p) => typeof p === 'string');
   if (!config.settings || typeof config.settings !== 'object') config.settings = null;
 }
 
@@ -192,6 +193,50 @@ function setWorkspace(dir) {
   saveConfig();
   for (const w of BrowserWindow.getAllWindows()) w.setTitle(`${APP_NAME} — ${abs}`);
   return abs;
+}
+
+/* ---------- VRChat 照片目录提醒 ---------- */
+
+/** VRChat 默认把截图存在 Pictures 目录下的 VRChat 文件夹里，这些照片由 VRChat 自己管理 */
+const VRC_DIR_RE = /^vrchat$/i;
+const pathKey = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+
+/**
+ * 与目录相关的 VRChat 照片目录；不是 VRChat 目录则返回 null。
+ *  - 目录自身名为 VRChat，或位于名为 VRChat 的文件夹内（如 Pictures/VRChat/2024-01）
+ *  - 目录下直接含有名为 VRChat 的文件夹（把 Pictures 这类上级目录当成工作目录时）
+ */
+function vrcPhotoDir(dir) {
+  if (typeof dir !== 'string' || !dir) return null;
+  const abs = path.resolve(dir);
+  if (!isDir(abs)) return null; // 不存在的目录交给 setWorkspace 报错
+  for (let cur = abs; ; cur = path.dirname(cur)) {
+    if (VRC_DIR_RE.test(path.basename(cur))) return cur;
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+  }
+  try {
+    for (const name of fs.readdirSync(abs)) {
+      if (!VRC_DIR_RE.test(name)) continue;
+      const child = path.join(abs, name);
+      if (isDir(child)) return child;
+    }
+  } catch {
+    /* 读不到目录内容时不提醒 */
+  }
+  return null;
+}
+
+/**
+ * 工作目录探测：vrcDir 是命中的 VRChat 照片目录，acknowledged 表示之前确认过。
+ * forceWarn：主动选择目录时每次都提醒；打开最近目录时不重复提醒已确认的目录。
+ */
+function workspacePick(dir, forceWarn) {
+  if (typeof dir !== 'string' || !dir) return null;
+  const abs = path.resolve(dir);
+  const vrcDir = vrcPhotoDir(abs);
+  const acked = Array.isArray(config.vrcWarned) ? config.vrcWarned : [];
+  return { dir: abs, vrcDir, acknowledged: !!vrcDir && !forceWarn && acked.includes(pathKey(abs)) };
 }
 
 /** 把相对路径解析为工作目录内的绝对路径；越界返回 null */
@@ -495,10 +540,27 @@ function registerIpc() {
     });
     if (r.canceled || !r.filePaths[0]) return null;
     fs.mkdirSync(r.filePaths[0], { recursive: true });
-    return setWorkspace(r.filePaths[0]);
+    // 只返回探测结果：页面用 HeroUI 对话框提醒，确认后再调用 ws:commit 打开目录
+    return workspacePick(r.filePaths[0], true);
   });
 
-  ipcMain.handle('ws:open', (_e, dir) => setWorkspace(dir));
+  ipcMain.handle('ws:open', (_e, dir) => workspacePick(dir, false));
+
+  /** 页面确认之后真正打开工作目录；VRChat 照片目录必须确认过才放行 */
+  ipcMain.handle('ws:commit', (_e, dir, confirmed) => {
+    const pick = workspacePick(dir, false);
+    if (!pick) return setWorkspace(dir);
+    if (pick.vrcDir) {
+      const key = pathKey(pick.dir);
+      const acked = Array.isArray(config.vrcWarned) ? config.vrcWarned : [];
+      if (confirmed !== true && !acked.includes(key)) throw new Error(tr('vrcConfirm'));
+      if (!acked.includes(key)) {
+        config.vrcWarned = [key, ...acked].slice(0, 20);
+        saveConfig();
+      }
+    }
+    return setWorkspace(pick.dir);
+  });
 
   ipcMain.handle('ws:forget', (_e, dir) => {
     config.recent = config.recent.filter((p) => p !== dir);
