@@ -12,7 +12,6 @@ import {
   FolderOpen,
   Grid,
   ImagePlus,
-  RefreshCw,
   Redo2,
   Save,
   Send,
@@ -23,8 +22,6 @@ import {
   ZoomIn,
   ZoomOut,
   Bot,
-  Check,
-  XCircle,
 } from 'lucide-react';
 import { Button, Tabs, toast } from '@heroui/react';
 import {
@@ -62,6 +59,7 @@ import { getAiMask, getPeople, isAiCached } from './ai/segmentation';
 import { LeftSidebar } from './components/LeftSidebar';
 import { RightDevelopDock } from './components/RightDevelopDock';
 import { Filmstrip } from './components/Filmstrip';
+import { LibraryView } from './components/LibraryView';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop, IconButton, Tip } from './components/ui';
@@ -2245,112 +2243,23 @@ export const App: React.FC = () => {
             />
           )}
           {moduleMode === 'library' ? (
-            <div className="library-grid-view">
-              <div className="library-header">
-                <div className="library-heading">
-                  <h2>
-                    {t('lib.title')}
-                    <span className="library-count">{t('lib.count', { count: photos.length })}</span>
-                    {dirtyCount > 0 && <span className="library-unsaved">{t('lib.unsaved', { count: dirtyCount })}</span>}
-                  </h2>
-                  <div className="library-sub">
-                    {workspace && (
-                      <span className="library-ws-path mono" title={workspace}>
-                        {workspace}
-                      </span>
-                    )}
-                    {photos.length > 0 && <span className="library-hint">{t('lib.dblHint')}</span>}
-                  </div>
-                </div>
-                <div className="library-actions">
-                  {rps && workspace && (
-                    <>
-                      <Tip tip={t('lib.refreshTip')}>
-                        <Button size="sm" variant="secondary" onPress={refreshWorkspace}>
-                          <RefreshCw size={14} /> {t('lib.refresh')}
-                        </Button>
-                      </Tip>
-                      <Button size="sm" variant="secondary" onPress={() => rps!.reveal()}>
-                        <FolderOpen size={14} /> {t('lib.openFolder')}
-                      </Button>
-                    </>
-                  )}
-                  <Button size="sm" variant="primary" onPress={handleImportClick}>
-                    <ImagePlus size={14} /> {t('top.import')}
-                  </Button>
-                </div>
-              </div>
-              {photos.length === 0 ? (
-                <div className="library-empty">
-                  <ImagePlus size={36} />
-                  <p>{rps ? t('lib.emptyDesktop') : t('lib.emptyWeb')}</p>
-                </div>
-              ) : (
-                <div className="library-cards-grid">
-                  {photos.map((p) => (
-                    <div
-                      key={p.id}
-                      className={`library-grid-card ${p.id === currentPhoto.id ? 'is-selected' : ''}`}
-                      onClick={() => setCurrentPhotoId(p.id)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        setCurrentPhotoId(p.id);
-                        setCtxMenu({ id: p.id, x: e.clientX, y: e.clientY });
-                      }}
-                      onDoubleClick={() => {
-                        setCurrentPhotoId(p.id);
-                        setModuleMode('develop');
-                      }}
-                    >
-                      <div className="library-card-img-wrap">
-                        <img src={p.thumbUrl ?? p.url} alt={p.name} loading="lazy" decoding="async" />
-                        <span className="library-card-format">{p.meta.format}</span>
-                        {isPhotoDirty(p) && (
-                          <span className="library-card-unsaved" title={t('lib.unsavedBadge')}>
-                            ●
-                          </span>
-                        )}
-                        {!isPhotoDirty(p) && p.history.length > 1 && (
-                          <span className="library-card-edited" title={t('lib.editedTip')}>
-                            {t('common.edited')}
-                          </span>
-                        )}
-                      </div>
-                      <div className="library-card-meta">
-                        <div className="library-card-title" title={p.relPath ?? p.name}>{p.relPath ?? p.name}</div>
-                        {p.vrc?.world && (
-                          <div className="library-card-world" title={p.vrc.world}>
-                            {p.vrc.world}
-                          </div>
-                        )}
-                        <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>
-                          {'★'.repeat(p.rating) || t('lib.unrated')}
-                          {p.flag === 'picked' && <Check size={11} className="library-card-flag is-picked" />}
-                          {p.flag === 'rejected' && <XCircle size={11} className="library-card-flag is-rejected" />}
-                        </div>
-                        {!!(p.tags ?? []).length && (
-                          <div className="library-card-tags">
-                            {(p.tags ?? []).map((id) => {
-                              const tag = settings.tags.find((x) => x.id === id);
-                              return tag ? (
-                                <span
-                                  key={id}
-                                  className="library-card-tag"
-                                  style={{ ['--tag' as string]: tag.color } as React.CSSProperties}
-                                  title={tag.name}
-                                >
-                                  {tag.name}
-                                </span>
-                              ) : null;
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <LibraryView
+              photos={photos}
+              currentPhotoId={currentPhoto?.id ?? null}
+              tags={settings.tags}
+              workspace={workspace}
+              dirtyCount={dirtyCount}
+              libraryMode={settings.libraryMode}
+              onSelectPhoto={setCurrentPhotoId}
+              onOpenPhoto={(id) => {
+                setCurrentPhotoId(id);
+                setModuleMode('develop');
+              }}
+              onContextMenuPhoto={(id, x, y) => setCtxMenu({ id, x, y })}
+              onRefresh={refreshWorkspace}
+              onRevealWorkspace={() => rps?.reveal()}
+              onImport={handleImportClick}
+            />
           ) : !hasPhoto ? (
             <div className="library-empty">
               <ImagePlus size={36} />

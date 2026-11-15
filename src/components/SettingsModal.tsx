@@ -6,6 +6,7 @@ import { McpSettingsPanel } from './McpSettingsPanel';
 import {
   AUTO_SAVE_INTERVALS,
   HISTORY_LIMITS,
+  LibraryMode,
   Locale,
   ThemeMode,
   TAG_COLORS,
@@ -196,6 +197,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     onChange={(ambientBackground) => updateSettings({ ambientBackground })}
                   />
                 </SettingRow>
+                </div>
+                <h4 className="settings-group-title">{t('settings.groupMode')}</h4>
+                <div className="settings-group">
+                  <SettingRow label={t('settings.libraryMode')} description={t('settings.libraryModeDesc')}>
+                    <Segmented<LibraryMode>
+                      ariaLabel={t('settings.libraryMode')}
+                      value={s.libraryMode}
+                      onChange={(libraryMode) => updateSettings({ libraryMode })}
+                      fullWidth={false}
+                      options={[
+                        { id: 'vrchat', label: t('settings.modeVrc') },
+                        { id: 'standard', label: t('settings.modeStandard') },
+                      ]}
+                    />
+                  </SettingRow>
                 </div>
                 <h4 className="settings-group-title">{t('top.develop')}</h4>
                 <div className="settings-group">

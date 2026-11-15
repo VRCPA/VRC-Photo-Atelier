@@ -32,6 +32,7 @@ export const MCP_DEFAULT_PORT = 39517;
 
 export type Locale = 'en' | 'zh' | 'ja';
 export type ThemeMode = 'dark' | 'light' | 'system';
+export type LibraryMode = 'standard' | 'vrchat';
 export type ExportFormat = 'jpeg' | 'png' | 'webp';
 export type WatermarkPos = 'bottom-right' | 'bottom-center' | 'bottom-left';
 
@@ -74,6 +75,8 @@ export interface AppSettings {
   historyLimit: number;
   /** “自动”按钮的风格 */
   autoStyle: 'vrchat' | 'standard';
+  /** 图库显示模式：常规模式 / VRChat 文件夹模式 */
+  libraryMode: LibraryMode;
   /** 画布右上角的 VRChat 信息卡是否收起 */
   vrcInfoCollapsed: boolean;
   /** 自定义标签（照片里只存 id） */
@@ -119,6 +122,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   saveOnSwitch: false,
   historyLimit: 60,
   autoStyle: 'vrchat',
+  libraryMode: 'standard',
     vrcInfoCollapsed: false,
     tags: [],
     mcp: { enabled: false, port: MCP_DEFAULT_PORT, consentVersion: 0, consentAt: null },
@@ -186,6 +190,7 @@ export function sanitizeSettings(input: any): AppSettings {
     historyLimit: num(s.historyLimit, 1, 500, DEFAULT_SETTINGS.historyLimit),
     vrcInfoCollapsed: bool(s.vrcInfoCollapsed, false),
     autoStyle: pick(s.autoStyle, ['vrchat', 'standard'] as const, 'vrchat'),
+    libraryMode: pick(s.libraryMode, ['standard', 'vrchat'] as const, DEFAULT_SETTINGS.libraryMode),
     tags: sanitizeTags(s.tags),
     mcp: sanitizeMcp(s.mcp),
     shadowban: {
