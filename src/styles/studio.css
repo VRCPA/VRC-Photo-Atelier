@@ -106,9 +106,14 @@
   padding: 0 6px;
   margin-left: -6px;
   font-size: 11.5px;
-  gap: 4px;
+  gap: 5px;
   color: var(--fg-3);
   max-width: 260px;
+}
+.ws-switch-btn.button--sm svg {
+  width: 12.5px;
+  height: 12.5px;
+  margin-inline: 0;
 }
 .ws-name {
   overflow: hidden;
@@ -236,8 +241,70 @@
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-card);
 }
+.left-panel,
 .right-panel {
   overflow: hidden;
+}
+
+.left-panel > .panel-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 42px;
+  overflow: hidden;
+}
+.left-panel > .left-sec-presets,
+.left-panel > .left-sec-history {
+  flex: 0.0001 0 42px;
+  max-height: 43px;
+  transition:
+    flex-grow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    min-height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.left-panel > .left-sec-presets.is-open {
+  flex: 5 1 42px;
+  min-height: 180px;
+  max-height: 1000px;
+}
+.left-panel > .left-sec-history.is-open {
+  flex: 3 1 42px;
+  min-height: 120px;
+  max-height: 1000px;
+}
+.left-panel > .left-sec-snapshots {
+  flex: 0 0 auto;
+  max-height: 43px;
+  transition: max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.left-panel > .left-sec-snapshots.is-open {
+  flex: 0 1 auto;
+  max-height: 24%;
+}
+.left-panel > :is(.left-sec-presets, .left-sec-history) > .panel-section-collapse {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.left-panel > .left-sec-snapshots > .panel-section-collapse {
+  min-height: 0;
+}
+.left-panel > .left-sec-snapshots > .panel-section-collapse > .left-sec-body {
+  max-height: 180px;
+}
+.left-panel .left-sec-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.left-panel > .left-sec-history > .panel-section-collapse > .left-sec-history-body {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.left-panel > .left-sec-history.is-open > .panel-section-collapse > .left-sec-history-body {
+  padding-bottom: 10px;
 }
 
 .dock-scroll {
@@ -259,6 +326,7 @@
 }
 
 .panel-section-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -333,15 +401,51 @@
   cursor: pointer;
 }
 .panel-chevron {
-  transition: transform 0.18s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .panel-section.is-open > .panel-section-header .panel-chevron,
 .panel-chevron.is-open {
   transform: rotate(90deg);
 }
 
-.panel-section-body {
-  padding: 0 16px 14px;
+.panel-section-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+.panel-section.is-open > .panel-section-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.panel-section-collapse > .panel-section-body {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 16px 0;
+  transform: translateY(-4px);
+  transition:
+    padding-bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.panel-section.is-open > .panel-section-collapse > .panel-section-body {
+  padding-bottom: 14px;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-chevron,
+  .panel-section-collapse,
+  .panel-section-collapse > .panel-section-body,
+  .left-panel > .left-sec-presets,
+  .left-panel > .left-sec-history,
+  .left-panel > .left-sec-snapshots {
+    transition: none;
+  }
 }
 
 .panel-subtitle {
@@ -817,10 +921,11 @@ input[type="range"].pro-range-input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  max-height: 320px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   margin: 0 -8px;
-  padding: 0 8px;
+  padding: 2px 6px 2px 8px;
 }
 .preset-card {
   display: flex;
@@ -868,7 +973,11 @@ input[type="range"].pro-range-input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   margin: 0 -8px;
+  padding: 2px 6px 2px 8px;
 }
 .list-row {
   display: flex;
@@ -897,12 +1006,13 @@ input[type="range"].pro-range-input:focus-visible {
 }
 
 .history-scroll {
-  max-height: 260px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 0 8px 10px;
+  padding: 2px 2px 2px 0;
 }
 .history-item {
   display: flex;
@@ -2294,7 +2404,7 @@ input[type="range"].pro-range-input:focus-visible {
   flex: none;
 }
 .brand-titles {
-  overflow: hidden;
+  overflow: visible;
 }
 .brand-main {
   overflow: hidden;

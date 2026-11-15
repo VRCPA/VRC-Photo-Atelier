@@ -151,9 +151,10 @@ export const PanelSection: React.FC<{
   resetLabel?: string;
   action?: React.ReactNode;
   children?: React.ReactNode;
+  className?: string;
   bodyClassName?: string;
-}> = ({ title, icon, badge, open = true, onToggle, onReset, resetLabel, action, children, bodyClassName = '' }) => (
-  <section className={`panel-section ${open ? 'is-open' : ''}`}>
+}> = ({ title, icon, badge, open = true, onToggle, onReset, resetLabel, action, children, className = '', bodyClassName = '' }) => (
+  <section className={`panel-section ${open ? 'is-open' : ''} ${className}`.trim()}>
     <header className="panel-section-header">
       {onToggle ? (
         <button type="button" className="panel-section-toggle" aria-expanded={open} onClick={onToggle}>
@@ -180,7 +181,11 @@ export const PanelSection: React.FC<{
         )}
       </div>
     </header>
-    {open && children && <div className={`panel-section-body ${bodyClassName}`}>{children}</div>}
+    {children && (
+      <div className="panel-section-collapse" inert={!open ? true : undefined} aria-hidden={!open}>
+        <div className={`panel-section-body ${bodyClassName}`.trim()}>{children}</div>
+      </div>
+    )}
   </section>
 );
 

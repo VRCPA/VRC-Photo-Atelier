@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, Input } from '@heroui/react';
+import { Button, Input, ScrollShadow } from '@heroui/react';
 import { BookmarkPlus, Clock, History, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { HistoryEntry, PresetItem, SnapshotItem } from '../types/editor';
 import { presetDesc, presetName } from '../constants/defaults';
@@ -77,6 +77,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         icon={<Sparkles size={14} className="accent-icon" />}
         open={open.presets}
         onToggle={() => toggle('presets')}
+        className="left-sec-presets"
+        bodyClassName="left-sec-body"
         action={
           <IconButton
             icon={<Plus size={14} />}
@@ -133,7 +135,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           ))}
         </div>
 
-        <div className="preset-list">
+        <ScrollShadow size={28} className="preset-list">
           {visiblePresets.map((preset) => (
             <button
               key={preset.id}
@@ -147,7 +149,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               <span className="preset-desc">{preset.category === 'custom' ? t('preset.userDesc') : presetDesc(preset)}</span>
             </button>
           ))}
-        </div>
+        </ScrollShadow>
       </PanelSection>
 
       <PanelSection
@@ -156,12 +158,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         badge={snapshots.length > 0 && <span className="count-pill">{snapshots.length}</span>}
         open={open.snapshots}
         onToggle={() => toggle('snapshots')}
+        className="left-sec-snapshots"
+        bodyClassName="left-sec-body"
         action={<IconButton icon={<Plus size={14} />} label={t('left.newSnapshotTip')} onPress={onCreateSnapshot} />}
       >
         {snapshots.length === 0 ? (
           <div className="empty-hint">{t('left.noSnapshots')}</div>
         ) : (
-          <div className="snapshot-list">
+          <ScrollShadow size={24} className="snapshot-list">
             {snapshots.map((snap) => (
               <div key={snap.id} className="list-row snapshot-row">
                 <button type="button" className="list-row-main" onClick={() => onApplySnapshot(snap)}>
@@ -175,7 +179,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 />
               </div>
             ))}
-          </div>
+          </ScrollShadow>
         )}
       </PanelSection>
 
@@ -187,28 +191,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         onToggle={() => toggle('history')}
         onReset={onResetAll}
         resetLabel={t('left.resetTip')}
-        bodyClassName="history-scroll"
+        className="left-sec-history"
+        bodyClassName="left-sec-body left-sec-history-body"
       >
-        {[...history].reverse().map((entry, revIdx) => {
-          const realIdx = history.length - 1 - revIdx;
-          const isCurrent = realIdx === historyIndex;
-          return (
-            <button
-              key={entry.id}
-              type="button"
-              aria-current={isCurrent ? 'step' : undefined}
-              className={`history-item ${isCurrent ? 'is-current' : ''} ${realIdx > historyIndex ? 'is-future' : ''}`}
-              onClick={() => onJumpHistory(realIdx)}
-            >
-              <span className="history-label">{entry.label}</span>
-              {entry.timestamp && (
-                <span className="history-time">
-                  <Clock size={10} /> {entry.timestamp}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        <ScrollShadow size={28} className="history-scroll">
+          {[...history].reverse().map((entry, revIdx) => {
+            const realIdx = history.length - 1 - revIdx;
+            const isCurrent = realIdx === historyIndex;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                aria-current={isCurrent ? 'step' : undefined}
+                className={`history-item ${isCurrent ? 'is-current' : ''} ${realIdx > historyIndex ? 'is-future' : ''}`}
+                onClick={() => onJumpHistory(realIdx)}
+              >
+                <span className="history-label">{entry.label}</span>
+                {entry.timestamp && (
+                  <span className="history-time">
+                    <Clock size={10} /> {entry.timestamp}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </ScrollShadow>
       </PanelSection>
     </aside>
   );
