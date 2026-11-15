@@ -1730,6 +1730,8 @@ input[type="range"].pro-range-input:focus-visible {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 22px 16px;
 }
+.virtual-library-grid .library-folder-card { width: 100%; }
+.virtual-library-grid .library-card-meta { max-height: 100px; overflow-y: auto; }
 .library-grid-card {
   cursor: pointer;
   border-radius: 14px;

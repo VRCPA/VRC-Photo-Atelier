@@ -1,3 +1,4 @@
+import { VirtualGrid } from './VirtualGrid';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownWideNarrow,
@@ -819,8 +820,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </Button>
         </div>
       ) : libraryMode === 'vrchat' && !isInsideFolder ? (
-        <div className="library-folders-grid">
-          {currentFolderCards.map((folder) => (
+        <VirtualGrid items={currentFolderCards} minWidth={220} imageRatio={4 / 3} renderItem={(folder) => (
             <button
               key={folder.key}
               type="button"
@@ -843,10 +843,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <div className="library-folder-sub">{folder.subtitle}</div>
               </div>
             </button>
-          ))}
-        </div>
+          )} />
       ) : (
-        <div className="library-cards-grid">{displayedPhotos.map(renderPhotoCard)}</div>
+        <VirtualGrid items={displayedPhotos} renderItem={renderPhotoCard} />
       )}
     </div>
   );

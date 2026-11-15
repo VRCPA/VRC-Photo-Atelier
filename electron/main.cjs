@@ -322,6 +322,7 @@ async function scanWorkspace() {
     }
     items.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
     for (const it of items) {
+      if (out.length >= 10000) break;
       if (it.name.startsWith('.')) continue;
       const abs = path.join(dir, it.name);
       if (it.isDirectory()) {
@@ -381,60 +382,7 @@ async function importPaths(paths) {
 
 /* ------------------------------ 缩略图 ------------------------------ */
 
-const thumbCache = new Map();
-
-function extractLargestJpeg(buf) {
-  let best = null;
-  for (let i = 0; i < buf.length - 4; i++) {
-    if (buf[i] !== 0xff || buf[i + 1] !== 0xd8 || buf[i + 2] !== 0xff) continue;
-    const m = buf[i + 3];
-    if (![0xe0, 0xe1, 0xdb, 0xc0, 0xfe].includes(m)) continue;
-    let end = -1;
-    const max = Math.min(buf.length - 1, i + 30 * 1024 * 1024);
-    for (let j = i + 4; j < max; j++) {
-      if (buf[j] === 0xff && buf[j + 1] === 0xd9) {
-        end = j + 2;
-        if (end - i > 150 * 1024) break;
-      }
-    }
-    if (end > 0 && (!best || end - i > best[1] - best[0])) best = [i, end];
-    i = end > 0 ? end : i + 4096;
-  }
-  return best ? buf.subarray(best[0], best[1]) : null;
-}
-
-async function makeThumb(abs, size) {
-  const st = await fs.promises.stat(abs);
-  const key = `${abs}|${st.mtimeMs}|${size}`;
-  const hit = thumbCache.get(key);
-  if (hit) return hit;
-  let img = null;
-  try {
-    img = await nativeImage.createThumbnailFromPath(abs, { width: size, height: size });
-  } catch {
-    img = null;
-  }
-  if (!img || img.isEmpty()) {
-    const ext = path.extname(abs).toLowerCase();
-    let full = null;
-    if (RAW_EXTS.has(ext)) {
-      const jpg = extractLargestJpeg(await fs.promises.readFile(abs));
-      if (jpg) full = nativeImage.createFromBuffer(Buffer.from(jpg));
-    } else {
-      full = nativeImage.createFromPath(abs);
-    }
-    if (full && !full.isEmpty()) {
-      const s = full.getSize();
-      const k = Math.min(1, size / Math.max(s.width, s.height));
-      img = full.resize({ width: Math.max(1, Math.round(s.width * k)), quality: 'good' });
-    }
-  }
-  if (!img || img.isEmpty()) return null;
-  const data = img.toJPEG(85);
-  thumbCache.set(key, data);
-  if (thumbCache.size > 600) thumbCache.delete(thumbCache.keys().next().value);
-  return data;
-}
+const thumbnails = require('./thumbnails.cjs').createThumbnailService();
 
 /* ------------------------------ 协议 ------------------------------ */
 
@@ -496,7 +444,7 @@ function registerProtocols() {
     try {
       if (url.host === 'thumb') {
         const size = Math.max(64, Math.min(1024, Number(url.searchParams.get('s')) || 360));
-        const data = await makeThumb(abs, size);
+        const data = await thumbnails.get(abs, size, request.signal);
         if (!data) return new Response('No thumbnail', { status: 415, headers: CROSS });
         return new Response(data, { headers: { 'Content-Type': 'image/jpeg', ...CROSS } });
       }
@@ -882,6 +830,7 @@ function createWindow() {
   mcpWin = win;
   win.on('closed', () => {
     if (mcpWin === win) mcpWin = null;
+    thumbnails.dispose();
   });
   win.once('ready-to-show', () => {
     win.maximize();

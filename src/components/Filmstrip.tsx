@@ -67,6 +67,27 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
     if (tagFilter !== 'all' && !(p.tags ?? []).includes(tagFilter)) return false;
     return true;
   });
+  const stripRef = React.useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = React.useState({ left: 0, width: 1000 });
+  React.useLayoutEffect(() => {
+    const el = stripRef.current!;
+    const update = () => setViewport({ left: el.scrollLeft, width: el.clientWidth });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    el.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => { observer.disconnect(); el.removeEventListener('scroll', update); };
+  }, []);
+  React.useEffect(() => {
+    const el = stripRef.current;
+    const index = filteredPhotos.findIndex(p => p.id === currentPhotoId);
+    if (!el || index < 0) return;
+    const left = index * 122;
+    if (left < el.scrollLeft) el.scrollLeft = left;
+    else if (left + 112 > el.scrollLeft + el.clientWidth) el.scrollLeft = left + 112 - el.clientWidth;
+  }, [currentPhotoId, minRatingFilter, flagFilter, colorFilter, tagFilter]);
+  const start = Math.min(Math.max(0, filteredPhotos.length - 1), Math.max(0, Math.floor(viewport.left / 122) - 2));
+  const end = Math.min(filteredPhotos.length, start + Math.ceil(viewport.width / 122) + 5);
   const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
   const [tagMenuAt, setTagMenuAt] = React.useState<{ left: number; bottom: number } | null>(null);
   const tagBtnRef = React.useRef<HTMLButtonElement>(null);
@@ -235,14 +256,17 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
         </div>
       </div>
 
-      <div className="filmstrip-scroll">
-        {filteredPhotos.map((photo, idx) => {
+      <div className="filmstrip-scroll" ref={stripRef}>
+        <div style={{ position: 'relative', flexShrink: 0, width: Math.max(0, filteredPhotos.length * 122 - 10), height: 110 }}>
+        {filteredPhotos.slice(start, end).map((photo, offset) => {
+          const idx = start + offset;
           const isCurrent = photo.id === currentPhotoId;
           const labelMeta = COLOR_LABELS.find((c) => c.key === photo.colorLabel);
           const dirty = isPhotoDirty(photo);
           return (
             <div
               key={photo.id}
+              style={{ position: 'absolute', left: idx * 122, top: 0 }}
               className={`film-card ${isCurrent ? 'is-current' : ''} ${photo.flag === 'rejected' ? 'is-rejected' : ''}`}
               onClick={() => onSelectPhoto(photo.id)}
               onContextMenu={(e) => onContextMenu(e, photo.id)}
@@ -309,6 +333,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
             </div>
           );
         })}
+        </div>
       </div>
     </footer>
   );
