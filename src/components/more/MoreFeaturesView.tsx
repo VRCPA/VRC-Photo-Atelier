@@ -3,6 +3,8 @@ import { Tabs } from '@heroui/react';
 import { Columns3, IdCard } from 'lucide-react';
 import { useT } from '../../i18n';
 import type { PhotoItem } from '../../types/editor';
+import { ComicEditor } from '../comic/ComicEditor';
+import { PersonalCardPanel } from './PersonalCardPanel';
 
 export interface MoreFeaturesViewProps { photos: PhotoItem[]; active: boolean }
 
@@ -12,7 +14,7 @@ function initialFeature(): Feature {
 }
 
 /** Persistent feature shell; individual editors keep their own state when inactive. */
-export function MoreFeaturesView({ active }: MoreFeaturesViewProps) {
+export function MoreFeaturesView({ photos, active }: MoreFeaturesViewProps) {
   const t = useT();
   const [feature, setFeature] = useState<Feature>(initialFeature);
   return <section className="more-root" hidden={!active} aria-label={t('more.title')}>
@@ -29,10 +31,10 @@ export function MoreFeaturesView({ active }: MoreFeaturesViewProps) {
       </nav>
       <div className="more-content">
         <Tabs.Panel id="comic" shouldForceMount className="more-feature-panel">
-          <div className="more-empty"><Columns3 size={36} aria-hidden /><h2>{t('more.nav.comic')}</h2><p>{t('more.empty.comic')}</p></div>
+          <ComicEditor photos={photos} active={active && feature === 'comic'} />
         </Tabs.Panel>
         <Tabs.Panel id="card" shouldForceMount className="more-feature-panel">
-          <div className="more-empty"><IdCard size={36} aria-hidden /><h2>{t('card.title')}</h2><p>{t('more.empty.card')}</p></div>
+          <PersonalCardPanel photos={photos} active={active && feature === 'card'} />
         </Tabs.Panel>
       </div>
     </Tabs>

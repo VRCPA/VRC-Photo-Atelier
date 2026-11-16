@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { PersonalCardModal } from '../src/components/PersonalCardModal';
+import { PersonalCardPanel } from '../src/components/more/PersonalCardPanel';
 import { updateSettings } from '../src/settings/settings';
 import '../src/styles/app.css';
 import type { PhotoItem } from '../src/types/editor';
@@ -13,4 +13,4 @@ ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1200, 800);
 ctx.fillStyle = '#ffffff55'; ctx.beginPath(); ctx.arc(820, 260, 130, 0, Math.PI * 2); ctx.fill();
 ctx.fillStyle = '#283b6c'; ctx.beginPath(); ctx.moveTo(0, 650); ctx.lineTo(380, 340); ctx.lineTo(770, 800); ctx.lineTo(0, 800); ctx.fill();
 const photos = [{ id: 'sample', name: 'Original landscape · demo', url: sample.toDataURL() } as PhotoItem];
-createRoot(document.getElementById('root')!).render(<PersonalCardModal open onClose={() => {}} photos={photos} />);
+createRoot(document.getElementById('root')!).render(<div style={{ height: '100vh' }}><PersonalCardPanel photos={photos} active /></div>);
