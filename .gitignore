@@ -64,3 +64,4 @@ $RECYCLE.BIN/
 tmp/
 *.tmp
 *.bak
+task/

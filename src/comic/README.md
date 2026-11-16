@@ -1,0 +1,150 @@
+# Comic engine integration
+
+`types.ts` preserves the TODO-05 contract. All positions, image offsets, strokes,
+and font sizes are in design page pixels. CSS pixels and device pixels are view concerns.
+
+## Geometry (TODO-06 / TODO-08 / TODO-09)
+
+- `computePanels(page, layout)` returns a `Map<string, Vec2[]>`. Positive-winding convex
+  polygons are inset by half the gutter on every edge, including the page boundary.
+  Excessive gutters are reduced per panel instead of removing the panel.
+- `panelBounds(poly)` returns `{ x, y, width, height }`.
+- `coverTransform(image, bounds)` returns `{ center, scale, rotation, flipX, width, height }`.
+  `width` and `height` are the final image drawing dimensions. `scale` is the final
+  source-pixel multiplier, including cover and the user's zoom. Rotation-aware cover
+  at user `scale = 1` covers all four corners of the panel bounding rectangle.
+- Assign `image.offset = clampImageOffset(image, poly)` after translating, rotating,
+  resizing, or changing the panel. The function also accepts a bounds rectangle.
+  It returns an offset; it does not mutate the input image. Mirroring is around the image center.
+- `findSplitHandles(page, layout)` returns `{ path, start, end, dir, ratio, tilt }[]`.
+  Paths contain child indices (`[]` is the root; `[1, 0]` is the second child's first child).
+  Handles use the same effective split geometry as panel generation, before gutter insets.
+- `splitPanel`, `removePanel`, and `setSplitParams` return new trees. Splitting keeps the
+  original ID in child 0 and allocates a collision-free ID in child 1. Removing promotes
+  the sibling subtree; removing the sole remaining panel is a no-op. The caller must
+  reconcile `project.panels` with the new tree (create empty panels / remove orphan records).
+
+For a horizontal split, `ratio` locates the line midpoint in the current polygon's
+bounding height. Its endpoint height difference is `tilt * bounds.height`.
+For a vertical split, the midpoint uses bounding width and the endpoint horizontal
+difference is `tilt * bounds.width`. Input ratios and tilts are clamped; invalid
+skinny splits progressively reduce tilt. Development builds warn when geometry
+needs adjustment. Duplicate panel IDs and excessive layout depth are rejected.
+
+## Rendering (TODO-06 / TODO-07 / TODO-09)
+
+`renderComic(ctx, project, { scale, images, selection?, showGuides? })` is the only
+page renderer. The images map is keyed by `PanelImage.src`, not by panel ID.
+`selection` is `{ panelId?: string | null, color?: string }`; the UI can pass its
+resolved accent color. `showGuides` and selection default off. Do not pass them to exports.
+
+Use `resizeComicPreview(canvas, cssWidth, cssHeight, pageWidth, devicePixelRatio)`
+and pass its return value as the renderer's scale. Fit the CSS dimensions to the
+page's aspect ratio. `exportComicPng(project, images, scale)` uses the same renderer,
+clamps each side to 16384 and total area to 64 Mi pixels, and returns a PNG `Blob`.
+`comicExportSize` exposes the effective dimensions and scale for export dialogs.
+
+The text module is now the default renderer. A shared override can still be installed using:
+
+```ts
+const unregister = registerComicTextDrawer((ctx, item) => drawTextItem(ctx, item, options));
+// On disposal: unregister();
+```
+
+A preview can alternatively supply `opts.drawTextItem`. Export uses the registered
+override or the default `text/draw.ts` and awaits system fonts before drawing.
+`ComicSfx.jitter?: number` is a backwards-compatible extension for deterministic
+letter offsets; omitted values behave as zero.
+
+`loadComicImages(project, photos)` resolves originals and uploads, returning
+`{ images, missingSources }`. It checks library IDs against the current `photos`
+before using a URL. Missing references get a hatched placeholder, including during
+export. RAW follows the existing `loadPhotoSource` embedded JPEG extraction path:
+this is the camera preview, not full sensor demosaicing. RAW without a usable embedded
+preview is marked missing. Standard originals do not fall back to low-res thumbnails.
+Temporary upload object URLs are revoked after decoding.
+
+## Storage and history (TODO-06 / TODO-09)
+
+- `saveComicImage(blob)` accepts PNG/JPEG/WebP and returns a stable `comic-blob:…` key.
+  Assign this key to `PanelImage.src`; never store a temporary `blob:` URL in a project.
+  `loadComicImage(key)` returns the stored `Blob`, or null.
+- `saveComicProject(project)` writes a detached snapshot and the active project pointer
+  atomically. All writes share a recovering serial queue. Explicit saves supersede any
+  older autosave still waiting on its timer.
+- `scheduleComicSave(project, delay = 300)` coalesces snapshots per project in windows
+  of at least 300ms, including during continuous pointer drags. Await or catch its returned
+  promise to surface quota/write errors. `flushComicSaves()` commits pending autosaves;
+  call it when deactivating the feature and before a controlled close.
+- `loadComicProject(id?)` restores the given or last active document; null means no project.
+  `listComicProjects()` returns newest-first documents. `migrateComicProject(unknown)`
+  validates v1 and rejects unknown future versions.
+- `resolveProjectPhotos(project, photos)` returns a detached document with refreshed
+  library URLs and a `missingSources` set. Missing images remain recorded for relinking.
+- `createHistory(initial)`, `push(history, project)`, `undo(history)`, `redo(history)`,
+  `canUndo(history)`, `canRedo(history)`, and `current(history)` use immutable cursor
+  state and detached working copies. Capacity is 100 snapshots including the current
+  state. Commit a completed drag at pointerup; do not push every pointermove.
+
+## Verification
+
+Run `npx electron scripts/test-comic.cjs` from the repository root. The runner creates
+an isolated profile and local Vite server, tests geometry/rendering/storage/history,
+then tests App module integration and writes the required TODO-02 screenshots.
+Use `--engine-only` to skip App checks. The 14 delivered `COMIC_TEMPLATES` are
+automatically included in the geometry tests.
+
+## Canvas and text integration for TODO-09
+
+`ComicCanvas` takes `{ project, photos, active?, onChange, onCommit, selection?,
+onSelectionChange?, onViewChange?, onRendered?, ref? }`. It has no toolbar or inspector.
+`onChange(next)` applies transient drag state. `onCommit(next)` receives exactly the
+completed document to pass to `push(history, next)`. Keep parent history separate
+from live drag state. Selection is `null | { kind: 'panel' | 'text', id: string }`.
+The component works with internal selection when the controlled prop is omitted.
+
+Its ref exposes `fit()`, `actualSize()`, `zoomAt(clientPoint, factor)`,
+`screenToPage(clientPoint)`, `pageToScreen(pagePoint)`, `getView()`, and `finishEditing()`.
+Mapping points use viewport/client coordinates, while view `pan` uses local CSS pixels.
+`getView().scale` is CSS pixels per page pixel; `zoom` is relative to fit. 100% means
+one page pixel per CSS pixel. A new document ID resets the view to fit; deactivating
+the same document retains view and selection. Pass active=false when the containing
+feature panel is hidden so observers, painting, and canvas drop listeners pause.
+
+Pointer behavior: click selects; drag translates; Shift-drag rotates; Alt-drag swaps
+images. Wheel/pinch zoom the selected image around the pointer; physical Control/Meta
+plus wheel zooms the view. Space-drag pans. Arrow keys nudge, Shift increases the step,
+Delete clears, and Escape deselects. Input/textarea shortcuts stay local to text editing.
+The parent editor owns undo/redo. The canvas flushes wheel edits before bubbling those
+keys; use functional history updates and call `finishEditing()` before toolbar undo.
+
+The task contained two meanings for double-click on an existing photo. The interaction
+distinguishes them: double-click an unselected panel to replace its photo; double-click
+an already-selected photo to reset cover. Shift-double-click always replaces. The
+selected panel also exposes explicit replace/reset buttons. Double-click text edits
+in place; blur or Ctrl/Meta+Enter commits, Escape cancels.
+
+`PanelPicker` takes `{ open, photos, onClose, onSelect }`, and returns a complete
+`PanelImage`. Selection closes immediately after decoding. Uploads use IndexedDB
+stable keys. More than 500 photos uses `VirtualGrid`. Drag payload type is exported as
+`COMIC_PHOTO_DRAG`; its value is a current library photo ID. Canvas drop handling also
+routes recognized payloads crossing the picker's modal portal. RAW uses the existing
+embedded JPEG path. Preview downsampling is independent of full-resolution export;
+use `loadComicImages(project, photos)` for the latter.
+
+`drawTextItem(ctx, item, options?)` returns `{ overflow }`. Bubble outlines use local
+coordinates and stored tails use page coordinates. Fonts load with `loadComicFonts`.
+`hitTestTextItem` and `textItemBounds` include transforms; text must be hit-tested in
+reverse drawing order before panels. `TextTransformLayer` emits live/committed text
+items with fixed-screen handles and uses the existing overlay rotation helper.
+Preset factories are in `text/presets.ts` and all labels exist in three languages.
+
+Templates expose `getTemplate`, `createComicProject`, and `renderTemplateThumb`.
+IDs `p1`, `p2`, etc. follow reading order; child 0/1 and record insertion order follow
+geometric left/right or top/bottom. Sort numeric panel IDs when sequentially reassigning
+photos by reading order.
+
+Run `npx electron scripts/test-comic-features.cjs` for native mouse gestures, font/layout
+tests, picker performance, and screenshots for TODO-03/06/07/08. The React harness is
+test-only; the production editor toolbar/inspector belongs to TODO-09. Feature shell
+card/editor content remains the specified placeholder until TODO-04/TODO-09 is integrated.

@@ -1,5 +1,5 @@
 import { useModels, maskAvailable, modelInstalled } from './ai/optionalModels';
-import { PersonalCardModal } from './components/PersonalCardModal';
+import { MoreFeaturesView } from './components/more/MoreFeaturesView';
 import { loadOverlayAssets } from './engine/overlays';
 import { OverlayHandles } from './components/OverlayHandles';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import {
   Folder,
   FolderOpen,
   Grid,
+  LayoutGrid,
   ImagePlus,
   Redo2,
   Save,
@@ -34,6 +35,7 @@ import {
   MaskComponent,
   MaskLayer,
   MaskSettingsClip,
+  ModuleMode,
   PhotoItem,
   PresetItem,
   SnapshotItem,
@@ -56,8 +58,8 @@ import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './engine/geometry';
 import { computeAutoTone, computeVrcAuto, neutralWhiteBalance } from './engine/autoTone';
 import { getAiMask, getPeople, isAiCached } from './ai/segmentation';
-import { LeftSidebar } from './components/LeftSidebar';
-import { RightDevelopDock } from './components/RightDevelopDock';
+import { LeftSidebar, DEFAULT_LEFT_SECTIONS } from './components/LeftSidebar';
+import { RightDevelopDock, DEFAULT_RIGHT_SECTIONS } from './components/RightDevelopDock';
 import { Filmstrip } from './components/Filmstrip';
 import { LibraryView } from './components/LibraryView';
 import { ExportModal } from './components/ExportModal';
@@ -156,10 +158,9 @@ export const App: React.FC = () => {
   const settings = useSettings();
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [currentPhotoId, setCurrentPhotoId] = useState<string>('');
-  const [personalCardOpen, setPersonalCardOpen] = useState(false);
-  const personalCardOpenRef = useRef(false);
-  personalCardOpenRef.current = personalCardOpen;
-  const [moduleMode, setModuleMode] = useState<'develop' | 'library'>('library');
+  const [moduleMode, setModuleMode] = useState<ModuleMode>('library');
+  const [leftSections, setLeftSections] = useState(DEFAULT_LEFT_SECTIONS);
+  const [rightSections, setRightSections] = useState(DEFAULT_RIGHT_SECTIONS);
   // 工作目录（桌面版）
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [wsReady, setWsReady] = useState(!rps);
@@ -264,6 +265,7 @@ export const App: React.FC = () => {
     if (!canvas) return null;
     if (!engineRef.current || engineRef.current.getCanvas() !== canvas) {
       try {
+        engineRef.current?.dispose();
         engineRef.current = new WebGLPhotoEngine(canvas);
         loadedPhotoIdRef.current = null;
       } catch (err) {
@@ -274,6 +276,40 @@ export const App: React.FC = () => {
     }
     return engineRef.current;
   }, [showToast]);
+
+  // The develop canvas is unmounted in other modules. Release its GPU resources
+  // and invalidate asynchronous image/AI jobs before creating the next engine.
+  useLayoutEffect(() => {
+    if (moduleMode !== 'develop' || !hasPhoto) return;
+    return () => {
+      const previousPhotoId = loadedPhotoIdRef.current;
+      engineRef.current?.dispose();
+      engineRef.current = null;
+      loadedPhotoIdRef.current = null;
+      loadedImageRef.current = null;
+      setLoadedPhotoId(null);
+      // Canceled jobs must not leave a permanent "loading" status on re-entry.
+      setAiStatus(previous => {
+        if (!previousPhotoId || !(previousPhotoId in previous)) return previous;
+        const next = { ...previous };
+        delete next[previousPhotoId];
+        return next;
+      });
+    };
+  }, [moduleMode, hasPhoto]);
+
+  useEffect(() => {
+    if (moduleMode === 'develop') return;
+    setBypassPreview(false);
+    setAltDown(false);
+    setSpaceDown(false);
+    spaceDownRef.current = false;
+    setIsPanning(false);
+    setDragMode(null);
+    setDraggingSplit(false);
+    setCtxMenu(null);
+    setExportOpen(false);
+  }, [moduleMode]);
 
   /* ------------------------------ 画布尺寸 ------------------------------ */
 
@@ -334,6 +370,7 @@ export const App: React.FC = () => {
         );
       })
       .catch((err) => {
+        if (cancelled) return;
         console.error('Failed to load image:', err);
         showToast(t('toast.openFailed', { name: currentPhoto.name, err: (err as Error)?.message || t('toast.openFailedHint') }));
       });
@@ -381,6 +418,7 @@ export const App: React.FC = () => {
           setAiTick((t) => t + 1);
         })
         .catch((err) => {
+          if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine) return;
           console.error('AI mask failed', kind, err);
           setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: 'error' } }));
           showToast(t('toast.aiFailed', { err: (err as Error).message }));
@@ -408,7 +446,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const engine = engineRef.current;
     const photoId = loadedPhotoIdRef.current;
-    if (!engine || !photoId || photoId !== currentPhoto.id || !neededAi) return;
+    if (moduleMode !== 'develop' || !engine || !photoId || photoId !== currentPhoto.id || !neededAi) return;
     const st = aiStatus[photoId] ?? {};
     neededAi.split(',').forEach((kind) => {
       const k = kind as AiMaskKind;
@@ -418,7 +456,7 @@ export const App: React.FC = () => {
       requestAi(k);
     });
     // 注：切换照片后引擎 AI 纹理被清空，上面的循环会从缓存重新灌入（瞬间完成）
-  }, [neededAi, loadedPhotoId, currentPhoto.id, aiStatus, requestAi]);
+  }, [neededAi, loadedPhotoId, currentPhoto.id, aiStatus, requestAi, moduleMode]);
 
   /* ------------------------------ 渲染 ------------------------------ */
 
@@ -477,6 +515,10 @@ export const App: React.FC = () => {
         if (engineRef.current) setHistogramData(engineRef.current.computeHistogram());
       });
     }, 60);
+    return () => {
+      window.clearTimeout(histTimer.current);
+      cancelAnimationFrame(histRaf.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, renderOpts, loadedPhotoId, aiTick, moduleMode]);
 
@@ -1185,9 +1227,21 @@ export const App: React.FC = () => {
       return !['range', 'checkbox', 'radio', 'button', 'submit', 'color', 'file'].includes(type);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (personalCardOpenRef.current) return;
+      if (e.defaultPrevented) return;
       if (isTextField(e.target)) return;
       const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && e.key === ',') {
+        e.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
+      if (!ctrl && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'g' || e.key.toLowerCase() === 'd')) {
+        e.preventDefault();
+        setModuleMode(e.key.toLowerCase() === 'g' ? 'library' : 'develop');
+        return;
+      }
+      // Feature editors own undo/redo, text, zoom, image import, and drag gestures.
+      if (moduleMode === 'more') return;
       if (ctrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (e.repeat) return;
@@ -1320,7 +1374,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [currentPhoto.id, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom]);
+  }, [currentPhoto.id, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom, moduleMode]);
 
   /* ------------------------------ 滚轮 ------------------------------ */
 
@@ -1328,11 +1382,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     // 全局阻止 Ctrl+滚轮 触发浏览器/Chromium 页面缩放
     const blockZoom = (e: WheelEvent) => {
-      if (e.ctrlKey) e.preventDefault();
+      if (moduleMode !== 'more' && e.ctrlKey) e.preventDefault();
     };
     window.addEventListener('wheel', blockZoom, { passive: false });
     return () => window.removeEventListener('wheel', blockZoom);
-  }, []);
+  }, [moduleMode]);
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -1980,10 +2034,10 @@ export const App: React.FC = () => {
   return (
     <div
       className={`rps-shell is-${moduleMode}`}
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={(e) => { if (moduleMode !== 'more') e.preventDefault(); }}
       onDrop={(e) => {
+        if (moduleMode === 'more') return;
         e.preventDefault();
-        if (personalCardOpenRef.current) return;
         handleDrop(e.dataTransfer.files);
       }}
     >
@@ -2027,11 +2081,11 @@ export const App: React.FC = () => {
 
         <Tabs
           selectedKey={moduleMode}
-          onSelectionChange={(k) => setModuleMode(String(k) as 'library' | 'develop')}
+          onSelectionChange={(k) => { if (k === 'library' || k === 'develop' || k === 'more') setModuleMode(k); }}
           className="module-tabs"
         >
           <Tabs.ListContainer>
-            <Tabs.List aria-label={`${t('top.library')} / ${t('top.develop')}`}>
+            <Tabs.List aria-label={`${t('top.library')} / ${t('top.develop')} / ${t('top.more')}`}>
               <Tabs.Tab id="library">
                 <Grid size={14} />
                 {t('top.library')}
@@ -2042,13 +2096,16 @@ export const App: React.FC = () => {
                 {t('top.develop')}
                 <Tabs.Indicator />
               </Tabs.Tab>
+              <Tabs.Tab id="more">
+                <LayoutGrid size={14} />
+                {t('top.more')}
+                <Tabs.Indicator />
+              </Tabs.Tab>
             </Tabs.List>
           </Tabs.ListContainer>
         </Tabs>
 
-        <Button size="sm" variant="ghost" onPress={() => setPersonalCardOpen(true)}>{t('card.title')}</Button>
-
-        <div className="topbar-center toolbar-pill">
+        {moduleMode !== 'more' && <div className="topbar-center toolbar-pill">
           <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
           <IconButton
             icon={<Redo2 size={15} />}
@@ -2110,9 +2167,10 @@ export const App: React.FC = () => {
               onPress={() => setZoom((z) => Math.min(maxZoom, Number((z * 1.25).toFixed(3))))}
             />
           </div>
-        </div>
+        </div>}
 
         <div className="topbar-actions">
+          {moduleMode !== 'more' && <>
           {lastAutoSave && rps && settings.autoSaveEnabled && (
             <span className="autosave-note" aria-live="polite">
               {t('top.autoSaved', { time: lastAutoSave })}
@@ -2154,6 +2212,7 @@ export const App: React.FC = () => {
               <span className="tb-label">{t('top.export')}</span>
             </Button>
           </Tip>
+          </>}
           {rps && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION && (
             <Tip tip={aiBusy ? t('mcp.busyTip', { tool: aiActivity!.tool }) : t('mcp.onTip')}>
               <Button
@@ -2181,8 +2240,13 @@ export const App: React.FC = () => {
         </div>
       </header>
 
+      <MoreFeaturesView photos={photos} active={moduleMode === 'more'} />
+
+      {moduleMode !== 'more' && <>
       <div className="studio-main-workspace">
         <LeftSidebar
+          openSections={leftSections}
+          onChangeOpenSections={setLeftSections}
           presets={presets}
           activePresetId={params.activePresetId}
           presetIntensity={params.presetIntensity}
@@ -2414,6 +2478,8 @@ export const App: React.FC = () => {
         </main>
 
         <RightDevelopDock
+          openSections={rightSections}
+          onChangeOpenSections={setRightSections}
           photo={currentPhoto}
           params={params}
           onUpdateParams={handleUpdateParams}
@@ -2497,7 +2563,7 @@ export const App: React.FC = () => {
         onImportClick={handleImportClick}
       />
 
-      <PersonalCardModal open={personalCardOpen} onClose={() => setPersonalCardOpen(false)} photos={photos} />
+      </>}
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}

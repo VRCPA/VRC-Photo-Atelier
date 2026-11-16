@@ -11,6 +11,7 @@ import type {
   DevelopParams,
   LocalAdjustments,
   MaskLayer,
+  ModuleMode,
   PhotoItem,
   PresetItem,
   TagDef,
@@ -36,14 +37,14 @@ export interface AgentContext {
   currentPhoto: PhotoItem;
   hasPhoto: boolean;
   params: DevelopParams;
-  moduleMode: 'library' | 'develop';
+  moduleMode: ModuleMode;
   presets: PresetItem[];
   tags: TagDef[];
   aiStatus: Partial<Record<AiMaskKind, AiStatus>>;
   engine: WebGLPhotoEngine | null;
   loadedPhotoId: string | null;
   selectPhoto: (id: string) => void;
-  setModuleMode: (m: 'library' | 'develop') => void;
+  setModuleMode: (m: ModuleMode) => void;
   commit: (label: string, next: DevelopParams) => void;
   undo: () => void;
   redo: () => void;
@@ -327,7 +328,7 @@ async function ensureLoaded(ctx: Ctx) {
   if (c.moduleMode !== 'develop') c.setModuleMode('develop');
   await waitFor(() => {
     const x = ctx();
-    return !!x.engine && x.loadedPhotoId === x.currentPhoto.id;
+    return x.moduleMode === 'develop' && !!x.engine && x.loadedPhotoId === x.currentPhoto.id;
   }, 30000, 'the photo to load');
 }
 

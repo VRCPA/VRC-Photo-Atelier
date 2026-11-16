@@ -1,0 +1,55 @@
+/* Feature components stay mounted so local state survives module switches. */
+.more-root {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+}
+.more-root[hidden], .more-feature-panel[hidden], .more-feature-panel[data-inert] { display: none; }
+.more-features {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+.more-nav, .more-content {
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+  min-height: 0;
+}
+.more-nav { padding: 14px 10px; overflow: auto; }
+.more-nav h2 { padding: 0 12px 16px; color: var(--fg); }
+.more-nav .tabs__list-container, .more-nav .tabs__list { width: 100%; }
+.more-nav .tabs__list-container, .more-nav .tabs__list { background: transparent; box-shadow: none; border: 0; padding: 0; border-radius: 0; }
+.more-nav .tabs__list { display: flex; flex-direction: column; gap: 2px; }
+.more-nav .tabs__tab {
+  width: 100%; height: 40px; justify-content: flex-start; padding: 0 12px;
+  gap: 8px; border-radius: var(--field-radius); color: var(--fg-2); min-width: 0;
+}
+.more-nav .tabs__tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more-nav .tabs__tab svg { flex: none; }
+.more-nav .tabs__tab:hover { background: var(--fill); }
+.more-nav .tabs__tab:active { background: var(--fill-2); }
+.more-nav .tabs__tab[data-selected] { color: var(--fg); font-weight: 600; }
+.more-nav .tabs__indicator { background: var(--selected); border-radius: var(--field-radius); }
+.more-nav .tabs__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.more-content { overflow: auto; }
+.more-feature-panel { height: 100%; min-width: 0; min-height: 0; }
+.more-empty {
+  min-height: 100%; display: flex; flex-direction: column; padding: 24px; gap: 12px;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-3);
+}
+.more-empty h2 { font-size: 15px; font-weight: 600; color: var(--fg); }
+.more-empty p { font-size: 12px; color: var(--fg-2); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .more-nav .tabs__indicator { transition: none; animation: none; } }
+
+/* Three module tabs need more room than the previous two-segment switch. */
+@container topbar (max-width: 1340px) {
+  .module-tabs .tabs__tab { padding-inline: 10px; gap: 5px; }
+}

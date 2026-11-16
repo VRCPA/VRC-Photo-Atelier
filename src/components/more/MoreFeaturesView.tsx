@@ -1,0 +1,40 @@
+import { useState } from 'react';
+import { Tabs } from '@heroui/react';
+import { Columns3, IdCard } from 'lucide-react';
+import { useT } from '../../i18n';
+import type { PhotoItem } from '../../types/editor';
+
+export interface MoreFeaturesViewProps { photos: PhotoItem[]; active: boolean }
+
+type Feature = 'comic' | 'card';
+function initialFeature(): Feature {
+  try { return localStorage.getItem('rps.more.activeTab') === 'card' ? 'card' : 'comic'; } catch { return 'comic'; }
+}
+
+/** Persistent feature shell; individual editors keep their own state when inactive. */
+export function MoreFeaturesView({ active }: MoreFeaturesViewProps) {
+  const t = useT();
+  const [feature, setFeature] = useState<Feature>(initialFeature);
+  return <section className="more-root" hidden={!active} aria-label={t('more.title')}>
+    <Tabs orientation="vertical" selectedKey={feature} className="more-features" onSelectionChange={key => {
+      if (key !== 'comic' && key !== 'card') return;
+      setFeature(key); try { localStorage.setItem('rps.more.activeTab', key); } catch { /* Private storage may be unavailable. */ }
+    }}>
+      <nav className="more-nav" aria-label={t('more.title')}>
+        <h2 className="panel-section-title">{t('more.title')}</h2>
+        <Tabs.ListContainer><Tabs.List aria-label={t('more.title')}>
+          <Tabs.Tab id="comic"><Columns3 size={16} /><span title={t('more.nav.comic')}>{t('more.nav.comic')}</span><Tabs.Indicator /></Tabs.Tab>
+          <Tabs.Tab id="card"><IdCard size={16} /><span title={t('card.title')}>{t('card.title')}</span><Tabs.Indicator /></Tabs.Tab>
+        </Tabs.List></Tabs.ListContainer>
+      </nav>
+      <div className="more-content">
+        <Tabs.Panel id="comic" shouldForceMount className="more-feature-panel">
+          <div className="more-empty"><Columns3 size={36} aria-hidden /><h2>{t('more.nav.comic')}</h2><p>{t('more.empty.comic')}</p></div>
+        </Tabs.Panel>
+        <Tabs.Panel id="card" shouldForceMount className="more-feature-panel">
+          <div className="more-empty"><IdCard size={36} aria-hidden /><h2>{t('card.title')}</h2><p>{t('more.empty.card')}</p></div>
+        </Tabs.Panel>
+      </div>
+    </Tabs>
+  </section>;
+}

@@ -1,8 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 
 /** Keep DOM nodes and image requests proportional to the viewport, not the catalog. */
-export function VirtualGrid<T>({ items, renderItem, minWidth = 200, imageRatio = 3 / 2 }: {
-  items: T[]; renderItem: (item: T) => React.ReactNode; minWidth?: number; imageRatio?: number;
+export function VirtualGrid<T>({ items, renderItem, minWidth = 200, imageRatio = 3 / 2, rowExtra = 122 }: {
+  items: T[]; renderItem: (item: T) => React.ReactNode; minWidth?: number; imageRatio?: number; rowExtra?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ width: 0, top: 0, height: 800 });
@@ -24,7 +24,7 @@ export function VirtualGrid<T>({ items, renderItem, minWidth = 200, imageRatio =
   }, []);
   const columns = Math.max(1, Math.floor((view.width + 16) / (minWidth + 16)));
   const width = Math.max(0, (view.width - (columns - 1) * 16) / columns);
-  const stride = width / imageRatio + 122;
+  const stride = width / imageRatio + rowExtra;
   const rows = Math.ceil(items.length / columns);
   const first = Math.min(Math.max(0, rows - 1), Math.max(0, Math.floor(view.top / stride) - 1));
   const end = Math.min(rows, Math.ceil((view.top + view.height) / stride) + 1);

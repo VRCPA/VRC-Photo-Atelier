@@ -1,3 +1,6 @@
+/** Top-level application modules; feature editors own their local tools and history. */
+export type ModuleMode = 'library' | 'develop' | 'more';
+
 export type HSLColorBand =
   | 'red'
   | 'orange'

@@ -34,6 +34,8 @@ import { useSettings } from '../settings/settings';
 type Tool = 'develop' | 'crop' | 'mask' | 'layers';
 
 interface RightDevelopDockProps {
+  openSections?: Record<string, boolean>;
+  onChangeOpenSections?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   activeOverlayId: string | null;
   onSelectOverlay: (id: string | null) => void;
   photo: PhotoItem;
@@ -75,7 +77,14 @@ const ASPECTS: Array<CropSettings['aspectRatio']> = ['original', 'free', '1:1', 
 const WB_TEMP = 'linear-gradient(to right, #3b6fd8, #8b95a5, #e0a030)';
 const WB_TINT = 'linear-gradient(to right, #2fb36e, #8b95a5, #d84a9a)';
 
+export const DEFAULT_RIGHT_SECTIONS: Record<string, boolean> = {
+  basic: true, portrait: true, curve: true, hsl: true,
+  grading: false, fx: true, detail: false, effects: false,
+};
+
 export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
+  openSections,
+  onChangeOpenSections,
   activeOverlayId,
   onSelectOverlay,
   photo,
@@ -102,16 +111,9 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   const t = useT();
   useModels();
   const autoStyle = useSettings().autoStyle;
-  const [open, setOpen] = useState<Record<string, boolean>>({
-    basic: true,
-    portrait: true,
-    curve: true,
-    hsl: true,
-    grading: false,
-    fx: true,
-    detail: false,
-    effects: false,
-  });
+  const [localOpen, setLocalOpen] = useState(DEFAULT_RIGHT_SECTIONS);
+  const open = openSections ?? localOpen;
+  const setOpen = onChangeOpenSections ?? setLocalOpen;
   const toggle = (k: string) => setOpen((p) => ({ ...p, [k]: !p[k] }));
 
   /** 面板复位：同时写入历史 */

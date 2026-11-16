@@ -1,0 +1,189 @@
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { Button } from '@heroui/react';
+import { ImagePlus, Loader2, RotateCcw } from 'lucide-react';
+import type { PhotoItem } from '../../types/editor';
+import type { ComicProject, ComicTextItem, Vec2 } from '../../comic/types';
+import { computePanels, hitTestPanel, panelBounds } from '../../comic/geometry';
+import { useComicCanvas, useComicPreviewImages } from '../../comic/useComicCanvas';
+import { usePanelImageEdit } from '../../comic/usePanelImageEdit';
+import { hitTestTextItem, textItemLocalBounds } from '../../comic/text/draw';
+import { moveTextItem } from '../../comic/text/transform';
+import { COMIC_FONTS } from '../../comic/text/layout';
+import { useT } from '../../i18n';
+import { IconButton } from '../ui';
+import { PanelPicker, COMIC_PHOTO_DRAG, panelImageFromFile, panelImageFromPhoto } from './PanelPicker';
+import { TextTransformLayer } from './TextTransformLayer';
+
+export type ComicSelection = { kind: 'panel' | 'text'; id: string } | null;
+export interface ComicCanvasHandle { fit: () => void; actualSize: () => void; zoomAt: (point: Vec2, factor: number) => void; screenToPage: (point: Vec2) => Vec2; pageToScreen: (point: Vec2) => Vec2; getView: () => { scale: number; zoom: number; pan: Vec2 }; finishEditing: () => void }
+export interface ComicCanvasProps {
+  project: ComicProject; photos: PhotoItem[]; active?: boolean;
+  onChange: (project: ComicProject) => void; onCommit: (project: ComicProject) => void;
+  selection?: ComicSelection; onSelectionChange?: (selection: ComicSelection) => void;
+  onRendered?: () => void;
+  onViewChange?: (view: { scale: number; zoom: number; pan: Vec2 }) => void;
+  ref?: Ref<ComicCanvasHandle>;
+}
+
+/** Reusable image/text canvas and overlays. Toolbars and inspectors are provided by the parent editor. */
+export function ComicCanvas({ project, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, ref }: ComicCanvasProps) {
+  const t = useT(), [localSelection, setLocalSelection] = useState<ComicSelection>(null);
+  const selection = controlledSelection === undefined ? localSelection : controlledSelection;
+  const select = (next: ComicSelection) => { setLocalSelection(next); onSelectionChange?.(next); };
+  const [picker, setPicker] = useState<string | null>(null), [imageFailed, setImageFailed] = useState(false), [renderFailed, setRenderFailed] = useState(false);
+  const [editingText, setEditingText] = useState<{ id: string; text: string } | null>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null), editingRef = useRef(editingText); editingRef.current = editingText;
+  const live = useRef(project); live.current = project;
+  const change = (next: ComicProject) => { live.current = next; onChange(next); };
+  const commit = (next: ComicProject) => { live.current = next; onCommit(next); };
+  const panelEdit = usePanelImageEdit({ project, selectedId: selection?.kind === 'panel' ? selection.id : null, onSelect: id => select(id ? { kind: 'panel', id } : null), onChange: change, onCommit: commit });
+  const assets = useComicPreviewImages(project, photos, active);
+  const view = useComicCanvas({ project, images: assets.images, active, selectedPanelId: selection?.kind === 'panel' ? selection.id : null,
+    editingPanelId: panelEdit.editingId, onError: error => { console.error('[comic] preview', error); setRenderFailed(true); }, onRendered: () => { setRenderFailed(false); onRendered?.(); } });
+  useImperativeHandle(ref, () => ({ fit: view.fit, actualSize: view.actualSize, zoomAt: view.zoomAt, screenToPage: view.screenToPage, pageToScreen: view.pageToScreen,
+    getView: () => ({ scale: view.scale, ...view.view }), finishEditing: () => { panelEdit.flush(); finishText(); } }));
+  const viewCallback = useRef(onViewChange); viewCallback.current = onViewChange;
+  useEffect(() => { viewCallback.current?.({ scale: view.scale, ...view.view }); }, [view.scale, view.view]);
+  const space = useRef(false);
+  const controlHeld = useRef(false);
+  const gesture = useRef<{ kind: 'pan'; start: Vec2; pan: Vec2 } | { kind: 'text'; start: Vec2; item: ComicTextItem; original: ComicProject; changed: boolean } | null>(null);
+  const lastClick = useRef<{ id: string | null; time: number; selected: boolean }>({ id: null, time: 0, selected: false });
+  const point = (event: { clientX: number; clientY: number }) => view.screenToPage({ x: event.clientX, y: event.clientY });
+  const patchText = (item: ComicTextItem, done = false) => {
+    const next = { ...live.current, texts: live.current.texts.map(text => text.id === item.id ? item : text), updatedAt: Date.now() };
+    change(next); if (done) commit(next);
+  };
+  const finishText = (cancel = false) => {
+    const draft = editingRef.current; if (!draft) return;
+    editingRef.current = null; setEditingText(null);
+    const item = live.current.texts.find(text => text.id === draft.id);
+    if (item && !cancel && item.text !== draft.text) patchText({ ...item, text: draft.text }, true);
+    view.containerRef.current?.focus();
+  };
+  const finishGesture = (event?: { clientX: number; clientY: number }, cancel = false) => {
+    const g = gesture.current; gesture.current = null;
+    if (g?.kind === 'text') { if (cancel) change(g.original); else if (g.changed) commit(live.current); }
+    else if (!g) panelEdit.end(event ? point(event) : undefined, cancel);
+  };
+  const latest = useRef({ project, photos, selection, panelEdit, view, active }); latest.current = { project, photos, selection, panelEdit, view, active };
+  useEffect(() => {
+    if (!active) return;
+    const down = (event: KeyboardEvent) => { if (event.key === 'Control' || event.key === 'Meta') controlHeld.current = true; };
+    const up = (event: KeyboardEvent) => { if (event.key === 'Control' || event.key === 'Meta') controlHeld.current = false; };
+    const blur = () => { controlHeld.current = false; space.current = false; };
+    window.addEventListener('keydown', down, true); window.addEventListener('keyup', up, true); window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', blur); blur(); };
+  }, [active]);
+  useEffect(() => {
+    if (active) return;
+    space.current = false; panelEdit.flush(); panelEdit.end(); setPicker(null); finishText(); gesture.current = null;
+  }, [active]);
+  useEffect(() => () => { latest.current.panelEdit.flush(); }, []);
+  useEffect(() => { if (editingText) { editorRef.current?.focus(); editorRef.current?.select(); } }, [editingText?.id]);
+  useEffect(() => {
+    const el = view.containerRef.current; if (!el || !active) return;
+    const wheel = (event: WheelEvent) => {
+      if ((event.target as HTMLElement).closest('textarea')) return;
+      event.preventDefault();
+      const current = latest.current, client = { x: event.clientX, y: event.clientY };
+      const factor = Math.exp(-event.deltaY * .002);
+      // Chromium encodes trackpad pinch as ctrl-wheel without a physical Control key.
+      if ((event.ctrlKey || event.metaKey) && controlHeld.current) current.view.zoomAt(client, factor);
+      else if (!current.panelEdit.zoomAt(current.view.screenToPage(client), factor)) current.view.setView(previous => ({ ...previous, pan: { x: previous.pan.x - event.deltaX, y: previous.pan.y - event.deltaY } }));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    // Picker drags cross a modal portal, so route only recognized image payloads
+    // by canvas coordinates rather than by the DOM element beneath the modal.
+    const allowed = (event: DragEvent) => event.dataTransfer?.types.includes(COMIC_PHOTO_DRAG) || event.dataTransfer?.types.includes('Files');
+    const inside = (event: DragEvent) => { const b = view.containerRef.current?.getBoundingClientRect(); return b && event.clientX >= b.left && event.clientX <= b.right && event.clientY >= b.top && event.clientY <= b.bottom; };
+    const over = (event: DragEvent) => { if (inside(event) && allowed(event)) event.preventDefault(); };
+    const drop = async (event: DragEvent) => {
+      if (!inside(event) || !allowed(event)) return;
+      event.preventDefault(); event.stopPropagation();
+      const current = latest.current, pagePoint = current.view.screenToPage({ x: event.clientX, y: event.clientY });
+      const id = hitTestPanel(computePanels(current.project.page, current.project.layout), pagePoint); if (!id) return;
+      try {
+        const photoId = event.dataTransfer?.getData(COMIC_PHOTO_DRAG), file = event.dataTransfer?.files[0];
+        const photo = current.photos.find(photo => photo.id === photoId);
+        const image = photo ? await panelImageFromPhoto(photo) : file ? await panelImageFromFile(file) : null;
+        if (image && latest.current.active && latest.current.project.id === current.project.id && latest.current.project.panels[id]) {
+          latest.current.panelEdit.putImage(id, image); select({ kind: 'panel', id }); setPicker(null); setImageFailed(false);
+        }
+      } catch { setImageFailed(true); }
+    };
+    window.addEventListener('dragover', over, true); window.addEventListener('drop', drop, true);
+    return () => { window.removeEventListener('dragover', over, true); window.removeEventListener('drop', drop, true); };
+  }, [active]);
+  const selectedText = selection?.kind === 'text' ? project.texts.find(item => item.id === selection.id) : null;
+  const selectedPanel = selection?.kind === 'panel' ? project.panels[selection.id] : null;
+  const selectedPoly = selectedPanel ? computePanels(project.page, project.layout).get(selectedPanel.id) : null;
+  const bounds = selectedPoly ? panelBounds(selectedPoly) : null;
+  const editItem = editingText ? project.texts.find(item => item.id === editingText.id) : null;
+  const editBounds = editItem ? textItemLocalBounds(editItem) : null;
+  return <div ref={view.containerRef} tabIndex={active ? 0 : -1} className="comic-canvas" role="group" aria-label={t('comic.canvas')} data-active={active}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) { space.current = false; panelEdit.flush(); } }}
+    onKeyDown={event => {
+      if (!active || (event.target as HTMLElement).closest('textarea,input,[contenteditable="true"]')) return;
+      if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) { finishGesture(undefined, true); panelEdit.flush(); return; }
+      if (event.key === ' ') { event.preventDefault(); event.stopPropagation(); space.current = true; return; }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishGesture(undefined, true); select(null); return; }
+      if (!selection || event.ctrlKey || event.metaKey || event.altKey) return;
+      const step = event.shiftKey ? 10 : 1;
+      if (event.key.startsWith('Arrow')) {
+        event.preventDefault(); event.stopPropagation();
+        const delta = { x: event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0, y: event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0 };
+        if (selectedText) patchText(moveTextItem(selectedText, delta), true); else panelEdit.nudge(delta.x, delta.y);
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault(); event.stopPropagation();
+        if (selectedText) { const next = { ...project, texts: project.texts.filter(item => item.id !== selectedText.id), updatedAt: Date.now() }; change(next); commit(next); select(null); }
+        else if (selectedPanel) panelEdit.putImage(selectedPanel.id, null);
+      }
+    }}
+    onKeyUp={event => { if (event.key === ' ') space.current = false; }}
+    onPointerDown={event => {
+      if (!active || event.button !== 0 || (event.target as HTMLElement).closest('button,textarea')) return;
+      event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
+      if (space.current) { gesture.current = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, pan: { ...view.view.pan } }; return; }
+      const p = point(event), text = [...project.texts].reverse().find(item => hitTestTextItem(item, p));
+      if (text) { select({ kind: 'text', id: text.id }); gesture.current = { kind: 'text', start: p, item: structuredClone(text), original: project, changed: false }; return; }
+      const id = hitTestPanel(computePanels(project.page, project.layout), p);
+      if (lastClick.current.id !== id || performance.now() - lastClick.current.time > 550) lastClick.current = { id, time: performance.now(), selected: selection?.kind === 'panel' && selection.id === id };
+      panelEdit.begin(p, event.shiftKey, event.altKey);
+    }}
+    onPointerMove={event => {
+      const g = gesture.current;
+      if (g?.kind === 'pan') view.setView(previous => ({ ...previous, pan: { x: g.pan.x + event.clientX - g.start.x, y: g.pan.y + event.clientY - g.start.y } }));
+      else if (g?.kind === 'text') { const p = point(event); if (Math.abs(p.x - g.start.x) + Math.abs(p.y - g.start.y) > .01) { g.changed = true; patchText(moveTextItem(g.item, { x: p.x - g.start.x, y: p.y - g.start.y }, event.altKey)); } }
+      else panelEdit.move(point(event));
+    }}
+    onPointerUp={event => finishGesture(event)} onPointerCancel={() => finishGesture(undefined, true)} onLostPointerCapture={() => finishGesture()}
+    onDoubleClick={event => {
+      if ((event.target as HTMLElement).closest('button,textarea')) return;
+      const p = point(event), text = [...project.texts].reverse().find(item => hitTestTextItem(item, p));
+      if (text) { select({ kind: 'text', id: text.id }); setEditingText({ id: text.id, text: text.text }); return; }
+      const id = hitTestPanel(computePanels(project.page, project.layout), p); if (!id) return;
+      if (project.panels[id].image && lastClick.current.selected && !event.shiftKey) panelEdit.reset(id);
+      else setPicker(id);
+    }}>
+    <canvas ref={view.canvasRef} className="comic-page-canvas" aria-label={t('comic.canvas')} />
+    {assets.loading && <div className="comic-status comic-canvas-status" role="status"><Loader2 size={16} className="spin" />{t('comic.loading')}</div>}
+    {(renderFailed || imageFailed || !!assets.error) && <div className="comic-error comic-canvas-status" role="alert">{t(renderFailed ? 'comic.renderError' : 'comic.imageError')}</div>}
+    {selectedPanel && bounds && <div className="comic-panel-actions" style={{ left: view.origin.x + (bounds.x + bounds.width / 2) * view.scale, top: view.origin.y + (bounds.y + bounds.height * (selectedPanel.image ? .85 : .5)) * view.scale }}>
+      <Button size="sm" variant="secondary" onPress={() => setPicker(selectedPanel.id)}><ImagePlus size={16} />{t(selectedPanel.image ? 'comic.replaceImage' : 'comic.addImage')}</Button>
+      {selectedPanel.image && <IconButton icon={<RotateCcw size={16} />} label={t('comic.resetCrop')} onPress={() => panelEdit.reset(selectedPanel.id)} />}
+    </div>}
+    {active && selectedText && !editingText && <TextTransformLayer item={selectedText} scale={view.scale} origin={view.origin} screenToPage={view.screenToPage} onChange={item => patchText(item)} onCommit={item => patchText(item, true)} onEdit={() => setEditingText({ id: selectedText.id, text: selectedText.text })} />}
+    {editItem && editBounds && <textarea ref={editorRef} className="comic-inline-text" aria-label={t('comic.editText')} value={editingText!.text}
+      style={{ left: view.origin.x + editItem.center.x * view.scale, top: view.origin.y + editItem.center.y * view.scale, width: Math.max(60, editBounds.width * view.scale), height: Math.max(60, editBounds.height * view.scale),
+        transform: `translate(-50%,-50%) rotate(${editItem.rotation}rad)${editItem.kind === 'sfx' ? ` scale(${editItem.scale.x},${editItem.scale.y}) skewX(${editItem.skewX}rad)` : ''}`,
+        writingMode: editItem.style.vertical ? 'vertical-rl' : 'horizontal-tb', fontSize: Math.max(12, editItem.style.size * view.scale), fontFamily: COMIC_FONTS[editItem.style.font],
+        fontWeight: editItem.style.font === 'heavy' ? 900 : editItem.style.bold ? 700 : 400, lineHeight: editItem.style.lineHeight, letterSpacing: editItem.style.letterSpacing * view.scale }}
+      onChange={event => setEditingText({ id: editItem.id, text: event.target.value })} onBlur={() => finishText()}
+      onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finishText(true); } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText(); } }} />}
+    <PanelPicker open={active && picker !== null} photos={photos} onClose={() => setPicker(null)} onSelect={image => { if (picker && latest.current.active && latest.current.project.id === project.id) panelEdit.putImage(picker, image); }} />
+  </div>;
+}

@@ -8,6 +8,8 @@ import { IconButton, PanelSection } from './ui';
 import { DictKey, useT } from '../i18n';
 
 interface LeftSidebarProps {
+  openSections?: Record<string, boolean>;
+  onChangeOpenSections?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   presets: PresetItem[];
   activePresetId: string | null;
   presetIntensity: number;
@@ -36,7 +38,11 @@ const CATEGORIES: Array<{ key: string; label: DictKey }> = [
   { key: 'custom', label: 'left.cat.custom' },
 ];
 
+export const DEFAULT_LEFT_SECTIONS: Record<string, boolean> = { presets: true, snapshots: true, history: true };
+
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+  openSections,
+  onChangeOpenSections,
   presets,
   activePresetId,
   presetIntensity,
@@ -53,7 +59,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onResetAll,
 }) => {
   const t = useT();
-  const [open, setOpen] = useState<Record<string, boolean>>({ presets: true, snapshots: true, history: true });
+  const [localOpen, setLocalOpen] = useState(DEFAULT_LEFT_SECTIONS);
+  const open = openSections ?? localOpen;
+  const setOpen = onChangeOpenSections ?? setLocalOpen;
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [newPresetName, setNewPresetName] = useState('');
   const [showPresetInput, setShowPresetInput] = useState(false);
