@@ -810,6 +810,10 @@ function createWindow() {
     // 隐藏系统标题栏，由页面顶栏充当标题栏；最小化 / 最大化 / 关闭仍是系统按钮（保留 Win11 贴靠布局）
     titleBarStyle: 'hidden',
     titleBarOverlay: titleBarOverlay(resolveTheme(config.settings?.theme)),
+    // macOS 红黄绿按钮与 52px 顶栏垂直居中；左右避让由页面的 WCO 安全区域负责。
+    ...(process.platform === 'darwin' ? {
+      trafficLightPosition: { x: 12, y: Math.round((TITLEBAR_HEIGHT - 14) / 2) },
+    } : {}),
     width: 1600,
     height: 1000,
     minWidth: 1200,

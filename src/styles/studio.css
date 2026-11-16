@@ -2358,13 +2358,16 @@ input[type="range"].pro-range-input:focus-visible {
 }
 
 /* ------------------------- 自绘标题栏（桌面端） ------------------------- */
-/* 右侧系统按钮占用的宽度；网页版没有这些环境变量，结果为 0 */
+/* 系统按钮可能在左侧（macOS）或右侧（Windows）；网页版两侧均为 0。
+   WCO 环境变量会随窗口大小与全屏状态更新。 */
 :root {
+  --caption-left: env(titlebar-area-x, 0px);
   --caption-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
 }
 .topbar {
   app-region: drag;
   -webkit-app-region: drag;
+  padding-left: calc(4px + var(--caption-left));
   padding-right: calc(4px + var(--caption-w));
 }
 .topbar button,
@@ -2380,7 +2383,7 @@ input[type="range"].pro-range-input:focus-visible {
 .window-drag-strip {
   position: fixed;
   top: 0;
-  left: 0;
+  left: var(--caption-left);
   right: var(--caption-w);
   height: 52px;
   app-region: drag;
