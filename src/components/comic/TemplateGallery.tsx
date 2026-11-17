@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Chip } from '@heroui/react';
-import { COMIC_TEMPLATES, renderTemplateThumb } from '../../comic/templates';
+import { Button, Chip } from '@heroui/react';
+import { ArrowRight, PanelsTopLeft } from 'lucide-react';
+import { COMIC_STARTER_TEMPLATE, COMIC_TEMPLATES, renderTemplateThumb } from '../../comic/templates';
 import type { ComicTemplate } from '../../comic/types';
 import { leafIds } from './editorModel';
 import { useT } from '../../i18n';
@@ -27,8 +28,13 @@ function TemplateCard({ item, selected, onSelect }: { item: ComicTemplate; selec
 export function TemplateGallery({ selectedId, onSelect }: { selectedId?: string; onSelect: (item: ComicTemplate) => void }) {
   const t = useT();
   const [category, setCategory] = useState<'all' | 'collage' | 'yonkoma'>('all');
-  const items = COMIC_TEMPLATES.filter(item => category === 'all' || item.category === category);
+  const items = COMIC_TEMPLATES.filter(item => item.id !== COMIC_STARTER_TEMPLATE.id && (category === 'all' || item.category === category));
   return <div className="comic-gallery">
+    <Button variant="secondary" className="comic-start-card" onPress={() => onSelect(COMIC_STARTER_TEMPLATE)} aria-label={t('comic.startSingle')}>
+      <span className="comic-start-icon" aria-hidden><PanelsTopLeft size={24} /></span>
+      <span className="comic-start-copy"><strong>{t('comic.startSingle')}</strong><span>{t('comic.startSingleHint')}</span></span>
+      <ArrowRight size={18} aria-hidden />
+    </Button>
     <Segmented value={category} onChange={setCategory} ariaLabel={t('comic.template')} fullWidth={false} options={[
       { id: 'all', label: t('comic.all') },
       { id: 'collage', label: t('comic.cat.collage') },

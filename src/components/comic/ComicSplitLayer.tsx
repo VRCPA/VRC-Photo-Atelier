@@ -50,6 +50,6 @@ export function ComicSplitLayer({ handles, selectedPath, polygons, origin, scale
     })}
     {selected && <span className="comic-split-ratio" aria-hidden style={{ left: screen({ x: (selected.start.x + selected.end.x) / 2, y: (selected.start.y + selected.end.y) / 2 }).x + 20,
       top: screen({ x: (selected.start.x + selected.end.x) / 2, y: (selected.start.y + selected.end.y) / 2 }).y + 18 }}>{Math.round(selected.ratio * 100)} / {Math.round((1 - selected.ratio) * 100)}</span>}
-    <div className="comic-layout-hint">{t(handles.length ? 'comic.layout.canvasHint' : 'comic.layout.noDividers')}</div>
+    <div className="comic-layout-hint">{t(handles.length ? 'comic.layout.canvasHint' : 'comic.addPanel.singleHint')}</div>
   </div>;
 }

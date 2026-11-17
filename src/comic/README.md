@@ -20,7 +20,8 @@ and font sizes are in design page pixels. CSS pixels and device pixels are view 
   Paths contain child indices (`[]` is the root; `[1, 0]` is the second child's first child).
   Handles use the same effective split geometry as panel generation, before gutter insets.
 - `splitPanel`, `removePanel`, and `setSplitParams` return new trees. Splitting keeps the
-  original ID in child 0 and allocates a collision-free ID in child 1. Removing promotes
+  original ID in child 0 by default and allocates a collision-free ID in child 1.
+  `placement = 'before'` places the new child first, for top/left additions. Removing promotes
   the sibling subtree; removing the sole remaining panel is a no-op. The caller must
   reconcile `project.panels` with the new tree (create empty panels / remove orphan records).
 
@@ -97,6 +98,19 @@ automatically included in the geometry tests.
 ## Canvas and text integration for TODO-09
 
 ### Layout editing
+
+**Start with one panel** in the gallery and the toolbar's **New** action create a full-page
+single-panel document (`collage-custom`) with layout mode enabled and the panel selected.
+Selecting a panel in layout mode reveals four HeroUI + controls inside its cardinal
+edges. They subdivide that panel's region toward the requested direction; top/left
+place the new child before the original, bottom/right after it. The original image
+stays with its ID and is clamped to the resized region; the new neighbor starts empty
+and becomes selected. Other regions remain unchanged. The same four actions are always
+available in the inspector, including when a panel is too small on screen for overlay
+controls. Directional additions require both child panels to retain at least 48 page
+pixels of width/height and 48² of area and are capped at 64 panels. Layout stays in the
+existing v1 split tree, so parallel neighboring edges, global gutters, history, storage
+and export use the same geometry as templates.
 
 The production toolbar's **Adjust layout** HeroUI toggle switches from image/text editing
 to divider editing. Drag a line or its center grip to resize its neighboring regions;

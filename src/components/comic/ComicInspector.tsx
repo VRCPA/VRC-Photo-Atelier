@@ -1,19 +1,21 @@
 import { useMemo, useState } from 'react';
 import { Button, ToggleButton, ToggleButtonGroup } from '@heroui/react';
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Circle, Cloud, Columns2, Combine, Copy, MessageCircle, Rows2, Square, Sun, Trash2, Waves } from 'lucide-react';
-import type { ComicBubble, ComicPage, ComicProject, ComicSfx, ComicTextItem, TextStyle } from '../../comic/types';
+import type { ComicBubble, ComicPage, ComicProject, ComicSfx, ComicTextItem, PanelSide, TextStyle } from '../../comic/types';
+import { addPanelToProject, panelAdditionAvailability } from '../../comic/panelAdd';
 import { drawTextItem } from '../../comic/text/draw';
 import { BUBBLE_PRESETS } from '../../comic/text/presets';
 import type { ComicSelection } from './ComicCanvas';
 import { ColorSwatches } from './ColorSwatches';
 import { ComicFontField } from './ComicFontField';
-import { duplicateText, leafIds, mapText, mergeProject, moveTextLayer, splitProject, withPage, withPanelImage } from './editorModel';
+import { duplicateText, leafIds, mapText, mergeProject, moveTextLayer, withPage, withPanelImage } from './editorModel';
 import { useT } from '../../i18n';
 import { IconButton, PanelSection, Segmented, SettingRow, Tip, Toggle } from '../ui';
 import { ProSlider } from '../ProSlider';
 import { findSplitHandles, type SplitPath } from '../../comic/geometry';
 import { splitKey, updateProjectSplit, type SplitPatch } from '../../comic/layoutEdit';
 import { ComicNumberSlider } from './ComicNumberSlider';
+import { ComicPanelAddControls } from './ComicPanelAddControls';
 
 const SHAPE_ICON = { oval: Circle, shout: MessageCircle, thought: Cloud, box: Square, wavy: Waves, flash: Sun } as const;
 const deg = (rad: number) => Math.round(rad * 180 / Math.PI);
@@ -29,11 +31,12 @@ function textOverflows(item: ComicBubble): boolean {
   return ctx ? drawTextItem(ctx, item).overflow : false;
 }
 
-export function ComicInspector({ project, selection, onChange, onCommit, onPickImage, onSelect, layoutEditing = false, splitPath = null }: {
+export function ComicInspector({ project, selection, onChange, onCommit, onPickImage, onSelect, layoutEditing = false, splitPath = null, onAddPanel }: {
   project: ComicProject; selection: ComicSelection;
   onChange: (project: ComicProject) => void; onCommit: () => void;
   onPickImage: (id: string) => void; onSelect: (selection: ComicSelection) => void;
   layoutEditing?: boolean; splitPath?: SplitPath | null;
+  onAddPanel?: (id: string, side: PanelSide) => void;
 }) {
   const t = useT();
   const page = useSection(t('comic.group.page'));
@@ -52,6 +55,13 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
   };
   const commit = (next: ComicProject) => { onChange(next); onCommit(); };
   const panel = selection?.kind === 'panel' ? project.panels[selection.id] : null;
+  const allowedAdditions = useMemo(() => panel ? panelAdditionAvailability(project, panel.id) : null, [project.page, project.layout, panel?.id, Object.keys(project.panels).length]);
+  const addPanel = (side: PanelSide) => {
+    if (!panel) return;
+    if (onAddPanel) { onAddPanel(panel.id, side); return; }
+    const result = addPanelToProject(project, panel.id, side);
+    if (result) { commit(result.project); onSelect({ kind: 'panel', id: result.panelId }); }
+  };
   const item = selection?.kind === 'text' ? project.texts.find(entry => entry.id === selection.id) ?? null : null;
   const bubble = item?.kind === 'bubble' ? item : null;
   const sfx = item?.kind === 'sfx' ? item : null;
@@ -71,7 +81,7 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
     (done ? commit : onChange)(next);
   };
   return <aside className="comic-inspector" aria-label={t('more.nav.comic')}>
-    {layoutEditing && <PanelSection {...layout}>
+    {layoutEditing && !panel && project.layout.kind !== 'leaf' && <PanelSection {...layout}>
       {split ? <>
         <div className="comic-divider-summary">{split.dir === 'h' ? <Rows2 size={16} /> : <Columns2 size={16} />}<span>{t(split.dir === 'h' ? 'comic.layout.horizontal' : 'comic.layout.vertical')}</span><span>{t('comic.panelCount', { n: split.panelIds.length })}</span></div>
         <ComicNumberSlider label={t('comic.layout.position')} value={split.ratio * 100} min={5} max={95} step={0.1} unit="%" onChange={value => setSplit({ ratio: value / 100 })} onCommit={onCommit} />
@@ -83,26 +93,26 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
         <p className="settings-group-hint">{t('comic.layout.affectedHint')}</p>
       </> : <p className="settings-group-hint">{t('comic.layout.selectHint')}</p>}
     </PanelSection>}
-    {!layoutEditing && panel && selection?.kind === 'panel' && <>
+    {panel && selection?.kind === 'panel' && <>
       <PanelSection {...image}>
         <div className="comic-action-row">
           <Button size="sm" variant="secondary" onPress={() => onPickImage(panel.id)}>{t(panel.image ? 'comic.replaceImage' : 'comic.addImage')}</Button>
           <Button size="sm" variant="ghost" isDisabled={!panel.image} onPress={() => commit(withPanelImage(project, panel.id, null))}>{t('comic.removeImage')}</Button>
         </div>
       </PanelSection>
-      <PanelSection {...crop}>
+      {!layoutEditing && <PanelSection {...crop}>
         <ProSlider label={t('comic.zoom')} value={panel.image?.scale ?? 1} min={1} max={8} step={0.01} defaultValue={1} formatValue={value => `${Math.round(value * 100)}%`}
           onChange={value => panel.image && onChange(withPanelImage(project, panel.id, { ...panel.image, scale: value }))} onCommit={() => onCommit()} />
         <ProSlider label={t('comic.rotation')} value={deg(panel.image?.rotation ?? 0)} min={-180} max={180} defaultValue={0} unit="°"
           onChange={value => panel.image && onChange(withPanelImage(project, panel.id, { ...panel.image, rotation: rad(value) }))} onCommit={() => onCommit()} />
         <SettingRow label={t('comic.flip')}><Toggle ariaLabel={t('comic.flip')} isSelected={!!panel.image?.flipX} isDisabled={!panel.image} onChange={value => panel.image && commit(withPanelImage(project, panel.id, { ...panel.image, flipX: value }))} /></SettingRow>
         <Button size="sm" variant="ghost" isDisabled={!panel.image} onPress={() => panel.image && commit(withPanelImage(project, panel.id, { ...panel.image, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false }))}>{t('comic.resetCrop')}</Button>
-      </PanelSection>
+      </PanelSection>}
       <PanelSection {...panelGroup}>
         <ColorSwatches label={t('comic.fill')} value={panel.fill} onChange={value => commit({ ...project, panels: { ...project.panels, [panel.id]: { ...panel, fill: value } }, updatedAt: Date.now() })} />
+        {allowedAdditions && <ComicPanelAddControls allowed={allowedAdditions} onAdd={addPanel} />}
+        <p className="settings-group-hint">{t(allowedAdditions && Object.values(allowedAdditions).some(Boolean) ? 'comic.addPanel.hint' : 'comic.addPanel.unavailable')}</p>
         <div className="comic-action-row">
-          <Button size="sm" variant="secondary" onPress={() => commit(splitProject(project, panel.id, 'h'))}><Rows2 size={14} />{t('comic.splitH')}</Button>
-          <Button size="sm" variant="secondary" onPress={() => commit(splitProject(project, panel.id, 'v'))}><Columns2 size={14} />{t('comic.splitV')}</Button>
           <Button size="sm" variant="ghost" isDisabled={leafIds(project.layout).length < 2} onPress={() => { commit(mergeProject(project, panel.id)); onSelect(null); }}><Combine size={14} />{t('comic.merge')}</Button>
         </div>
       </PanelSection>

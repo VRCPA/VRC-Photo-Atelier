@@ -1,7 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import '../src/styles/app.css';
 import { ComicEditor } from '../src/components/comic/ComicEditor';
-import { COMIC_TEMPLATES, createComicProject } from '../src/comic/templates';
+import { COMIC_STARTER_TEMPLATE, COMIC_TEMPLATES, createComicProject } from '../src/comic/templates';
+import { addPanelToProject, panelAdditionAvailability, PANEL_SIDES } from '../src/comic/panelAdd';
 import { computePanels, findSplitHandles, panelBounds, polygonArea, coverTransform } from '../src/comic/geometry';
 import { splitDragPatch, updateProjectSplit } from '../src/comic/layoutEdit';
 import { loadComicImages, exportComicPng, renderComic } from '../src/comic/render';
@@ -26,7 +27,33 @@ async function main() {
       }
     }
   }
-  check(true, 'Extreme edits retain minimum dimensions and area for every affected descendant in all 14 templates');
+  check(true, `Extreme edits retain minimum dimensions and area for every affected descendant in all ${COMIC_TEMPLATES.length} templates`);
+  const starter = createComicProject(COMIC_STARTER_TEMPLATE);
+  starter.panels.p1.image = { photoId: null, src: 'test-image', naturalWidth: 1400, naturalHeight: 1000, scale: 1.5, offset: { x: 1e5, y: -1e5 }, rotation: .2, flipX: true };
+  const starterStamp = JSON.stringify(starter);
+  for (const side of PANEL_SIDES) {
+    const added = addPanelToProject(starter, 'p1', side)!;
+    check(!!added && added.project.panels.p1.image?.src === 'test-image' && added.project.panels[added.panelId].image === null, `${side}: original content retained and neighbor starts empty`);
+    const poly = computePanels({ ...starter.page, gutter: 0 }, added.project.layout), original = panelBounds(poly.get('p1')!), neighbor = panelBounds(poly.get(added.panelId)!);
+    check(side === 'left' ? neighbor.x < original.x : side === 'right' ? neighbor.x > original.x : side === 'top' ? neighbor.y < original.y : neighbor.y > original.y, `${side}: new panel appears on the requested side`);
+    const area = [...poly.values()].reduce((sum, polygon) => sum + polygonArea(polygon), 0);
+    check(Math.abs(area - (starter.page.width - starter.page.margin * 2) * (starter.page.height - starter.page.margin * 2)) < .001, `${side}: panels fill the fixed page without changing its dimensions`);
+    const tilted = updateProjectSplit(added.project, added.path, { ratio: .4, tilt: .25 });
+    const handle = findSplitHandles(tilted.page, tilted.layout)[0], dx = handle.end.x - handle.start.x, dy = handle.end.y - handle.start.y, length = Math.hypot(dx, dy);
+    const distances = [...computePanels(tilted.page, tilted.layout).values()].map(polygon => {
+      const found: number[] = [];
+      polygon.forEach((a, i) => { const b = polygon[(i + 1) % polygon.length]; if (Math.abs((b.x - a.x) * dy - (b.y - a.y) * dx) < .001) found.push(((a.x - handle.start.x) * -dy + (a.y - handle.start.y) * dx) / length); });
+      return found.sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+    });
+    check(distances.length === 2 && Math.abs(Math.abs(distances[0] - distances[1]) - starter.page.gutter) < .001, `${side}: tilting preserves parallel neighboring edges and exact gutter width`);
+  }
+  check(JSON.stringify(starter) === starterStamp, 'Directional additions leave the source document immutable');
+  const first = addPanelToProject(starter, 'p1', 'right')!, unaffected = computePanels(first.project.page, first.project.layout).get('p1');
+  const nested = addPanelToProject(first.project, first.panelId, 'bottom')!;
+  check(JSON.stringify(computePanels(nested.project.page, nested.project.layout).get('p1')) === JSON.stringify(unaffected), 'Nested additions leave neighboring regions in place');
+  check(!addPanelToProject({ ...starter, page: { ...starter.page, width: 180, height: 180 } }, 'p1', 'left'), 'Tiny panels cannot split into unusable regions');
+  const capped = { ...starter, panels: Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`p${i + 1}`, { id: `p${i + 1}`, image: null, fill: '#eee' }])) };
+  check(!Object.values(panelAdditionAvailability(capped, 'p1')).some(Boolean), 'All directions disable at the 64-panel limit');
   const initial = createComicProject(COMIC_TEMPLATES[3], 'Layout editing');
   initial.page = { ...initial.page, width: 1800, height: 1800 };
   check(updateProjectSplit(initial, [1, 1, 1], { ratio: .3 }) === initial && updateProjectSplit(initial, [], { tilt: NaN }) === initial, 'Invalid paths and non-finite values do not change the project');
@@ -45,9 +72,16 @@ async function main() {
   }
   updateSettings({ language: 'zh', theme: 'dark', autoSaveEnabled: false });
   document.documentElement.dataset.theme = 'dark';
-  await saveComicProject(initial);
+  if (!new URLSearchParams(location.search).has('restore')) await saveComicProject(initial);
   const api = {
     checks, controller: getComicController, load: loadComicProject,
+    fixtureFile: async () => new File([await new Promise<Blob>(resolve => source.toBlob(blob => resolve(blob!)))], 'panel-fixture.png', { type: 'image/png' }),
+    point: (id: string) => {
+      const p = getComicController()!.snapshot().project!, poly = computePanels(p.page, p.layout).get(id)!;
+      const r = document.querySelector('.comic-canvas')!.getBoundingClientRect(), scale = Math.min((r.width - 48) / p.page.width, (r.height - 48) / p.page.height);
+      const center = poly.reduce((sum, v) => ({ x: sum.x + v.x / poly.length, y: sum.y + v.y / poly.length }), { x: 0, y: 0 });
+      return { x: r.left + (r.width - p.page.width * scale) / 2 + (center.x * .8 + poly[0].x * .2) * scale, y: r.top + (r.height - p.page.height * scale) / 2 + (center.y * .8 + poly[0].y * .2) * scale };
+    },
     appearance: (language: 'zh' | 'ja' | 'en', theme: 'light' | 'dark') => { updateSettings({ language, theme }); document.documentElement.dataset.theme = theme; },
     reset: () => getComicController()!.apply(structuredClone(initial), null),
     geometry: () => { const p = getComicController()!.snapshot().project!; return findSplitHandles(p.page, p.layout); },

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Modal } from '@heroui/react';
 import { Loader2, Redo2, Undo2 } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
-import type { ComicProject, ComicTemplate, Vec2 } from '../../comic/types';
+import type { ComicProject, ComicTemplate, PanelSide, Vec2 } from '../../comic/types';
+import { COMIC_STARTER_TEMPLATE } from '../../comic/templates';
+import { addPanelToProject } from '../../comic/panelAdd';
 import { canRedo as historyCanRedo, canUndo as historyCanUndo, createHistory, current, push, redo as redoHistory, undo as undoHistory, type ComicHistory } from '../../comic/history';
 import { flushComicSaves, loadComicProject, resolveProjectPhotos, saveComicProject, scheduleComicSave } from '../../comic/storage';
 import { clampImageOffset, computePanels, findSplitHandles, type SplitPath } from '../../comic/geometry';
@@ -81,9 +83,19 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
   const commitCurrent = () => { if (projectRef.current) show(projectRef.current, true); };
   const changeLayoutMode = (value: boolean) => {
     canvasRef.current?.finishEditing(); commitCurrent();
-    setLayoutEditing(value); setSelection(null);
     const p = projectRef.current;
+    setLayoutEditing(value); setSelection(value && p?.layout.kind === 'leaf' ? { kind: 'panel', id: p.layout.panelId } : null);
     setSplitPath(value && p ? findSplitHandles(p.page, p.layout)[0]?.path ?? null : null);
+  };
+  const addPanel = (id: string, side: PanelSide) => {
+    canvasRef.current?.finishEditing();
+    const p = projectRef.current;
+    if (!p) return;
+    const result = addPanelToProject(p, id, side);
+    if (!result) return;
+    show(result.project, true); setLayoutEditing(true); setSplitPath(result.path);
+    const selected: ComicSelection = { kind: 'panel', id: result.panelId };
+    selectionRef.current = selected; setSelection(selected);
   };
   const restore = (nextHistory: ComicHistory<ComicProject>) => {
     historyRef.current = nextHistory;
@@ -224,7 +236,11 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
   useEffect(() => {
     if (project && splitPath !== null && !findSplitHandles(project.page, project.layout).some(handle => splitKey(handle.path) === splitKey(splitPath))) setSplitPath(null);
   }, [project, splitPath]);
-  useEffect(() => { setLayoutEditing(false); setSplitPath(null); }, [project?.id]);
+  useEffect(() => {
+    const starter = project?.templateId === COMIC_STARTER_TEMPLATE.id;
+    setLayoutEditing(starter); setSplitPath(null);
+    if (starter && project?.layout.kind === 'leaf') setSelection({ kind: 'panel', id: project.layout.panelId });
+  }, [project?.id]);
   const onKeyDown = (event: React.KeyboardEvent) => {
     // Modal/menu portals own their keys; they must not edit the selection underneath.
     if (!active || !event.currentTarget.contains(event.target as Node)) return;
@@ -263,8 +279,9 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
       <div className="comic-stage" ref={stageRef}>
         <ComicCanvas ref={canvasRef} project={project} photos={photos} active={active && !suspended} selection={selection} onSelectionChange={setSelection} onViewChange={view => setScale(view.scale)}
           layoutEditing={layoutEditing} selectedSplitPath={splitPath} onSplitSelect={setSplitPath}
+          onAddPanel={addPanel}
           onChange={next => show(next, false)} onCommit={next => show(next, true)} />
-        <ComicInspector project={project} selection={selection} layoutEditing={layoutEditing} splitPath={splitPath} onChange={next => show(next, false)} onCommit={commitCurrent} onPickImage={setPickFor} onSelect={setSelection} />
+        <ComicInspector project={project} selection={selection} layoutEditing={layoutEditing} splitPath={splitPath} onAddPanel={addPanel} onChange={next => show(next, false)} onCommit={commitCurrent} onPickImage={setPickFor} onSelect={setSelection} />
       </div>
       <ComicExportDialog open={exportOpen} project={project} photos={photos} onClose={() => setExportOpen(false)} />
     </>}
@@ -290,9 +307,11 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
         <Modal.Body><p>{t('comic.newBody')}</p></Modal.Body>
         <Modal.Footer className="comic-dialog-actions">
           <Button variant="ghost" onPress={() => setNewOpen(false)}>{t('common.cancel')}</Button>
-          <Button variant="danger" onPress={() => {
+          <Button variant="primary" onPress={() => {
+            canvasRef.current?.finishEditing();
             historyRef.current = null; projectRef.current = null; committedStamp.current = 0; returnRef.current = false; suspendedRef.current = false;
-            setReturnToGallery(false); setSuspended(false); setProject(null); setSelection(null); setNewOpen(false); setRev(value => value + 1);
+            setReturnToGallery(false); setNewOpen(false);
+            acceptTemplate(COMIC_STARTER_TEMPLATE, false);
           }}>{t('comic.new')}</Button>
         </Modal.Footer>
       </Modal.Dialog></Modal.Container>

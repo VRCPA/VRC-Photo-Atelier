@@ -191,14 +191,14 @@ export function clampImageOffset(image: PanelImage, panel: readonly Vec2[] | Pan
 }
 
 /** Split a leaf immutably; keeps its ID and creates a collision-free second ID. */
-export function splitPanel(layout: SplitNode, panelId: string, dir: 'h' | 'v'): SplitNode {
+export function splitPanel(layout: SplitNode, panelId: string, dir: 'h' | 'v', placement: 'before' | 'after' = 'after'): SplitNode {
   const ids = new Set<string>();
   const collect = (n: SplitNode) => { if (n.kind === 'leaf') ids.add(n.panelId); else n.children.forEach(collect); };
   collect(layout);
   let nextId = `${panelId}-2`, index = 2;
   while (ids.has(nextId)) nextId = `${panelId}-${++index}`;
   const walk = (n: SplitNode): SplitNode => n.kind === 'leaf'
-    ? n.panelId === panelId ? { kind: 'split', dir, ratio: .5, tilt: 0, children: [n, { kind: 'leaf', panelId: nextId }] } : n
+      ? n.panelId === panelId ? { kind: 'split', dir, ratio: .5, tilt: 0, children: placement === 'before' ? [{ kind: 'leaf', panelId: nextId }, n] : [n, { kind: 'leaf', panelId: nextId }] } : n
     : { ...n, children: [walk(n.children[0]), walk(n.children[1])] };
   return walk(layout);
 }

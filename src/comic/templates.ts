@@ -15,6 +15,8 @@ const yonkoma: ComicPage = { ...collage, width: 900, height: 2900, margin: 50, g
 const template = (id: string, nameKey: string, layout: SplitNode, page = collage, category: ComicTemplate['category'] = 'collage'): ComicTemplate => ({ id, nameKey, layout, page: structuredClone(page), category });
 
 /** Descriptive templates. Child order is geometric; panel IDs follow right-to-left reading order. */
+export const COMIC_STARTER_TEMPLATE = template('collage-custom', 'comic.tpl.custom', leaf('p1'));
+
 export const COMIC_TEMPLATES: ComicTemplate[] = [
   template('collage-slash-2', 'comic.tpl.slash2', split('h', .5, .2, leaf('p1'), leaf('p2'))),
   template('collage-slash-3', 'comic.tpl.slash3', stackH([leaf('p1'), leaf('p2'), leaf('p3')], [.13, -.16])),
@@ -33,6 +35,7 @@ export const COMIC_TEMPLATES: ComicTemplate[] = [
   template('yonkoma-split', 'comic.tpl.yk.split', stackH([leaf('p1'), row('p2', 'p3', .1), leaf('p4'), leaf('p5')], [.02, -.03, .02]), yonkoma, 'yonkoma'),
   template('yonkoma-double', 'comic.tpl.yk.double', split('v', .5, 0,
     stackH(['p5', 'p6', 'p7', 'p8'].map(leaf)), stackH(['p1', 'p2', 'p3', 'p4'].map(leaf))), { ...yonkoma, width: 1800 }, 'yonkoma'),
+  COMIC_STARTER_TEMPLATE,
 ];
 
 /** Find a template by stable ID. */

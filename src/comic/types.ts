@@ -1,5 +1,6 @@
 /** Comic document contract. All geometry uses design page pixels, never screen pixels. */
 export type Vec2 = { x: number; y: number };
+export type PanelSide = 'top' | 'right' | 'bottom' | 'left';
 /** 所有坐标均为「页面像素」，原点左上，范围 [0, page.width] × [0, page.height] */
 
 export interface ComicPage {

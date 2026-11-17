@@ -1,8 +1,9 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Button } from '@heroui/react';
 import { ImagePlus, Loader2, RotateCcw } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
-import type { ComicProject, ComicTextItem, Vec2 } from '../../comic/types';
+import type { ComicProject, ComicTextItem, PanelSide, Vec2 } from '../../comic/types';
+import { addPanelToProject, panelAdditionAvailability } from '../../comic/panelAdd';
 import { computePanels, findSplitHandles, hitTestPanel, panelBounds, type SplitHandle, type SplitPath } from '../../comic/geometry';
 import { splitDragPatch, splitKey, updateProjectSplit, type SplitDragPart } from '../../comic/layoutEdit';
 import { useComicCanvas, useComicPreviewImages } from '../../comic/useComicCanvas';
@@ -15,6 +16,7 @@ import { IconButton } from '../ui';
 import { PanelPicker, COMIC_PHOTO_DRAG, panelImageFromFile, panelImageFromPhoto } from './PanelPicker';
 import { TextTransformLayer } from './TextTransformLayer';
 import { ComicSplitLayer } from './ComicSplitLayer';
+import { ComicPanelAddControls } from './ComicPanelAddControls';
 
 export type ComicSelection = { kind: 'panel' | 'text'; id: string } | null;
 export interface ComicCanvasHandle { fit: () => void; actualSize: () => void; zoomAt: (point: Vec2, factor: number) => void; screenToPage: (point: Vec2) => Vec2; pageToScreen: (point: Vec2) => Vec2; getView: () => { scale: number; zoom: number; pan: Vec2 }; finishEditing: () => void }
@@ -25,6 +27,7 @@ export interface ComicCanvasProps {
   onRendered?: () => void;
   onViewChange?: (view: { scale: number; zoom: number; pan: Vec2 }) => void;
   layoutEditing?: boolean; selectedSplitPath?: SplitPath | null; onSplitSelect?: (path: SplitPath | null) => void;
+  onAddPanel?: (id: string, side: PanelSide) => void;
   ref?: Ref<ComicCanvasHandle>;
 }
 
@@ -32,7 +35,7 @@ export interface ComicCanvasProps {
 const isCanvasEvent = (event: { currentTarget: HTMLElement; target: EventTarget }) => event.currentTarget.contains(event.target as Node);
 
 /** Reusable image/text canvas and overlays. Toolbars and inspectors are provided by the parent editor. */
-export function ComicCanvas({ project, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, layoutEditing = false, selectedSplitPath = null, onSplitSelect, ref }: ComicCanvasProps) {
+export function ComicCanvas({ project, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, layoutEditing = false, selectedSplitPath = null, onSplitSelect, onAddPanel, ref }: ComicCanvasProps) {
   const t = useT(), [localSelection, setLocalSelection] = useState<ComicSelection>(null);
   const selection = controlledSelection === undefined ? localSelection : controlledSelection;
   const select = (next: ComicSelection) => { setLocalSelection(next); onSelectionChange?.(next); };
@@ -131,6 +134,14 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   const selectedPanel = selection?.kind === 'panel' ? project.panels[selection.id] : null;
   const selectedPoly = selectedPanel ? computePanels(project.page, project.layout).get(selectedPanel.id) : null;
   const bounds = selectedPoly ? panelBounds(selectedPoly) : null;
+  const allowedAdditions = useMemo(() => selectedPanel ? panelAdditionAvailability(project, selectedPanel.id) : null, [project.page, project.layout, selectedPanel?.id, Object.keys(project.panels).length]);
+  const addPanel = (side: PanelSide) => {
+    if (!selectedPanel) return;
+    finishGesture(); panelEdit.flush();
+    if (onAddPanel) { onAddPanel(selectedPanel.id, side); return; }
+    const result = addPanelToProject(live.current, selectedPanel.id, side);
+    if (result) { change(result.project); commit(result.project); select({ kind: 'panel', id: result.panelId }); onSplitSelect?.(result.path); }
+  };
   const editItem = editingText ? project.texts.find(item => item.id === editingText.id) : null;
   const editBounds = editItem ? textItemLocalBounds(editItem) : null;
   const splitHandles = layoutEditing ? findSplitHandles(project.page, project.layout) : [];
@@ -164,6 +175,7 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
       if (space.current) { gesture.current = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, pan: { ...view.view.pan } }; return; }
       const handle = splitHandles.find(entry => splitKey(entry.path) === target.getAttribute('data-split-path'));
       if (!handle) return;
+      select(null);
       onSplitSelect?.(handle.path);
       gesture.current = { kind: 'split', handle, part: target.getAttribute('data-split-part') as SplitDragPart, start: point(event), original: project, next: project };
     }}
@@ -173,7 +185,9 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
       event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
       if (space.current) { gesture.current = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, pan: { ...view.view.pan } }; return; }
       if (layoutEditing) {
-        onSplitSelect?.(null);
+        const id = hitTestPanel(computePanels(project.page, project.layout), point(event));
+        select(id ? { kind: 'panel', id } : null);
+        onSplitSelect?.(id ? splitHandles.filter(handle => handle.panelIds.includes(id)).at(-1)?.path ?? null : null);
         return;
       }
       const p = point(event), text = [...project.texts].reverse().find(item => hitTestTextItem(item, p));
@@ -205,9 +219,11 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
     {assets.loading && <div className="comic-status comic-canvas-status" role="status"><Loader2 size={16} className="spin" />{t('comic.loading')}</div>}
     {(renderFailed || imageFailed || !!assets.error) && <div className="comic-error comic-canvas-status" role="alert">{t(renderFailed ? 'comic.renderError' : 'comic.imageError')}</div>}
     {active && layoutEditing && <ComicSplitLayer handles={splitHandles} selectedPath={selectedSplitPath} polygons={computePanels(project.page, project.layout)} origin={view.origin} scale={view.scale}
-      onSelect={path => onSplitSelect?.(path)} onNudge={(handle, part, delta) => { const next = updateProjectSplit(live.current, handle.path, splitDragPatch(handle, part, delta)); if (next !== live.current) { change(next); commit(next); } }} />}
-    {!layoutEditing && selectedPanel && bounds && <div className="comic-panel-actions" style={{ left: view.origin.x + (bounds.x + bounds.width / 2) * view.scale, top: view.origin.y + (bounds.y + bounds.height * (selectedPanel.image ? .85 : .5)) * view.scale }}>
-      <Button size="sm" variant="secondary" onPress={() => setPicker(selectedPanel.id)}><ImagePlus size={16} />{t(selectedPanel.image ? 'comic.replaceImage' : 'comic.addImage')}</Button>
+      onSelect={path => { select(null); onSplitSelect?.(path); }} onNudge={(handle, part, delta) => { const next = updateProjectSplit(live.current, handle.path, splitDragPatch(handle, part, delta)); if (next !== live.current) { change(next); commit(next); } }} />}
+    {active && layoutEditing && selectedPoly && allowedAdditions && bounds && bounds.width * view.scale >= 100 && bounds.height * view.scale >= 100 && <ComicPanelAddControls polygon={selectedPoly} allowed={allowedAdditions} scale={view.scale} origin={view.origin} onAdd={addPanel} />}
+    {selectedPanel && bounds && (!layoutEditing || !selectedPanel.image) && <div className="comic-panel-actions" style={{ left: view.origin.x + (bounds.x + bounds.width / 2) * view.scale, top: view.origin.y + (bounds.y + bounds.height * (selectedPanel.image ? .85 : .5)) * view.scale }}>
+      {layoutEditing ? <IconButton icon={<ImagePlus size={16} />} label={t('comic.addImage')} variant="secondary" onPress={() => setPicker(selectedPanel.id)} />
+        : <Button size="sm" variant="secondary" onPress={() => setPicker(selectedPanel.id)}><ImagePlus size={16} />{t(selectedPanel.image ? 'comic.replaceImage' : 'comic.addImage')}</Button>}
       {selectedPanel.image && <IconButton icon={<RotateCcw size={16} />} label={t('comic.resetCrop')} onPress={() => panelEdit.reset(selectedPanel.id)} />}
     </div>}
     {active && !layoutEditing && selectedText && !editingText && <TextTransformLayer item={selectedText} scale={view.scale} origin={view.origin} screenToPage={view.screenToPage} onChange={item => patchText(item)} onCommit={item => patchText(item, true)} onEdit={() => setEditingText({ id: selectedText.id, text: selectedText.text })} />}
