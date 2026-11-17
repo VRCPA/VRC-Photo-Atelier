@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@heroui/react';
-import { Check, ClipboardPaste, Copy, Flag, FolderPlus, RefreshCw, Star, Tag, XCircle } from 'lucide-react';
+import { Check, ClipboardPaste, Copy, Flag, FolderPlus, Star, Tag, XCircle } from 'lucide-react';
 import { ColorLabel, PhotoItem, TagDef } from '../types/editor';
 import { isPhotoDirty } from '../workspace/workspace';
 import { Tip } from './ui';
@@ -26,7 +26,6 @@ interface FilmstripProps {
   onCopySettings: () => void;
   onPasteSettings: () => void;
   hasCopiedSettings: boolean;
-  onSyncToAllFiltered: () => void;
   onImportClick: () => void;
 }
 
@@ -56,7 +55,6 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   onCopySettings,
   onPasteSettings,
   hasCopiedSettings,
-  onSyncToAllFiltered,
   onImportClick,
 }) => {
   const t = useT();
@@ -127,12 +125,6 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
             <Button size="sm" variant="ghost" isDisabled={!hasCopiedSettings} onPress={onPasteSettings}>
               <ClipboardPaste size={13} />
               {t('strip.paste')}
-            </Button>
-          </Tip>
-          <Tip tip={t('strip.syncTip')} placement="top">
-            <Button size="sm" variant="ghost" className="sync-btn" onPress={onSyncToAllFiltered}>
-              <RefreshCw size={13} />
-              {t('strip.sync', { count: filteredPhotos.length })}
             </Button>
           </Tip>
         </div>

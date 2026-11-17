@@ -32,7 +32,7 @@ async function run() {
     onSelectPhoto={noop} onUpdatePhotoMeta={noop} onContextMenu={noop} tags={[]} tagFilter="all" onChangeTagFilter={noop}
     minRatingFilter={0} onChangeRatingFilter={noop} flagFilter="all" onChangeFlagFilter={noop} colorFilter="all"
     onChangeColorFilter={noop} onCopySettings={noop} onPasteSettings={noop} hasCopiedSettings={false}
-    onSyncToAllFiltered={noop} onImportClick={noop} /></div>);
+    onImportClick={noop} /></div>);
   strip(photos[0].id); await wait();
   const stripCount = document.querySelectorAll('.film-card').length;
   check(stripCount > 0 && stripCount < 25, 'filmstrip must bound DOM count');

@@ -432,17 +432,30 @@
 }
 
 /* 设置 */
+.settings-modal.modal__dialog {
+  height: min(760px, 100%);
+}
+.settings-modal > .modal__header,
+.settings-modal > .modal__footer {
+  flex-shrink: 0;
+}
 .settings-body {
+  display: flex;
   padding-top: 4px;
-  min-height: 440px;
+  min-height: 0;
+  overflow: hidden;
 }
 .settings-tabs {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   align-items: stretch;
   gap: 20px;
 }
 .settings-tab-list {
   flex: none;
   width: 180px;
+  height: 100%;
   align-self: flex-start;
 }
 .settings-tab-list.tabs__list-container {
@@ -472,6 +485,10 @@
 .settings-panel {
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   outline: none;
 }
 .settings-group-title {

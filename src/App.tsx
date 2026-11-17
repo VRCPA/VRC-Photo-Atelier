@@ -766,43 +766,6 @@ export const App: React.FC = () => {
     showToast(t('toast.pasted'));
   }, [copiedParams, params.crop, handleUpdateParams, handleCommitHistory, showToast]);
 
-  const handleSyncToAllFiltered = async () => {
-    const source = await ensureHydrated(currentPhoto.id).catch(() => null);
-    if (!source) return;
-    const sourceParams = cloneParams(source.params);
-    const ready = new Set<string>();
-    for (const photo of photosRef.current) {
-      if ((minRatingFilter || flagFilter !== 'all' || colorFilter !== 'all' || tagFilter !== 'all') && photo.metaStatus !== 'ready') continue;
-      if (photo.rating < minRatingFilter || (flagFilter !== 'all' && photo.flag !== flagFilter) ||
-          (colorFilter !== 'all' && photo.colorLabel !== colorFilter) || (tagFilter !== 'all' && !(photo.tags ?? []).includes(tagFilter))) continue;
-      if (await ensureHydrated(photo.id).catch(() => null)) ready.add(photo.id);
-    }
-    let count = 0;
-    setPhotos((prev) =>
-      prev.map((p) => {
-        if (!ready.has(p.id)) return p;
-        if (p.rating < minRatingFilter) return p;
-        if (flagFilter !== 'all' && p.flag !== flagFilter) return p;
-        if (colorFilter !== 'all' && p.colorLabel !== colorFilter) return p;
-        if (tagFilter !== 'all' && !(p.tags ?? []).includes(tagFilter)) return p;
-        if (p.id === currentPhoto.id) return p;
-        count++;
-        const synced = { ...cloneParams(sourceParams), crop: cloneParams(p.params.crop) };
-        const nextHist = [
-          ...p.history.slice(0, p.historyIndex + 1),
-          {
-            id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-            label: t('hist.sync', { name: currentPhoto.name.slice(0, 24) }),
-            timestamp: timeString(),
-            params: synced,
-          },
-        ];
-        return { ...p, params: synced, history: nextHist, historyIndex: nextHist.length - 1 };
-      })
-    );
-    showToast(t('toast.synced', { count }));
-  };
-
   const updatePhotoMeta = useCallback(
     (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>) => {
       metadataEdits.current.set(id, { ...metadataEdits.current.get(id), ...patch });
@@ -2863,7 +2826,6 @@ export const App: React.FC = () => {
         onCopySettings={handleCopySettings}
         onPasteSettings={handlePasteSettings}
         hasCopiedSettings={Boolean(copiedParams)}
-        onSyncToAllFiltered={handleSyncToAllFiltered}
         onImportClick={handleImportClick}
       />
 
