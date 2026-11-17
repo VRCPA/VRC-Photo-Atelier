@@ -17,6 +17,7 @@ import { ComicToolbar } from './ComicToolbar';
 import { PanelPicker } from './PanelPicker';
 import { TemplateGallery } from './TemplateGallery';
 import { duplicateText, projectFromTemplate, projectHasImages, withPanelImage } from './editorModel';
+import { registerComicController, type ComicController } from '../../mcp/comicBridge';
 
 function selectionExists(project: ComicProject, selection: ComicSelection): boolean {
   if (!selection) return true;
@@ -105,9 +106,10 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     }
     if (historyCanRedo(stack)) restore(redoHistory(stack));
   };
-  const acceptTemplate = (template: ComicTemplate, keep: boolean) => {
+  const acceptTemplate = (template: ComicTemplate, keep: boolean, name?: string) => {
     const editing = !!projectRef.current && !suspendedRef.current;
     const fresh = projectFromTemplate(template, keep ? projectRef.current : null, keep);
+    if (name !== undefined) fresh.name = name;
     if (editing && historyRef.current) historyRef.current = push(historyRef.current, fresh);
     else { historyRef.current = createHistory(fresh); returnRef.current = true; setReturnToGallery(true); }
     suspendedRef.current = false; setSuspended(false);
@@ -162,6 +164,28 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     const box = stageRef.current?.querySelector('.comic-canvas')?.getBoundingClientRect();
     if (box && canvasRef.current) canvasRef.current.zoomAt({ x: box.left + box.width / 2, y: box.top + box.height / 2 }, factor);
   };
+  const controller = useRef<ComicController>(null!);
+  controller.current = {
+    snapshot: () => ({ ready, active, project: suspendedRef.current ? null : projectRef.current, selection: selectionRef.current, photos: photosRef.current,
+      canUndo: !!historyRef.current && !suspendedRef.current && (historyCanUndo(historyRef.current) || returnRef.current),
+      canRedo: !!historyRef.current && (historyCanRedo(historyRef.current) || suspendedRef.current), saved, saveError }),
+    finishEditing: () => { canvasRef.current?.finishEditing(); commitCurrent(); },
+    apply: (next, selected) => {
+      const stamp = Math.max(Date.now(), (projectRef.current?.updatedAt ?? 0) + 1, committedStamp.current + 1);
+      show({ ...next, updatedAt: stamp }, true);
+      if (selected !== undefined) { selectionRef.current = selected; setSelection(selected); }
+    },
+    create: acceptTemplate,
+    select: selected => { selectionRef.current = selected; setSelection(selected); },
+    undo: () => { const before = historyRef.current, was = suspendedRef.current; undo(); return before !== historyRef.current || was !== suspendedRef.current; },
+    redo: () => { const before = historyRef.current, was = suspendedRef.current; redo(); return before !== historyRef.current || was !== suspendedRef.current; },
+    save: async () => {
+      canvasRef.current?.finishEditing(); commitCurrent();
+      if (projectRef.current && !suspendedRef.current) await saveComicProject(projectRef.current);
+      await flushComicSaves();
+    },
+  };
+  useEffect(() => registerComicController(() => controller.current), []);
   useEffect(() => {
     let cancel = false;
     loadComicProject().then(savedProject => {
@@ -188,7 +212,8 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
   }, [active]);
   useEffect(() => { if (project && selection && !selectionExists(project, selection)) setSelection(null); }, [project, selection]);
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (!active) return;
+    // Modal/menu portals own their keys; they must not edit the selection underneath.
+    if (!active || !event.currentTarget.contains(event.target as Node)) return;
     const el = event.target as HTMLElement;
     if (el.isContentEditable || el.tagName === 'TEXTAREA') return;
     if (el.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes((el as HTMLInputElement).type)) return;

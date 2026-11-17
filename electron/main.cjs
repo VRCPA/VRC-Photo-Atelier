@@ -10,6 +10,7 @@ const crypto = require('node:crypto');
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { scanPhotos } = require('./workspace-scan.cjs');
 
 const APP_NAME = 'Rom Photo Studio';
 const DEV_URL = process.argv.includes('--dev') ? 'http://localhost:5173/' : null;
@@ -253,9 +254,9 @@ function resolveInWorkspace(rel) {
 
 const toRel = (abs) => path.relative(workspace, abs).split(path.sep).join('/');
 
-async function readSidecar(abs) {
+async function readSidecar(abs, signal) {
   try {
-    return JSON.parse(await fs.promises.readFile(abs + SIDECAR_EXT, 'utf8'));
+    return JSON.parse(await fs.promises.readFile(abs + SIDECAR_EXT, { encoding: 'utf8', signal }));
   } catch {
     return null;
   }
@@ -303,10 +304,12 @@ async function readPngText(abs) {
   }
 }
 
-async function entryFor(abs) {
+async function entryFor(abs, root = workspace, signal) {
+  signal?.throwIfAborted();
   const st = await fs.promises.stat(abs);
-  const [sidecar, pngText] = await Promise.all([readSidecar(abs), readPngText(abs)]);
-  return { rel: toRel(abs), name: path.basename(abs), size: st.size, mtime: st.mtimeMs, sidecar, pngText };
+  const [sidecar, pngText] = await Promise.all([readSidecar(abs, signal), readPngText(abs)]);
+  signal?.throwIfAborted();
+  return { rel: path.relative(root, abs).split(path.sep).join('/'), name: path.basename(abs), size: st.size, mtime: st.mtimeMs, sidecar, pngText };
 }
 
 async function scanWorkspace() {
@@ -461,6 +464,39 @@ function registerProtocols() {
 /* ------------------------------ IPC ------------------------------ */
 
 function registerIpc() {
+  const scans = new Map();
+  ipcMain.handle('ws:scanStream', async (event, requestId) => {
+    if (!workspace) throw new Error(tr('noWs'));
+    if (typeof requestId !== 'string' || requestId.length > 100 || !requestId) throw new Error('Invalid scan ID');
+    const sender = event.sender;
+    const senderId = sender.id;
+    scans.get(senderId)?.controller.abort();
+    const job = { requestId, controller: new AbortController() };
+    scans.set(senderId, job);
+    const cancel = () => job.controller.abort();
+    sender.once('destroyed', cancel);
+    sender.once('render-process-gone', cancel);
+    try {
+      return await scanPhotos({
+        root: workspace, readEntry: entryFor, isPhoto,
+        excludedRootDirs: [LEGACY_EXPORT_DIR, exportSubfolder()],
+        signal: job.controller.signal,
+        onProgress: (progress) => {
+          if (scans.get(senderId) !== job || sender.isDestroyed()) return;
+          try { sender.send('ws:scanProgress', { requestId, ...progress }); }
+          catch { cancel(); }
+        },
+      });
+    } finally {
+      sender.removeListener('destroyed', cancel);
+      sender.removeListener('render-process-gone', cancel);
+      if (scans.get(senderId) === job) scans.delete(senderId);
+    }
+  });
+  ipcMain.handle('ws:cancelScan', (event, requestId) => {
+    const job = scans.get(event.sender.id);
+    if (job?.requestId === requestId) job.controller.abort();
+  });
   ipcMain.handle('models:status', () => optionalModels.status());
   ipcMain.handle('models:download', (_e, id, revision, accepted) => optionalModels.download(id, revision, accepted));
   ipcMain.handle('models:remove', (_e, id) => optionalModels.remove(id));
@@ -516,7 +552,9 @@ function registerIpc() {
         saveConfig();
       }
     }
-    return setWorkspace(pick.dir);
+    const opened = setWorkspace(pick.dir);
+    for (const job of scans.values()) job.controller.abort();
+    return opened;
   });
 
   ipcMain.handle('ws:forget', (_e, dir) => {
@@ -854,6 +892,7 @@ function createWindow() {
   });
 
   const wc = win.webContents;
+  require('./permissions.cjs').installAppPermissions(wc, DEV_URL);
   wc.on('did-finish-load', () => {
     wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
     wc.setZoomFactor(1);

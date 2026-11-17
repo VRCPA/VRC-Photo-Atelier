@@ -1,0 +1,88 @@
+// Native mouse/keyboard events exercise React portals and pointer capture.
+const { app, BrowserWindow } = require('electron');
+const path = require('node:path'), fs = require('node:fs'), assert = require('node:assert/strict');
+app.setPath('userData', path.resolve('tmp/comic-picker-profile-' + process.pid));
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+app.whenReady().then(async () => {
+  let server;
+  const results = [], errors = [];
+  const timer = setTimeout(() => app.exit(1), 90000);
+  try {
+    const { createServer } = await import('vite');
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await server.listen();
+    const win = new BrowserWindow({ show: false, width: 1280, height: 900, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
+    win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
+    const run = code => win.webContents.executeJavaScript(code);
+    const until = async (code, label) => { for (let i = 0; i < 180; i++) { if (await run(`!!(${code})`)) return; await pause(30); } throw new Error('Timeout: ' + label + '\n' + errors.join('\n') + '\n' + JSON.stringify(await run(`({focus:document.activeElement?.outerHTML,menus:[...document.querySelectorAll('[role=menu]')].map(m=>m.outerHTML)})`))); };
+    const check = async (code, label) => { assert.ok(await run(code), label); results.push(label); };
+    const point = async selector => run(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()`);
+    const clickAt = async p => {
+      win.webContents.sendInputEvent({ type: 'mouseMove', ...p });
+      win.webContents.sendInputEvent({ type: 'mouseDown', ...p, button: 'left', clickCount: 1 });
+      win.webContents.sendInputEvent({ type: 'mouseUp', ...p, button: 'left', clickCount: 1 }); await pause(90);
+    };
+    const click = async selector => { await run(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest'})`); await clickAt(await point(selector)); };
+    const key = async (keyCode, modifiers = []) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers }); await pause(70); };
+    const type = async text => { await win.webContents.insertText(text); await pause(100); };
+    const read = () => run('window.__pickerTest.readProject()');
+    await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/scripts/test-comic-picker.html`);
+    await until('window.__pickerTest && document.querySelector(".comic-page-canvas")', 'real editor'); win.webContents.focus(); await pause(180);
+    // Select the top panel, then use the button rendered inside ComicCanvas.
+    const pane = await run(`(()=>{const r=document.querySelector('.comic-canvas').getBoundingClientRect();return{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height*.25)}})()`);
+    await clickAt(pane); await until('document.querySelector(".comic-panel-actions button")', 'canvas panel action');
+    await click('.comic-panel-actions button'); await until('document.querySelector(".comic-picker-search")', 'canvas-owned picker');
+    const original = await read();
+    await click('.comic-picker-search');
+    await check('document.activeElement === document.querySelector(".comic-picker-search")', 'Native click focuses the search input instead of the canvas');
+    await type('Sakura');
+    await check('document.querySelector(".comic-picker-search").value === "Sakura" && document.querySelectorAll(".comic-picker-photo").length === 1', 'Username text input filters the picker');
+    await key('A', ['control']); await type('Garden World');
+    await check('document.querySelector(".comic-picker-search").value === "Garden World" && document.querySelectorAll(".comic-picker-photo").length === 2', 'World-name search accepts typing and edits');
+    const captureDir = path.resolve('task/screenshots/comic-picker'); fs.mkdirSync(captureDir, { recursive: true });
+    fs.writeFileSync(path.join(captureDir, 'search-world.png'), (await win.webContents.capturePage()).toPNG());
+    // Mouse drag inside the input must never drag/select a panel behind it.
+    const inputPoint = await point('.comic-picker-search');
+    win.webContents.sendInputEvent({ type: 'mouseDown', ...inputPoint, button: 'left', clickCount: 1 });
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: inputPoint.x + 25, y: inputPoint.y });
+    win.webContents.sendInputEvent({ type: 'mouseUp', x: inputPoint.x + 25, y: inputPoint.y, button: 'left', clickCount: 1 }); await pause(80);
+    assert.deepEqual(await read(), original); results.push('Dragging/searching in the modal leaves the background document unchanged');
+    await click('.comic-picker-search'); await key('A', ['control']); await key('Backspace');
+    await click('.comic-picker .lib-filter-trigger'); await until('document.querySelector(".lib-filter-popover [role=menu]")', 'filters');
+    await click('.lib-filter-popover [role=menuitem]'); await pause(150);
+    await until('document.querySelector(".lib-filter-submenu-popover [role=menu]")', 'world submenu');
+    await click('.lib-filter-submenu-popover [role=menuitemcheckbox]');
+    await key('Down'); await key('Space');
+    await until('document.querySelector(".comic-picker-filters")', 'selected world filter');
+    assert.deepEqual(await read(), original); results.push('Filter menu keyboard navigation does not nudge the selected canvas image');
+    await key('Escape'); await key('Escape'); await pause(120);
+    // Clear and select an image by a real mouse click.
+    await click('.comic-picker .library-filter-clear-btn');
+    await click('.comic-picker-photo'); await until('!document.querySelector(".comic-picker")', 'photo selection');
+    await pause(150);
+    await check('document.activeElement?.closest(".comic-canvas") !== null', 'Closing the canvas picker restores canvas focus');
+    results.push('Thumbnail selection closes the picker normally');
+    // Exercise the second picker, rendered directly by ComicEditor/inspector.
+    await click('.comic-inspector .comic-action-row button'); await until('document.querySelector(".comic-picker")', 'inspector-owned picker');
+    await click('.comic-picker-search'); await type('Hana');
+    await check('document.querySelector(".comic-picker-search").value === "Hana"', 'Inspector-owned picker also accepts text');
+    await key('Escape'); await until('!document.querySelector(".comic-picker")', 'escape closes picker');
+    const afterClose = await read();
+    await clickAt(pane); await key('Down');
+    assert.notDeepEqual(await read(), afterClose); results.push('Canvas keyboard editing resumes after the picker closes');
+    // The real App must also leave modal keys alone, including module-switch shortcuts.
+    await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/`);
+    await until('window.__rps', 'actual App'); await run("window.__rps.setMode('more')");
+    await until('document.querySelector(".comic-toolbar")', 'restored comic editor');
+    await click('.comic-toolbar button'); await until('document.querySelector(".modal__backdrop [role=dialog]")', 'template dialog');
+    await click('.modal__dialog .comic-gallery .toggle-button');
+    await key('G'); await key(',', ['control']);
+    await check('document.querySelector(".is-more") && document.querySelectorAll(".modal__backdrop [role=dialog]").length===1', 'App module/settings shortcuts stay suspended while a modal is open');
+    await key('Escape'); await until('!document.querySelector(".modal__backdrop [role=dialog]")', 'template dialog closed'); await pause(120);
+    await key('G'); await until('document.querySelector(".is-library")', 'module shortcut restored');
+    results.push('App module shortcuts resume after the modal closes');
+    assert.deepEqual(errors, []); results.push('No renderer errors');
+    fs.writeFileSync(path.join(captureDir, 'results.json'), JSON.stringify({ ok: true, results }, null, 2));
+    console.log(JSON.stringify({ ok: true, results }, null, 2));
+    win.destroy(); await server.close(); clearTimeout(timer); app.exit(0);
+  } catch (error) { console.error(error); if (server) await server.close(); clearTimeout(timer); app.exit(1); }
+});

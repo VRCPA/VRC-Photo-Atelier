@@ -12,7 +12,8 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const MAX_BODY = 4 * 1024 * 1024;
+// Up to 3 MiB image bytes as base64, plus bounded JSON/tool metadata.
+const MAX_BODY = 4 * 1024 * 1024 + 16 * 1024;
 const CALL_TIMEOUT = 180 * 1000;
 
 const num = (description, min, max) => ({ type: 'number', minimum: min, maximum: max, description });
@@ -24,6 +25,7 @@ const LOCAL_ADJ_SCHEMA = {
 };
 
 const TOOLS = [
+  ...require('./mcp-comic-tools.cjs'),
   {
     name: 'get_editor_state',
     title: 'Get editor state',
@@ -218,7 +220,9 @@ const TOOLS = [
 const INSTRUCTIONS = [
   'Rom Photo Studio is a non-destructive photo editor, mostly used for VRChat screenshots.',
   'Workflow: get_editor_state -> get_preview -> make changes (set_adjustments / apply_preset / add_mask) -> look at the returned preview -> refine.',
-  'All edits are undoable and only affect the sidecar file; the original image is never modified. Edits are not saved until save_photo or the user saves.',
+  'Photo edits are undoable and only affect the sidecar file; the original image is never modified. Photo edits are not saved until save_photo or the user saves.',
+  'Comic workflow: comic_list_templates -> comic_create_project -> list_photos -> comic_set_panel_image -> comic_add_text -> comic_get_preview -> comic_export_png. comic_get_state reads the live document. Comic changes autosave; use comic_undo/comic_redo for their separate history.',
+  'Use comic_* tools for comics. The existing get_preview, undo and redo tools always target photo adjustments and can switch to Develop. Comic coordinates are page pixels, with angles in degrees. Respect missing-image errors and close open UI dialogs before comic edits.',
   'Prefer small, deliberate changes and check the preview after each step. VRChat lighting is often emissive: protect highlights before raising exposure.',
   'The user can see every change live in the app window.',
 ].join(' ');

@@ -126,6 +126,10 @@ Layer coordinates are relative to the cropped output; crop before arranging artw
 
 Start `npx vite --host 127.0.0.1 --port 5174 --strictPort`, then open `http://127.0.0.1:5174/scripts/test-overlays.html` for rendering and persistence checks, or run `npx electron scripts/test-overlays.cjs` in another terminal. `http://127.0.0.1:5174/scripts/preview-layers.html` provides an interactive component preview using synthetic artwork.
 
+## Comic MCP automation
+
+The comic editor also supports MCP automation for templates, images, speech bubbles, SFX, previews and export. See [Comic MCP tools](docs/comic-mcp.md) for the tool list and examples.
+
 ## Keyboard shortcuts
 
 | Action | Keys | Action | Keys |

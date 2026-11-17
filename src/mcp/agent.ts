@@ -29,6 +29,8 @@ import {
   sanitizeParams,
 } from '../constants/defaults';
 import { isPhotoDirty } from '../workspace/workspace';
+import { createComicTools } from './comicAgent';
+import { getComicController } from './comicBridge';
 
 /** 由 App 每次渲染时更新，工具在 await 之后重新读取，拿到最新状态 */
 export interface AgentContext {
@@ -397,6 +399,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
   let queue: Promise<unknown> = Promise.resolve();
 
   const tools: Record<string, (a: Args) => Promise<McpToolResult>> = {
+    ...createComicTools(mode => ctx().setModuleMode(mode)),
     async get_editor_state() {
       const capabilities = await modelCapabilities();
       const c = ctx();
@@ -408,6 +411,8 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
             capabilities,
             photo_count: c.photos.length,
             module: c.moduleMode,
+            comic: { supported: true, ready: getComicController()?.snapshot().ready ?? false, active: getComicController()?.snapshot().active ?? false,
+              has_project: !!getComicController()?.snapshot().project, tools_prefix: 'comic_' },
             current_photo: c.hasPhoto
               ? {
                   ...photoSummary(c, p),

@@ -44,6 +44,8 @@ export type ComicFont = 'gothic' | 'mincho' | 'rounded' | 'heavy';
 
 export interface TextStyle {
   font: ComicFont;
+  /** Installed system family. Empty or absent keeps the preset stack in `font`. */
+  family?: string;
   size: number;             // 页面像素
   color: string;
   vertical: boolean;        // 竖排

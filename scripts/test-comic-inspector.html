@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Comic inspector verification</title></head>
+<body><div id="root"></div>
+<script>
+  window.__fontFixture = { mode: 'desktop', desktopCalls: 0, browserCalls: 0 };
+  window.rps = { isDesktop: true, setSettings: async () => {}, listFonts: async () => {
+    const state = window.__fontFixture; state.desktopCalls++;
+    await new Promise(resolve => setTimeout(resolve, 80));
+    if (state.mode === 'desktop') return [' Fixture Sans ', 'Fixture Sans', 'Fixture Serif'];
+    if (state.mode === 'desktop-error') throw new Error('Bridge unavailable');
+    return [];
+  }};
+  window.__nativeFontQuery = window.queryLocalFonts;
+  window.queryLocalFonts = async function () {
+    window.__fontFixture.browserCalls++;
+    if (this !== window) throw new Error('Incorrect receiver');
+    if (window.__fontFixture.mode === 'denied') throw new DOMException('Denied', 'NotAllowedError');
+    return [{family:'Browser Sans'}, {family:' Browser Sans '}, {family:'Browser Serif'}];
+  };
+</script>
+<script type="module" src="/scripts/test-comic-inspector.tsx"></script></body></html>

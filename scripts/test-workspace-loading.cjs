@@ -1,0 +1,91 @@
+const { app, BrowserWindow, protocol } = require('electron');
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
+app.setPath('userData', path.resolve('tmp/workspace-loading-profile-' + process.pid));
+protocol.registerSchemesAsPrivileged([{ scheme: 'rps', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+app.whenReady().then(async () => {
+  let server, win;
+  const checks = [], errors = [];
+  const timeout = setTimeout(() => app.exit(1), 90000);
+  try {
+    protocol.handle('rps', () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="720"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#395363"/><stop offset="1" stop-color="#918a80"/></linearGradient></defs><rect width="1080" height="720" fill="url(#a)"/><circle cx="780" cy="250" r="120" fill="#dfc7a1" opacity=".7"/><path d="M0 550 Q270 250 600 530T1080 430V720H0" fill="#243944" opacity=".8"/></svg>', { headers: { 'Content-Type': 'image/svg+xml' } }));
+    const { createServer } = await import('vite');
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } });
+    await server.listen();
+    win = new BrowserWindow({ show: false, width: 1440, height: 940, webPreferences: { offscreen: true, backgroundThrottling: false } });
+    win.webContents.on('console-message', details => { if (details.level === 'error' && !/Folder unavailable|ERR_UNKNOWN_URL_SCHEME/.test(details.message)) errors.push(details.message); });
+    const run = async code => {
+      try { return await win.webContents.executeJavaScript(code); }
+      catch (error) { throw new Error(String(error) + '\nScript: ' + code + '\nRenderer: ' + errors.join('\n')); }
+    };
+    const until = async (code, label) => { for (let i = 0; i < 180; i++) { if (await run(`!!(${code})`)) return; await pause(40); } throw new Error('Timeout: ' + label + '\n' + errors.join('\n')); };
+    const check = async (code, label) => { assert.ok(await run(`!!(${code})`), label); checks.push(label); };
+    const clickText = async text => { await run(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}).click()`); await pause(120); };
+    const captureDir = path.resolve('task/screenshots/workspace-loading'); fs.mkdirSync(captureDir, { recursive: true });
+    const capture = async name => fs.writeFileSync(path.join(captureDir, name + '.png'), (await win.webContents.capturePage()).toPNG());
+    await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/scripts/test-workspace-loading.html`);
+    await until('document.querySelector(".library-load-status.is-centered") && window.__rps', 'main shell before first photo');
+    await pause(300);
+    await check('!document.querySelector(".welcome-screen") && document.querySelector(".topbar")', 'Main interface opens before the scan completes');
+    await check('document.querySelector("[role=progressbar]") && !document.querySelector(".library-empty")', 'HeroUI progress replaces the empty-library message');
+    await capture('initial-dark');
+    await run('window.__rps.setMode("more")'); await until('document.querySelector(".is-more")', 'other features');
+    checks.push('Other modules remain usable during loading');
+    await run('window.__rps.setMode("library"); window.__scanTest.emit(0,["first","second"])');
+    await until('document.querySelectorAll(".library-grid-card").length===2 && document.querySelector(".library-load-status.is-inline")', 'first batch and delayed progress');
+    await check('document.querySelector(".library-load-status.is-inline") && window.__rps.photoList[0].rating===4', 'First batch is usable with saved photo metadata restored');
+    await run('window.__rps.setParams({exposure:1.5})'); await pause(80);
+    await run('window.__scanTest.emit(0,["third"])'); await until('window.__rps.photos.length===3', 'second batch');
+    await check('window.__rps.params.exposure===1.5 && window.__rps.photoList[0].dirty', 'Later batches preserve edits made to loaded photos');
+    await capture('partial-dark');
+    await run('window.__scanTest.finish(0,4)'); await pause(80);
+    await check('window.__scanTest.read().listeners===1 && document.querySelector(".library-load-status[data-state=loading]")', 'Early invoke reply keeps the batch listener and loading state active');
+    await clickText('停止加载');
+    await check('window.__scanTest.read().scans[0].cancelled && window.__scanTest.read().listeners===0', 'Stop cancels the backend scan and removes its listener');
+    await run('window.__scanTest.emit(0,["late"])'); await pause(100);
+    await check('window.__rps.photos.length===3 && document.querySelector(".library-load-status").textContent.includes("已停止")', 'Stopped scans cannot append late photos');
+    await clickText('重新扫描'); await until('window.__scanTest.read().scans.length===2', 'rescan');
+    await run('window.__scanTest.emit(1,["first","second"]);window.__scanTest.finish(1,4)'); await pause(80);
+    await check('window.__scanTest.read().listeners===1', 'Rescanning waits for remaining photos after the invoke reply');
+    await run('window.__scanTest.emit(1,["third","third","fourth"])');
+    await until('document.querySelector(".library-load-status.is-complete") && window.__rps.photos.length===4', 'brief success feedback');
+    await check('window.__scanTest.read().listeners===0 && document.querySelector(".library-load-count").textContent.includes("4")', 'Late and duplicate batches produce an accurate complete catalog and visible success feedback');
+    await until('!document.querySelector(".library-load-status") && window.__rps.photos.length===4', 'completed rescan');
+    await check('window.__rps.params.exposure===1.5 && window.__rps.photoList[0].dirty', 'Rescanning keeps existing unsaved edits');
+    // Begin another scan, then switch folders before its response arrives.
+    await clickText('刷新'); await until('window.__scanTest.read().scans.length===3', 'new refresh');
+    await run(`document.querySelector('[title="fourth.png"]').closest('.library-grid-card').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:600,clientY:450}))`);
+    await until('document.querySelector(".ctx-delete")', 'photo menu');
+    await run('document.querySelector(".ctx-delete").click()'); await until('document.querySelector(".ctx-btn.is-danger")', 'delete confirmation');
+    await run('document.querySelector(".ctx-btn.is-danger").click()'); await until('window.__rps.photos.length===3', 'delete photo');
+    await run('window.__scanTest.emit(2,["fourth"])'); await pause(100);
+    await check('window.__rps.photos.length===3', 'Background scans do not re-add photos deleted during loading');
+    await run('document.querySelector(".ws-switch-btn").click()');
+    await until('window.__rps.workspace==="C:/fixtures/Second" && window.__scanTest.read().scans.length===4', 'workspace switch');
+    await run('window.__scanTest.emit(2,["wrong-folder"]);window.__scanTest.finish(2,1);window.__scanTest.emit(3,["new-folder"])');
+    await until('window.__rps.photos.length===1', 'new workspace batch');
+    await check('window.__rps.photos[0].endsWith("new-folder.png") && window.__scanTest.read().scans[2].cancelled', 'Workspace switching cancels and ignores stale batches/results');
+    await run('window.__scanTest.fail(3)'); await until('document.querySelector(".library-load-status").textContent.includes("未能")', 'scan failure');
+    await check('window.__rps.photos.length===1 && [...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="重新扫描")', 'Read errors retain loaded photos and offer retry');
+    await capture('error-dark');
+    await clickText('重新扫描'); await until('window.__scanTest.read().scans.length===5', 'retry error');
+    await run('window.__scanTest.finish(4,0)'); await until('document.querySelector(".library-empty")', 'true empty folder');
+    checks.push('Empty-state message only appears after a successful empty scan');
+    await run('window.__rps.updateSettings({language:"ja",theme:"light"});document.querySelector(".ws-switch-btn").click()');
+    await until('document.querySelector(".library-load-status.is-centered") && document.documentElement.classList.contains("light")', 'Japanese light theme');
+    await pause(300); await capture('initial-light-ja');
+    await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/scripts/test-large-library.html`);
+    await until('window.__testResult', 'large-library regression');
+    const largeLibrary = await run('window.__testResult');
+    assert.equal(largeLibrary.ok, true, JSON.stringify(largeLibrary));
+    checks.push('10,000-photo library and filmstrip retain bounded rendering and reachable final photos');
+    assert.deepEqual(errors, []);
+    checks.push('No unexpected renderer errors');
+    console.log(JSON.stringify({ ok: true, checks }, null, 2));
+    win.destroy(); await server.close(); clearTimeout(timeout); app.exit(0);
+  } catch (error) {
+    console.error(error);
+    if (win && !win.isDestroyed()) win.destroy();
+    if (server) await server.close(); clearTimeout(timeout); app.exit(1);
+  }
+});

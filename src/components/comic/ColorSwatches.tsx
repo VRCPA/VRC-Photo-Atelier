@@ -1,6 +1,8 @@
 import { useId, useRef } from 'react';
+import { ToggleButton, ToggleButtonGroup } from '@heroui/react';
 import { Pipette } from 'lucide-react';
 import { useT, type DictKey } from '../../i18n';
+import { IconButton, Tip } from '../ui';
 
 const SWATCHES: { id: string; value: string; key: DictKey }[] = [
   { id: 'black', value: '#111111', key: 'comic.color.black' },
@@ -13,11 +15,9 @@ const SWATCHES: { id: string; value: string; key: DictKey }[] = [
   { id: 'clear', value: 'transparent', key: 'comic.color.clear' },
 ];
 
-const BLACK = new Set(['#000', '#000000', '#111', '#111111']);
-
 function sameColor(a: string, b: string): boolean {
   const left = a.trim().toLowerCase(), right = b.trim().toLowerCase();
-  return left === right || (BLACK.has(left) && BLACK.has(right));
+  return left === right || (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(left) && toHex(left) === toHex(right));
 }
 
 function toHex(value: string): string {
@@ -32,14 +32,22 @@ export function ColorSwatches({ label, value, onChange }: { label: string; value
   const t = useT();
   const labelId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const selected = SWATCHES.find(swatch => sameColor(value, swatch.value));
   return <div className="comic-colors">
-    <span className="comic-colors-label" id={labelId}>{label}</span>
-    <div className="comic-swatches" role="radiogroup" aria-labelledby={labelId}>
-      {SWATCHES.map(swatch => <button type="button" key={swatch.id} role="radio" aria-checked={sameColor(value, swatch.value)} aria-label={t(swatch.key)}
-        className={`comic-swatch ${swatch.value === 'transparent' ? 'is-clear' : ''} ${sameColor(value, swatch.value) ? 'is-selected' : ''}`}
-        style={swatch.value === 'transparent' ? undefined : { background: swatch.value }} onClick={() => onChange(swatch.value)} />)}
-      <button type="button" className="comic-swatch comic-swatch-picker" aria-label={t('comic.color.custom')} onClick={() => input.current?.click()}><Pipette size={14} /></button>
-      <input ref={input} tabIndex={-1} className="comic-color-input" type="color" value={toHex(value)} aria-label={t('comic.color.custom')} onChange={event => onChange(event.target.value)} />
+    <div className="comic-colors-heading">
+      <span className="comic-colors-label" id={labelId}>{label}</span>
+      <IconButton icon={<Pipette size={14} />} className="comic-color-custom" label={`${label}: ${t('comic.color.custom')}`} tip={t('comic.color.custom')} onPress={() => input.current?.click()} />
     </div>
+    <ToggleButtonGroup className="comic-swatches" isDetached selectionMode="single" disallowEmptySelection aria-labelledby={labelId}
+      selectedKeys={new Set(selected ? [selected.id] : [])} onSelectionChange={keys => {
+        const swatch = SWATCHES.find(entry => keys.has(entry.id));
+        if (swatch) onChange(swatch.value);
+      }}>
+      {SWATCHES.map(swatch => <Tip key={swatch.id} tip={t(swatch.key)}><ToggleButton id={swatch.id} aria-label={t(swatch.key)} className="comic-swatch">
+        <span className={`comic-swatch-dot ${swatch.value === 'transparent' ? 'is-clear' : ''}`}
+          style={swatch.value === 'transparent' ? undefined : { background: swatch.value }} />
+      </ToggleButton></Tip>)}
+    </ToggleButtonGroup>
+    <input ref={input} tabIndex={-1} className="comic-color-input" type="color" value={toHex(value)} aria-label={`${label}: ${t('comic.color.custom')}`} onChange={event => onChange(event.target.value)} />
   </div>;
 }

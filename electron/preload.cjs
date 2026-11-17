@@ -17,6 +17,13 @@ contextBridge.exposeInMainWorld('rps', {
   commitWorkspace: (dir, confirmed) => ipcRenderer.invoke('ws:commit', dir, confirmed),
   forgetWorkspace: (dir) => ipcRenderer.invoke('ws:forget', dir),
   scan: () => ipcRenderer.invoke('ws:scan'),
+  scanStream: (requestId) => ipcRenderer.invoke('ws:scanStream', requestId),
+  cancelScan: (requestId) => ipcRenderer.invoke('ws:cancelScan', requestId),
+  onScanProgress: (cb) => {
+    const handler = (_event, progress) => cb(progress);
+    ipcRenderer.on('ws:scanProgress', handler);
+    return () => ipcRenderer.removeListener('ws:scanProgress', handler);
+  },
   importDialog: () => ipcRenderer.invoke('ws:importDialog'),
   importPaths: (paths) => ipcRenderer.invoke('ws:importPaths', paths),
   saveSidecar: (rel, text) => ipcRenderer.invoke('ws:saveSidecar', rel, text),

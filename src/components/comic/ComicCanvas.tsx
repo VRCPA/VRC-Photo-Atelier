@@ -8,7 +8,7 @@ import { useComicCanvas, useComicPreviewImages } from '../../comic/useComicCanva
 import { usePanelImageEdit } from '../../comic/usePanelImageEdit';
 import { hitTestTextItem, textItemLocalBounds } from '../../comic/text/draw';
 import { moveTextItem } from '../../comic/text/transform';
-import { COMIC_FONTS } from '../../comic/text/layout';
+import { comicFontFamily } from '../../comic/text/layout';
 import { useT } from '../../i18n';
 import { IconButton } from '../ui';
 import { PanelPicker, COMIC_PHOTO_DRAG, panelImageFromFile, panelImageFromPhoto } from './PanelPicker';
@@ -24,6 +24,9 @@ export interface ComicCanvasProps {
   onViewChange?: (view: { scale: number; zoom: number; pan: Vec2 }) => void;
   ref?: Ref<ComicCanvasHandle>;
 }
+
+// Portaled dialogs remain React descendants, but their events belong to the overlay.
+const isCanvasEvent = (event: { currentTarget: HTMLElement; target: EventTarget }) => event.currentTarget.contains(event.target as Node);
 
 /** Reusable image/text canvas and overlays. Toolbars and inspectors are provided by the parent editor. */
 export function ComicCanvas({ project, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, ref }: ComicCanvasProps) {
@@ -125,9 +128,9 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   const editItem = editingText ? project.texts.find(item => item.id === editingText.id) : null;
   const editBounds = editItem ? textItemLocalBounds(editItem) : null;
   return <div ref={view.containerRef} tabIndex={active ? 0 : -1} className="comic-canvas" role="group" aria-label={t('comic.canvas')} data-active={active}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) { space.current = false; panelEdit.flush(); } }}
+    onBlur={event => { if (isCanvasEvent(event) && !event.currentTarget.contains(event.relatedTarget as Node | null)) { space.current = false; panelEdit.flush(); } }}
     onKeyDown={event => {
-      if (!active || (event.target as HTMLElement).closest('textarea,input,[contenteditable="true"]')) return;
+      if (!active || !isCanvasEvent(event) || (event.target as HTMLElement).closest('textarea,input,[contenteditable="true"]')) return;
       if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) { finishGesture(undefined, true); panelEdit.flush(); return; }
       if (event.key === ' ') { event.preventDefault(); event.stopPropagation(); space.current = true; return; }
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishGesture(undefined, true); select(null); return; }
@@ -143,9 +146,9 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
         else if (selectedPanel) panelEdit.putImage(selectedPanel.id, null);
       }
     }}
-    onKeyUp={event => { if (event.key === ' ') space.current = false; }}
+    onKeyUp={event => { if (isCanvasEvent(event) && event.key === ' ') space.current = false; }}
     onPointerDown={event => {
-      if (!active || event.button !== 0 || (event.target as HTMLElement).closest('button,textarea')) return;
+      if (!active || !isCanvasEvent(event) || event.button !== 0 || (event.target as HTMLElement).closest('button,textarea,input,select,[contenteditable="true"]')) return;
       event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
       if (space.current) { gesture.current = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, pan: { ...view.view.pan } }; return; }
       const p = point(event), text = [...project.texts].reverse().find(item => hitTestTextItem(item, p));
@@ -155,14 +158,17 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
       panelEdit.begin(p, event.shiftKey, event.altKey);
     }}
     onPointerMove={event => {
+      if (!isCanvasEvent(event)) return;
       const g = gesture.current;
       if (g?.kind === 'pan') view.setView(previous => ({ ...previous, pan: { x: g.pan.x + event.clientX - g.start.x, y: g.pan.y + event.clientY - g.start.y } }));
       else if (g?.kind === 'text') { const p = point(event); if (Math.abs(p.x - g.start.x) + Math.abs(p.y - g.start.y) > .01) { g.changed = true; patchText(moveTextItem(g.item, { x: p.x - g.start.x, y: p.y - g.start.y }, event.altKey)); } }
       else panelEdit.move(point(event));
     }}
-    onPointerUp={event => finishGesture(event)} onPointerCancel={() => finishGesture(undefined, true)} onLostPointerCapture={() => finishGesture()}
+    onPointerUp={event => { if (isCanvasEvent(event)) finishGesture(event); }}
+    onPointerCancel={event => { if (isCanvasEvent(event)) finishGesture(undefined, true); }}
+    onLostPointerCapture={event => { if (isCanvasEvent(event)) finishGesture(); }}
     onDoubleClick={event => {
-      if ((event.target as HTMLElement).closest('button,textarea')) return;
+      if (!active || !isCanvasEvent(event) || (event.target as HTMLElement).closest('button,textarea,input,select,[contenteditable="true"]')) return;
       const p = point(event), text = [...project.texts].reverse().find(item => hitTestTextItem(item, p));
       if (text) { select({ kind: 'text', id: text.id }); setEditingText({ id: text.id, text: text.text }); return; }
       const id = hitTestPanel(computePanels(project.page, project.layout), p); if (!id) return;
@@ -180,7 +186,7 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
     {editItem && editBounds && <textarea ref={editorRef} className="comic-inline-text" aria-label={t('comic.editText')} value={editingText!.text}
       style={{ left: view.origin.x + editItem.center.x * view.scale, top: view.origin.y + editItem.center.y * view.scale, width: Math.max(60, editBounds.width * view.scale), height: Math.max(60, editBounds.height * view.scale),
         transform: `translate(-50%,-50%) rotate(${editItem.rotation}rad)${editItem.kind === 'sfx' ? ` scale(${editItem.scale.x},${editItem.scale.y}) skewX(${editItem.skewX}rad)` : ''}`,
-        writingMode: editItem.style.vertical ? 'vertical-rl' : 'horizontal-tb', fontSize: Math.max(12, editItem.style.size * view.scale), fontFamily: COMIC_FONTS[editItem.style.font],
+        writingMode: editItem.style.vertical ? 'vertical-rl' : 'horizontal-tb', fontSize: Math.max(12, editItem.style.size * view.scale), fontFamily: comicFontFamily(editItem.style),
         fontWeight: editItem.style.font === 'heavy' ? 900 : editItem.style.bold ? 700 : 400, lineHeight: editItem.style.lineHeight, letterSpacing: editItem.style.letterSpacing * view.scale }}
       onChange={event => setEditingText({ id: editItem.id, text: event.target.value })} onBlur={() => finishText()}
       onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finishText(true); } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText(); } }} />}

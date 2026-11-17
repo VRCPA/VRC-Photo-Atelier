@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Tabs } from '@heroui/react';
 import { Columns3, IdCard } from 'lucide-react';
 import { useT } from '../../i18n';
 import type { PhotoItem } from '../../types/editor';
 import { ComicEditor } from '../comic/ComicEditor';
 import { PersonalCardPanel } from './PersonalCardPanel';
+import { registerComicActivator } from '../../mcp/comicBridge';
 
 export interface MoreFeaturesViewProps { photos: PhotoItem[]; active: boolean }
 
@@ -17,6 +18,10 @@ function initialFeature(): Feature {
 export function MoreFeaturesView({ photos, active }: MoreFeaturesViewProps) {
   const t = useT();
   const [feature, setFeature] = useState<Feature>(initialFeature);
+  useEffect(() => registerComicActivator(() => {
+    setFeature('comic');
+    try { localStorage.setItem('rps.more.activeTab', 'comic'); } catch { /* Private storage may be unavailable. */ }
+  }), []);
   return <section className="more-root" hidden={!active} aria-label={t('more.title')}>
     <Tabs orientation="vertical" selectedKey={feature} className="more-features" onSelectionChange={key => {
       if (key !== 'comic' && key !== 'card') return;

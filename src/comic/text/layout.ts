@@ -20,8 +20,22 @@ export function verticalTokens(text: string): string[] {
   return (text.replace(/\r\n?/g, '\n').match(/\d+|[^\d]/gu) ?? []).flatMap(run => /^\d{1,2}$/.test(run) ? [run] : graphemes(run));
 }
 
+/** Quote a system family so spaces stay one name in canvas and CSS font shorthand. */
+export function quoteFamily(name: string): string {
+  return `"${name.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\n\r\f]/g, ' ')}"`;
+}
+
+/** Preset stack, or the installed family chosen for this text. */
+export function comicFontFamily(style: TextStyle): string {
+  const family = style.family?.trim();
+  const fallback = COMIC_FONTS[style.font] ?? COMIC_FONTS.gothic;
+  return family ? `${quoteFamily(family)}, ${fallback}` : fallback;
+}
+
 /** System fonts only; font weight is part of the font-loading and measurement key. */
-export function comicFont(style: TextStyle): string { return `${style.font === 'heavy' ? 900 : style.bold ? 700 : 400} ${Math.max(1, style.size)}px ${COMIC_FONTS[style.font]}`; }
+export function comicFont(style: TextStyle): string {
+  return `${style.font === 'heavy' ? 900 : style.bold ? 700 : 400} ${Math.max(1, style.size)}px ${comicFontFamily(style)}`;
+}
 const fontLoads = new Map<string, Promise<void>>();
 /** Await before painting the first frame or exporting to avoid a fallback-font frame. */
 export function loadComicFonts(styles: readonly TextStyle[]): Promise<void> {

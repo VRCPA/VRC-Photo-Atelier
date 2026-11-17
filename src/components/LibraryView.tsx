@@ -24,6 +24,8 @@ import type { LibraryMode } from '../settings/settings';
 import { isPhotoDirty, rps } from '../workspace/workspace';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
 import { Segmented, Tip } from './ui';
+import { LibraryLoadStatus } from './LibraryLoadStatus';
+import type { WorkspaceLoadState } from '../workspace/bridge';
 
 export const UNGROUPED_KEY = '__ungrouped__';
 
@@ -38,6 +40,8 @@ export interface LibraryViewProps {
   workspace: string | null;
   dirtyCount: number;
   libraryMode: LibraryMode;
+  loadState?: WorkspaceLoadState | null;
+  onStopLoading?: () => void;
   onSelectPhoto: (id: string) => void;
   onOpenPhoto: (id: string) => void;
   onContextMenuPhoto: (id: string, x: number, y: number) => void;
@@ -119,6 +123,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   workspace,
   dirtyCount,
   libraryMode,
+  loadState,
+  onStopLoading,
   onSelectPhoto,
   onOpenPhoto,
   onContextMenuPhoto,
@@ -132,6 +138,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     () => new Intl.Collator(LOCALE_TAG[locale] ?? undefined, { numeric: true, sensitivity: 'base' }),
     [locale],
   );
+  const loading = loadState?.status === 'loading';
 
   // Regular mode filter state
   const [selectedWorlds, setSelectedWorlds] = useState<Set<string>>(() => new Set());
@@ -665,7 +672,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {rps && workspace && (
             <>
               <Tip tip={t('lib.refreshTip')}>
-                <Button size="sm" variant="secondary" onPress={onRefresh}>
+                <Button size="sm" variant="secondary" onPress={onRefresh} isDisabled={loading}>
                   <RefreshCw size={14} /> {t('lib.refresh')}
                 </Button>
               </Tip>
@@ -679,6 +686,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </Button>
         </div>
       </div>
+
+      {loadState && photos.length > 0 && <LibraryLoadStatus state={loadState} centered={false} onStop={onStopLoading} onRetry={onRefresh} />}
 
       {/* Regular mode active filter chips */}
       {libraryMode === 'standard' && activeFilterCount > 0 && (
@@ -806,7 +815,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       )}
 
       {/* Body */}
-      {photos.length === 0 ? (
+      {photos.length === 0 && loadState ? (
+        <LibraryLoadStatus state={loadState} centered onStop={onStopLoading} onRetry={onRefresh} />
+      ) : photos.length === 0 ? (
         <div className="library-empty">
           <ImagePlus size={36} />
           <p>{rps ? t('lib.emptyDesktop') : t('lib.emptyWeb')}</p>

@@ -52,7 +52,7 @@ import {
 import { WebGLPhotoEngine } from './engine/WebGLEngine';
 import { decodeUserImageFile, loadPhotoSource } from './engine/imageLoader';
 import { buildSidecar, currentHistoryId, isPhotoDirty, photoFromEntry, rps, SIDECAR_EXT } from './workspace/workspace';
-import type { WorkspacePick } from './workspace/bridge';
+import type { WorkspacePick, WorkspaceLoadState, WorkspaceScanProgress } from './workspace/bridge';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './engine/geometry';
@@ -167,6 +167,9 @@ export const App: React.FC = () => {
   const [wsBusy, setWsBusy] = useState(false);
   const [wsError, setWsError] = useState<string | null>(null);
   const [recentWs, setRecentWs] = useState<string[]>([]);
+  const [workspaceLoad, setWorkspaceLoad] = useState<WorkspaceLoadState | null>(null);
+  const openingWorkspace = useRef(false);
+  const activeScan = useRef<{ id: string; unsubscribe: () => void; releaseDelivery: () => void; removedIds: Set<string> } | null>(null);
   // VRChat 照片目录确认（HeroUI 对话框）：确认之前不会打开该目录
   const [vrcAsk, setVrcAsk] = useState<{ dir: string; vrcDir: string } | null>(null);
   const vrcAnswer = useRef<((ok: boolean) => void) | null>(null);
@@ -881,6 +884,7 @@ export const App: React.FC = () => {
         showToast(t('toast.deleteFailed', { err: r.error ?? '' }));
         return false;
       }
+      activeScan.current?.removedIds.add(id);
       const idx = photos.findIndex((p) => p.id === id);
       const next = photos[idx + 1] ?? photos[idx - 1] ?? null;
       setPhotos((prev) => prev.filter((p) => p.id !== id));
@@ -1084,39 +1088,142 @@ export const App: React.FC = () => {
     resolve?.(ok);
   }, []);
 
+  const cancelWorkspaceScan = useCallback(() => {
+    const scan = activeScan.current;
+    if (!scan) return;
+    activeScan.current = null;
+    scan.unsubscribe();
+    scan.releaseDelivery();
+    void rps?.cancelScan?.(scan.id).catch(console.error);
+  }, []);
+
+  const stopWorkspaceScan = useCallback(() => {
+    cancelWorkspaceScan();
+    setWorkspaceLoad((state) => state ? { ...state, status: 'stopped' } : null);
+  }, [cancelWorkspaceScan]);
+
+  const runWorkspaceScan = useCallback(async (dir: string, refresh = false) => {
+    if (!rps) return;
+    cancelWorkspaceScan();
+    const scan = { id: crypto.randomUUID(), unsubscribe: () => {}, releaseDelivery: () => {}, removedIds: new Set<string>() };
+    activeScan.current = scan;
+    const initialIds = new Set(refresh ? photosRef.current.map((p) => p.id) : []);
+    const seen = new Set<string>();
+    const delivered = new Set<string>();
+    let expectedLoaded = Infinity;
+    let loaded = 0, restored = 0;
+    setWorkspaceLoad({ status: 'loading', loaded: 0, skipped: 0, limited: false });
+    const receive = (progress: WorkspaceScanProgress) => {
+      if (activeScan.current !== scan || progress.requestId !== scan.id) return;
+      const entries = progress.entries.filter((entry) => {
+        if (delivered.has(entry.rel)) return false;
+        delivered.add(entry.rel);
+        return true;
+      });
+      const incoming = entries
+        .filter((entry) => !scan.removedIds.has(`${dir}|${entry.rel}`))
+        .map((entry) => photoFromEntry(entry, dir));
+      for (const photo of incoming) {
+        seen.add(photo.id);
+        if (photo.history.length > 1 || photo.rating || photo.flag !== 'none') restored++;
+      }
+      loaded += incoming.length;
+      if (incoming.length) {
+        // Preserve edits, imports and selection made while the scan is in progress.
+        setPhotos((previous) => {
+          const have = new Set(previous.map((p) => p.id));
+          return [...previous, ...incoming.filter((p) => !have.has(p.id))];
+        });
+        setCurrentPhotoId((previous) => previous || incoming[0].id);
+      }
+      setWorkspaceLoad({ status: 'loading', loaded, skipped: progress.skipped, limited: progress.limited });
+      if (delivered.size >= expectedLoaded) scan.releaseDelivery();
+    };
+    try {
+      let result;
+      if (rps.scanStream && rps.onScanProgress) {
+        scan.unsubscribe = rps.onScanProgress(receive);
+        result = await rps.scanStream(scan.id);
+      } else {
+        // Older desktop bridges can still open a workspace inside the main shell.
+        const entries = await rps.scan();
+        result = { loaded: entries.length, discovered: entries.length, skipped: 0, limited: false, discoveryDone: true, cancelled: false };
+        receive({ ...result, requestId: scan.id, entries });
+      }
+      if (activeScan.current !== scan) return;
+      // invoke() replies and send() batches cross different IPC channels. The
+      // reply can arrive first: keep listening until every photo is delivered.
+      expectedLoaded = result.loaded;
+      if (!result.cancelled && delivered.size < expectedLoaded) {
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(() => reject(new Error(t('lib.loadIncomplete'))), 30000);
+          scan.releaseDelivery = () => { window.clearTimeout(timer); resolve(); };
+        });
+      }
+      if (activeScan.current !== scan) return;
+      if (refresh && !result.cancelled && !result.limited && result.skipped === 0) {
+        setPhotos((previous) => previous.filter((p) => !initialIds.has(p.id) || seen.has(p.id)));
+        setCurrentPhotoId((previous) => initialIds.has(previous) && !seen.has(previous) ? seen.values().next().value ?? '' : previous);
+      }
+      setWorkspaceLoad(result.cancelled
+        ? { status: 'stopped', loaded, skipped: result.skipped, limited: result.limited }
+        : loaded || result.skipped || result.limited ? { status: 'done', loaded, skipped: result.skipped, limited: result.limited } : null);
+      if (!result.cancelled) showToast(refresh ? t('toast.refreshed', { count: loaded })
+        : t('toast.wsOpened', { count: loaded }) + (restored ? t('toast.wsRestored', { count: restored }) : ''));
+    } catch (error) {
+      if (activeScan.current === scan) {
+        console.error(error);
+        setWorkspaceLoad({ status: 'error', loaded, skipped: 0, limited: false, error: (error as Error).message });
+      }
+    } finally {
+      scan.releaseDelivery();
+      scan.unsubscribe();
+      if (activeScan.current === scan) activeScan.current = null;
+    }
+  }, [cancelWorkspaceScan, showToast]);
+
+  useEffect(() => () => cancelWorkspaceScan(), [cancelWorkspaceScan]);
+
+  // A brief success message makes fast scans visible without delaying photos.
+  useEffect(() => {
+    if (workspaceLoad?.status !== 'done' || workspaceLoad.skipped || workspaceLoad.limited) return;
+    const timer = window.setTimeout(() => setWorkspaceLoad((current) => current === workspaceLoad ? null : current), 1200);
+    return () => window.clearTimeout(timer);
+  }, [workspaceLoad]);
+
   const loadWorkspace = useCallback(
     async (open: () => Promise<WorkspacePick | null>) => {
-      if (!rps) return;
-      if (!(await resolveUnsaved())) return;
-      setWsBusy(true);
-      setWsError(null);
+      if (!rps || openingWorkspace.current) return;
+      openingWorkspace.current = true;
       try {
+        if (!(await resolveUnsaved())) return;
+        setWsBusy(true);
+        setWsError(null);
         const pick = await open();
         if (!pick) return;
         // VRChat 的照片目录：先确认（HeroUI 对话框），确认之前不改动任何文件
         if (pick.vrcDir && !pick.acknowledged && !(await askVrcFolder(pick))) return;
         const dir = await rps.commitWorkspace(pick.dir, !!pick.vrcDir);
-        const entries = await rps.scan();
-        const list = entries.map((e) => photoFromEntry(e, dir));
+        cancelWorkspaceScan();
         resetSelection();
-        setPhotos(list);
-        setCurrentPhotoId(list[0]?.id ?? '');
+        setPhotos([]);
+        setCurrentPhotoId('');
         setWorkspace(dir);
         setModuleMode('library');
         setWsReady(true);
-        const restored = list.filter((p) => p.history.length > 1 || p.rating || p.flag !== 'none').length;
-        showToast(t('toast.wsOpened', { count: list.length }) + (restored ? t('toast.wsRestored', { count: restored }) : ''));
+        void runWorkspaceScan(dir);
       } catch (err) {
         console.error(err);
         setWsError((err as Error).message);
       } finally {
+        openingWorkspace.current = false;
         setWsBusy(false);
         const st = await rps.getState().catch(() => null);
         if (st) setRecentWs(st.recent);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resolveUnsaved, showToast, askVrcFolder]
+    [resolveUnsaved, showToast, askVrcFolder, runWorkspaceScan, cancelWorkspaceScan]
   );
 
   // 启动：按设置自动打开上次的工作目录
@@ -1130,14 +1237,8 @@ export const App: React.FC = () => {
   }, []);
 
   const refreshWorkspace = async () => {
-    if (!rps || !workspace) return;
-    const entries = await rps.scan();
-    setPhotos((prev) => {
-      const known = new Map(prev.map((p) => [p.relPath, p]));
-      const next = entries.map((e) => known.get(e.rel) ?? photoFromEntry(e, workspace));
-      return next;
-    });
-    showToast(t('toast.refreshed', { count: entries.length }));
+    if (!rps || !workspace || activeScan.current) return;
+    await runWorkspaceScan(workspace, true);
   };
 
   /** 导入：复制到工作目录后加入图库 */
@@ -1229,6 +1330,7 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (isTextField(e.target)) return;
+      if (document.querySelector('.modal__backdrop [role="dialog"]')) return;
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key === ',') {
         e.preventDefault();
@@ -2068,7 +2170,7 @@ export const App: React.FC = () => {
             <span className="brand-main">Rom Photo Studio</span>
             {workspace ? (
               <Tip tip={t('top.workspaceTip', { path: workspace })}>
-                <Button size="sm" variant="ghost" className="ws-switch-btn" onPress={() => loadWorkspace(() => rps!.chooseWorkspace())}>
+                <Button size="sm" variant="ghost" className="ws-switch-btn" isDisabled={wsBusy} onPress={() => loadWorkspace(() => rps!.chooseWorkspace())}>
                   <Folder size={12} />
                   <span className="ws-name">{workspace.split(/[\\/]/).filter(Boolean).pop()}</span>
                 </Button>
@@ -2308,6 +2410,8 @@ export const App: React.FC = () => {
           )}
           {moduleMode === 'library' ? (
             <LibraryView
+              loadState={workspaceLoad}
+              onStopLoading={stopWorkspaceScan}
               photos={photos}
               currentPhotoId={currentPhoto?.id ?? null}
               tags={settings.tags}

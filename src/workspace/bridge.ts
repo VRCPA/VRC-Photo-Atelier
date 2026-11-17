@@ -1,5 +1,25 @@
 import type { WorkspaceEntry } from '../types/editor';
 
+export interface WorkspaceScanResult {
+  loaded: number;
+  discovered: number;
+  skipped: number;
+  limited: boolean;
+  discoveryDone: boolean;
+  cancelled: boolean;
+}
+export interface WorkspaceScanProgress extends Omit<WorkspaceScanResult, 'cancelled'> {
+  requestId: string;
+  entries: WorkspaceEntry[];
+}
+export interface WorkspaceLoadState {
+  status: 'loading' | 'stopped' | 'error' | 'done';
+  loaded: number;
+  skipped: number;
+  limited: boolean;
+  error?: string;
+}
+
 export interface ExportWriteRequest {
   /** 文件名（不含目录） */
   name: string;
@@ -103,6 +123,9 @@ export interface RpsBridge {
   commitWorkspace(dir: string, confirmed: boolean): Promise<string>;
   forgetWorkspace(dir: string): Promise<string[]>;
   scan(): Promise<WorkspaceEntry[]>;
+  scanStream?: (requestId: string) => Promise<WorkspaceScanResult>;
+  cancelScan?: (requestId: string) => Promise<void>;
+  onScanProgress?: (cb: (progress: WorkspaceScanProgress) => void) => () => void;
   importDialog(): Promise<WorkspaceEntry[]>;
   importPaths(paths: string[]): Promise<WorkspaceEntry[]>;
   saveSidecar(rel: string, text: string): Promise<string>;

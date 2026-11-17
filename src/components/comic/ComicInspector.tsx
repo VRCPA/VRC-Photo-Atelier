@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Button } from '@heroui/react';
+import { Button, ToggleButton, ToggleButtonGroup } from '@heroui/react';
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Circle, Cloud, Columns2, Combine, Copy, MessageCircle, Rows2, Square, Sun, Trash2, Waves } from 'lucide-react';
 import type { ComicBubble, ComicPage, ComicProject, ComicSfx, ComicTextItem, TextStyle } from '../../comic/types';
 import { drawTextItem } from '../../comic/text/draw';
 import { BUBBLE_PRESETS } from '../../comic/text/presets';
 import type { ComicSelection } from './ComicCanvas';
 import { ColorSwatches } from './ColorSwatches';
+import { ComicFontField } from './ComicFontField';
 import { duplicateText, leafIds, mapText, mergeProject, moveTextLayer, splitProject, withPage, withPanelImage } from './editorModel';
-import { useT, type DictKey } from '../../i18n';
-import { IconButton, PanelSection, Segmented, SelectField, SettingRow, Toggle } from '../ui';
+import { useT } from '../../i18n';
+import { IconButton, PanelSection, Segmented, SettingRow, Tip, Toggle } from '../ui';
 import { ProSlider } from '../ProSlider';
 
 const SHAPE_ICON = { oval: Circle, shout: MessageCircle, thought: Cloud, box: Square, wavy: Waves, flash: Sun } as const;
-const FONT_KEY: Record<TextStyle['font'], DictKey> = { gothic: 'comic.font.gothic', mincho: 'comic.font.mincho', rounded: 'comic.font.rounded', heavy: 'comic.font.heavy' };
 const deg = (rad: number) => Math.round(rad * 180 / Math.PI);
 const rad = (value: number) => value * Math.PI / 180;
 
@@ -103,14 +103,18 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
       </PanelSection>
       <PanelSection {...style}>
         {bubble && <>
-          <div className="comic-shape-grid" role="radiogroup" aria-label={t('comic.shape')}>
-            {BUBBLE_PRESETS.map(shape => { const Icon = SHAPE_ICON[shape]; return <button type="button" key={shape} role="radio" aria-checked={bubble.shape === shape} aria-label={t(`comic.preset.${shape}`)} className={bubble.shape === shape ? 'is-selected' : ''} onClick={() => commit(mapText(project, bubble.id, current => current.kind === 'bubble' ? { ...current, shape } : current))}>
+          <ToggleButtonGroup className="comic-shape-grid" isDetached selectionMode="single" disallowEmptySelection selectedKeys={new Set([bubble.shape])} aria-label={t('comic.shape')}
+            onSelectionChange={keys => {
+              const shape = BUBBLE_PRESETS.find(preset => keys.has(preset));
+              if (shape) commit(mapText(project, bubble.id, current => current.kind === 'bubble' ? { ...current, shape } : current));
+            }}>
+            {BUBBLE_PRESETS.map(shape => { const Icon = SHAPE_ICON[shape]; return <Tip key={shape} tip={t(`comic.preset.${shape}`)}><ToggleButton id={shape} aria-label={t(`comic.preset.${shape}`)}>
               <Icon size={16} /><span>{t(`comic.preset.${shape}`)}</span>
-            </button>; })}
-          </div>
+            </ToggleButton></Tip>; })}
+          </ToggleButtonGroup>
           <SettingRow label={t('comic.tail')}><Toggle ariaLabel={t('comic.tail')} isSelected={!!bubble.tail} onChange={value => commit(mapText(project, bubble.id, current => current.kind !== 'bubble' ? current : { ...current, tail: value ? current.tail ?? { tip: { x: current.center.x - current.size.w * .45, y: current.center.y + current.size.h * .55 }, baseWidth: 55 } : null }))} /></SettingRow>
         </>}
-        <SelectField label={t('comic.font')} ariaLabel={t('comic.font')} value={item.style.font} onChange={value => setStyle({ font: value }, true)} options={(Object.keys(FONT_KEY) as TextStyle['font'][]).map(id => ({ id, label: t(FONT_KEY[id]) }))} />
+        <ComicFontField style={item.style} onChange={patch => setStyle(patch, true)} />
         <ProSlider label={t('comic.fontSize')} value={item.style.size} min={12} max={sfx ? 320 : 180} defaultValue={sfx ? 110 : 48} onChange={value => setStyle({ size: value })} onCommit={() => onCommit()} />
         <SettingRow label={t('comic.vertical')}><Toggle ariaLabel={t('comic.vertical')} isSelected={item.style.vertical} onChange={value => setStyle({ vertical: value }, true)} /></SettingRow>
         {bubble && <>
