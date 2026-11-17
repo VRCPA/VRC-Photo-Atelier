@@ -53,6 +53,7 @@ export interface AgentContext {
   applyPreset: (p: PresetItem) => void;
   autoTone: () => Promise<void>;
   save: (ids: string[]) => Promise<number>;
+  ensureHydrated?: (id: string) => Promise<PhotoItem>;
   updateMeta: (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'tags'>>) => void;
   createTag: (name: string) => string | null;
 }
@@ -603,9 +604,13 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
     },
 
     async set_photo_marks(a) {
-      const c = ctx();
-      const p = a.photo_id ? c.photos.find((x) => photoIdOf(x) === a.photo_id) : c.hasPhoto ? c.currentPhoto : null;
+      let c = ctx();
+      let p = a.photo_id ? c.photos.find((x) => photoIdOf(x) === a.photo_id) : c.hasPhoto ? c.currentPhoto : null;
       if (!p) throw new Error(a.photo_id ? `No photo with photo_id "${a.photo_id}".` : 'No photo is open.');
+      const id = p.id;
+      await c.ensureHydrated?.(id);
+      await waitFor(() => ctx().photos.find(photo => photo.id === id)?.sidecarState !== 'summary', 5000, 'saved photo history');
+      c = ctx(); p = c.photos.find(photo => photo.id === id)!;
       const patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'tags'>> = {};
       if (a.rating !== undefined) patch.rating = Math.max(0, Math.min(5, Math.round(Number(a.rating) || 0)));
       if (a.flag !== undefined) {
@@ -660,6 +665,10 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       const fn = tools[name];
       if (!fn) throw new Error(`Unknown tool ${name}`);
       onActivity(name);
+      if (!name.startsWith('comic_') && !['list_photos', 'get_editor_state', 'select_photo'].includes(name) && ctx().hasPhoto) {
+        await ctx().ensureHydrated?.(ctx().currentPhoto.id);
+        await waitFor(() => ctx().currentPhoto.sidecarState !== 'summary', 5000, 'saved photo history');
+      }
       return fn(args ?? {});
     };
     const p = queue.then(run, run);

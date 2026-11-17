@@ -4,7 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 app.setPath('userData', path.resolve('tmp/thumbnail-test-profile'));
-const { createThumbnailService } = require('../electron/thumbnails.cjs');
+// Disposing the service closes its hidden workers. Keep the test process alive afterwards.
+app.on('window-all-closed', () => {});
+const { createThumbnailService, thumbnailKey, DECODE_CONCURRENCY } = require('../electron/thumbnails.cjs');
+const { createThumbDiskCache, CACHE_VERSION, cacheFilePath } = require('../electron/thumb-disk-cache.cjs');
 function filesIn(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {
     const file = path.join(dir, e.name);
@@ -16,7 +19,7 @@ app.whenReady().then(async () => {
   const timeout = setTimeout(() => app.exit(1), 120000);
   let timer;
   try {
-    const files = filesIn(process.argv[2] || 'I:/Coding/testfolder/VRChat').slice(0, process.argv.includes('--all') ? undefined : 12);
+    const files = filesIn(process.argv[2] || 'tmp/discovery-library').slice(0, process.argv.includes('--all') ? undefined : 12);
     assert.ok(files.length);
     const gaps = []; let previous = performance.now();
     timer = setInterval(() => { const now = performance.now(); gaps.push(now - previous); previous = now; }, 10);
@@ -29,7 +32,15 @@ app.whenReady().then(async () => {
     }
     const coldMs = performance.now() - start;
     const warmStart = performance.now();
-    const cached = await service.get(files[0], 360);
+    const version = fs.statSync(files[0]).mtimeMs;
+    const promisesFs = require('node:fs/promises'), stat = promisesFs.stat;
+    let cacheStats = 0;
+    promisesFs.stat = (...args) => { cacheStats++; return stat(...args); };
+    let cached;
+    try { cached = await service.get(files[0], 360, undefined, { rel: 'first', version }); }
+    finally { promisesFs.stat = stat; }
+    assert.equal(cacheStats, 0, 'versioned cache hits must not stat');
+    assert.strictEqual(service.peek(thumbnailKey(files[0], version, 360)), cached);
     assert.deepEqual(cached, results[0]);
     const warmMs = performance.now() - warmStart;
     const [a, b] = await Promise.all([service.get(files[0], 128), service.get(files[0], 128)]);
@@ -38,8 +49,96 @@ app.whenReady().then(async () => {
     await assert.rejects(service.get(files[0], 64, controller.signal), /cancelled/);
     await assert.rejects(service.get(__filename, 360));
     assert.ok((await service.get(files[0], 64)).length, 'queue must recover after failure');
+    // 500 requests arrive together, then scrolling makes the final 20 visible.
+    // Unique sizes create distinct jobs without needing 500 large source images.
+    const controllers = Array.from({ length: 500 }, () => new AbortController());
+    const completed = [];
+    let cancelledCount = 0, peakWorkers = 0;
+    const requests = controllers.map((controller, i) => service.get(files[0], 400 + i, controller.signal,
+      { rel: `photo-${i}`, version }).then(() => { completed.push(i); peakWorkers = Math.max(peakWorkers, service.getStats().workers); }, error => {
+      assert.match(error.message, /cancelled/); cancelledCount++;
+    }));
+    service.setVisible({ generation: 1, visible: Array.from({ length: 20 }, (_, i) => `photo-${480 + i}`), prefetch: [] });
+    for (let i = 0; i < 480; i++) controllers[i].abort();
+    await Promise.all(requests);
+    assert.deepEqual(completed.slice().sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i + 480));
+    assert.equal(cancelledCount, 480);
+    assert.ok(peakWorkers <= DECODE_CONCURRENCY);
+    assert.ok(service.getStats().cacheBytes <= 32 * 1024 * 1024);
+    assert.equal(service.getStats().pending, 0);
     clearInterval(timer);
-    console.log(JSON.stringify({ ok: true, images: files.length, coldMs, warmMs, maxMainThreadIntervalMs: Math.max(...gaps) }, null, 2));
-    service.dispose(); clearTimeout(timeout); app.exit(0);
+    await service.flushDisk();
+    const finalStats = service.getStats();
+    const cachedStat = fs.statSync(files[0]);
+    const diskDir = path.join(app.getPath('userData'), 'thumb-cache', CACHE_VERSION);
+    const cachedFile = cacheFilePath(diskDir, files[0], cachedStat.size, cachedStat.mtimeMs, 360);
+    assert.ok(fs.existsSync(cachedFile) && fs.statSync(cachedFile).size >= 100, 'decoded thumbnail is stored on disk');
+    assert.equal(fs.readFileSync(cachedFile).subarray(0, 2).toString('hex'), 'ffd8');
+    service.dispose();
+    const restarted = createThumbnailService();
+    const diskHit = await restarted.get(files[0], 360, undefined, { version: cachedStat.mtimeMs });
+    assert.equal(restarted.getStats().decodeCount, 0, 'a new process must read the disk cache without decoding');
+    assert.ok(diskHit.length >= 100 && diskHit[0] === 0xff && diskHit[1] === 0xd8);
+    const sample = path.join(app.getPath('userData'), `disk-mtime-source-${process.pid}.png`);
+    fs.copyFileSync(files[0], sample);
+    const sampleStat = fs.statSync(sample);
+    await restarted.get(sample, 200, undefined, { version: sampleStat.mtimeMs });
+    assert.equal(restarted.getStats().decodeCount, 1);
+    await restarted.flushDisk();
+    const stamped = new Date(Date.now() + 10_000);
+    fs.utimesSync(sample, stamped, stamped);
+    const moved = fs.statSync(sample);
+    assert.notEqual(sampleStat.mtimeMs, moved.mtimeMs);
+    await restarted.get(sample, 200, undefined, { version: moved.mtimeMs });
+    assert.equal(restarted.getStats().decodeCount, 2, 'a changed mtime must decode again');
+    await restarted.flushDisk();
+    assert.ok(fs.existsSync(cacheFilePath(diskDir, sample, moved.size, moved.mtimeMs, 200)));
+    const corruptStat = fs.statSync(files[1]);
+    const corruptFile = cacheFilePath(diskDir, files[1], corruptStat.size, corruptStat.mtimeMs, 360);
+    fs.mkdirSync(path.dirname(corruptFile), { recursive: true });
+    fs.writeFileSync(corruptFile, Buffer.from('damaged'));
+    restarted.dispose();
+    const repairedService = createThumbnailService();
+    const repaired = await repairedService.get(files[1], 360, undefined, { version: corruptStat.mtimeMs });
+    assert.equal(repairedService.getStats().decodeCount, 1, 'a damaged cache file must be regenerated');
+    assert.ok(repaired[0] === 0xff && repaired[1] === 0xd8);
+    await repairedService.flushDisk();
+    assert.equal(fs.readFileSync(corruptFile).subarray(0, 2).toString('hex'), 'ffd8');
+    repairedService.dispose();
+    const sweepParent = path.join(app.getPath('userData'), 'thumb-sweep');
+    fs.mkdirSync(path.join(sweepParent, 'v0'), { recursive: true });
+    fs.writeFileSync(path.join(sweepParent, 'v0', 'stale.jpg'), Buffer.from('stale'));
+    const sweep = createThumbDiskCache({ directory: path.join(sweepParent, 'v1'), limitBytes: 1024 * 1024, sweepDelayMs: 3_600_000 });
+    await sweep.ready;
+    assert.equal(fs.existsSync(path.join(sweepParent, 'v0')), false, 'old cache versions are removed');
+    const blob = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(300 * 1024, 4)]);
+    const planted = [];
+    for (let i = 0; i < 6; i++) {
+      await sweep.put(`sweep-${i}`, 10 + i, 50 + i, 128, blob);
+      const file = sweep.fileFor(`sweep-${i}`, 10 + i, 50 + i, 128);
+      const time = new Date(Date.now() - (6 - i) * 60_000);
+      fs.utimesSync(file, time, time);
+      planted.push(file);
+    }
+    const swept = await sweep.sweep();
+    assert.ok(swept.deleted > 0);
+    assert.ok(swept.total <= Math.floor(1024 * 1024 * 0.8), 'sweep stops at 80% of the limit');
+    assert.equal(fs.existsSync(planted[0]), false, 'the oldest file is deleted first');
+    assert.equal(fs.existsSync(planted[planted.length - 1]), true);
+    const shared = createThumbDiskCache({ directory: path.join(sweepParent, 'v1'), limitBytes: 1024 * 1024, sweepDelayMs: 3_600_000 });
+    const once = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(180, 9)]);
+    await Promise.all([shared.put('same', 1, 2, 64, once), shared.put('same', 1, 2, 64, once)]);
+    assert.equal(shared.stats().writes, 1, 'one key is written once');
+    const damaged = shared.fileFor('damaged', 3, 4, 64);
+    fs.mkdirSync(path.dirname(damaged), { recursive: true });
+    fs.writeFileSync(damaged, Buffer.alloc(20, 1));
+    assert.equal(await shared.read('damaged', 3, 4, 64), null);
+    assert.equal(fs.existsSync(damaged), false);
+    sweep.dispose();
+    shared.dispose();
+    console.log(JSON.stringify({ ok: true, images: files.length, coldMs, warmMs, cacheStats,
+      priorityCompleted: completed, cancelledCount, peakWorkers, stats: finalStats, maxMainThreadIntervalMs: Math.max(...gaps),
+      diskHitBytes: diskHit.length, sweep: swept }, null, 2));
+    clearTimeout(timeout); app.exit(0);
   } catch (e) { console.error(e); clearInterval(timer); service.dispose(); clearTimeout(timeout); app.exit(1); }
 });

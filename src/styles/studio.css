@@ -1779,9 +1779,57 @@ input[type="range"].pro-range-input:focus-visible {
   .is-inline .library-load-copy { flex-basis: calc(100% - 48px); }
   .is-inline .library-load-count { margin-left: 44px; margin-right: auto; }
 }
+.library-load-status.is-meta.is-inline .library-load-content { flex-wrap: nowrap; }
+.library-load-status.is-meta .library-load-copy h3,
+.library-load-status.is-meta .library-load-copy p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.library-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.library-meta-filter-slot {
+  height: 32px;
+  margin: 0 0 12px;
+  overflow: hidden;
+}
+.library-meta-filter-pending {
+  height: 32px;
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 12px;
+  line-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 120ms ease-out;
+}
+.library-meta-filter-pending.is-fading { opacity: 0; }
+.lib-submenu-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.lib-meta-options-pending {
+  color: var(--fg-3);
+  font-size: 11px;
+  font-weight: 400;
+}
 @media (prefers-reduced-motion: reduce) {
   .library-load-status { animation: none; }
   .library-load-progress .progress-bar__fill { animation: none; }
+  .library-card-img-wrap img,
+  .library-meta-filter-pending { transition: none; }
 }
 
 .library-cards-grid {
@@ -1817,6 +1865,39 @@ input[type="range"].pro-range-input:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+/* todo-19: fixed placeholder inside the existing thumbnail frame. No shimmer. */
+.library-card-img-wrap img.is-loaded { opacity: 1; }
+.library-card-img-wrap img.is-instant { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .library-card-img-wrap img { transition: none; }
+}
+.library-card-placeholder,
+.library-card-thumb-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.library-card-placeholder { opacity: 0.5; }
+.library-card-placeholder svg,
+.library-card-thumb-error > svg { color: var(--fg-3); }
+.library-card-thumb-error {
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+.library-card-thumb-retry {
+  pointer-events: auto;
+  max-width: 100%;
+}
+.library-card-thumb-retry .button {
+  max-width: 100%;
+  min-width: 0;
 }
 .library-card-format,
 .library-card-edited {
@@ -2268,6 +2349,13 @@ input[type="range"].pro-range-input:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Same line box as the world name, so the card does not jump when metadata arrives. */
+.library-card-world.is-pending {
+  width: 60%;
+  height: 1lh;
+  border-radius: 4px;
+  background: var(--fill);
 }
 
 /* ------------------------------ X 分割 ------------------------------ */

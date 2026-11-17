@@ -79,6 +79,11 @@ app.whenReady().then(async () => {
     const largeLibrary = await run('window.__testResult');
     assert.equal(largeLibrary.ok, true, JSON.stringify(largeLibrary));
     checks.push('10,000-photo library and filmstrip retain bounded rendering and reachable final photos');
+    await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/scripts/test-workspace-discovery.html`);
+    await until('window.__testResult', 'workspace discovery regression');
+    const discovery = await run('window.__testResult');
+    assert.equal(discovery.ok, true, JSON.stringify(discovery));
+    checks.push(...discovery.checks);
     assert.deepEqual(errors, []);
     checks.push('No unexpected renderer errors');
     console.log(JSON.stringify({ ok: true, checks }, null, 2));

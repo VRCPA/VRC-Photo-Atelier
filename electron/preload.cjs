@@ -19,14 +19,27 @@ contextBridge.exposeInMainWorld('rps', {
   scan: () => ipcRenderer.invoke('ws:scan'),
   scanStream: (requestId) => ipcRenderer.invoke('ws:scanStream', requestId),
   cancelScan: (requestId) => ipcRenderer.invoke('ws:cancelScan', requestId),
+  onCachedEntries: (cb) => {
+    const handler = (_event, batch) => cb(batch);
+    ipcRenderer.on('ws:cachedEntries', handler);
+    return () => ipcRenderer.removeListener('ws:cachedEntries', handler);
+  },
   onScanProgress: (cb) => {
     const handler = (_event, progress) => cb(progress);
     ipcRenderer.on('ws:scanProgress', handler);
     return () => ipcRenderer.removeListener('ws:scanProgress', handler);
   },
+  onMetaPatches: (cb) => {
+    const handler = (_event, patches) => cb(patches);
+    ipcRenderer.on('meta:patches', handler);
+    return () => ipcRenderer.removeListener('meta:patches', handler);
+  },
+  retryMeta: (rels) => ipcRenderer.send('meta:retry', rels),
+  setVisible: (range) => ipcRenderer.send('gallery:visible', range),
   importDialog: () => ipcRenderer.invoke('ws:importDialog'),
   importPaths: (paths) => ipcRenderer.invoke('ws:importPaths', paths),
   saveSidecar: (rel, text) => ipcRenderer.invoke('ws:saveSidecar', rel, text),
+  readSidecar: (rel) => ipcRenderer.invoke('ws:readSidecar', rel),
   reveal: (rel) => ipcRenderer.invoke('ws:reveal', rel),
   askUnsaved: (count) => ipcRenderer.invoke('ui:unsaved', count),
   confirmClose: () => ipcRenderer.invoke('app:confirmClose'),

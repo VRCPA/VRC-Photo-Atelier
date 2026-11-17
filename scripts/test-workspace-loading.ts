@@ -25,7 +25,7 @@ const noop = () => {};
   deletePhoto: async () => ({ ok: true }),
 };
 function entries(names: string[]): WorkspaceEntry[] {
-  return names.map(name => ({ rel: name + '.png', name: name + '.png', size: 1, mtime: 1,
+  return names.map(name => ({ rel: name + '.png', name: name + '.png', size: 1, mtime: 1, hasSidecar: true,
     sidecar: { rating: name === 'first' ? 4 : 0 }, pngText: null }));
 }
 (window as any).__scanTest = {

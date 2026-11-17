@@ -1,0 +1,104 @@
+// Deterministic scheduler/lifecycle tests; real decoding lives in test-thumbnails.cjs.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { EventEmitter } = require('node:events');
+const ipcMain = new EventEmitter(), inflight = [], idle = new Set(), windows = [];
+let stats = 0, version = 10, loadFails = false;
+class Worker extends EventEmitter {
+  constructor() {
+    super(); this.dead = false; windows.push(this);
+    this.webContents = new EventEmitter();
+    this.webContents.setWindowOpenHandler = () => {};
+    this.webContents.send = (_channel, request) => inflight.push({ ...request, win: this });
+  }
+  loadFile() { return loadFails ? Promise.reject(new Error('fixture load failure')) : Promise.resolve(); }
+  isDestroyed() { return this.dead; }
+  destroy() { this.dead = true; this.emit('closed'); }
+}
+const context = {
+  require: name => name === 'electron' ? { BrowserWindow: Worker, ipcMain } : name === 'node:fs/promises'
+    ? { stat: async () => { stats++; return { mtimeMs: version, ctimeMs: version, size: 100 }; } }
+    : name === './thumb-disk-cache.cjs' ? { createThumbDiskCache: () => ({ read: async () => null, put: async () => {}, idle: async () => {}, dispose() {} }) }
+    : require(name),
+  module: { exports: {} }, __dirname: path.resolve('electron'), Buffer, setImmediate,
+  setTimeout: (fn, ms) => { if (ms !== 60000) return setTimeout(fn, ms); const handle = { fn, unref() {} }; idle.add(handle); return handle; },
+  clearTimeout: handle => { if (!idle.delete(handle)) clearTimeout(handle); },
+};
+vm.runInNewContext(fs.readFileSync('electron/thumbnails.cjs', 'utf8'), context);
+const { createThumbnailService, thumbnailKey, DECODE_CONCURRENCY } = context.module.exports;
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const flush = async () => { await tick(); await tick(); };
+function finish(task = inflight.shift(), data = Buffer.from('jpeg')) {
+  assert.ok(task, 'a worker should be decoding');
+  ipcMain.emit('thumbnail:done', { sender: task.win.webContents }, { id: task.id, data });
+}
+async function run() {
+  const service = createThumbnailService(), checks = [];
+  const get = (rel, signal, v = version, size = 360) => service.get('/fixture/' + rel, size, signal, { rel, version: v });
+  const initial = [get('active-a'), get('active-b')]; await flush();
+  assert.equal(inflight.length, 2);
+  const others = ['old', 'prefetch', 'new', 'visible-a', 'visible-b'].map(rel => get(rel));
+  service.setVisible({ generation: 2, visible: ['visible-a', 'visible-b'], prefetch: ['prefetch'] });
+  service.setVisible({ generation: 1, visible: ['old'], prefetch: [] });
+  finish(); finish(); await flush();
+  assert.deepEqual(inflight.map(t => path.basename(t.abs)), ['visible-b', 'visible-a']);
+  finish(); finish(); await flush();
+  assert.deepEqual(inflight.map(t => path.basename(t.abs)), ['prefetch', 'new']);
+  finish(); finish(); await flush();
+  assert.equal(path.basename(inflight[0].abs), 'old'); finish();
+  await Promise.all([...initial, ...others]); await flush();
+  checks.push('Two active jobs, latest visible > prefetch > other, LIFO within priority, stale generations ignored');
+
+  const a = new AbortController(), b = new AbortController();
+  const first = get('shared', a.signal).catch(error => error.name), second = get('shared', b.signal);
+  await flush(); assert.equal(inflight.length, 1); a.abort();
+  assert.equal(await first, 'AbortError'); finish(); await second; await flush();
+  const before = stats; const hit = await get('shared');
+  assert.equal(stats, before);
+  assert.strictEqual(service.peek(thumbnailKey('/fixture/shared', version, 360)), hit);
+  checks.push('Shared request survives one consumer abort; versioned hits and peek perform no stat');
+
+  version++;
+  const changed = get('shared'); await flush(); assert.equal(inflight.length, 1); finish(); await changed;
+  const stale = get('stale', undefined, 1); await flush(); finish(); await stale;
+  assert.equal(service.peek(thumbnailKey('/fixture/stale', 1, 360)), undefined);
+  const changing = get('changing'); await flush(); version++; finish(); await changing;
+  assert.equal(service.peek(thumbnailKey('/fixture/changing', version - 1, 360)), undefined);
+  checks.push('New mtime invalidates cache; stale URLs and changes during decode cannot populate old versions');
+
+  const cancels = Array.from({ length: 500 }, () => new AbortController());
+  const jobs = cancels.map((controller, i) => get('cancel-' + i, controller.signal).catch(error => error.name));
+  for (const controller of cancels) controller.abort();
+  assert.ok((await Promise.all(jobs)).every(result => result === 'AbortError'));
+  await flush(); assert.equal(inflight.length, 0); assert.equal(service.getStats().pending, 0);
+  checks.push('500 aborted queued requests finish immediately without decoding');
+
+  const memoryJobs = Array.from({ length: 20 }, (_, i) => get('large-' + i));
+  for (let i = 0; i < 10; i++) { await flush(); finish(undefined, Buffer.alloc(2 * 1024 * 1024)); finish(undefined, Buffer.alloc(2 * 1024 * 1024)); }
+  await Promise.all(memoryJobs); await flush();
+  assert.ok(service.getStats().cacheBytes <= 32 * 1024 * 1024);
+  for (const handle of [...idle]) { idle.delete(handle); handle.fn(); }
+  assert.equal(service.getStats().workers, 1);
+  checks.push('32MiB memory bound and 60-second secondary worker idle retirement');
+  const reuse = [get('reuse-a'), get('reuse-b')]; await flush(); assert.equal(service.getStats().workers, 2);
+  finish(); finish(); await Promise.all(reuse); await flush();
+  assert.ok(windows.filter(win => !win.isDestroyed()).length <= DECODE_CONCURRENCY);
+  service.dispose();
+
+  loadFails = true;
+  const recovery = createThumbnailService();
+  await assert.rejects(recovery.get('/failure', 1, undefined, { version }), /load failure/);
+  assert.equal(recovery.getStats().workers, 0); loadFails = false;
+  const recovered = recovery.get('/recovered', 1, undefined, { version }); await flush(); finish(); await recovered;
+  const disposeJobs = [1, 2, 3].map(i => recovery.get('/dispose-' + i, 1, undefined, { version }).catch(error => error.name));
+  await flush(); recovery.dispose();
+  assert.ok((await Promise.all(disposeJobs)).every(result => result === 'AbortError'));
+  await flush(); inflight.length = 0;
+  assert.equal(ipcMain.listenerCount('thumbnail:done'), 0);
+  assert.equal(windows.filter(win => !win.isDestroyed()).length, 0);
+  checks.push('Worker load failure recovers; dispose rejects active and queued clients and removes all workers/listeners');
+  console.log(JSON.stringify({ ok: true, checks }, null, 2));
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });

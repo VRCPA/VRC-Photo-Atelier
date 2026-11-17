@@ -57,7 +57,8 @@
     "asar": true,
     "asarUnpack": [
       "dist/models/**",
-      "electron/mcp-stdio.cjs"
+      "electron/mcp-stdio.cjs",
+      "electron/indexer/**"
     ],
     "npmRebuild": false,
     "win": {

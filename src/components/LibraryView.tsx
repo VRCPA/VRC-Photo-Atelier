@@ -1,5 +1,8 @@
-import { VirtualGrid } from './VirtualGrid';
-import React, { useEffect, useMemo, useState } from 'react';
+import { VirtualGrid, type GridRange } from './VirtualGrid';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useThumbState } from './library/useThumbState';
+import { captureTimestamp, useStablePhotoTimes } from './library/useStablePhotoTimes';
+import { useLibraryAnchor } from './library/useLibraryAnchor';
 import {
   ArrowDownWideNarrow,
   ArrowLeft,
@@ -11,6 +14,8 @@ import {
   Folder,
   FolderOpen,
   Globe,
+  Image,
+  ImageOff,
   ImagePlus,
   RefreshCw,
   RotateCcw,
@@ -24,8 +29,72 @@ import type { LibraryMode } from '../settings/settings';
 import { isPhotoDirty, rps } from '../workspace/workspace';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
 import { Segmented, Tip } from './ui';
-import { LibraryLoadStatus } from './LibraryLoadStatus';
-import type { WorkspaceLoadState } from '../workspace/bridge';
+import { LibraryLoadStatus, useThrottledText } from './LibraryLoadStatus';
+import type { GalleryVisible, MetaProgress, WorkspaceLoadState } from '../workspace/bridge';
+
+let visibleGeneration = 0;
+
+function withRetryToken(src: string, attempt: number) {
+  const hashAt = src.indexOf('#');
+  const hash = hashAt >= 0 ? src.slice(hashAt) : '';
+  const base = hashAt >= 0 ? src.slice(0, hashAt) : src;
+  const split = base.indexOf('?');
+  const path = split >= 0 ? base.slice(0, split) : base;
+  const params = new URLSearchParams(split >= 0 ? base.slice(split + 1) : '');
+  params.set('r', String(attempt));
+  return `${path}?${params.toString()}${hash}`;
+}
+
+function ThumbImage({ src, alt, framed = false }: { src: string; alt: string; framed?: boolean }) {
+  const t = useT();
+  const [retryOf, setRetryOf] = useState(src);
+  const [attempt, setAttempt] = useState(0);
+  if (retryOf !== src) {
+    setRetryOf(src);
+    setAttempt(0);
+  }
+  const requestSrc = attempt > 0 ? withRetryToken(src, attempt) : src;
+  const { ref, state, onLoad, onError } = useThumbState(requestSrc);
+  const [instant, setInstant] = useState(false);
+  useLayoutEffect(() => {
+    const img = ref.current;
+    setInstant(!!img && img.complete && img.naturalWidth > 0);
+  }, [requestSrc, ref]);
+  const failed = t('lib.thumb.failed');
+  return <>
+    <img
+      ref={ref}
+      src={requestSrc}
+      alt={alt}
+      decoding="async"
+      onLoad={onLoad}
+      onError={onError}
+      className={framed ? `library-card-thumb${state === 'loaded' ? ' is-loaded' : ''}${instant && state === 'loaded' ? ' is-instant' : ''}` : undefined}
+    />
+    {framed && state === 'loading' && (
+      <span className="library-card-placeholder" aria-hidden="true">
+        <Image size={20} />
+      </span>
+    )}
+    {framed && state === 'error' && (
+      <span className="library-card-thumb-error">
+        <span className="library-card-thumb-failed" title={failed}>
+          <ImageOff size={20} aria-label={failed} />
+        </span>
+        <span
+          className="library-card-thumb-retry"
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <Button size="sm" variant="ghost" onPress={() => setAttempt((current) => current + 1)}>
+            {t('lib.thumb.retry')}
+          </Button>
+        </span>
+      </span>
+    )}
+  </>;
+}
 
 export const UNGROUPED_KEY = '__ungrouped__';
 
@@ -41,6 +110,11 @@ export interface LibraryViewProps {
   dirtyCount: number;
   libraryMode: LibraryMode;
   loadState?: WorkspaceLoadState | null;
+  /** Background metadata counts; separate from directory discovery. Used by todo-19. */
+  metaProgress?: MetaProgress | null;
+  /** Unknown matches in the current range while metadata is pending or failed. */
+  pendingInFilter?: number;
+  onRetryMeta?: (rels: string[]) => void;
   onStopLoading?: () => void;
   onSelectPhoto: (id: string) => void;
   onOpenPhoto: (id: string) => void;
@@ -66,15 +140,12 @@ interface FolderCardData {
 }
 
 /**
- * Parse VRChat capture date strictly from `photo.vrc.takenAt`.
- * Does NOT fall back to filesystem `mtime`, so photos lacking capture metadata
- * are grouped cleanly into "Ungrouped".
+ * Stable capture key: metadata / filename date, then filesystem mtime.
+ * Existing keys are held while scrolling and committed after 500ms idle.
  */
-function getPhotoVrcDate(photo: PhotoItem): Date | null {
-  const raw = photo.vrc?.takenAt;
-  if (!raw) return null;
-  const parsed = Date.parse(raw);
-  if (!Number.isFinite(parsed) || Number.isNaN(parsed)) return null;
+function getPhotoVrcDate(photo: PhotoItem, times?: ReadonlyMap<string, number>): Date | null {
+  const parsed = times?.get(photo.id) ?? captureTimestamp(photo);
+  if (!parsed || !Number.isFinite(parsed)) return null;
   const date = new Date(parsed);
   return Number.isNaN(date.getTime()) ? null : date;
 }
@@ -82,18 +153,18 @@ function getPhotoVrcDate(photo: PhotoItem): Date | null {
 /**
  * Resolve sortable timestamp (VRChat capture time when present, else file mtime).
  */
-function getPhotoTimestamp(photo: PhotoItem): number {
-  const vrcDate = getPhotoVrcDate(photo);
+function getPhotoTimestamp(photo: PhotoItem, times?: ReadonlyMap<string, number>): number {
+  const vrcDate = getPhotoVrcDate(photo, times);
   if (vrcDate) return vrcDate.getTime();
   return typeof photo.mtime === 'number' && Number.isFinite(photo.mtime) ? photo.mtime : 0;
 }
 
-function sortPhotosList(items: PhotoItem[], sortBy: SortBy, sortOrder: SortOrder, collator: Intl.Collator): PhotoItem[] {
+function sortPhotosList(items: PhotoItem[], sortBy: SortBy, sortOrder: SortOrder, collator: Intl.Collator, times?: ReadonlyMap<string, number>): PhotoItem[] {
   const copy = [...items];
   copy.sort((a, b) => {
     let diff = 0;
     if (sortBy === 'time') {
-      diff = getPhotoTimestamp(a) - getPhotoTimestamp(b);
+      diff = getPhotoTimestamp(a, times) - getPhotoTimestamp(b, times);
       if (diff === 0) {
         diff = collator.compare(a.name, b.name);
       }
@@ -108,13 +179,83 @@ function sortPhotosList(items: PhotoItem[], sortBy: SortBy, sortOrder: SortOrder
   return copy;
 }
 
-function pickCoverPhotos(items: PhotoItem[], collator: Intl.Collator): { covers: PhotoItem[]; latestTime: number } {
-  const newestFirst = sortPhotosList(items, 'time', 'desc', collator);
+function pickCoverPhotos(items: PhotoItem[], collator: Intl.Collator, times?: ReadonlyMap<string, number>): { covers: PhotoItem[]; latestTime: number } {
+  const newestFirst = sortPhotosList(items, 'time', 'desc', collator, times);
   return {
     covers: newestFirst.slice(0, 3),
-    latestTime: newestFirst.length > 0 ? getPhotoTimestamp(newestFirst[0]) : 0,
+    latestTime: newestFirst.length > 0 ? getPhotoTimestamp(newestFirst[0], times) : 0,
   };
 }
+
+const PhotoCard = React.memo(function PhotoCard({ photo: p, selected, tags, onSelectPhoto, onOpenPhoto, onContextMenuPhoto }: {
+  photo: PhotoItem; selected: boolean; tags: TagDef[];
+  onSelectPhoto: (id: string) => void; onOpenPhoto: (id: string) => void;
+  onContextMenuPhoto: (id: string, x: number, y: number) => void;
+}) {
+  const t = useT();
+  return (
+    <div
+      key={p.id}
+      className={`library-grid-card ${selected ? 'is-selected' : ''}`}
+      onClick={() => onSelectPhoto(p.id)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onSelectPhoto(p.id);
+        onContextMenuPhoto(p.id, e.clientX, e.clientY);
+      }}
+      onDoubleClick={() => onOpenPhoto(p.id)}
+    >
+      <div className="library-card-img-wrap">
+        <ThumbImage src={p.thumbUrl ?? p.url} alt={p.name} framed />
+        <span className="library-card-format">{p.meta.format}</span>
+        {isPhotoDirty(p) && (
+          <span className="library-card-unsaved" title={t('lib.unsavedBadge')}>
+            ●
+          </span>
+        )}
+        {!isPhotoDirty(p) && (p.history.length > 1 || p.savedEdits === true) && (
+          <span className="library-card-edited" title={t('lib.editedTip')}>
+            {t('common.edited')}
+          </span>
+        )}
+      </div>
+      <div className="library-card-meta">
+        <div className="library-card-title" title={p.relPath ?? p.name}>
+          {p.relPath ?? p.name}
+        </div>
+        {p.metaStatus === 'pending' ? (
+          <div className="library-card-world is-pending" aria-hidden="true" />
+        ) : p.metaStatus !== 'error' && p.vrc?.world ? (
+          <div className="library-card-world" title={p.vrc.world}>
+            {p.vrc.world}
+          </div>
+        ) : null}
+        <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>
+          {'★'.repeat(p.rating) || t('lib.unrated')}
+          {p.flag === 'picked' && <Check size={11} className="library-card-flag is-picked" />}
+          {p.flag === 'rejected' && <XCircle size={11} className="library-card-flag is-rejected" />}
+        </div>
+        {!!(p.tags ?? []).length && (
+          <div className="library-card-tags">
+            {(p.tags ?? []).map((id) => {
+              const tag = tags.find((x) => x.id === id);
+              return tag ? (
+                <span
+                  key={id}
+                  className="library-card-tag"
+                  style={{ ['--tag' as string]: tag.color } as React.CSSProperties}
+                  title={tag.name}
+                >
+                  {tag.name}
+                </span>
+              ) : null;
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
 
 export const LibraryView: React.FC<LibraryViewProps> = ({
   photos,
@@ -125,6 +266,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   libraryMode,
   loadState,
   onStopLoading,
+  metaProgress,
+  pendingInFilter: pendingInFilterProp,
+  onRetryMeta,
   onSelectPhoto,
   onOpenPhoto,
   onContextMenuPhoto,
@@ -132,6 +276,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onRevealWorkspace,
   onImport,
 }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sortTimes = useStablePhotoTimes(photos, containerRef, workspace, libraryMode === 'vrchat');
   const t = useT();
   const locale = getLocale();
   const collator = useMemo(
@@ -155,6 +301,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     const worldCounts = new Map<string, number>();
     const friendCounts = new Map<string, number>();
     for (const p of photos) {
+      if (p.metaStatus !== 'ready') continue;
       const worldName = p.vrc?.world?.trim();
       if (worldName) {
         worldCounts.set(worldName, (worldCounts.get(worldName) ?? 0) + 1);
@@ -192,8 +339,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setFolderPath([]);
   }, [vrcGroupBy, libraryMode]);
 
-  // Prune stale selected filter keys if photos refresh and remove old entries
+  // Prune only once every photo has a known result.
   useEffect(() => {
+    if (photos.some(photo => photo.metaStatus !== 'ready')) return;
     const validWorlds = new Set(worldOptions.map((o) => o.name));
     setSelectedWorlds((prev) => {
       if (prev.size === 0) return prev;
@@ -206,12 +354,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       const next = new Set([...prev].filter((f) => validFriends.has(f)));
       return next.size === prev.size ? prev : next;
     });
-  }, [worldOptions, friendOptions]);
+  }, [worldOptions, friendOptions, photos]);
 
   // Build VRChat folder maps
   const worldMap = useMemo(() => {
     const map = new Map<string, PhotoItem[]>();
+    if (libraryMode !== 'vrchat' || vrcGroupBy !== 'world') return map;
     for (const p of photos) {
+      if (p.metaStatus !== 'ready') continue;
       const worldName = p.vrc?.world?.trim();
       const key = worldName || UNGROUPED_KEY;
       const list = map.get(key);
@@ -219,11 +369,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       else map.set(key, [p]);
     }
     return map;
-  }, [photos]);
+  }, [photos, libraryMode, vrcGroupBy]);
 
   const friendMap = useMemo(() => {
     const map = new Map<string, PhotoItem[]>();
+    if (libraryMode !== 'vrchat' || vrcGroupBy !== 'friend') return map;
     for (const p of photos) {
+      if (p.metaStatus !== 'ready') continue;
       const uniquePlayers = new Set<string>();
       for (const rawPlayer of p.vrc?.players ?? []) {
         const name = rawPlayer.trim();
@@ -242,13 +394,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       }
     }
     return map;
-  }, [photos]);
+  }, [photos, libraryMode, vrcGroupBy]);
 
   const dateGrouping = useMemo(() => {
     const years = new Map<string, Map<string, PhotoItem[]>>();
     const ungrouped: PhotoItem[] = [];
+    if (libraryMode !== 'vrchat' || vrcGroupBy !== 'date') return { years, ungrouped };
     for (const p of photos) {
-      const d = getPhotoVrcDate(p);
+      const d = getPhotoVrcDate(p, sortTimes);
       if (!d) {
         ungrouped.push(p);
         continue;
@@ -265,11 +418,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       else months.set(monthKey, [p]);
     }
     return { years, ungrouped };
-  }, [photos]);
+  }, [photos, sortTimes, libraryMode, vrcGroupBy]);
 
   // Auto-heal folder path if underlying photos disappear
   useEffect(() => {
     if (libraryMode !== 'vrchat' || folderPath.length === 0) return;
+    if (photos.some(photo => photo.metaStatus !== 'ready')) return;
     if (vrcGroupBy === 'date') {
       const [yearKey, monthKey] = folderPath;
       if (yearKey === UNGROUPED_KEY) {
@@ -293,10 +447,62 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     } else if (folderPath.length > 1) {
       setFolderPath([folderPath[0]]);
     }
-  }, [libraryMode, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap]);
+  }, [libraryMode, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, photos]);
 
   // Regular mode union/OR filtering
   const activeFilterCount = selectedWorlds.size + selectedFriends.size;
+  const derivedMeta = useMemo<MetaProgress>(() => {
+    let done = 0;
+    let errors = 0;
+    for (const photo of photos) {
+      if (photo.metaStatus === 'error') { done += 1; errors += 1; }
+      else if (photo.metaStatus === 'ready') done += 1;
+    }
+    return { done, total: photos.length, errors };
+  }, [photos]);
+  const meta = metaProgress && metaProgress.total > 0 ? metaProgress : derivedMeta;
+  const derivedPending = useMemo(() => {
+    const folderFiltering = libraryMode === 'vrchat' && folderPath.length > 0;
+    if (activeFilterCount === 0 && !folderFiltering) return 0;
+    let count = 0;
+    for (const photo of photos) {
+      if (photo.metaStatus === 'ready') continue;
+      if (folderFiltering && vrcGroupBy === 'date') {
+        const date = getPhotoVrcDate(photo, sortTimes);
+        if (folderPath[0] === UNGROUPED_KEY ? !!date : !date || String(date.getFullYear()) !== folderPath[0] ||
+            (folderPath.length > 1 && String(date.getMonth() + 1).padStart(2, '0') !== folderPath[1])) continue;
+      }
+      count += 1;
+    }
+    return count;
+  }, [photos, activeFilterCount, libraryMode, folderPath, vrcGroupBy, sortTimes]);
+  const pendingCount = pendingInFilterProp ?? derivedPending;
+  const optionsPending = meta.total > 0 && meta.done < meta.total;
+  const formatCount = (count: number) => count.toLocaleString(LOCALE_TAG[locale] ?? undefined);
+  const [filterSlot, setFilterSlot] = useState<'off' | 'on' | 'out'>('off');
+  const filterArmed = libraryMode === 'standard' ? activeFilterCount > 0 : folderPath.length > 0;
+  let nextFilterSlot = filterSlot;
+  if (!filterArmed) nextFilterSlot = 'off';
+  else if (pendingCount > 0) nextFilterSlot = 'on';
+  else if (filterSlot === 'on') nextFilterSlot = 'out';
+  if (nextFilterSlot !== filterSlot) setFilterSlot(nextFilterSlot);
+  useEffect(() => {
+    if (filterSlot !== 'out') return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setFilterSlot((current) => current === 'out' ? 'off' : current), reduce ? 0 : 120);
+    return () => window.clearTimeout(timer);
+  }, [filterSlot]);
+  const heldPending = useRef(pendingCount);
+  if (pendingCount > 0) heldPending.current = pendingCount;
+  const filterPendingText = t('lib.meta.filterPending', { count: formatCount(pendingCount) });
+  const filterPendingLive = useThrottledText(filterSlot === 'on' ? filterPendingText : '');
+  const metaOpen = meta.total > 0 && (meta.done < meta.total || meta.errors > 0);
+  const statusState = loadState ?? (metaOpen ? { status: 'done' as const, loaded: photos.length, skipped: 0, limited: false } : null);
+  const retryFailedMeta = () => {
+    const rels = photos.flatMap((photo) => photo.metaStatus === 'error' && photo.relPath ? [photo.relPath] : []);
+    if (onRetryMeta) onRetryMeta(rels);
+    else if (rels.length) rps?.retryMeta?.(rels);
+  };
   const clearFilters = () => {
     setSelectedWorlds(new Set());
     setSelectedFriends(new Set());
@@ -305,6 +511,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const standardFilteredPhotos = useMemo(() => {
     if (activeFilterCount === 0) return photos;
     return photos.filter((p) => {
+      if (p.metaStatus !== 'ready') return false;
       const worldName = p.vrc?.world?.trim();
       if (worldName && selectedWorlds.has(worldName)) return true;
       const players = p.vrc?.players;
@@ -331,7 +538,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           const months = dateGrouping.years.get(yearKey)!;
           const allYearPhotos: PhotoItem[] = [];
           for (const list of months.values()) allYearPhotos.push(...list);
-          const { covers, latestTime } = pickCoverPhotos(allYearPhotos, collator);
+          const { covers, latestTime } = pickCoverPhotos(allYearPhotos, collator, sortTimes);
           cards.push({
             key: yearKey,
             title: t('lib.yearLabel', { year: yearKey }),
@@ -342,7 +549,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           });
         }
         if (dateGrouping.ungrouped.length > 0) {
-          const { covers, latestTime } = pickCoverPhotos(dateGrouping.ungrouped, collator);
+          const { covers, latestTime } = pickCoverPhotos(dateGrouping.ungrouped, collator, sortTimes);
           cards.push({
             key: UNGROUPED_KEY,
             title: t('lib.ungrouped'),
@@ -363,7 +570,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       const sortedMonths = Array.from(months.keys()).sort((a, b) => Number(b) - Number(a));
       return sortedMonths.map((monthKey) => {
         const items = months.get(monthKey)!;
-        const { covers, latestTime } = pickCoverPhotos(items, collator);
+        const { covers, latestTime } = pickCoverPhotos(items, collator, sortTimes);
         return {
           key: monthKey,
           title: t('lib.monthLabel', { month: Number(monthKey) }),
@@ -381,7 +588,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     let ungroupedCard: FolderCardData | null = null;
 
     for (const [key, items] of sourceMap.entries()) {
-      const { covers, latestTime } = pickCoverPhotos(items, collator);
+      const { covers, latestTime } = pickCoverPhotos(items, collator, sortTimes);
       if (key === UNGROUPED_KEY) {
         ungroupedCard = {
           key: UNGROUPED_KEY,
@@ -414,7 +621,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
     if (ungroupedCard) namedCards.push(ungroupedCard);
     return namedCards;
-  }, [libraryMode, isInsideFolder, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, collator, t]);
+  }, [libraryMode, isInsideFolder, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, collator, t, sortTimes]);
 
   const activeFolderPhotos = useMemo(() => {
     if (!isInsideFolder) return [];
@@ -430,10 +637,41 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     } else {
       raw = friendMap.get(folderPath[0]) ?? [];
     }
-    return sortPhotosList(raw, sortBy, sortOrder, collator);
-  }, [isInsideFolder, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, sortBy, sortOrder, collator]);
+    return sortPhotosList(raw, sortBy, sortOrder, collator, sortTimes);
+  }, [isInsideFolder, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, sortBy, sortOrder, collator, sortTimes]);
 
-  const displayedPhotos = libraryMode === 'standard' ? standardFilteredPhotos : activeFolderPhotos;
+  const displayedPhotos = useDeferredValue(libraryMode === 'standard' ? standardFilteredPhotos : activeFolderPhotos);
+  const anchorKeys = useMemo(() => libraryMode === 'vrchat' && !isInsideFolder
+    ? currentFolderCards.map(folder => folder.title) : displayedPhotos.map(photo => photo.relPath ?? photo.name),
+    [libraryMode, isInsideFolder, currentFolderCards, displayedPhotos]);
+  useLibraryAnchor(containerRef, anchorKeys, `${workspace}|${libraryMode}|${vrcGroupBy}|${folderPath.join('/')}|${sortBy}|${sortOrder}|${[...selectedWorlds].join()}|${[...selectedFriends].join()}`);
+  const [gridRange, setGridRange] = useState<GridRange | null>(null);
+  const visibleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastVisibleSent = useRef(-Infinity);
+  const latestVisible = useRef<Omit<GalleryVisible, 'generation'>>({ visible: [], prefetch: [] });
+  useEffect(() => {
+    if (!rps?.setVisible) return;
+    const folderView = libraryMode === 'vrchat' && !isInsideFolder;
+    const rels = (first: number, end: number) => {
+      const items = folderView ? currentFolderCards.slice(first, end).flatMap(folder => folder.covers) : displayedPhotos.slice(first, end);
+      return [...new Set(items.flatMap(photo => photo.relPath ? [photo.relPath] : []))];
+    };
+    latestVisible.current = gridRange
+      ? { visible: rels(gridRange.first, gridRange.end), prefetch: rels(gridRange.end, gridRange.overscanEnd) }
+      : { visible: [], prefetch: [] };
+    if (visibleTimer.current === null) {
+      visibleTimer.current = setTimeout(() => {
+        visibleTimer.current = null;
+        lastVisibleSent.current = performance.now();
+        rps?.setVisible?.({ generation: ++visibleGeneration, ...latestVisible.current });
+      }, Math.max(0, 100 - (performance.now() - lastVisibleSent.current)));
+    }
+  }, [gridRange, displayedPhotos, currentFolderCards, libraryMode, isInsideFolder, workspace]);
+  useEffect(() => () => {
+    if (visibleTimer.current !== null) clearTimeout(visibleTimer.current);
+    visibleTimer.current = null;
+    rps?.setVisible?.({ generation: ++visibleGeneration, visible: [], prefetch: [] });
+  }, []);
 
   const rootCrumbLabel =
     vrcGroupBy === 'world' ? t('lib.allWorlds') : vrcGroupBy === 'friend' ? t('lib.allFriends') : t('lib.allDates');
@@ -453,66 +691,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         ? t('lib.sortNameDescTip')
         : t('lib.sortNameAscTip');
 
-  const renderPhotoCard = (p: PhotoItem) => (
-    <div
-      key={p.id}
-      className={`library-grid-card ${p.id === currentPhotoId ? 'is-selected' : ''}`}
-      onClick={() => onSelectPhoto(p.id)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onSelectPhoto(p.id);
-        onContextMenuPhoto(p.id, e.clientX, e.clientY);
-      }}
-      onDoubleClick={() => onOpenPhoto(p.id)}
-    >
-      <div className="library-card-img-wrap">
-        <img src={p.thumbUrl ?? p.url} alt={p.name} loading="lazy" decoding="async" />
-        <span className="library-card-format">{p.meta.format}</span>
-        {isPhotoDirty(p) && (
-          <span className="library-card-unsaved" title={t('lib.unsavedBadge')}>
-            ●
-          </span>
-        )}
-        {!isPhotoDirty(p) && p.history.length > 1 && (
-          <span className="library-card-edited" title={t('lib.editedTip')}>
-            {t('common.edited')}
-          </span>
-        )}
-      </div>
-      <div className="library-card-meta">
-        <div className="library-card-title" title={p.relPath ?? p.name}>
-          {p.relPath ?? p.name}
-        </div>
-        {p.vrc?.world && (
-          <div className="library-card-world" title={p.vrc.world}>
-            {p.vrc.world}
-          </div>
-        )}
-        <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>
-          {'★'.repeat(p.rating) || t('lib.unrated')}
-          {p.flag === 'picked' && <Check size={11} className="library-card-flag is-picked" />}
-          {p.flag === 'rejected' && <XCircle size={11} className="library-card-flag is-rejected" />}
-        </div>
-        {!!(p.tags ?? []).length && (
-          <div className="library-card-tags">
-            {(p.tags ?? []).map((id) => {
-              const tag = tags.find((x) => x.id === id);
-              return tag ? (
-                <span
-                  key={id}
-                  className="library-card-tag"
-                  style={{ ['--tag' as string]: tag.color } as React.CSSProperties}
-                  title={tag.name}
-                >
-                  {tag.name}
-                </span>
-              ) : null;
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  const photoActions = useRef({ onSelectPhoto, onOpenPhoto, onContextMenuPhoto });
+  photoActions.current = { onSelectPhoto, onOpenPhoto, onContextMenuPhoto };
+  const selectPhoto = useCallback((id: string) => photoActions.current.onSelectPhoto(id), []);
+  const openPhoto = useCallback((id: string) => photoActions.current.onOpenPhoto(id), []);
+  const contextPhoto = useCallback((id: string, x: number, y: number) => photoActions.current.onContextMenuPhoto(id, x, y), []);
+  const renderPhotoCard = useCallback((p: PhotoItem) => <PhotoCard key={p.id} photo={p} selected={p.id === currentPhotoId}
+    tags={tags} onSelectPhoto={selectPhoto} onOpenPhoto={openPhoto} onContextMenuPhoto={contextPhoto} />,
+    [currentPhotoId, tags, selectPhoto, openPhoto, contextPhoto]);
 
   const renderFolderIcon = (folder: FolderCardData) => {
     if (folder.isUngrouped) return <Folder size={13} />;
@@ -522,7 +708,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   return (
-    <div className="library-grid-view">
+    <div ref={containerRef} className="library-grid-view">
       <div className="library-header">
         <div className="library-heading">
           <h2>
@@ -579,7 +765,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <Dropdown.Item id="submenu-world" textValue={t('lib.filterWorld')}>
                       <Globe size={14} className="lib-menu-icon" />
                       <Label className="lib-submenu-item-label">
-                        <span>{t('lib.filterWorld')}</span>
+                        <span className="lib-submenu-title">
+                          <span>{t('lib.filterWorld')}</span>
+                          {optionsPending && <span className="lib-meta-options-pending">{t('lib.meta.optionsPending')}</span>}
+                        </span>
                         {selectedWorlds.size > 0 && (
                           <span className="lib-submenu-selected-count">{selectedWorlds.size}</span>
                         )}
@@ -620,7 +809,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     <Dropdown.Item id="submenu-friend" textValue={t('lib.filterFriend')}>
                       <Users size={14} className="lib-menu-icon" />
                       <Label className="lib-submenu-item-label">
-                        <span>{t('lib.filterFriend')}</span>
+                        <span className="lib-submenu-title">
+                          <span>{t('lib.filterFriend')}</span>
+                          {optionsPending && <span className="lib-meta-options-pending">{t('lib.meta.optionsPending')}</span>}
+                        </span>
                         {selectedFriends.size > 0 && (
                           <span className="lib-submenu-selected-count">{selectedFriends.size}</span>
                         )}
@@ -687,7 +879,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       </div>
 
-      {loadState && photos.length > 0 && <LibraryLoadStatus state={loadState} centered={false} onStop={onStopLoading} onRetry={onRefresh} />}
+      {statusState && photos.length > 0 && <LibraryLoadStatus state={statusState} centered={false} onStop={onStopLoading} onRetry={onRefresh} meta={meta} onRetryMeta={retryFailedMeta} />}
 
       {/* Regular mode active filter chips */}
       {libraryMode === 'standard' && activeFilterCount > 0 && (
@@ -814,15 +1006,24 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       )}
 
+      {(filterSlot === 'on' || filterSlot === 'out') && (
+        <div className="library-meta-filter-slot">
+          <p className={`library-meta-filter-pending${filterSlot === 'out' ? ' is-fading' : ''}`} aria-hidden="true">
+            {t('lib.meta.filterPending', { count: formatCount(filterSlot === 'out' ? heldPending.current : pendingCount) })}
+          </p>
+          <span className="library-sr-only" role="status" aria-live="polite">{filterPendingLive}</span>
+        </div>
+      )}
+
       {/* Body */}
       {photos.length === 0 && loadState ? (
-        <LibraryLoadStatus state={loadState} centered onStop={onStopLoading} onRetry={onRefresh} />
+        <LibraryLoadStatus state={loadState} centered onStop={onStopLoading} onRetry={onRefresh} meta={meta} onRetryMeta={retryFailedMeta} />
       ) : photos.length === 0 ? (
         <div className="library-empty">
           <ImagePlus size={36} />
           <p>{rps ? t('lib.emptyDesktop') : t('lib.emptyWeb')}</p>
         </div>
-      ) : libraryMode === 'standard' && standardFilteredPhotos.length === 0 ? (
+      ) : libraryMode === 'standard' && standardFilteredPhotos.length === 0 && pendingCount === 0 && filterSlot === 'off' ? (
         <div className="library-empty">
           <Filter size={34} />
           <p>{t('lib.noFilterMatch')}</p>
@@ -831,7 +1032,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </Button>
         </div>
       ) : libraryMode === 'vrchat' && !isInsideFolder ? (
-        <VirtualGrid items={currentFolderCards} minWidth={220} imageRatio={4 / 3} renderItem={(folder) => (
+        <VirtualGrid items={currentFolderCards} minWidth={220} imageRatio={4 / 3} onRangeChange={setGridRange} renderItem={(folder) => (
             <button
               key={folder.key}
               type="button"
@@ -841,7 +1042,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               <div className={`library-folder-cover is-count-${Math.min(folder.covers.length, 3)}`}>
                 {folder.covers.map((c, idx) => (
                   <div key={c.id} className={`library-folder-cover-slot slot-${idx}`}>
-                    <img src={c.thumbUrl ?? c.url} alt="" loading="lazy" decoding="async" />
+                    <ThumbImage src={c.thumbUrl ?? c.url} alt="" />
                   </div>
                 ))}
                 <span className="library-folder-badge">{renderFolderIcon(folder)}</span>
@@ -856,7 +1057,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </button>
           )} />
       ) : (
-        <VirtualGrid items={displayedPhotos} renderItem={renderPhotoCard} />
+        <VirtualGrid items={displayedPhotos} renderItem={renderPhotoCard} onRangeChange={setGridRange} />
       )}
     </div>
   );

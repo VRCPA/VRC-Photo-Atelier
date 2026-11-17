@@ -1,4 +1,23 @@
-import type { WorkspaceEntry } from '../types/editor';
+import type { PhotoMetaPatch, WorkspaceEntry } from '../types/editor';
+
+export interface GalleryVisible {
+  generation: number;
+  visible: string[];
+  prefetch: string[];
+}
+
+export interface MetaPatches {
+  scanId: string;
+  patches: PhotoMetaPatch[];
+  progress: { done: number; total: number; errors: number };
+}
+export interface MetaProgress { done: number; total: number; errors: number }
+export interface CachedWorkspaceEntries {
+  requestId: string;
+  /** Packed in the worker to avoid cloning 10000 objects across both bridges. */
+  patchesJson?: string;
+  entries?: (WorkspaceEntry & { meta: PhotoMetaPatch })[];
+}
 
 export interface WorkspaceScanResult {
   loaded: number;
@@ -126,6 +145,11 @@ export interface RpsBridge {
   scanStream?: (requestId: string) => Promise<WorkspaceScanResult>;
   cancelScan?: (requestId: string) => Promise<void>;
   onScanProgress?: (cb: (progress: WorkspaceScanProgress) => void) => () => void;
+  onCachedEntries?: (cb: (event: CachedWorkspaceEntries) => void) => () => void;
+  onMetaPatches?: (cb: (event: MetaPatches) => void) => () => void;
+  readSidecar?: (rel: string) => Promise<unknown | null>;
+  setVisible?: (range: GalleryVisible) => void;
+  retryMeta?: (rels: string[]) => void;
   importDialog(): Promise<WorkspaceEntry[]>;
   importPaths(paths: string[]): Promise<WorkspaceEntry[]>;
   saveSidecar(rel: string, text: string): Promise<string>;

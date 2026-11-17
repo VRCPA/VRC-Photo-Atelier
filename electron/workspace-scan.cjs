@@ -2,9 +2,10 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 /** Bounded I/O and small IPC batches keep the library usable during a large scan. */
-async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], signal, onProgress, concurrency = 4, limit = 10000 }) {
+async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], signal, onProgress, concurrency = 8, limit = 10000, batchSize = 32 }) {
   let loaded = 0, discovered = 0, skipped = 0, limited = false, discoveryDone = false;
-  let batch = [], batchBytes = 0, sentFirst = false;
+  let batch = [], sentFirst = false;
+  const collator = new Intl.Collator('zh-CN', { numeric: true });
   let lastSnapshot = '';
   const pending = new Set();
   const snapshot = () => ({ loaded, discovered, skipped, limited, discoveryDone });
@@ -14,7 +15,7 @@ async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], sig
     if (!batch.length && nextSnapshot === lastSnapshot) return;
     lastSnapshot = nextSnapshot;
     const entries = batch;
-    batch = []; batchBytes = 0;
+    batch = [];
     onProgress?.({ ...snapshot(), entries });
   };
   async function* walk(dir, depth) {
@@ -26,7 +27,8 @@ async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], sig
       skipped++;
       return;
     }
-    items.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
+    const names = new Set(items.map(item => item.name));
+    items.sort((a, b) => collator.compare(a.name, b.name));
     for (const item of items) {
       if (signal?.aborted || limited) return;
       if (item.name.startsWith('.')) continue;
@@ -37,22 +39,20 @@ async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], sig
       } else if (item.isFile() && isPhoto(item.name)) {
         if (discovered >= limit) { limited = true; return; }
         discovered++;
-        yield abs;
+        yield { abs, names };
       }
     }
   }
   const timer = setInterval(publish, 120);
   try {
-    for await (const abs of walk(root, 0)) {
+    for await (const { abs, names } of walk(root, 0)) {
       if (signal?.aborted) break;
       const task = (async () => {
         try {
-          const entry = await readEntry(abs, root, signal);
+          const entry = await readEntry(abs, root, names, signal);
           if (signal?.aborted) return;
           batch.push(entry); loaded++;
-          // Sidecars can contain embedded artwork: bound bytes as well as item count.
-          batchBytes += Buffer.byteLength(JSON.stringify(entry));
-          if (!sentFirst || batch.length >= 32 || batchBytes >= 1024 * 1024) {
+          if (!sentFirst || batch.length >= batchSize) {
             sentFirst = true;
             publish();
           }

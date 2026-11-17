@@ -342,13 +342,6 @@ export interface TagDef {
   color: string;
 }
 
-/** 用户自定义标签（名称与颜色存在软件设置里，照片只记 id） */
-export interface TagDef {
-  id: string;
-  name: string;
-  color: string;
-}
-
 export interface PhotoItem {
   id: string;
   name: string;
@@ -389,6 +382,35 @@ export interface PhotoItem {
   mtime?: number;
   /** VRChat 截图内嵌的元数据（世界、拍摄者、时间等） */
   vrc?: VrcMeta | null;
+  metaStatus: MetaStatus;
+  sidecarState: 'none' | 'summary' | 'full';
+  /** Saved edits reported by the summary, before full history is restored. */
+  savedEdits?: boolean;
+}
+
+export type MetaStatus = 'pending' | 'ready' | 'error';
+
+export interface SidecarSummary {
+  rating: number;
+  flag: PhotoItem['flag'];
+  colorLabel: PhotoItem['colorLabel'];
+  tags: string[];
+  tagDefs: TagDef[];
+  hasEdits: boolean;
+  width?: number;
+  height?: number;
+}
+
+export interface PhotoMetaPatch {
+  rel: string;
+  size: number;
+  mtime: number;
+  status: MetaStatus;
+  width?: number;
+  height?: number;
+  vrc: VrcMeta | null;
+  sidecar: SidecarSummary | null;
+  error?: string;
 }
 
 /** VRChat / VRCX 写入 PNG 的元数据 */
@@ -428,13 +450,15 @@ export interface SidecarFile {
   snapshots: SnapshotItem[];
 }
 
-/** 工作目录扫描结果中的一项 */
+/** Discovery only reads directory listings and file attributes. */
 export interface WorkspaceEntry {
   rel: string;
   name: string;
   size: number;
   mtime: number;
-  sidecar: unknown | null;
+  hasSidecar: boolean;
+  /** Legacy bridges may still supply complete metadata. */
+  sidecar?: unknown | null;
   /** PNG 文本块（关键字 → 文本），用于读取 VRChat 元数据 */
   pngText?: Record<string, string> | null;
 }

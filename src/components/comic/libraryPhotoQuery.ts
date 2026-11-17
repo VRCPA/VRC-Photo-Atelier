@@ -34,6 +34,7 @@ export function photoFilterOptions(photos: readonly PhotoItem[], collator: Intl.
   const worldCounts = new Map<string, number>();
   const friendCounts = new Map<string, number>();
   for (const photo of photos) {
+    if (photo.metaStatus !== 'ready') continue;
     const world = photo.vrc?.world?.trim();
     if (world) worldCounts.set(world, (worldCounts.get(world) ?? 0) + 1);
     const seen = new Set<string>();
@@ -53,6 +54,7 @@ export function queryPhotos(photos: readonly PhotoItem[], query: PhotoQuery, col
   const needle = query.text.trim().toLocaleLowerCase();
   const filtering = query.worlds.size + query.friends.size > 0;
   const matched = photos.filter(photo => {
+    if ((filtering || needle) && photo.metaStatus !== 'ready') return false;
     if (filtering) {
       const world = photo.vrc?.world?.trim();
       const worldHit = !!world && query.worlds.has(world);

@@ -42,16 +42,19 @@ export function PanelPicker({ open, photos, onClose, onSelect, onDragPhoto }: Pa
   const [sortBy, setSortBy] = useState<PhotoSortBy>('time');
   const [sortOrder, setSortOrder] = useState<PhotoSortOrder>('desc');
   const collator = useMemo(() => new Intl.Collator(LOCALE_TAG[getLocale()] ?? undefined, { numeric: true, sensitivity: 'base' }), [open]);
-  const { worlds: worldOptions, friends: friendOptions } = useMemo(() => photoFilterOptions(photos, collator), [photos, collator]);
+  const { worlds: worldOptions, friends: friendOptions } = useMemo(() => open ? photoFilterOptions(photos, collator) : { worlds: [], friends: [] }, [open, photos, collator]);
   useEffect(() => {
+    if (!open) return;
+    if (photos.some(photo => photo.metaStatus !== 'ready')) return;
     const validWorlds = new Set(worldOptions.map(option => option.name));
     const validFriends = new Set(friendOptions.map(option => option.name));
     setWorlds(prev => prev.size === 0 || [...prev].every(name => validWorlds.has(name)) ? prev : new Set([...prev].filter(name => validWorlds.has(name))));
     setFriends(prev => prev.size === 0 || [...prev].every(name => validFriends.has(name)) ? prev : new Set([...prev].filter(name => validFriends.has(name))));
-  }, [worldOptions, friendOptions]);
-  const visible = useMemo(() => queryPhotos(photos, { text, worlds, friends, sortBy, sortOrder }, collator), [photos, text, worlds, friends, sortBy, sortOrder, collator]);
+  }, [open, worldOptions, friendOptions, photos]);
+  const visible = useMemo(() => open ? queryPhotos(photos, { text, worlds, friends, sortBy, sortOrder }, collator) : [], [open, photos, text, worlds, friends, sortBy, sortOrder, collator]);
   const activeFilterCount = worlds.size + friends.size;
   const filtering = activeFilterCount > 0 || text.trim().length > 0;
+  const pendingInFilter = filtering ? photos.filter(photo => photo.metaStatus !== 'ready').length : 0;
   const clearFilters = () => { setText(''); setWorlds(new Set()); setFriends(new Set()); };
   const sortTip = t(sortBy === 'time' ? (sortOrder === 'desc' ? 'lib.sortTimeDescTip' : 'lib.sortTimeAscTip') : (sortOrder === 'desc' ? 'lib.sortNameDescTip' : 'lib.sortNameAscTip'));
   const choose = async (load: () => Promise<PanelImage>) => {
@@ -124,7 +127,7 @@ export function PanelPicker({ open, photos, onClose, onSelect, onDragPhoto }: Pa
         {loading && <p className="comic-status" role="status"><Loader2 size={16} className="spin" />{t('comic.loading')}</p>}
         {error && <p className="comic-error" role="alert">{error}</p>}
         {!photos.length ? <div className="comic-empty"><ImagePlus size={36} /><p>{t('comic.emptyLibrary')}</p></div>
-          : !visible.length ? <div className="comic-empty"><Filter size={36} /><p>{t('lib.noFilterMatch')}</p><Button size="sm" variant="secondary" onPress={clearFilters}><RotateCcw size={14} />{t('lib.clearFilter')}</Button></div>
+          : !visible.length && !pendingInFilter ? <div className="comic-empty"><Filter size={36} /><p>{t('lib.noFilterMatch')}</p><Button size="sm" variant="secondary" onPress={clearFilters}><RotateCcw size={14} />{t('lib.clearFilter')}</Button></div>
           : <div className="comic-picker-scroll library-grid-view">{visible.length > 500 ? <VirtualGrid items={visible} renderItem={renderPhoto} minWidth={150} rowExtra={74} /> : <div className="comic-picker-grid">{visible.map(photo => <div key={photo.id}>{renderPhoto(photo)}</div>)}</div>}</div>}
       </Modal.Body>
     </Modal.Dialog></Modal.Container>

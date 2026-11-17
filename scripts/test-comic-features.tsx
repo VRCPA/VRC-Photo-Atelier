@@ -36,7 +36,7 @@ async function main() {
   c.fillStyle = '#183b49'; c.beginPath(); c.moveTo(1500, 2160); c.lineTo(2900, 1050); c.lineTo(3840, 2160); c.fill();
   const src = source.toDataURL('image/jpeg', .92);
   const photos: PhotoItem[] = Array.from({ length: 1000 }, (_, i) => {
-    const p = photoFromEntry({ rel: `sample-${i}.jpg`, name: `Image ${i + 1}`, size: 1, mtime: 1, sidecar: null }, 'test');
+    const p = photoFromEntry({ rel: `sample-${i}.jpg`, name: `Image ${i + 1}`, size: 1, mtime: 1, hasSidecar: false, sidecar: null }, 'test');
     p.url = src; p.thumbUrl = src; p.width = 3840; p.height = 2160; return p;
   });
   const imageSample = createComicProject(COMIC_TEMPLATES[3]);

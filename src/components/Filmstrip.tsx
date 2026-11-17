@@ -61,6 +61,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
 }) => {
   const t = useT();
   const filteredPhotos = photos.filter((p) => {
+    if ((minRatingFilter > 0 || flagFilter !== 'all' || colorFilter !== 'all' || tagFilter !== 'all') && p.metaStatus !== 'ready') return false;
     if (p.rating < minRatingFilter) return false;
     if (flagFilter !== 'all' && p.flag !== flagFilter) return false;
     if (colorFilter !== 'all' && p.colorLabel !== colorFilter) return false;

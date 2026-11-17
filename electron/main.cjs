@@ -254,101 +254,48 @@ function resolveInWorkspace(rel) {
 
 const toRel = (abs) => path.relative(workspace, abs).split(path.sep).join('/');
 
-async function readSidecar(abs, signal) {
-  try {
-    return JSON.parse(await fs.promises.readFile(abs + SIDECAR_EXT, { encoding: 'utf8', signal }));
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 读取 PNG 中 IDAT 之前的 tEXt / iTXt 文本块（VRChat 的 XMP、VRCX 的 Description）。
- * 只读文件开头 64 KB，不解码图像。
- */
-async function readPngText(abs) {
-  if (path.extname(abs).toLowerCase() !== '.png') return null;
-  let fh;
-  try {
-    fh = await fs.promises.open(abs, 'r');
-    const buf = Buffer.alloc(64 * 1024);
-    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    const b = buf.subarray(0, bytesRead);
-    if (b.length < 16 || b.readUInt32BE(0) !== 0x89504e47) return null;
-    const out = {};
-    let i = 8;
-    while (i + 8 <= b.length) {
-      const len = b.readUInt32BE(i);
-      const type = b.toString('latin1', i + 4, i + 8);
-      if (type === 'IDAT' || type === 'IEND') break;
-      const end = i + 8 + len;
-      if (end > b.length) break;
-      const d = b.subarray(i + 8, end);
-      const k0 = d.indexOf(0);
-      if ((type === 'tEXt' || type === 'iTXt') && k0 > 0 && k0 < 80) {
-        const key = d.toString('latin1', 0, k0);
-        if (type === 'tEXt') out[key] = d.toString('latin1', k0 + 1);
-        else if (d[k0 + 1] === 0) {
-          let p = d.indexOf(0, k0 + 3) + 1;
-          p = d.indexOf(0, p) + 1;
-          if (p > 0) out[key] = d.toString('utf8', p);
-        }
-      }
-      i = end + 4;
-    }
-    return Object.keys(out).length ? out : null;
-  } catch {
-    return null;
-  } finally {
-    await fh?.close().catch(() => {});
-  }
-}
-
-async function entryFor(abs, root = workspace, signal) {
+/** Discovery never opens PNGs or sidecars. names comes from the directory's readdir. */
+async function discoverEntry(abs, root = workspace, names = new Set(), signal) {
   signal?.throwIfAborted();
   const st = await fs.promises.stat(abs);
-  const [sidecar, pngText] = await Promise.all([readSidecar(abs, signal), readPngText(abs)]);
   signal?.throwIfAborted();
-  return { rel: path.relative(root, abs).split(path.sep).join('/'), name: path.basename(abs), size: st.size, mtime: st.mtimeMs, sidecar, pngText };
+  const name = path.basename(abs);
+  return { rel: path.relative(root, abs).split(path.sep).join('/'), name, size: st.size,
+    mtime: st.mtimeMs, hasSidecar: names.has(name + SIDECAR_EXT) };
 }
 
 async function scanWorkspace() {
   if (!workspace) return [];
-  const out = [];
-  const walk = async (dir, depth) => {
-    if (depth > 6 || out.length >= 10000) return;
-    let items;
-    try {
-      items = await fs.promises.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    items.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
-    for (const it of items) {
-      if (out.length >= 10000) break;
-      if (it.name.startsWith('.')) continue;
-      const abs = path.join(dir, it.name);
-      if (it.isDirectory()) {
-        // 导出目录不当作素材
-        if (depth === 0 && (it.name === LEGACY_EXPORT_DIR || it.name === exportSubfolder())) continue;
-        await walk(abs, depth + 1);
-      } else if (it.isFile() && isPhoto(it.name)) {
-        try {
-          out.push(await entryFor(abs));
-        } catch {
-          /* 无权限等 */
-        }
-      }
-    }
-  };
-  await walk(workspace, 0);
-  return out;
+  const entries = [];
+  await scanPhotos({ root: workspace, readEntry: discoverEntry, isPhoto,
+    excludedRootDirs: [LEGACY_EXPORT_DIR, exportSubfolder()],
+    onProgress: progress => entries.push(...progress.entries),
+  });
+  return entries;
+}
+
+let metadataOwner = null;
+const indexer = require('./indexer/index.cjs').createIndexer({ cacheDirectory: path.join(app.getPath('userData'), 'meta-cache', 'v1'), onPatches: batch => {
+  const owner = metadataOwner;
+  if (!owner || batch.scanId !== owner.scanId || workspace !== owner.root || owner.sender.isDestroyed()) return;
+  owner.sender.send('meta:patches', batch);
+} });
+function cancelMetadata() {
+  if (metadataOwner) indexer.cancel(metadataOwner.scanId);
+  metadataOwner = null;
 }
 
 /** 复制文件到工作目录根目录（重名自动加序号；已在工作目录内则不复制） */
 async function importPaths(paths) {
   if (!workspace) throw new Error(tr('noWs'));
   const results = [];
+  const root = workspace;
+  const directoryNames = new Map();
+  const discoverImported = async abs => {
+    const dir = path.dirname(abs);
+    if (!directoryNames.has(dir)) directoryNames.set(dir, new Set(await fs.promises.readdir(dir)));
+    return discoverEntry(abs, root, directoryNames.get(dir));
+  };
   for (const src of paths) {
     if (typeof src !== 'string' || !src) continue;
     const abs = path.resolve(src);
@@ -366,7 +313,7 @@ async function importPaths(paths) {
     }
     if (!isPhoto(abs)) continue;
     if (resolveInWorkspace(toRel(abs)) === abs && !toRel(abs).startsWith('..')) {
-      results.push(await entryFor(abs));
+      results.push(await discoverImported(abs));
       continue;
     }
     const ext = path.extname(abs);
@@ -378,7 +325,12 @@ async function importPaths(paths) {
       dest = path.join(workspace, `${base} (${i})${ext}`);
     }
     if (!fs.existsSync(dest)) await fs.promises.copyFile(abs, dest, fs.constants.COPYFILE_EXCL);
-    results.push(await entryFor(dest));
+    directoryNames.get(path.dirname(dest))?.add(path.basename(dest));
+    results.push(await discoverImported(dest));
+  }
+  if (workspace === root && metadataOwner?.root === root) {
+    indexer.start(metadataOwner.scanId, root, results);
+    indexer.enqueue(results.map(entry => entry.rel), 'visible');
   }
   return results;
 }
@@ -443,20 +395,37 @@ function registerProtocols() {
     const url = new URL(request.url);
     const rel = decodeURIComponent(url.pathname.replace(/^\//, ''));
     const abs = resolveInWorkspace(rel);
-    if (!abs || !fs.existsSync(abs)) return new Response('Not Found', { status: 404, headers: CROSS });
+    if (!abs) return new Response('Not Found', { status: 404, headers: CROSS });
     try {
       if (url.host === 'thumb') {
         const size = Math.max(64, Math.min(1024, Number(url.searchParams.get('s')) || 360));
-        const data = await thumbnails.get(abs, size, request.signal);
-        if (!data) return new Response('No thumbnail', { status: 415, headers: CROSS });
-        return new Response(data, { headers: { 'Content-Type': 'image/jpeg', ...CROSS } });
+        const rawVersion = url.searchParams.get('v');
+        const version = rawVersion !== null && Number.isFinite(Number(rawVersion)) ? Number(rawVersion) : undefined;
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        // Electron does not reliably abort request.signal while handle() awaits a
+        // response. Return headers immediately: cancelling the response body does
+        // propagate Chromium's img cancellation to the scheduler.
+        return new Response(new ReadableStream({
+          start(stream) {
+            request.signal.addEventListener('abort', abort, { once: true });
+            if (request.signal.aborted) abort();
+            thumbnails.get(abs, size, controller.signal, { rel, version }).then(data => {
+              if (controller.signal.aborted) return;
+              stream.enqueue(data); stream.close();
+            }).catch(error => {
+              if (!controller.signal.aborted) stream.error(error);
+            }).finally(() => request.signal.removeEventListener('abort', abort));
+          },
+          cancel() { abort(); },
+        }), { headers: { 'Content-Type': 'image/jpeg', ...CROSS } });
       }
       const data = await fs.promises.readFile(abs);
       return new Response(data, {
         headers: { 'Content-Type': MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream', ...CROSS },
       });
     } catch (err) {
-      return new Response(String(err), { status: 500, headers: CROSS });
+      return new Response(String(err), { status: err.name === 'AbortError' ? 499 : err.code === 'ENOENT' ? 404 : 500, headers: CROSS });
     }
   });
 }
@@ -465,28 +434,79 @@ function registerProtocols() {
 
 function registerIpc() {
   const scans = new Map();
+  const visibility = new Map();
+  const visibilitySenders = new WeakSet();
+  ipcMain.on('meta:retry', (event, rels) => {
+    if (metadataOwner?.sender !== event.sender || !Array.isArray(rels) || rels.length > 10000) return;
+    indexer.retry(rels.filter(rel => typeof rel === 'string' && resolveInWorkspace(rel)));
+  });
+  ipcMain.on('gallery:visible', (event, range) => {
+    // Only the application renderer can reprioritize background work.
+    if (!BrowserWindow.fromWebContents(event.sender) || event.sender.getURL().startsWith('file:')) return;
+    if (!range || !Number.isSafeInteger(range.generation) || range.generation < 0 ||
+        !Array.isArray(range.visible) || !Array.isArray(range.prefetch) ||
+        range.visible.length > 10000 || range.prefetch.length > 10000 ||
+        ![...range.visible, ...range.prefetch].every(rel => typeof rel === 'string' && resolveInWorkspace(rel))) return;
+    const previous = visibility.get(event.sender.id);
+    if (previous != null && range.generation <= previous) return;
+    if (previous == null) thumbnails.resetVisible();
+    if (!visibilitySenders.has(event.sender)) {
+      visibilitySenders.add(event.sender);
+      const clear = () => { visibility.delete(event.sender.id); thumbnails.resetVisible(); };
+      event.sender.once('destroyed', clear);
+      event.sender.on('did-start-navigation', clear);
+    }
+    visibility.set(event.sender.id, range.generation);
+    thumbnails.setVisible(range);
+    indexer.setVisible?.(range);
+  });
   ipcMain.handle('ws:scanStream', async (event, requestId) => {
     if (!workspace) throw new Error(tr('noWs'));
     if (typeof requestId !== 'string' || requestId.length > 100 || !requestId) throw new Error('Invalid scan ID');
     const sender = event.sender;
     const senderId = sender.id;
+    cancelMetadata();
+    metadataOwner = { scanId: requestId, root: workspace, sender };
+    const root = workspace;
+    const cached = indexer.loadCache?.(requestId, root, { packed: true, limit: 10000 }) ?? Promise.resolve([]);
+    let cacheDelivered = false;
+    const waitingProgress = [];
     scans.get(senderId)?.controller.abort();
     const job = { requestId, controller: new AbortController() };
     scans.set(senderId, job);
-    const cancel = () => job.controller.abort();
+    const cancel = () => {
+      job.controller.abort();
+      if (metadataOwner?.scanId === requestId) cancelMetadata();
+    };
     sender.once('destroyed', cancel);
     sender.once('render-process-gone', cancel);
     try {
-      return await scanPhotos({
-        root: workspace, readEntry: entryFor, isPhoto,
+      const publish = progress => {
+        if (scans.get(senderId) !== job || sender.isDestroyed()) return;
+        try {
+          sender.send('ws:scanProgress', { requestId, ...progress });
+          if (metadataOwner?.scanId === requestId) indexer.start(requestId, root, progress.entries);
+        } catch { cancel(); }
+      };
+      const delivery = cached.then(entries => {
+        if (metadataOwner?.scanId === requestId && metadataOwner.root === root && !sender.isDestroyed() && !job.controller.signal.aborted)
+          sender.send('ws:cachedEntries', { requestId, ...(typeof entries === 'string' ? { patchesJson: entries } : { entries }) });
+      }).catch(() => {}).then(() => {
+        cacheDelivered = true;
+        for (const progress of waitingProgress.splice(0)) publish(progress);
+      });
+      const result = await scanPhotos({
+        root, readEntry: discoverEntry, isPhoto, batchSize: 500,
         excludedRootDirs: [LEGACY_EXPORT_DIR, exportSubfolder()],
         signal: job.controller.signal,
         onProgress: (progress) => {
-          if (scans.get(senderId) !== job || sender.isDestroyed()) return;
-          try { sender.send('ws:scanProgress', { requestId, ...progress }); }
-          catch { cancel(); }
+          if (!cacheDelivered) waitingProgress.push(progress); else publish(progress);
         },
       });
+      // Deliver predictions before the invoke reply so reconciliation cannot race a late cache event.
+      await delivery;
+      await indexer.finish?.(requestId, !result.cancelled && !result.limited && result.skipped === 0);
+      return result;
     } finally {
       sender.removeListener('destroyed', cancel);
       sender.removeListener('render-process-gone', cancel);
@@ -496,6 +516,7 @@ function registerIpc() {
   ipcMain.handle('ws:cancelScan', (event, requestId) => {
     const job = scans.get(event.sender.id);
     if (job?.requestId === requestId) job.controller.abort();
+    if (metadataOwner?.sender === event.sender && metadataOwner.scanId === requestId) cancelMetadata();
   });
   ipcMain.handle('models:status', () => optionalModels.status());
   ipcMain.handle('models:download', (_e, id, revision, accepted) => optionalModels.download(id, revision, accepted));
@@ -553,6 +574,9 @@ function registerIpc() {
       }
     }
     const opened = setWorkspace(pick.dir);
+    cancelMetadata();
+    thumbnails.resetVisible();
+    visibility.clear();
     for (const job of scans.values()) job.controller.abort();
     return opened;
   });
@@ -583,25 +607,45 @@ function registerIpc() {
 
   ipcMain.handle('ws:importPaths', (_e, paths) => importPaths(Array.isArray(paths) ? paths : []));
 
+  ipcMain.handle('ws:readSidecar', async (_event, rel) => {
+    const abs = resolveInWorkspace(rel);
+    if (!abs || !isPhoto(abs)) throw new Error(tr('badPath'));
+    try {
+      const sidecar = JSON.parse(await fs.promises.readFile(abs + SIDECAR_EXT, 'utf8'));
+      if (!sidecar || typeof sidecar !== 'object' || Array.isArray(sidecar)) throw new Error(tr('badData'));
+      return sidecar;
+    } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  });
+
+  const sidecarWrites = new Map();
   ipcMain.handle('ws:saveSidecar', async (_e, rel, text) => {
+    const root = workspace;
     const abs = resolveInWorkspace(rel);
     if (!abs || !isPhoto(abs)) throw new Error(tr('badPath'));
     if (typeof text !== 'string' || text.length > 200 * 1024 * 1024) throw new Error(tr('badData'));
     const dest = abs + SIDECAR_EXT;
-    const tmp = dest + '.tmp';
-    await fs.promises.writeFile(tmp, text, 'utf8');
-    await fs.promises.rename(tmp, dest);
+    const write = (sidecarWrites.get(abs) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      const tmp = dest + '.' + crypto.randomUUID() + '.tmp';
+      try { await fs.promises.writeFile(tmp, text, 'utf8'); await fs.promises.rename(tmp, dest); }
+      finally { await fs.promises.unlink(tmp).catch(() => {}); }
+      await indexer.updateSidecar?.(root, rel);
+    });
+    sidecarWrites.set(abs, write);
+    try { await write; }
+    finally { if (sidecarWrites.get(abs) === write) sidecarWrites.delete(abs); }
     return path.basename(dest);
   });
 
   /** 删除照片：图片和它的 .rps 保存文件一起移到系统回收站（可以还原） */
   ipcMain.handle('ws:deletePhoto', async (_e, rel) => {
+    const root = workspace;
     const abs = typeof rel === 'string' && rel ? resolveInWorkspace(rel) : null;
     if (!abs || !isPhoto(abs)) return { ok: false, error: 'badPath' };
     try {
       const side = abs + SIDECAR_EXT;
       if (fs.existsSync(side)) await shell.trashItem(side);
       await shell.trashItem(abs);
+      await indexer.remove?.(root, rel);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: String((err && err.message) || err).slice(0, 200) };
@@ -873,8 +917,11 @@ function createWindow() {
   win.on('closed', () => {
     if (mcpWin === win) mcpWin = null;
     thumbnails.dispose();
+    cancelMetadata();
+    indexer.dispose();
   });
   win.once('ready-to-show', () => {
+    if (process.env.RPS_TEST_HIDDEN === '1') return;
     win.maximize();
     win.show();
   });
@@ -945,6 +992,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.whenReady().then(() => {
+    indexer.warmup();
     loadConfig();
     Menu.setApplicationMenu(null);
     registerProtocols();
@@ -953,4 +1001,10 @@ if (!app.requestSingleInstanceLock()) {
     syncMcp();
   });
   app.on('window-all-closed', () => app.quit());
+  let cacheFlushed = false;
+  app.on('before-quit', event => {
+    if (cacheFlushed) return;
+    event.preventDefault(); cancelMetadata();
+    Promise.resolve(indexer.dispose()).finally(() => { cacheFlushed = true; app.quit(); });
+  });
 }

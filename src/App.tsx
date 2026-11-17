@@ -2,7 +2,7 @@ import { useModels, maskAvailable, modelInstalled } from './ai/optionalModels';
 import { MoreFeaturesView } from './components/more/MoreFeaturesView';
 import { loadOverlayAssets } from './engine/overlays';
 import { OverlayHandles } from './components/OverlayHandles';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Aperture,
   Columns,
@@ -51,8 +51,10 @@ import {
 } from './constants/defaults';
 import { WebGLPhotoEngine } from './engine/WebGLEngine';
 import { decodeUserImageFile, loadPhotoSource } from './engine/imageLoader';
-import { buildSidecar, currentHistoryId, isPhotoDirty, photoFromEntry, rps, SIDECAR_EXT } from './workspace/workspace';
-import type { WorkspacePick, WorkspaceLoadState, WorkspaceScanProgress } from './workspace/bridge';
+import { createPhotoHydrator, currentHistoryId, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery, rps, savePhotoSidecar, SIDECAR_EXT } from './workspace/workspace';
+import { applyMetaPatches, indexPhotosByRel } from './workspace/metaPatches';
+import type { MetaPatches, MetaProgress, WorkspacePick, WorkspaceLoadState, WorkspaceScanProgress } from './workspace/bridge';
+import type { PhotoMetaPatch, WorkspaceEntry } from './types/editor';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './engine/geometry';
@@ -62,6 +64,7 @@ import { LeftSidebar, DEFAULT_LEFT_SECTIONS } from './components/LeftSidebar';
 import { RightDevelopDock, DEFAULT_RIGHT_SECTIONS } from './components/RightDevelopDock';
 import { Filmstrip } from './components/Filmstrip';
 import { LibraryView } from './components/LibraryView';
+import { LibraryLoadStatus } from './components/LibraryLoadStatus';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop, IconButton, Tip } from './components/ui';
@@ -137,6 +140,8 @@ const XSeams: React.FC<{ count: number; subtle?: boolean }> = ({ count, subtle }
 
 /** 没有照片时使用的占位（保证各 hook 稳定运行） */
 const EMPTY_PHOTO: PhotoItem = {
+  metaStatus: 'ready',
+  sidecarState: 'none',
   id: '__none__',
   name: '',
   url: '',
@@ -168,6 +173,9 @@ export const App: React.FC = () => {
   const [wsError, setWsError] = useState<string | null>(null);
   const [recentWs, setRecentWs] = useState<string[]>([]);
   const [workspaceLoad, setWorkspaceLoad] = useState<WorkspaceLoadState | null>(null);
+  const [metaProgress, setMetaProgress] = useState<MetaProgress | null>(null);
+  const metaSession = useRef<{ id: string; patches: Map<string, PhotoMetaPatch>; restored: Set<string>;
+    discoveryDone: boolean; expectedTotal: number; announced: boolean; progress: MetaProgress } | null>(null);
   const openingWorkspace = useRef(false);
   const activeScan = useRef<{ id: string; unsubscribe: () => void; releaseDelivery: () => void; removedIds: Set<string> } | null>(null);
   // VRChat 照片目录确认（HeroUI 对话框）：确认之前不会打开该目录
@@ -175,6 +183,8 @@ export const App: React.FC = () => {
   const vrcAnswer = useRef<((ok: boolean) => void) | null>(null);
   const photosRef = useRef<PhotoItem[]>([]);
   photosRef.current = photos;
+  const workspaceRef = useRef(workspace); workspaceRef.current = workspace;
+  const metadataEdits = useRef(new Map<string, Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>>());
   const [presets, setPresets] = useState<PresetItem[]>(BUILTIN_PRESETS);
 
   const [bypassPreview, setBypassPreview] = useState(false);
@@ -263,6 +273,67 @@ export const App: React.FC = () => {
     lastToast.current = toast(msg, { timeout: 2800, ...opts });
   }, []);
 
+  const hydrator = useRef<ReturnType<typeof createPhotoHydrator> | null>(null);
+  const [hydrationError, setHydrationError] = useState<{ id: string; message: string } | null>(null);
+  if (!hydrator.current) hydrator.current = createPhotoHydrator({
+    getPhoto: id => photosRef.current.find(photo => photo.id === id),
+    readSidecar: rel => {
+      if (!rps?.readSidecar) return Promise.reject(new Error('Sidecar reader is unavailable'));
+      return rps.readSidecar(rel);
+    },
+    commit: (id, sidecar) => {
+      const photo = photosRef.current.find(p => p.id === id);
+      if (!photo) throw new Error('Photo is no longer in this workspace');
+      const hydrated = hydratePhoto(photo, sidecar, metadataEdits.current.get(id));
+      photosRef.current = photosRef.current.map(p => p.id === id ? hydrated : p);
+      setPhotos(previous => previous.map(p => p.id !== id || p.sidecarState === 'full' ? p : p === photo ? hydrated : hydratePhoto(p, sidecar, metadataEdits.current.get(id))));
+      return hydrated;
+    },
+    onError: (photo, error) => showToast(t('toast.openFailed', { name: photo.name, err: error.message })),
+  });
+  const ensureHydrated = useCallback(async (id: string) => {
+    setHydrationError(previous => previous?.id === id ? null : previous);
+    try { return await hydrator.current!.ensureHydrated(id); }
+    catch (error) { setHydrationError({ id, message: (error as Error).message }); throw error; }
+  }, []);
+  useEffect(() => {
+    if (!hasPhoto) return;
+    let cancelled = false, idle: number | undefined;
+    void ensureHydrated(currentPhoto.id).then(() => {
+      if (cancelled) return;
+      idle = window.requestIdleCallback(() => {
+        const index = photosRef.current.findIndex(photo => photo.id === currentPhoto.id);
+        for (const neighbor of [photosRef.current[index - 1], photosRef.current[index + 1]]) {
+          if (neighbor) void hydrator.current!.ensureHydrated(neighbor.id, true).catch(() => {});
+        }
+      });
+    }).catch(() => {});
+    return () => { cancelled = true; if (idle !== undefined) window.cancelIdleCallback(idle); };
+  }, [currentPhoto.id, hasPhoto, ensureHydrated]);
+
+  const finishMetadata = useCallback(() => {
+    const session = metaSession.current;
+    if (!session || session.announced || !session.discoveryDone || session.progress.total < session.expectedTotal ||
+        session.patches.size < session.expectedTotal || session.progress.done < session.progress.total) return;
+    session.announced = true;
+    if (session.restored.size) showToast(t('toast.wsRestored', { count: session.restored.size }));
+  }, [showToast]);
+  useEffect(() => rps?.onMetaPatches?.((batch: MetaPatches) => {
+    const session = metaSession.current;
+    if (!session || session.id !== batch.scanId) return;
+    session.progress = batch.progress;
+    for (const patch of batch.patches) {
+      session.patches.set(patch.rel, patch);
+      if (patch.status === 'ready' && patch.sidecar && (patch.sidecar.hasEdits || patch.sidecar.rating || patch.sidecar.flag !== 'none')) session.restored.add(patch.rel);
+    }
+    startTransition(() => {
+      setPhotos(previous => metaSession.current !== session ? previous : applyMetaPatches(previous, batch.patches, indexPhotosByRel(previous)));
+      setMetaProgress(previous => metaSession.current === session ? batch.progress : previous);
+    });
+    finishMetadata();
+  }), [finishMetadata]);
+  const retryMeta = useCallback((rels: string[]) => rps?.retryMeta?.(rels), []);
+
   const ensureEngine = useCallback((): WebGLPhotoEngine | null => {
     const canvas = glCanvasRef.current;
     if (!canvas) return null;
@@ -348,7 +419,7 @@ export const App: React.FC = () => {
   /* ------------------------------ 载入图像 ------------------------------ */
 
   useEffect(() => {
-    if (!hasPhoto || moduleMode !== 'develop') return;
+    if (!hasPhoto || moduleMode !== 'develop' || currentPhoto.sidecarState === 'summary') return;
     let cancelled = false;
     loadPhotoSource(currentPhoto.url, currentPhoto.name)
       .then((img) => {
@@ -381,7 +452,7 @@ export const App: React.FC = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPhoto.id, currentPhoto.url, moduleMode, ensureEngine]);
+  }, [currentPhoto.id, currentPhoto.url, currentPhoto.sidecarState, moduleMode, ensureEngine]);
 
   /* ------------------------------ AI 调度 ------------------------------ */
 
@@ -529,15 +600,17 @@ export const App: React.FC = () => {
 
   const handleUpdateParams = useCallback(
     (patch: Partial<DevelopParams>) => {
+      if (currentPhoto.sidecarState === 'summary') return;
       setPhotos((prev) =>
         prev.map((p) => (p.id === currentPhoto.id ? { ...p, params: { ...p.params, ...patch }, pendingEdit: true } : p))
       );
     },
-    [currentPhoto.id]
+    [currentPhoto.id, currentPhoto.sidecarState]
   );
 
   const handleCommitHistory = useCallback(
     (label: string, explicitParams?: DevelopParams) => {
+      if (currentPhoto.sidecarState === 'summary') return;
       setPhotos((prev) =>
         prev.map((p) => {
           if (p.id !== currentPhoto.id) return p;
@@ -555,11 +628,12 @@ export const App: React.FC = () => {
         })
       );
     },
-    [currentPhoto.id]
+    [currentPhoto.id, currentPhoto.sidecarState]
   );
 
   const handleJumpHistory = useCallback(
     (targetIdx: number) => {
+      if (currentPhoto.sidecarState === 'summary') return;
       setPhotos((prev) =>
         prev.map((p) => {
           if (p.id !== currentPhoto.id) return p;
@@ -568,7 +642,7 @@ export const App: React.FC = () => {
         })
       );
     },
-    [currentPhoto.id]
+    [currentPhoto.id, currentPhoto.sidecarState]
   );
 
   const handleUndo = useCallback(() => {
@@ -692,11 +766,21 @@ export const App: React.FC = () => {
     showToast(t('toast.pasted'));
   }, [copiedParams, params.crop, handleUpdateParams, handleCommitHistory, showToast]);
 
-  const handleSyncToAllFiltered = () => {
-    const sourceParams = cloneParams(params);
+  const handleSyncToAllFiltered = async () => {
+    const source = await ensureHydrated(currentPhoto.id).catch(() => null);
+    if (!source) return;
+    const sourceParams = cloneParams(source.params);
+    const ready = new Set<string>();
+    for (const photo of photosRef.current) {
+      if ((minRatingFilter || flagFilter !== 'all' || colorFilter !== 'all' || tagFilter !== 'all') && photo.metaStatus !== 'ready') continue;
+      if (photo.rating < minRatingFilter || (flagFilter !== 'all' && photo.flag !== flagFilter) ||
+          (colorFilter !== 'all' && photo.colorLabel !== colorFilter) || (tagFilter !== 'all' && !(photo.tags ?? []).includes(tagFilter))) continue;
+      if (await ensureHydrated(photo.id).catch(() => null)) ready.add(photo.id);
+    }
     let count = 0;
     setPhotos((prev) =>
       prev.map((p) => {
+        if (!ready.has(p.id)) return p;
         if (p.rating < minRatingFilter) return p;
         if (flagFilter !== 'all' && p.flag !== flagFilter) return p;
         if (colorFilter !== 'all' && p.colorLabel !== colorFilter) return p;
@@ -721,6 +805,7 @@ export const App: React.FC = () => {
 
   const updatePhotoMeta = useCallback(
     (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>) => {
+      metadataEdits.current.set(id, { ...metadataEdits.current.get(id), ...patch });
       setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch, metaDirty: true } : p)));
     },
     []
@@ -728,7 +813,8 @@ export const App: React.FC = () => {
 
   /** 给照片加上 / 去掉一个自定义标签 */
   const togglePhotoTag = useCallback(
-    (id: string, tagId: string) => {
+    async (id: string, tagId: string) => {
+      if (!await ensureHydrated(id).catch(() => null)) return;
       setPhotos((prev) =>
         prev.map((p) => {
           if (p.id !== id) return p;
@@ -737,7 +823,7 @@ export const App: React.FC = () => {
         })
       );
     },
-    []
+    [ensureHydrated]
   );
 
   /** 新建标签（同名复用已有的），返回标签 id */
@@ -770,7 +856,10 @@ export const App: React.FC = () => {
   }, [photos, settings.tags]);
 
   /** 删除标签：同时清掉照片上的标记与对应的定义 */
-  const deleteTag = useCallback((id: string) => {
+  const deleteTag = useCallback(async (id: string) => {
+    for (const photo of photosRef.current) {
+      if (photo.sidecarState === 'summary') await ensureHydrated(photo.id).catch(() => {});
+    }
     const s = getSettings();
     updateSettings({ tags: s.tags.filter((x) => x.id !== id) });
     setPhotos((prev) =>
@@ -780,7 +869,7 @@ export const App: React.FC = () => {
           : p
       )
     );
-  }, []);
+  }, [ensureHydrated]);
 
   /* ------------------------------ AI 接入（MCP） ------------------------------ */
 
@@ -808,6 +897,7 @@ export const App: React.FC = () => {
     applyPreset: handleApplyPreset,
     autoTone: handleAutoTone,
     save: (ids) => savePhotos(ids, true),
+    ensureHydrated,
     updateMeta: updatePhotoMeta,
     createTag: createPhotoTag,
   };
@@ -915,8 +1005,13 @@ export const App: React.FC = () => {
       engine: engineRef.current,
       aiStatus,
       selectPhoto: setCurrentPhotoId,
+      ensureHydrated,
+      savePhotos: (ids: string[]) => savePhotos(ids, true),
+      updatePhotoMeta,
+      openWorkspace: (dir: string) => loadWorkspace(() => rps!.openWorkspace(dir)),
       photos: photos.map((p) => p.id),
-      photoList: photos.map((p) => ({ id: p.id, rel: p.relPath, dirty: isPhotoDirty(p), rating: p.rating, flag: p.flag, tags: p.tags ?? [], steps: p.history.length })),
+      photoList: photos.map((p) => ({ id: p.id, rel: p.relPath, name: p.name, dirty: isPhotoDirty(p), rating: p.rating, flag: p.flag, tags: p.tags ?? [],
+        steps: p.history.length, snapshots: p.snapshots.length, metaStatus: p.metaStatus, sidecarState: p.sidecarState, vrc: p.vrc })),
       workspace,
       setMode: setModuleMode,
       setTool: setActiveTool,
@@ -943,6 +1038,9 @@ export const App: React.FC = () => {
         setActiveComponentId(c);
       },
     };
+    (window as any).__rpsBench = { version: 1, state: { total: photos.length,
+      done: photos.filter(photo => photo.metaStatus !== 'pending').length,
+      errors: photos.filter(photo => photo.metaStatus === 'error').length } };
   });
 
   /* ------------------------------ 裁剪 ------------------------------ */
@@ -1024,13 +1122,18 @@ export const App: React.FC = () => {
       }
       const targets = photosRef.current.filter((p) => ids.includes(p.id) && p.relPath);
       let ok = 0;
-      const saved: Record<string, string | null> = {};
+      const saved: Record<string, { historyId: string | null; photo: PhotoItem }> = {};
       for (const p of targets) {
         try {
-          await rps.saveSidecar(p.relPath!, JSON.stringify(buildSidecar(p)));
-          saved[p.id] = currentHistoryId(p);
+          const hydrated = await ensureHydrated(p.id);
+          if (!await savePhotoSidecar(hydrated, rps)) continue;
+          saved[p.id] = { historyId: currentHistoryId(hydrated), photo: hydrated };
+          const latest = photosRef.current.find(photo => photo.id === p.id);
+          if (latest && latest.rating === hydrated.rating && latest.flag === hydrated.flag && latest.colorLabel === hydrated.colorLabel &&
+              JSON.stringify(latest.tags) === JSON.stringify(hydrated.tags)) metadataEdits.current.delete(p.id);
           ok++;
         } catch (err) {
+          if (p.sidecarState === 'summary') continue; // Hydration already reports this failure once.
           console.error('save failed', p.relPath, err);
           showToast(t('toast.saveFailed', { name: p.name, err: (err as Error).message }));
         }
@@ -1041,10 +1144,13 @@ export const App: React.FC = () => {
             p.id in saved
               ? {
                   ...p,
-                  savedHistoryId: saved[p.id],
-                  metaDirty: false,
+                  sidecarState: 'full',
+                  savedHistoryId: saved[p.id].historyId,
+                  metaDirty: p.rating !== saved[p.id].photo.rating || p.flag !== saved[p.id].photo.flag || p.colorLabel !== saved[p.id].photo.colorLabel ||
+                    JSON.stringify(p.tags) !== JSON.stringify(saved[p.id].photo.tags) ||
+                    (p.snapshots !== saved[p.id].photo.snapshots && JSON.stringify(p.snapshots) !== JSON.stringify(saved[p.id].photo.snapshots)),
                   // 保存时已经写入了未提交的参数；若期间又有新的修改则保持未保存状态
-                  pendingEdit: currentHistoryId(p) === saved[p.id] ? false : p.pendingEdit,
+                  pendingEdit: currentHistoryId(p) === saved[p.id].historyId && p.params === saved[p.id].photo.params ? false : p.pendingEdit,
                 }
               : p
           )
@@ -1055,7 +1161,7 @@ export const App: React.FC = () => {
       }
       return ok;
     },
-    [showToast]
+    [showToast, ensureHydrated]
   );
 
   const dirtyIds = () => photosRef.current.filter(isPhotoDirty).map((p) => p.id);
@@ -1090,6 +1196,10 @@ export const App: React.FC = () => {
 
   const cancelWorkspaceScan = useCallback(() => {
     const scan = activeScan.current;
+    const metadata = metaSession.current;
+    metaSession.current = null;
+    setMetaProgress(null);
+    if (metadata && metadata.id !== scan?.id) void rps?.cancelScan?.(metadata.id).catch(console.error);
     if (!scan) return;
     activeScan.current = null;
     scan.unsubscribe();
@@ -1107,42 +1217,105 @@ export const App: React.FC = () => {
     cancelWorkspaceScan();
     const scan = { id: crypto.randomUUID(), unsubscribe: () => {}, releaseDelivery: () => {}, removedIds: new Set<string>() };
     activeScan.current = scan;
+    metaSession.current = { id: scan.id, patches: new Map(), restored: new Set(), discoveryDone: false, expectedTotal: Infinity,
+      announced: false, progress: { done: 0, total: 0, errors: 0 } };
+    setMetaProgress(rps.onMetaPatches ? { done: 0, total: 0, errors: 0 } : null);
     const initialIds = new Set(refresh ? photosRef.current.map((p) => p.id) : []);
     const seen = new Set<string>();
+    const predictedIds = new Set<string>();
     const delivered = new Set<string>();
     let expectedLoaded = Infinity;
-    let loaded = 0, restored = 0;
+    let loaded = 0;
+    let lastScanFeedback = -Infinity;
+    let predictionPainting = false;
+    const waitingForPrediction: WorkspaceScanProgress[] = [];
     setWorkspaceLoad({ status: 'loading', loaded: 0, skipped: 0, limited: false });
     const receive = (progress: WorkspaceScanProgress) => {
       if (activeScan.current !== scan || progress.requestId !== scan.id) return;
+      if (predictionPainting) { waitingForPrediction.push(progress); return; }
       const entries = progress.entries.filter((entry) => {
         if (delivered.has(entry.rel)) return false;
         delivered.add(entry.rel);
         return true;
       });
-      const incoming = entries
-        .filter((entry) => !scan.removedIds.has(`${dir}|${entry.rel}`))
-        .map((entry) => photoFromEntry(entry, dir));
-      for (const photo of incoming) {
-        seen.add(photo.id);
-        if (photo.history.length > 1 || photo.rating || photo.flag !== 'none') restored++;
-      }
-      loaded += incoming.length;
+      const accepted = entries.filter(entry => !scan.removedIds.has(`${dir}|${entry.rel}`));
+      const existing = photosRef.current, byRel = indexPhotosByRel(existing);
+      const incoming = accepted.filter(entry => {
+        const index = byRel.get(entry.rel), photo = index === undefined ? undefined : existing[index];
+        return !photo || photo.fileSize !== entry.size || photo.mtime !== entry.mtime
+          || photo.sidecarState !== 'full' && (photo.sidecarState !== 'none') !== entry.hasSidecar;
+      }).map(entry => photoFromDiscovery(entry, dir));
+      for (const entry of accepted) seen.add(`${dir}|${entry.rel}`);
+      loaded += accepted.length;
       if (incoming.length) {
         // Preserve edits, imports and selection made while the scan is in progress.
         setPhotos((previous) => {
-          const have = new Set(previous.map((p) => p.id));
-          return [...previous, ...incoming.filter((p) => !have.has(p.id))];
+          const found = new Map(incoming.map(p => [p.id, p]));
+          let next = previous.map(photo => {
+            const actual = found.get(photo.id);
+            if (!actual) return photo;
+            found.delete(photo.id);
+            if (isPhotoDirty(photo)) return photo;
+            const changed = photo.fileSize !== actual.fileSize || photo.mtime !== actual.mtime
+              || photo.sidecarState !== 'full' && (photo.sidecarState === 'none') !== (actual.sidecarState === 'none');
+            return changed ? actual : photo;
+          });
+          if (found.size) next = [...next, ...found.values()];
+          const pending = incoming.flatMap(p => {
+            const patch = p.relPath ? metaSession.current?.patches.get(p.relPath) : undefined;
+            return patch ? [patch] : [];
+          });
+          return applyMetaPatches(next, pending, indexPhotosByRel(next));
         });
         setCurrentPhotoId((previous) => previous || incoming[0].id);
       }
-      setWorkspaceLoad({ status: 'loading', loaded, skipped: progress.skipped, limited: progress.limited });
+      if (performance.now() - lastScanFeedback >= 100 || progress.discoveryDone) {
+        lastScanFeedback = performance.now();
+        setWorkspaceLoad({ status: 'loading', loaded, skipped: progress.skipped, limited: progress.limited });
+      }
       if (delivered.size >= expectedLoaded) scan.releaseDelivery();
     };
     try {
       let result;
       if (rps.scanStream && rps.onScanProgress) {
-        scan.unsubscribe = rps.onScanProgress(receive);
+        const stopProgress = rps.onScanProgress(receive);
+        const stopCache = rps.onCachedEntries?.(batch => {
+          if (activeScan.current !== scan || batch.requestId !== scan.id) return;
+          const cached: (WorkspaceEntry & { meta: PhotoMetaPatch })[] = batch.entries
+            ?? (JSON.parse(batch.patchesJson ?? '[]') as PhotoMetaPatch[]).map(meta => ({
+              rel: meta.rel, name: meta.rel.slice(meta.rel.lastIndexOf('/') + 1), size: meta.size, mtime: meta.mtime,
+              hasSidecar: meta.sidecar !== null, meta,
+            }));
+          if (!cached.length) return;
+          // Let the existing deferred grid paint predictions before discovery
+          // feedback schedules more urgent renders. Real scanning keeps running.
+          if (!photosRef.current.length) {
+            predictionPainting = true;
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              predictionPainting = false;
+              for (const progress of waitingForPrediction.splice(0)) receive(progress);
+            }));
+          }
+          const incoming = cached.filter(entry => !scan.removedIds.has(`${dir}|${entry.rel}`));
+          const cards = incoming.map(entry => photoFromCached(entry, dir));
+          for (const photo of cards) predictedIds.add(photo.id);
+          const patches = incoming.map(entry => entry.meta);
+          setPhotos(previous => {
+            if (activeScan.current !== scan) return previous;
+            if (!previous.length) return cards;
+            const have = new Set(previous.map(photo => photo.id));
+            const fresh = cards.filter(photo => !have.has(photo.id));
+            const next = [...previous, ...fresh];
+            const index = indexPhotosByRel(next);
+            return applyMetaPatches(next, patches.filter(patch => {
+              const photoIndex = index.get(patch.rel), photo = photoIndex === undefined ? undefined : next[photoIndex];
+              return have.has(`${dir}|${patch.rel}`) && photo && photo.fileSize === patch.size && photo.mtime === patch.mtime
+                && !metaSession.current?.patches.has(patch.rel);
+            }), index);
+          });
+          setCurrentPhotoId(previous => previous || cards[0]?.id || '');
+        });
+        scan.unsubscribe = () => { stopProgress(); stopCache?.(); };
         result = await rps.scanStream(scan.id);
       } else {
         // Older desktop bridges can still open a workspace inside the main shell.
@@ -1151,6 +1324,11 @@ export const App: React.FC = () => {
         receive({ ...result, requestId: scan.id, entries });
       }
       if (activeScan.current !== scan) return;
+      if (metaSession.current?.id === scan.id) {
+        metaSession.current.discoveryDone = !result.cancelled;
+        metaSession.current.expectedTotal = result.loaded;
+        finishMetadata();
+      }
       // invoke() replies and send() batches cross different IPC channels. The
       // reply can arrive first: keep listening until every photo is delivered.
       expectedLoaded = result.loaded;
@@ -1161,15 +1339,19 @@ export const App: React.FC = () => {
         });
       }
       if (activeScan.current !== scan) return;
-      if (refresh && !result.cancelled && !result.limited && result.skipped === 0) {
-        setPhotos((previous) => previous.filter((p) => !initialIds.has(p.id) || seen.has(p.id)));
-        setCurrentPhotoId((previous) => initialIds.has(previous) && !seen.has(previous) ? seen.values().next().value ?? '' : previous);
+      if (!result.cancelled && result.skipped === 0) {
+        const checked = new Set([...(result.limited ? [] : initialIds), ...predictedIds]);
+        setPhotos((previous) => {
+          const next = previous.filter(p => !checked.has(p.id) || seen.has(p.id));
+          return next.length === previous.length ? previous : next;
+        });
+        setCurrentPhotoId((previous) => checked.has(previous) && !seen.has(previous) ? seen.values().next().value ?? '' : previous);
       }
       setWorkspaceLoad(result.cancelled
         ? { status: 'stopped', loaded, skipped: result.skipped, limited: result.limited }
         : loaded || result.skipped || result.limited ? { status: 'done', loaded, skipped: result.skipped, limited: result.limited } : null);
       if (!result.cancelled) showToast(refresh ? t('toast.refreshed', { count: loaded })
-        : t('toast.wsOpened', { count: loaded }) + (restored ? t('toast.wsRestored', { count: restored }) : ''));
+        : t('toast.wsOpened', { count: loaded }));
     } catch (error) {
       if (activeScan.current === scan) {
         console.error(error);
@@ -1180,16 +1362,18 @@ export const App: React.FC = () => {
       scan.unsubscribe();
       if (activeScan.current === scan) activeScan.current = null;
     }
-  }, [cancelWorkspaceScan, showToast]);
+  }, [cancelWorkspaceScan, showToast, finishMetadata]);
 
   useEffect(() => () => cancelWorkspaceScan(), [cancelWorkspaceScan]);
 
-  // A brief success message makes fast scans visible without delaying photos.
+  // Keep the finished-scan message until metadata is settled. Errors stay until a retry clears them.
+  const metadataSettled = !photos.some((photo) => photo.metaStatus === 'pending' || photo.metaStatus === 'error')
+    && !(metaProgress && metaProgress.total > 0 && (metaProgress.done < metaProgress.total || metaProgress.errors > 0));
   useEffect(() => {
-    if (workspaceLoad?.status !== 'done' || workspaceLoad.skipped || workspaceLoad.limited) return;
+    if (workspaceLoad?.status !== 'done' || workspaceLoad.skipped || workspaceLoad.limited || !metadataSettled) return;
     const timer = window.setTimeout(() => setWorkspaceLoad((current) => current === workspaceLoad ? null : current), 1200);
     return () => window.clearTimeout(timer);
-  }, [workspaceLoad]);
+  }, [workspaceLoad, metadataSettled]);
 
   const loadWorkspace = useCallback(
     async (open: () => Promise<WorkspacePick | null>) => {
@@ -1207,6 +1391,7 @@ export const App: React.FC = () => {
         cancelWorkspaceScan();
         resetSelection();
         setPhotos([]);
+        metadataEdits.current.clear();
         setCurrentPhotoId('');
         setWorkspace(dir);
         setModuleMode('library');
@@ -1243,11 +1428,16 @@ export const App: React.FC = () => {
 
   /** 导入：复制到工作目录后加入图库 */
   const addEntries = (entries: Awaited<ReturnType<NonNullable<typeof rps>['scan']>>) => {
-    if (!workspace || !entries.length) return;
+    if (!workspace || workspaceRef.current !== workspace || !entries.length) return;
     let lastId = '';
     setPhotos((prev) => {
       const have = new Set(prev.map((p) => p.relPath));
-      const fresh = entries.filter((e) => !have.has(e.rel)).map((e) => photoFromEntry(e, workspace));
+      let fresh = entries.filter((e) => !have.has(e.rel)).map((e) => photoFromDiscovery(e, workspace));
+      const early = fresh.flatMap(photo => {
+        const patch = photo.relPath ? metaSession.current?.patches.get(photo.relPath) : undefined;
+        return patch ? [patch] : [];
+      });
+      fresh = applyMetaPatches(fresh, early, indexPhotosByRel(fresh));
       lastId = fresh[fresh.length - 1]?.id || prev.find((p) => p.relPath === entries[entries.length - 1].rel)?.id || '';
       return [...prev, ...fresh];
     });
@@ -1540,6 +1730,8 @@ export const App: React.FC = () => {
         }
         const initP = createDefaultParams();
         const newPhoto: PhotoItem = {
+          metaStatus: 'ready',
+          sidecarState: 'none',
           id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name: file.name,
           url: decoded.url,
@@ -2357,6 +2549,7 @@ export const App: React.FC = () => {
           onSaveCustomPreset={handleSaveCustomPreset}
           snapshots={currentPhoto.snapshots}
           onCreateSnapshot={() => {
+            if (currentPhoto.sidecarState === 'summary') return;
             const now = timeString();
             const name = t('left.snapshotName', { n: currentPhoto.snapshots.length + 1, time: now });
             const snap: SnapshotItem = {
@@ -2373,9 +2566,9 @@ export const App: React.FC = () => {
             handleUpdateParams(cloned);
             handleCommitHistory(t('hist.snapshot', { name: snap.name }), cloned);
           }}
-          onDeleteSnapshot={(id) =>
-            setPhotos((prev) => prev.map((p) => (p.id === currentPhoto.id ? { ...p, snapshots: p.snapshots.filter((s) => s.id !== id), metaDirty: true } : p)))
-          }
+          onDeleteSnapshot={(id) => {
+            if (currentPhoto.sidecarState !== 'summary') setPhotos((prev) => prev.map((p) => (p.id === currentPhoto.id ? { ...p, snapshots: p.snapshots.filter((s) => s.id !== id), metaDirty: true } : p)));
+          }}
           history={currentPhoto.history}
           historyIndex={currentPhoto.historyIndex}
           onJumpHistory={handleJumpHistory}
@@ -2411,6 +2604,8 @@ export const App: React.FC = () => {
           {moduleMode === 'library' ? (
             <LibraryView
               loadState={workspaceLoad}
+              metaProgress={metaProgress}
+              onRetryMeta={retryMeta}
               onStopLoading={stopWorkspaceScan}
               photos={photos}
               currentPhotoId={currentPhoto?.id ?? null}
@@ -2436,6 +2631,11 @@ export const App: React.FC = () => {
                 <ImagePlus size={14} /> {t('top.import')}
               </Button>
             </div>
+          ) : currentPhoto.sidecarState === 'summary' ? (
+            <LibraryLoadStatus state={{ status: hydrationError?.id === currentPhoto.id ? 'error' : 'done', loaded: 0, skipped: 0, limited: false,
+              error: hydrationError?.id === currentPhoto.id ? t('toast.openFailed', { name: currentPhoto.name, err: hydrationError.message }) : undefined }}
+              meta={{ done: 0, total: 1, errors: 0 }} centered
+              onRetry={() => { void ensureHydrated(currentPhoto.id).catch(() => {}); }} />
           ) : (
             <div
               ref={viewportRef}
