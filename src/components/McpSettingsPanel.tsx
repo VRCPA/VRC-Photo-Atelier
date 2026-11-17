@@ -1,10 +1,32 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Checkbox } from '@heroui/react';
-import { Bot, Check, Copy, Eye, EyeOff, KeyRound, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Accordion, Button, Checkbox } from '@heroui/react';
+import { Bot, Check, Copy, Eye, EyeOff, KeyRound, Plug, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from 'lucide-react';
 import { AI_PROVIDERS, AiProvider, MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
 import { rps, type AiKeyStatus, type McpInfo } from '../workspace/bridge';
 import { SelectField, SettingRow, Toggle } from './ui';
 import { DictKey, useT } from '../i18n';
+import { MCP_TOOL_NAMES } from '../mcp/toolCatalog';
+import { McpToolSettings } from './McpToolSettings';
+
+const McpSection: React.FC<{
+  id: string; title: string; description?: string; icon: React.ReactNode;
+  badge?: React.ReactNode; children: React.ReactNode;
+}> = ({ id, title, description, icon, badge, children }) => (
+  <Accordion.Item id={id} className="mcp-section">
+    <Accordion.Heading>
+      <Accordion.Trigger className="mcp-section-trigger">
+        <span className="mcp-section-icon" aria-hidden="true">{icon}</span>
+        <span className="mcp-section-text">
+          <span className="mcp-section-title">{title}</span>
+          {description && <span className="mcp-section-description">{description}</span>}
+        </span>
+        {badge}
+        <Accordion.Indicator />
+      </Accordion.Trigger>
+    </Accordion.Heading>
+    <Accordion.Panel><Accordion.Body className="mcp-section-body">{children}</Accordion.Body></Accordion.Panel>
+  </Accordion.Item>
+);
 
 const TERMS: DictKey[] = [
   'mcp.terms.1',
@@ -52,7 +74,6 @@ const ShadowbanSettingsGroup: React.FC = () => {
 
   return (
     <>
-      <h4 className="settings-group-title">{t('sb.title')}</h4>
       <p className="settings-group-hint">{t('sb.desc')}</p>
       <div className="settings-group">
         <SettingRow label={t('sb.enable')} description={t('sb.enableDesc')}>
@@ -286,65 +307,77 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean }> = ({ isDesktop }
   return (
     <>
       <p className="settings-group-hint">{t('mcp.desc')}</p>
-      <div className="settings-group">
-        <SettingRow label={t('mcp.enable')} description={<span className={`mcp-status is-${statusKind}`}>{status}</span>}>
-          <Toggle ariaLabel={t('mcp.enable')} isSelected={s.mcp.enabled} onChange={(enabled) => updateSettings({ mcp: { ...s.mcp, enabled } })} />
-        </SettingRow>
-        <SettingRow label={t('mcp.port')} description={t('mcp.portDesc', { port: MCP_DEFAULT_PORT })}>
-          <input
-            className="rps-input mcp-port"
-            inputMode="numeric"
-            value={portText}
-            aria-label={t('mcp.port')}
-            onChange={(e) => setPortText(e.target.value.replace(/\D/g, '').slice(0, 5))}
-            onBlur={applyPort}
-            onKeyDown={(e) => e.key === 'Enter' && applyPort()}
-          />
-        </SettingRow>
-        <SettingRow label={t('mcp.token')} description={t('mcp.tokenDesc')}>
-          <div className="mcp-token">
-            <code className="mcp-token-value">{token ? (showToken ? token : '•'.repeat(18)) : '—'}</code>
-            <Button size="sm" variant="ghost" isIconOnly aria-label={showToken ? t('mcp.hide') : t('mcp.show')} onPress={() => setShowToken((v) => !v)}>
-              {showToken ? <EyeOff size={13} /> : <Eye size={13} />}
-            </Button>
+      <Accordion className="mcp-sections" allowsMultipleExpanded hideSeparator defaultExpandedKeys={['connection']}>
+        <McpSection id="connection" title={t('mcp.connection')} description={t('mcp.connectionDesc')} icon={<Plug size={16} />}
+          badge={<span className={`mcp-section-status is-${statusKind}`}>{t(!s.mcp.enabled ? 'mcp.statusOff' : info?.error ? 'mcp.connectionError' : info?.running ? 'mcp.connectionOn' : 'mcp.statusStarting')}</span>}>
+          <div className="settings-group">
+            <SettingRow label={t('mcp.enable')} description={<span className={`mcp-status is-${statusKind}`}>{status}</span>}>
+              <Toggle ariaLabel={t('mcp.enable')} isSelected={s.mcp.enabled} onChange={(enabled) => updateSettings({ mcp: { ...s.mcp, enabled } })} />
+            </SettingRow>
+            <SettingRow label={t('mcp.port')} description={t('mcp.portDesc', { port: MCP_DEFAULT_PORT })}>
+              <input
+                className="rps-input mcp-port"
+                inputMode="numeric"
+                value={portText}
+                aria-label={t('mcp.port')}
+                onChange={(e) => setPortText(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                onBlur={applyPort}
+                onKeyDown={(e) => e.key === 'Enter' && applyPort()}
+              />
+            </SettingRow>
+            <SettingRow label={t('mcp.token')} description={t('mcp.tokenDesc')}>
+              <div className="mcp-token">
+                <code className="mcp-token-value">{token ? (showToken ? token : '•'.repeat(18)) : '—'}</code>
+                <Button size="sm" variant="ghost" isIconOnly aria-label={showToken ? t('mcp.hide') : t('mcp.show')} onPress={() => setShowToken((v) => !v)}>
+                  {showToken ? <EyeOff size={13} /> : <Eye size={13} />}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  isIconOnly
+                  aria-label={t('mcp.regen')}
+                  onPress={() => rps?.mcpRegenToken?.().then(refresh)}
+                >
+                  <RefreshCw size={13} />
+                </Button>
+              </div>
+            </SettingRow>
+          </div>
+        </McpSection>
+
+        <McpSection id="tools" title={t('mcp.tools.title')} description={t('mcp.tools.summary')} icon={<Wrench size={16} />}
+          badge={<span className="mcp-tool-count">{t('mcp.tools.count', { enabled: MCP_TOOL_NAMES.length - s.mcp.disabledTools.length, total: MCP_TOOL_NAMES.length })}</span>}>
+          <McpToolSettings />
+        </McpSection>
+
+        <McpSection id="shadowban" title={t('sb.title')} description={t('mcp.shadowbanSummary')} icon={<SlidersHorizontal size={16} />}>
+          <ShadowbanSettingsGroup />
+        </McpSection>
+
+        {s.mcp.enabled && token && (
+          <McpSection id="clients" title={t('mcp.connect')} description={t('mcp.clientsSummary')} icon={<Bot size={16} />}>
+            <div className="mcp-codes">
+              <CopyBlock title="Claude Code" code={claudeCode} secret={token} reveal={showToken} />
+              <CopyBlock title={t('mcp.httpClients')} hint={t('mcp.httpHint')} code={httpJson} secret={token} reveal={showToken} />
+              <CopyBlock title={t('mcp.stdioClients')} hint={t('mcp.stdioHint')} code={stdioJson} secret={token} reveal={showToken} />
+            </div>
+          </McpSection>
+        )}
+
+        <McpSection id="agreement" title={t('mcp.agreement')} description={t('mcp.agreementSummary')} icon={<ShieldCheck size={16} />}>
+          <div className="settings-group mcp-consented">
+            <span>{t('mcp.consentedAt', { date: s.mcp.consentAt ? new Date(s.mcp.consentAt).toLocaleString() : '—' })}</span>
             <Button
               size="sm"
               variant="ghost"
-              isIconOnly
-              aria-label={t('mcp.regen')}
-              onPress={() => rps?.mcpRegenToken?.().then(refresh)}
+              className="danger-hover"
+              onPress={() => updateSettings({ mcp: { ...s.mcp, enabled: false, consentVersion: 0, consentAt: null } })}
             >
-              <RefreshCw size={13} />
+              {t('mcp.revoke')}
             </Button>
           </div>
-        </SettingRow>
-      </div>
-
-      <ShadowbanSettingsGroup />
-
-      {s.mcp.enabled && token && (
-        <>
-          <h4 className="settings-group-title">{t('mcp.connect')}</h4>
-          <div className="mcp-codes">
-            <CopyBlock title="Claude Code" code={claudeCode} secret={token} reveal={showToken} />
-            <CopyBlock title={t('mcp.httpClients')} hint={t('mcp.httpHint')} code={httpJson} secret={token} reveal={showToken} />
-            <CopyBlock title={t('mcp.stdioClients')} hint={t('mcp.stdioHint')} code={stdioJson} secret={token} reveal={showToken} />
-          </div>
-        </>
-      )}
-
-      <h4 className="settings-group-title">{t('mcp.agreement')}</h4>
-      <div className="settings-group mcp-consented">
-        <span>{t('mcp.consentedAt', { date: s.mcp.consentAt ? new Date(s.mcp.consentAt).toLocaleString() : '—' })}</span>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="danger-hover"
-          onPress={() => updateSettings({ mcp: { ...s.mcp, enabled: false, consentVersion: 0, consentAt: null } })}
-        >
-          {t('mcp.revoke')}
-        </Button>
-      </div>
+        </McpSection>
+      </Accordion>
     </>
   );
 };

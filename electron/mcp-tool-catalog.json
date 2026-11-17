@@ -1,0 +1,22 @@
+[
+  {
+    "id": "photo",
+    "tools": [
+      "get_editor_state", "list_photos", "select_photo", "get_preview",
+      "set_adjustments", "list_presets", "apply_preset", "auto_tone",
+      "add_mask", "update_mask", "delete_mask", "undo", "redo",
+      "set_photo_marks", "save_photo"
+    ]
+  },
+  {
+    "id": "comic",
+    "tools": [
+      "comic_get_state", "comic_list_templates", "comic_list_fonts",
+      "comic_create_project", "comic_set_template", "comic_update_page",
+      "comic_set_panel_image", "comic_import_image", "comic_swap_panel_images",
+      "comic_split_panel", "comic_merge_panel", "comic_update_split",
+      "comic_add_text", "comic_update_text", "comic_text_layer", "comic_select",
+      "comic_undo", "comic_redo", "comic_save", "comic_get_preview", "comic_export_png"
+    ]
+  }
+]

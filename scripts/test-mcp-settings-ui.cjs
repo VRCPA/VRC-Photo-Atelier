@@ -1,0 +1,92 @@
+// Run with Electron. Uses an isolated profile and the actual HeroUI SettingsModal.
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+app.setPath('userData', path.resolve('tmp/mcp-settings-ui-' + process.pid));
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+app.whenReady().then(async () => {
+  let vite;
+  const errors = [], checks = [];
+  const timer = setTimeout(() => { console.error('Settings UI checks timed out', errors); app.exit(1); }, 90000);
+  try {
+    const { createServer } = await import('vite');
+    const html = `<!doctype html><html lang="zh-CN" data-theme="dark" class="dark"><body><div id="root"></div>
+      <script>window.rps = {
+        getSettings: async () => JSON.parse(localStorage.getItem('fixture-settings') || 'null') || {language:'zh',mcp:{enabled:true,consentVersion:2,consentAt:'2026-11-17T12:00:00Z'}},
+        setSettings: async value => localStorage.setItem('fixture-settings', JSON.stringify(value)),
+        mcpInfo: async () => ({running:true,port:39517,token:'isolated-test-token',exePath:'RPS.exe',bridgePath:'mcp-stdio.cjs'}),
+        onMcpStatus: () => () => {},
+        aiKeyStatus: async () => ({keys:{},defaults:{anthropic:'claude',openai:'gpt',gemini:'gemini',compat:''}})
+      };</script>
+      <script type="module" src="/scripts/test-mcp-settings-ui.tsx"></script></body></html>`;
+    vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false,
+      watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } }, plugins: [{
+      name: 'mcp-settings-fixture', configureServer(server) {
+        server.middlewares.use('/__mcp_settings_test', async (_req, res) => {
+          res.setHeader('Content-Type', 'text/html'); res.end(await server.transformIndexHtml('/__mcp_settings_test', html));
+        });
+      },
+    }] });
+    await vite.listen();
+    const url = `http://127.0.0.1:${vite.httpServer.address().port}/__mcp_settings_test`;
+    const win = new BrowserWindow({ show: false, width: 1180, height: 900, useContentSize: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
+    win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
+    const run = code => win.webContents.executeJavaScript(code);
+    const until = async code => { for (let i = 0; i < 250; i++) { if (await run(`!!(${code})`)) return; await pause(20); } throw new Error('UI timeout: ' + code + '\n' + errors.join('\n')); };
+    const check = async (code, label) => { assert.ok(await run(code), label); checks.push(label); };
+    const click = async selector => { assert.ok(await run(`!!document.querySelector(${JSON.stringify(selector)})`), selector); await run(`document.querySelector(${JSON.stringify(selector)}).click()`); await pause(100); };
+    const dir = path.resolve('task/screenshots/mcp-settings'); fs.mkdirSync(dir, { recursive: true });
+    const screenshot = async name => { await pause(250); fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG()); };
+    await win.loadURL(url);
+    await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 5');
+    await check('document.querySelectorAll(".mcp-section-trigger[aria-expanded=true]").length === 1', 'only connection settings start expanded');
+    await screenshot('overview-dark');
+    await click('.mcp-section:nth-child(2) .mcp-section-trigger');
+    await until('document.querySelectorAll(".mcp-tool-category").length === 2');
+    await check('document.querySelectorAll(".mcp-category-trigger[aria-expanded=false]").length === 2', 'tool categories start collapsed');
+    await click('.mcp-category-toggle input');
+    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 15', 'photo category checkbox disables all 15 photo tools');
+    await click('.mcp-category-trigger');
+    await until('document.querySelector(".mcp-category-trigger").getAttribute("aria-expanded") === "true"');
+    await check('document.querySelector(".mcp-tool-category").querySelectorAll(".mcp-tool-row").length === 15', 'photo category shows all 15 individual tools');
+    await click('.mcp-tool-row [role=switch]');
+    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 14', 'individual switch enables one tool in a disabled category');
+    await check('document.querySelector(".mcp-category-toggle input").indeterminate', 'category exposes its partial state accessibly');
+    await click('.mcp-category-toggle input');
+    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 0', 'partial category checkbox enables the entire category');
+    await click('.mcp-tools-actions button:last-child');
+    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 36', 'disable all applies to both categories');
+    await click('.mcp-tools-actions button:first-child');
+    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 0', 'enable all restores both categories');
+    await run(`document.querySelector('.mcp-section-trigger').focus()`);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+    await until('document.querySelector(".mcp-section-trigger").getAttribute("aria-expanded") === "false"');
+    checks.push('accordion supports keyboard collapse');
+    await run(`window.__mcpSettings.updateSettings({mcp:{...window.__mcpSettings.getSettings().mcp,disabledTools:['set_adjustments']}})`);
+    await run(`document.querySelector('.settings-panel:has(.mcp-sections)').scrollTop = 0`);
+    await screenshot('tools-dark');
+    await run(`window.__mcpSettings.updateSettings({theme:'light',language:'ja'})`);
+    await pause(100);
+    await screenshot('tools-light-ja');
+    await check(`Array.from(document.querySelectorAll('.mcp-section-title')).some(el => el.textContent === 'MCP ツール管理')`, 'Japanese labels render with the light theme');
+    await win.reload();
+    await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 5');
+    await check(`window.__mcpSettings.getSettings().mcp.disabledTools.join() === 'set_adjustments'`, 'permissions persist across a page reload');
+    await click('.mcp-section:nth-child(2) .mcp-section-trigger');
+    const search = '.mcp-tools-search input';
+    await run(`(() => { const input=document.querySelector(${JSON.stringify(search)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'comic_export_png'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+    await until('document.querySelectorAll(".mcp-tool-row").length === 1');
+    await check(`document.querySelector('.mcp-tool-row code').textContent === 'comic_export_png'`, 'search finds a tool and expands its category');
+    await run(`(() => { const input=document.querySelector(${JSON.stringify(search)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'no-such-tool'); input.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+    await until('document.querySelector(".mcp-tools-empty")');
+    checks.push('empty search state renders');
+    await run(`window.__mcpSettings.updateSettings({language:'en'})`);
+    await check(`document.querySelector('.mcp-tools-empty').textContent === 'No matching tools. Try another name.'`, 'English labels render');
+    assert.deepEqual(errors, [], 'no renderer errors');
+    console.log(JSON.stringify({ checks, screenshots: dir }, null, 2));
+    win.destroy(); await vite.close(); clearTimeout(timer); app.exit(0);
+  } catch (error) { console.error(error, errors); if (vite) await vite.close(); clearTimeout(timer); app.exit(1); }
+});

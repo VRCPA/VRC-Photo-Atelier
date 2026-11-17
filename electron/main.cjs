@@ -131,6 +131,7 @@ function mcpCallRenderer(name, args) {
 
 const mcp = createMcpServer({
   getToken: () => (mcpAllowed() ? mcpToken() : null),
+  getDisabledTools: () => mcpSettings().disabledTools,
   callTool: mcpCallRenderer,
   version: require('../package.json').version,
 });

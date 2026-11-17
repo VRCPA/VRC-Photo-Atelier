@@ -31,6 +31,7 @@ import {
 import { isPhotoDirty } from '../workspace/workspace';
 import { createComicTools } from './comicAgent';
 import { getComicController } from './comicBridge';
+import { getSettings } from '../settings/settings';
 
 /** 由 App 每次渲染时更新，工具在 await 之后重新读取，拿到最新状态 */
 export interface AgentContext {
@@ -664,6 +665,10 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
     const run = async () => {
       const fn = tools[name];
       if (!fn) throw new Error(`Unknown tool ${name}`);
+      // Recheck when the queued call starts, including calls cached by clients.
+      if (getSettings().mcp.disabledTools.includes(name)) {
+        throw new Error(`Tool "${name}" is disabled in Settings > AI Access.`);
+      }
       onActivity(name);
       if (!name.startsWith('comic_') && !['list_photos', 'get_editor_state', 'select_photo'].includes(name) && ctx().hasPhoto) {
         await ctx().ensureHydrated?.(ctx().currentPhoto.id);

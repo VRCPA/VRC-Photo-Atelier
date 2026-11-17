@@ -2,6 +2,8 @@
 
 The comic editor exposes 21 `comic_*` tools alongside the existing photo tools. Restart the desktop app after updating, then reconnect the MCP client so it fetches the new tool list. HTTP authentication and the existing stdio bridge are unchanged.
 
+Manage tool availability in **Settings → AI Access → MCP tools**. Photo editing and Comic panels are separate categories, with category checkboxes and individual switches. All tools are enabled by default, including when upgrading existing settings. Changes are saved immediately; disabled tools disappear from `tools/list` and cached calls are rejected. Refresh the client's tool list or reconnect if it caches tools. Comic workflows that use library photos also need the photo tool `list_photos` to be enabled.
+
 Comic edits activate **More features → Comic Panels**, update the visible editor, autosave to IndexedDB and share the UI's undo history. Read-only discovery, state and preview tools leave the current module unchanged. Photo tools `get_preview`, `undo` and `redo` continue to target photos; use the `comic_*` equivalents for comics.
 
 | Tools | Purpose |

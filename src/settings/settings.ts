@@ -6,10 +6,13 @@
 import { useSyncExternalStore } from 'react';
 import { rps } from '../workspace/bridge';
 import { TagDef } from '../types/editor';
+import { sanitizeDisabledMcpTools } from '../mcp/toolCatalog';
 
 export interface McpSettings {
   enabled: boolean;
   port: number;
+  /** 工具默认全开；仅保存用户关闭的工具，新增工具自动可用。 */
+  disabledTools: string[];
   /** 已同意的用户协议版本（0 = 未同意） */
   consentVersion: number;
   /** 同意时间（ISO 8601） */
@@ -125,7 +128,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   libraryMode: 'standard',
     vrcInfoCollapsed: false,
     tags: [],
-    mcp: { enabled: false, port: MCP_DEFAULT_PORT, consentVersion: 0, consentAt: null },
+    mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null },
     shadowban: { enabled: false, provider: 'anthropic', model: '', baseUrl: '' },
   export: DEFAULT_EXPORT,
 };
@@ -147,6 +150,7 @@ function sanitizeMcp(input: any): McpSettings {
   const port = Math.round(Number(m.port));
   return {
     enabled: m.enabled === true,
+    disabledTools: sanitizeDisabledMcpTools(m.disabledTools),
     port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : MCP_DEFAULT_PORT,
     consentVersion: Number.isInteger(m.consentVersion) && m.consentVersion > 0 ? m.consentVersion : 0,
     consentAt: typeof m.consentAt === 'string' ? m.consentAt.slice(0, 40) : null,

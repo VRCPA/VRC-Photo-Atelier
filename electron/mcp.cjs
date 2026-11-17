@@ -225,9 +225,14 @@ const INSTRUCTIONS = [
   'Use comic_* tools for comics. The existing get_preview, undo and redo tools always target photo adjustments and can switch to Develop. Comic coordinates are page pixels, with angles in degrees. Respect missing-image errors and close open UI dialogs before comic edits.',
   'Prefer small, deliberate changes and check the preview after each step. VRChat lighting is often emissive: protect highlights before raising exposure.',
   'The user can see every change live in the app window.',
+  'Users can disable individual tools in Settings > AI Access. Only call tools currently advertised by tools/list; refresh the list after changing tool settings.',
 ].join(' ');
 
-function createMcpServer({ getToken, callTool, onRequest, version }) {
+function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTools = () => [] }) {
+  const toolEnabled = name => {
+    const disabled = getDisabledTools();
+    return !Array.isArray(disabled) || !disabled.includes(name);
+  };
   let server = null;
   let state = { running: false, port: 0, error: null };
 
@@ -270,12 +275,13 @@ function createMcpServer({ getToken, callTool, onRequest, version }) {
         };
       }
       if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
-      if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: TOOLS } };
+      if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: TOOLS.filter(t => toolEnabled(t.name)) } };
       if (method === 'tools/call') {
         const name = params && params.name;
         if (!TOOLS.some((t) => t.name === name)) return rpcError(id, -32602, `Unknown tool: ${name}`);
         const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
         try {
+          if (!toolEnabled(name)) throw new Error(`Tool "${name}" is disabled in Settings > AI Access.`);
           const result = await callTool(name, args);
           return { jsonrpc: '2.0', id, result };
         } catch (err) {
