@@ -11,6 +11,9 @@ import { duplicateText, leafIds, mapText, mergeProject, moveTextLayer, splitProj
 import { useT } from '../../i18n';
 import { IconButton, PanelSection, Segmented, SettingRow, Tip, Toggle } from '../ui';
 import { ProSlider } from '../ProSlider';
+import { findSplitHandles, type SplitPath } from '../../comic/geometry';
+import { splitKey, updateProjectSplit, type SplitPatch } from '../../comic/layoutEdit';
+import { ComicNumberSlider } from './ComicNumberSlider';
 
 const SHAPE_ICON = { oval: Circle, shout: MessageCircle, thought: Cloud, box: Square, wavy: Waves, flash: Sun } as const;
 const deg = (rad: number) => Math.round(rad * 180 / Math.PI);
@@ -26,10 +29,11 @@ function textOverflows(item: ComicBubble): boolean {
   return ctx ? drawTextItem(ctx, item).overflow : false;
 }
 
-export function ComicInspector({ project, selection, onChange, onCommit, onPickImage, onSelect }: {
+export function ComicInspector({ project, selection, onChange, onCommit, onPickImage, onSelect, layoutEditing = false, splitPath = null }: {
   project: ComicProject; selection: ComicSelection;
   onChange: (project: ComicProject) => void; onCommit: () => void;
   onPickImage: (id: string) => void; onSelect: (selection: ComicSelection) => void;
+  layoutEditing?: boolean; splitPath?: SplitPath | null;
 }) {
   const t = useT();
   const page = useSection(t('comic.group.page'));
@@ -39,6 +43,13 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
   const text = useSection(t('comic.group.text'));
   const style = useSection(t('comic.group.style'));
   const layer = useSection(t('comic.group.layer'));
+  const layout = useSection(t('comic.layout.group'));
+  const split = layoutEditing && splitPath !== null ? findSplitHandles(project.page, project.layout).find(handle => splitKey(handle.path) === splitKey(splitPath)) : null;
+  const setSplit = (patch: SplitPatch, done = false) => {
+    if (!split) return;
+    const next = updateProjectSplit(project, split.path, patch);
+    if (next !== project) (done ? commit : onChange)(next);
+  };
   const commit = (next: ComicProject) => { onChange(next); onCommit(); };
   const panel = selection?.kind === 'panel' ? project.panels[selection.id] : null;
   const item = selection?.kind === 'text' ? project.texts.find(entry => entry.id === selection.id) ?? null : null;
@@ -60,17 +71,19 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
     (done ? commit : onChange)(next);
   };
   return <aside className="comic-inspector" aria-label={t('more.nav.comic')}>
-    {!selection && <>
-      <PanelSection {...page}>
-        <ColorSwatches label={t('comic.paper')} value={project.page.background} onChange={value => setPage({ background: value }, true)} />
-        <ProSlider label={t('comic.margin')} value={project.page.margin} min={0} max={240} defaultValue={60} onChange={value => setPage({ margin: value })} onCommit={() => onCommit()} />
-        <ProSlider label={t('comic.gutter')} value={project.page.gutter} min={0} max={120} defaultValue={24} onChange={value => setPage({ gutter: value })} onCommit={() => onCommit()} />
-        <ProSlider label={t('comic.borderWidth')} value={project.page.border.width} min={0} max={24} defaultValue={6} onChange={value => setPage({ border: { ...project.page.border, width: value } })} onCommit={() => onCommit()} />
-        <ColorSwatches label={t('comic.borderColor')} value={project.page.border.color} onChange={value => setPage({ border: { ...project.page.border, color: value } }, true)} />
-      </PanelSection>
-      <p className="settings-group-hint">{t('comic.hint')}</p>
-    </>}
-    {panel && selection?.kind === 'panel' && <>
+    {layoutEditing && <PanelSection {...layout}>
+      {split ? <>
+        <div className="comic-divider-summary">{split.dir === 'h' ? <Rows2 size={16} /> : <Columns2 size={16} />}<span>{t(split.dir === 'h' ? 'comic.layout.horizontal' : 'comic.layout.vertical')}</span><span>{t('comic.panelCount', { n: split.panelIds.length })}</span></div>
+        <ComicNumberSlider label={t('comic.layout.position')} value={split.ratio * 100} min={5} max={95} step={0.1} unit="%" onChange={value => setSplit({ ratio: value / 100 })} onCommit={onCommit} />
+        <ComicNumberSlider label={t('comic.layout.tilt')} value={split.tilt * 100} min={-50} max={50} step={0.1} unit="%" onChange={value => setSplit({ tilt: value / 100 })} onCommit={onCommit} />
+        <div className="comic-action-row comic-divider-actions">
+          <Button size="sm" variant="secondary" onPress={() => setSplit({ ratio: .5 }, true)}>{t('comic.layout.center')}</Button>
+          <Button size="sm" variant="secondary" onPress={() => setSplit({ tilt: 0 }, true)}>{t('comic.layout.straighten')}</Button>
+        </div>
+        <p className="settings-group-hint">{t('comic.layout.affectedHint')}</p>
+      </> : <p className="settings-group-hint">{t('comic.layout.selectHint')}</p>}
+    </PanelSection>}
+    {!layoutEditing && panel && selection?.kind === 'panel' && <>
       <PanelSection {...image}>
         <div className="comic-action-row">
           <Button size="sm" variant="secondary" onPress={() => onPickImage(panel.id)}>{t(panel.image ? 'comic.replaceImage' : 'comic.addImage')}</Button>
@@ -94,7 +107,7 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
         </div>
       </PanelSection>
     </>}
-    {item && <>
+    {!layoutEditing && item && <>
       <PanelSection {...text}>
         <label className="comic-field-label">{t('comic.group.text')}
           <textarea className="comic-area" rows={4} value={item.text} aria-label={t('comic.group.text')} onChange={event => setItem(current => ({ ...current, text: event.target.value }))} onBlur={() => onCommit()} />
@@ -143,6 +156,15 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
         </div>
       </PanelSection>
     </>}
+    <PanelSection {...page}>
+      <p className="settings-group-hint">{t('comic.layout.pageHint')}</p>
+      <ColorSwatches label={t('comic.paper')} value={project.page.background} onChange={value => setPage({ background: value }, true)} />
+      <ComicNumberSlider label={t('comic.margin')} value={project.page.margin} min={0} max={240} onChange={value => setPage({ margin: value })} onCommit={onCommit} />
+      <ComicNumberSlider label={t('comic.gutter')} value={project.page.gutter} min={0} max={120} onChange={value => setPage({ gutter: value })} onCommit={onCommit} />
+      <ComicNumberSlider label={t('comic.borderWidth')} value={project.page.border.width} min={0} max={24} onChange={value => setPage({ border: { ...project.page.border, width: value } })} onCommit={onCommit} />
+      <ColorSwatches label={t('comic.borderColor')} value={project.page.border.color} onChange={value => setPage({ border: { ...project.page.border, color: value } }, true)} />
+    </PanelSection>
+    {!selection && !layoutEditing && <p className="settings-group-hint">{t('comic.hint')}</p>}
   </aside>;
 }
 

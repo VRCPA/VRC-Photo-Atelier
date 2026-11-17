@@ -43,12 +43,52 @@
 .comic-editor-status { justify-content: center; padding: 32px; }
 .comic-toolbar { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--hairline); overflow: hidden; white-space: nowrap; }
 .comic-toolbar .button { min-width: 28px; min-height: 28px; flex: none; }
+.comic-layout-toggle.toggle-button { height: 28px; min-height: 28px; padding: 0 8px; gap: 6px; flex: none; font-size: 12px; border: 1px solid transparent; border-radius: var(--field-radius); background: transparent; color: var(--fg-2); box-shadow: none; }
+.comic-layout-toggle.toggle-button:hover { background: var(--fill); color: var(--fg); }
+.comic-layout-toggle.toggle-button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.comic-layout-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .comic-toolbar-spacer { flex: 1; min-width: 8px; }
 .comic-zoom-readout { min-width: 52px; font-variant-numeric: tabular-nums; }
 .comic-save-status { flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--fg-3); }
 .comic-stage { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 288px; }
 .comic-inspector { min-width: 0; min-height: 0; overflow: auto; border-left: 1px solid var(--hairline); padding: 4px 8px 12px; }
 .comic-inspector .panel-section-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comic-number-slider { margin: 12px 0; }
+.comic-number-field.number-field { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.comic-number-field .label { font-size: 12px; font-weight: 400; color: var(--fg-2); }
+.comic-number-field .number-field__group { display: flex; flex: none; width: 86px; height: 28px; min-height: 28px; border: 1px solid var(--hairline); border-radius: var(--field-radius); background: var(--fill); box-shadow: none; }
+.comic-number-field .number-field__group:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.comic-number-field .number-field__input { flex: 1; width: 100%; min-width: 0; height: 100%; padding: 0 5px 0 8px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--fg); outline: none; background: transparent; }
+.comic-number-unit { padding-right: 8px; color: var(--fg-3); font-size: 11px; pointer-events: none; }
+.comic-property-slider.slider { gap: 0; margin-top: 3px; padding: 0 6px; width: 100%; }
+.comic-property-slider .slider__track { height: 24px; border: 0; background: transparent; }
+.comic-property-slider .slider__track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); height: 3px; border-radius: 2px; background: var(--fill-2); }
+.comic-property-slider .slider__fill { top: 50%; transform: translateY(-50%); height: 3px; border-radius: 2px; background: var(--accent); }
+.comic-property-slider .slider__thumb { width: 28px; height: 24px; background: transparent; }
+.comic-property-slider .slider__thumb::after { width: 12px; height: 12px; border: 1px solid var(--hairline); background: var(--fg); box-shadow: 0 1px 4px #0002; }
+.comic-property-slider .slider__thumb[data-focus-visible="true"] { outline: 2px solid var(--accent); outline-offset: 3px; }
+.comic-divider-summary { display: flex; align-items: center; gap: 7px; padding: 8px 0 2px; color: var(--fg-2); font-size: 12px; }
+.comic-divider-summary > span:last-child { margin-left: auto; color: var(--fg-3); font-size: 11px; }
+.comic-divider-actions { margin-top: 4px; }
+.comic-divider-actions .button { flex: 1; }
+.comic-split-layer { position: absolute; inset: 0; pointer-events: none; }
+.comic-split-guides { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.comic-split-affected { fill: color-mix(in srgb, var(--accent) 7%, transparent); }
+.comic-split-hit { stroke: transparent; stroke-width: 18px; pointer-events: stroke; }
+.comic-split-hit[data-direction="h"], .comic-split-grip[data-direction="h"], .comic-split-endpoint[data-direction="h"] { cursor: ns-resize; }
+.comic-split-hit[data-direction="v"], .comic-split-grip[data-direction="v"], .comic-split-endpoint[data-direction="v"] { cursor: ew-resize; }
+.comic-split-guide { stroke: var(--fg-3); stroke-width: 1; stroke-dasharray: 5 4; pointer-events: none; }
+.is-selected > .comic-split-guide, g:has(.comic-split-hit:hover) > .comic-split-guide { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
+.comic-split-grip.button, .comic-split-endpoint.button { position: absolute; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: var(--field-radius); pointer-events: auto; touch-action: none; }
+.comic-split-grip.button { border: 1px solid var(--hairline); background: var(--glass-strong); color: var(--fg-2); box-shadow: var(--shadow-card); }
+.comic-split-grip.button.is-selected { border-color: var(--accent); color: var(--accent); }
+.comic-split-grip.button:hover { color: var(--accent); background: var(--glass-strong); border-color: var(--accent); }
+.comic-split-endpoint.button { background: transparent; }
+.comic-split-endpoint::after { content: ''; width: 10px; height: 10px; border: 1.5px solid var(--accent); border-radius: 3px; background: var(--glass-strong); pointer-events: none; }
+.comic-split-endpoint.button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.comic-split-grip:focus-visible, .comic-split-endpoint:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.comic-split-ratio { position: absolute; padding: 3px 7px; border: 1px solid var(--hairline); border-radius: var(--field-radius); background: var(--glass-strong); color: var(--accent); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.comic-layout-hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 7px 12px; border: 1px solid var(--hairline); border-radius: var(--field-radius); background: var(--glass-strong); color: var(--fg-2); font-size: 11px; text-align: center; }
 .comic-font-field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 8px; }
 .comic-font-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: center; gap: 6px; }
 .comic-font-combo { min-width: 0; }

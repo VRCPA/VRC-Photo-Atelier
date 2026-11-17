@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { Button, Dropdown } from '@heroui/react';
-import { Download, FilePlus, LayoutTemplate, Minus, Plus, Redo2, Scaling, Undo2 } from 'lucide-react';
+import { Button, Dropdown, ToggleButton } from '@heroui/react';
+import { Download, FilePlus, LayoutTemplate, Minus, Plus, Redo2, Scaling, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { BUBBLE_PRESETS, SFX_PRESETS, createTextPreset, type TextPreset } from '../../comic/text/presets';
 import { drawTextItem, textItemBounds } from '../../comic/text/draw';
 import { useT, type DictKey } from '../../i18n';
@@ -42,16 +42,20 @@ function PresetMenu({ label, tip, presets, onSelect }: { label: string; tip: str
 }
 
 export function ComicToolbar({
-  canUndo, canRedo, scale, saved, saveError, onUndo, onRedo, onTemplate, onInsert, onFit, onZoomOut, onZoomIn, onActual, onNew, onExport,
+  canUndo, canRedo, scale, saved, saveError, onUndo, onRedo, onTemplate, onInsert, onFit, onZoomOut, onZoomIn, onActual, onNew, onExport, layoutEditing = false, onLayoutEditingChange,
 }: {
   canUndo: boolean; canRedo: boolean; scale: number; saved: boolean; saveError: boolean;
   onUndo: () => void; onRedo: () => void; onTemplate: () => void; onInsert: (preset: TextPreset) => void;
   onFit: () => void; onZoomOut: () => void; onZoomIn: () => void; onActual: () => void; onNew: () => void; onExport: () => void;
+  layoutEditing?: boolean; onLayoutEditingChange?: (value: boolean) => void;
 }) {
   const t = useT();
   const percent = `${Math.round(scale * 100)}%`;
   return <div className="comic-toolbar" role="toolbar" aria-label={t('more.nav.comic')}>
     <Tip tip={t('comic.template')}><Button size="sm" variant="ghost" aria-label={t('comic.template')} onPress={onTemplate}><LayoutTemplate size={16} /><span className="comic-btn-label">{t('comic.template')}</span></Button></Tip>
+    {onLayoutEditingChange && <Tip tip={t('comic.layout.modeTip')}><ToggleButton size="sm" className="comic-layout-toggle" isSelected={layoutEditing} onChange={onLayoutEditingChange} aria-label={t('comic.layout.mode')}>
+      <SlidersHorizontal size={16} /><span className="comic-btn-label">{t('comic.layout.mode')}</span>
+    </ToggleButton></Tip>}
     <span className="toolbar-sep" aria-hidden />
     <IconButton icon={<Undo2 size={16} />} label={t('comic.undo')} tip={t('comic.undoTip')} isDisabled={!canUndo} onPress={onUndo} />
     <IconButton icon={<Redo2 size={16} />} label={t('comic.redo')} tip={t('comic.redoTip')} isDisabled={!canRedo} onPress={onRedo} />

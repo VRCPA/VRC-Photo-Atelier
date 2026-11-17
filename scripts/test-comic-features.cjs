@@ -76,8 +76,10 @@ app.whenReady().then(async () => {
     const scroller = await run("(() => {const el=document.querySelector('.comic-picker-scroll');el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'));return true})()");
     await pause(100); await check('document.querySelectorAll(".comic-picker-photo").length < 80', 'Picker keeps DOM bounded after scrolling to the end');
     const oldPhoto = await run('window.__comicTest.project.panels.p1.image.photoId');
-    await run("document.querySelector('.comic-picker-photo').click()"); await until('!document.querySelector(".comic-picker")', 'selected picker image');
-    await check(`window.__comicTest.project.panels.p1.image.photoId !== ${JSON.stringify(oldPhoto)}`, 'Selecting a library thumbnail replaces the image and closes the picker');
+    // Sorting can leave the current photo first after scrolling; explicitly choose a different fixture.
+    const currentName = `Image ${Number(oldPhoto.match(/sample-(\d+)\.jpg$/)[1]) + 1}`;
+    await run(`[...document.querySelectorAll('.comic-picker-photo')].find(button=>button.getAttribute('aria-label')!==${JSON.stringify(currentName)}).click()`); await until('!document.querySelector(".comic-picker")', 'selected picker image');
+    await check(`window.__comicTest.project.panels.p1.image.photoId !== ${JSON.stringify(oldPhoto)}`, 'Selecting a different library thumbnail replaces the image and closes the picker');
     await run('window.__comicTest.undo()'); await pause(80); assert.equal(await readImage(), copiedImage); results.push('Replacing a library image is undoable');
     const target = await run('window.__comicTest.point("p2")');
     await run(`(async()=>{const c=document.createElement('canvas');c.width=400;c.height=300;const x=c.getContext('2d');x.fillStyle='#00a050';x.fillRect(0,0,400,300);

@@ -2,7 +2,7 @@ import type { ComicPage, PanelImage, SplitNode, Vec2 } from './types';
 
 export interface PanelBounds { x: number; y: number; width: number; height: number }
 export type SplitPath = (0 | 1)[];
-export interface SplitHandle { path: SplitPath; start: Vec2; end: Vec2; dir: 'h' | 'v'; ratio: number; tilt: number }
+export interface SplitHandle { path: SplitPath; start: Vec2; end: Vec2; dir: 'h' | 'v'; ratio: number; tilt: number; bounds: PanelBounds; panelIds: string[] }
 export interface ImageTransform { center: Vec2; scale: number; rotation: number; flipX: boolean; width: number; height: number }
 
 const EPS = 1e-8;
@@ -130,6 +130,7 @@ function inset(poly: Vec2[], requested: number): Vec2[] {
 
 function visit(page: ComicPage, layout: SplitNode, leaf: (id: string, poly: Vec2[]) => void, split?: (h: SplitHandle) => void) {
   const ids = new Set<string>();
+  const panelIds = (node: SplitNode): string[] => node.kind === 'leaf' ? [node.panelId] : node.children.flatMap(panelIds);
   const walk = (node: SplitNode, poly: Vec2[], path: SplitPath) => {
     if (path.length > 64) throw new Error('Comic layout exceeds maximum depth');
     if (node.kind === 'leaf') {
@@ -137,7 +138,7 @@ function visit(page: ComicPage, layout: SplitNode, leaf: (id: string, poly: Vec2
       ids.add(node.panelId); leaf(node.panelId, poly); return;
     }
     const parts = divide(poly, node);
-    split?.({ path, start: parts.start, end: parts.end, dir: node.dir, ratio: parts.ratio, tilt: parts.tilt });
+    split?.({ path, start: parts.start, end: parts.end, dir: node.dir, ratio: parts.ratio, tilt: parts.tilt, bounds: panelBounds(poly), panelIds: panelIds(node) });
     walk(node.children[0], parts.first, [...path, 0]);
     walk(node.children[1], parts.second, [...path, 1]);
   };

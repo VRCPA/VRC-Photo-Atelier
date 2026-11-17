@@ -5,7 +5,8 @@ import type { PhotoItem } from '../../types/editor';
 import type { ComicProject, ComicTemplate, Vec2 } from '../../comic/types';
 import { canRedo as historyCanRedo, canUndo as historyCanUndo, createHistory, current, push, redo as redoHistory, undo as undoHistory, type ComicHistory } from '../../comic/history';
 import { flushComicSaves, loadComicProject, resolveProjectPhotos, saveComicProject, scheduleComicSave } from '../../comic/storage';
-import { clampImageOffset, computePanels } from '../../comic/geometry';
+import { clampImageOffset, computePanels, findSplitHandles, type SplitPath } from '../../comic/geometry';
+import { splitKey } from '../../comic/layoutEdit';
 import { createTextPreset, type TextPreset } from '../../comic/text/presets';
 import { moveTextItem } from '../../comic/text/transform';
 import { useT } from '../../i18n';
@@ -40,6 +41,8 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
   const [loadError, setLoadError] = useState(false);
   const [project, setProject] = useState<ComicProject | null>(null);
   const [selection, setSelection] = useState<ComicSelection>(null);
+  const [layoutEditing, setLayoutEditing] = useState(false);
+  const [splitPath, setSplitPath] = useState<SplitPath | null>(null);
   const selectionRef = useRef(selection); selectionRef.current = selection;
   const [suspended, setSuspended] = useState(false);
   const [returnToGallery, setReturnToGallery] = useState(false);
@@ -76,6 +79,12 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     persist(resolved, commit);
   };
   const commitCurrent = () => { if (projectRef.current) show(projectRef.current, true); };
+  const changeLayoutMode = (value: boolean) => {
+    canvasRef.current?.finishEditing(); commitCurrent();
+    setLayoutEditing(value); setSelection(null);
+    const p = projectRef.current;
+    setSplitPath(value && p ? findSplitHandles(p.page, p.layout)[0]?.path ?? null : null);
+  };
   const restore = (nextHistory: ComicHistory<ComicProject>) => {
     historyRef.current = nextHistory;
     const restored = resolveProjectPhotos(current(nextHistory), photosRef.current).project;
@@ -130,6 +139,7 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
   };
   const insertPreset = (preset: TextPreset) => {
     const currentProject = projectRef.current; if (!currentProject) return;
+    canvasRef.current?.finishEditing(); setLayoutEditing(false); setSplitPath(null);
     const item = createTextPreset(preset, viewCenter());
     show({ ...currentProject, texts: [...currentProject.texts, item], updatedAt: Date.now() }, true);
     setSelection({ kind: 'text', id: item.id });
@@ -173,10 +183,10 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     apply: (next, selected) => {
       const stamp = Math.max(Date.now(), (projectRef.current?.updatedAt ?? 0) + 1, committedStamp.current + 1);
       show({ ...next, updatedAt: stamp }, true);
-      if (selected !== undefined) { selectionRef.current = selected; setSelection(selected); }
+      if (selected !== undefined) { selectionRef.current = selected; setSelection(selected); if (selected) { setLayoutEditing(false); setSplitPath(null); } }
     },
     create: acceptTemplate,
-    select: selected => { selectionRef.current = selected; setSelection(selected); },
+    select: selected => { selectionRef.current = selected; setSelection(selected); if (selected) { setLayoutEditing(false); setSplitPath(null); } },
     undo: () => { const before = historyRef.current, was = suspendedRef.current; undo(); return before !== historyRef.current || was !== suspendedRef.current; },
     redo: () => { const before = historyRef.current, was = suspendedRef.current; redo(); return before !== historyRef.current || was !== suspendedRef.current; },
     save: async () => {
@@ -211,6 +221,10 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     void flushComicSaves();
   }, [active]);
   useEffect(() => { if (project && selection && !selectionExists(project, selection)) setSelection(null); }, [project, selection]);
+  useEffect(() => {
+    if (project && splitPath !== null && !findSplitHandles(project.page, project.layout).some(handle => splitKey(handle.path) === splitKey(splitPath))) setSplitPath(null);
+  }, [project, splitPath]);
+  useEffect(() => { setLayoutEditing(false); setSplitPath(null); }, [project?.id]);
   const onKeyDown = (event: React.KeyboardEvent) => {
     // Modal/menu portals own their keys; they must not edit the selection underneath.
     if (!active || !event.currentTarget.contains(event.target as Node)) return;
@@ -225,6 +239,7 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     if (ctrl && event.key === '0') { event.preventDefault(); canvasRef.current?.fit(); return; }
     if (el.tagName === 'INPUT') return;
     if (event.key === 'Escape') { setSelection(null); return; }
+    if (layoutEditing) return;
     if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removeSelection(); return; }
     if (event.key.startsWith('Arrow')) {
       event.preventDefault();
@@ -243,11 +258,13 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
       <TemplateGallery selectedId={suspended ? undefined : project?.templateId} onSelect={chooseTemplate} />
     </> : <>
       <ComicToolbar canUndo={canUndo} canRedo={canRedo} scale={scale} saved={saved} saveError={saveError} onUndo={undo} onRedo={redo} onTemplate={() => setTemplateOpen(true)} onInsert={insertPreset}
+        layoutEditing={layoutEditing} onLayoutEditingChange={changeLayoutMode}
         onFit={() => canvasRef.current?.fit()} onZoomOut={() => zoomBy(1 / 1.25)} onZoomIn={() => zoomBy(1.25)} onActual={() => canvasRef.current?.actualSize()} onNew={() => setNewOpen(true)} onExport={() => setExportOpen(true)} />
       <div className="comic-stage" ref={stageRef}>
         <ComicCanvas ref={canvasRef} project={project} photos={photos} active={active && !suspended} selection={selection} onSelectionChange={setSelection} onViewChange={view => setScale(view.scale)}
+          layoutEditing={layoutEditing} selectedSplitPath={splitPath} onSplitSelect={setSplitPath}
           onChange={next => show(next, false)} onCommit={next => show(next, true)} />
-        <ComicInspector project={project} selection={selection} onChange={next => show(next, false)} onCommit={commitCurrent} onPickImage={setPickFor} onSelect={setSelection} />
+        <ComicInspector project={project} selection={selection} layoutEditing={layoutEditing} splitPath={splitPath} onChange={next => show(next, false)} onCommit={commitCurrent} onPickImage={setPickFor} onSelect={setSelection} />
       </div>
       <ComicExportDialog open={exportOpen} project={project} photos={photos} onClose={() => setExportOpen(false)} />
     </>}

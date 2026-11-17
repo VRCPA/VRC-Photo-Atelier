@@ -96,6 +96,30 @@ automatically included in the geometry tests.
 
 ## Canvas and text integration for TODO-09
 
+### Layout editing
+
+The production toolbar's **Adjust layout** HeroUI toggle switches from image/text editing
+to divider editing. Drag a line or its center grip to resize its neighboring regions;
+drag either endpoint along the split axis to change its tilt. The selected divider
+highlights all affected descendant panels. Its position and tilt can also be entered
+with HeroUI NumberField/Slider controls in the inspector; Center and Straighten reset
+the individual parameters. Arrow keys on a focused grip/endpoint nudge by one page
+pixel (Shift: ten). Escape rolls back an active drag. Completed drags create one undo
+step and use the normal project autosave/export paths.
+
+`layoutEdit.ts` converts clipped endpoint geometry using each divider's parent bounds
+and constrains every affected descendant to a minimum width/height of 48 page pixels
+and area of 48² (existing smaller panels may retain their original dimensions).
+Image offsets are clamped when resizing. The document remains version 1; editing mode
+and divider selection are view state. Page spacing, margins and border controls remain
+available for every selection and apply globally.
+
+`ComicCanvas` additionally accepts `layoutEditing`, `selectedSplitPath` and `onSplitSelect`.
+`SplitHandle` includes the parent `bounds` and affected `panelIds`. Run
+`npx electron scripts/test-comic-layout.cjs` for all-template constraints, native mouse
+and keyboard interactions, exact numeric edits, history, persistence, PNG parity and
+Chinese/Japanese/English light/dark screenshots at 1280px and compact layout at 1024px.
+
 `ComicCanvas` takes `{ project, photos, active?, onChange, onCommit, selection?,
 onSelectionChange?, onViewChange?, onRendered?, ref? }`. It has no toolbar or inspector.
 `onChange(next)` applies transient drag state. `onCommit(next)` receives exactly the

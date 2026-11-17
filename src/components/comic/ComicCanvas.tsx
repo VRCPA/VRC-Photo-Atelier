@@ -3,7 +3,8 @@ import { Button } from '@heroui/react';
 import { ImagePlus, Loader2, RotateCcw } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import type { ComicProject, ComicTextItem, Vec2 } from '../../comic/types';
-import { computePanels, hitTestPanel, panelBounds } from '../../comic/geometry';
+import { computePanels, findSplitHandles, hitTestPanel, panelBounds, type SplitHandle, type SplitPath } from '../../comic/geometry';
+import { splitDragPatch, splitKey, updateProjectSplit, type SplitDragPart } from '../../comic/layoutEdit';
 import { useComicCanvas, useComicPreviewImages } from '../../comic/useComicCanvas';
 import { usePanelImageEdit } from '../../comic/usePanelImageEdit';
 import { hitTestTextItem, textItemLocalBounds } from '../../comic/text/draw';
@@ -13,6 +14,7 @@ import { useT } from '../../i18n';
 import { IconButton } from '../ui';
 import { PanelPicker, COMIC_PHOTO_DRAG, panelImageFromFile, panelImageFromPhoto } from './PanelPicker';
 import { TextTransformLayer } from './TextTransformLayer';
+import { ComicSplitLayer } from './ComicSplitLayer';
 
 export type ComicSelection = { kind: 'panel' | 'text'; id: string } | null;
 export interface ComicCanvasHandle { fit: () => void; actualSize: () => void; zoomAt: (point: Vec2, factor: number) => void; screenToPage: (point: Vec2) => Vec2; pageToScreen: (point: Vec2) => Vec2; getView: () => { scale: number; zoom: number; pan: Vec2 }; finishEditing: () => void }
@@ -22,6 +24,7 @@ export interface ComicCanvasProps {
   selection?: ComicSelection; onSelectionChange?: (selection: ComicSelection) => void;
   onRendered?: () => void;
   onViewChange?: (view: { scale: number; zoom: number; pan: Vec2 }) => void;
+  layoutEditing?: boolean; selectedSplitPath?: SplitPath | null; onSplitSelect?: (path: SplitPath | null) => void;
   ref?: Ref<ComicCanvasHandle>;
 }
 
@@ -29,7 +32,7 @@ export interface ComicCanvasProps {
 const isCanvasEvent = (event: { currentTarget: HTMLElement; target: EventTarget }) => event.currentTarget.contains(event.target as Node);
 
 /** Reusable image/text canvas and overlays. Toolbars and inspectors are provided by the parent editor. */
-export function ComicCanvas({ project, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, ref }: ComicCanvasProps) {
+export function ComicCanvas({ project, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, layoutEditing = false, selectedSplitPath = null, onSplitSelect, ref }: ComicCanvasProps) {
   const t = useT(), [localSelection, setLocalSelection] = useState<ComicSelection>(null);
   const selection = controlledSelection === undefined ? localSelection : controlledSelection;
   const select = (next: ComicSelection) => { setLocalSelection(next); onSelectionChange?.(next); };
@@ -44,12 +47,13 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   const view = useComicCanvas({ project, images: assets.images, active, selectedPanelId: selection?.kind === 'panel' ? selection.id : null,
     editingPanelId: panelEdit.editingId, onError: error => { console.error('[comic] preview', error); setRenderFailed(true); }, onRendered: () => { setRenderFailed(false); onRendered?.(); } });
   useImperativeHandle(ref, () => ({ fit: view.fit, actualSize: view.actualSize, zoomAt: view.zoomAt, screenToPage: view.screenToPage, pageToScreen: view.pageToScreen,
-    getView: () => ({ scale: view.scale, ...view.view }), finishEditing: () => { panelEdit.flush(); finishText(); } }));
+    getView: () => ({ scale: view.scale, ...view.view }), finishEditing: () => { finishGesture(); panelEdit.flush(); finishText(); } }));
   const viewCallback = useRef(onViewChange); viewCallback.current = onViewChange;
   useEffect(() => { viewCallback.current?.({ scale: view.scale, ...view.view }); }, [view.scale, view.view]);
   const space = useRef(false);
   const controlHeld = useRef(false);
-  const gesture = useRef<{ kind: 'pan'; start: Vec2; pan: Vec2 } | { kind: 'text'; start: Vec2; item: ComicTextItem; original: ComicProject; changed: boolean } | null>(null);
+  const gesture = useRef<{ kind: 'pan'; start: Vec2; pan: Vec2 } | { kind: 'text'; start: Vec2; item: ComicTextItem; original: ComicProject; changed: boolean }
+    | { kind: 'split'; start: Vec2; handle: SplitHandle; part: SplitDragPart; original: ComicProject; next: ComicProject } | null>(null);
   const lastClick = useRef<{ id: string | null; time: number; selected: boolean }>({ id: null, time: 0, selected: false });
   const point = (event: { clientX: number; clientY: number }) => view.screenToPage({ x: event.clientX, y: event.clientY });
   const patchText = (item: ComicTextItem, done = false) => {
@@ -66,9 +70,11 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   const finishGesture = (event?: { clientX: number; clientY: number }, cancel = false) => {
     const g = gesture.current; gesture.current = null;
     if (g?.kind === 'text') { if (cancel) change(g.original); else if (g.changed) commit(live.current); }
+    else if (g?.kind === 'split') { if (cancel) change(g.original); else if (g.next !== g.original) commit(g.next); }
     else if (!g) panelEdit.end(event ? point(event) : undefined, cancel);
   };
-  const latest = useRef({ project, photos, selection, panelEdit, view, active }); latest.current = { project, photos, selection, panelEdit, view, active };
+  const latest = useRef({ project, photos, selection, panelEdit, view, active, layoutEditing }); latest.current = { project, photos, selection, panelEdit, view, active, layoutEditing };
+  useEffect(() => { finishGesture(); panelEdit.flush(); finishText(); }, [layoutEditing]);
   useEffect(() => {
     if (!active) return;
     const down = (event: KeyboardEvent) => { if (event.key === 'Control' || event.key === 'Meta') controlHeld.current = true; };
@@ -79,7 +85,7 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   }, [active]);
   useEffect(() => {
     if (active) return;
-    space.current = false; panelEdit.flush(); panelEdit.end(); setPicker(null); finishText(); gesture.current = null;
+    space.current = false; finishGesture(); panelEdit.flush(); panelEdit.end(); setPicker(null); finishText();
   }, [active]);
   useEffect(() => () => { latest.current.panelEdit.flush(); }, []);
   useEffect(() => { if (editingText) { editorRef.current?.focus(); editorRef.current?.select(); } }, [editingText?.id]);
@@ -92,7 +98,7 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
       const factor = Math.exp(-event.deltaY * .002);
       // Chromium encodes trackpad pinch as ctrl-wheel without a physical Control key.
       if ((event.ctrlKey || event.metaKey) && controlHeld.current) current.view.zoomAt(client, factor);
-      else if (!current.panelEdit.zoomAt(current.view.screenToPage(client), factor)) current.view.setView(previous => ({ ...previous, pan: { x: previous.pan.x - event.deltaX, y: previous.pan.y - event.deltaY } }));
+      else if (current.layoutEditing || !current.panelEdit.zoomAt(current.view.screenToPage(client), factor)) current.view.setView(previous => ({ ...previous, pan: { x: previous.pan.x - event.deltaX, y: previous.pan.y - event.deltaY } }));
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
@@ -127,13 +133,15 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   const bounds = selectedPoly ? panelBounds(selectedPoly) : null;
   const editItem = editingText ? project.texts.find(item => item.id === editingText.id) : null;
   const editBounds = editItem ? textItemLocalBounds(editItem) : null;
-  return <div ref={view.containerRef} tabIndex={active ? 0 : -1} className="comic-canvas" role="group" aria-label={t('comic.canvas')} data-active={active}
-    onBlur={event => { if (isCanvasEvent(event) && !event.currentTarget.contains(event.relatedTarget as Node | null)) { space.current = false; panelEdit.flush(); } }}
+  const splitHandles = layoutEditing ? findSplitHandles(project.page, project.layout) : [];
+  return <div ref={view.containerRef} tabIndex={active ? 0 : -1} className="comic-canvas" role="group" aria-label={t('comic.canvas')} data-active={active} data-layout-editing={layoutEditing}
+    onBlur={event => { if (isCanvasEvent(event) && !event.currentTarget.contains(event.relatedTarget as Node | null)) { space.current = false; finishGesture(); panelEdit.flush(); } }}
     onKeyDown={event => {
       if (!active || !isCanvasEvent(event) || (event.target as HTMLElement).closest('textarea,input,[contenteditable="true"]')) return;
       if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) { finishGesture(undefined, true); panelEdit.flush(); return; }
       if (event.key === ' ') { event.preventDefault(); event.stopPropagation(); space.current = true; return; }
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishGesture(undefined, true); select(null); return; }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishGesture(undefined, true); select(null); onSplitSelect?.(null); return; }
+      if (layoutEditing) return;
       if (!selection || event.ctrlKey || event.metaKey || event.altKey) return;
       const step = event.shiftKey ? 10 : 1;
       if (event.key.startsWith('Arrow')) {
@@ -147,10 +155,27 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
       }
     }}
     onKeyUp={event => { if (isCanvasEvent(event) && event.key === ' ') space.current = false; }}
+    onPointerDownCapture={event => {
+      if (!active || !layoutEditing || !isCanvasEvent(event) || event.button !== 0) return;
+      const target = (event.target as Element).closest('[data-split-path]');
+      if (!target) return;
+      // HeroUI press responders own bubbling pointer events; start canvas drags in capture.
+      event.preventDefault(); event.stopPropagation(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
+      if (space.current) { gesture.current = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, pan: { ...view.view.pan } }; return; }
+      const handle = splitHandles.find(entry => splitKey(entry.path) === target.getAttribute('data-split-path'));
+      if (!handle) return;
+      onSplitSelect?.(handle.path);
+      gesture.current = { kind: 'split', handle, part: target.getAttribute('data-split-part') as SplitDragPart, start: point(event), original: project, next: project };
+    }}
     onPointerDown={event => {
-      if (!active || !isCanvasEvent(event) || event.button !== 0 || (event.target as HTMLElement).closest('button,textarea,input,select,[contenteditable="true"]')) return;
+      if (!active || !isCanvasEvent(event) || event.button !== 0) return;
+      if ((event.target as HTMLElement).closest('button,textarea,input,select,[contenteditable="true"]')) return;
       event.preventDefault(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
       if (space.current) { gesture.current = { kind: 'pan', start: { x: event.clientX, y: event.clientY }, pan: { ...view.view.pan } }; return; }
+      if (layoutEditing) {
+        onSplitSelect?.(null);
+        return;
+      }
       const p = point(event), text = [...project.texts].reverse().find(item => hitTestTextItem(item, p));
       if (text) { select({ kind: 'text', id: text.id }); gesture.current = { kind: 'text', start: p, item: structuredClone(text), original: project, changed: false }; return; }
       const id = hitTestPanel(computePanels(project.page, project.layout), p);
@@ -161,14 +186,15 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
       if (!isCanvasEvent(event)) return;
       const g = gesture.current;
       if (g?.kind === 'pan') view.setView(previous => ({ ...previous, pan: { x: g.pan.x + event.clientX - g.start.x, y: g.pan.y + event.clientY - g.start.y } }));
+      else if (g?.kind === 'split') { const p = point(event); g.next = updateProjectSplit(g.original, g.handle.path, splitDragPatch(g.handle, g.part, { x: p.x - g.start.x, y: p.y - g.start.y })); change(g.next); }
       else if (g?.kind === 'text') { const p = point(event); if (Math.abs(p.x - g.start.x) + Math.abs(p.y - g.start.y) > .01) { g.changed = true; patchText(moveTextItem(g.item, { x: p.x - g.start.x, y: p.y - g.start.y }, event.altKey)); } }
-      else panelEdit.move(point(event));
+      else if (!layoutEditing) panelEdit.move(point(event));
     }}
     onPointerUp={event => { if (isCanvasEvent(event)) finishGesture(event); }}
     onPointerCancel={event => { if (isCanvasEvent(event)) finishGesture(undefined, true); }}
     onLostPointerCapture={event => { if (isCanvasEvent(event)) finishGesture(); }}
     onDoubleClick={event => {
-      if (!active || !isCanvasEvent(event) || (event.target as HTMLElement).closest('button,textarea,input,select,[contenteditable="true"]')) return;
+      if (!active || layoutEditing || !isCanvasEvent(event) || (event.target as HTMLElement).closest('button,textarea,input,select,[contenteditable="true"]')) return;
       const p = point(event), text = [...project.texts].reverse().find(item => hitTestTextItem(item, p));
       if (text) { select({ kind: 'text', id: text.id }); setEditingText({ id: text.id, text: text.text }); return; }
       const id = hitTestPanel(computePanels(project.page, project.layout), p); if (!id) return;
@@ -178,11 +204,13 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
     <canvas ref={view.canvasRef} className="comic-page-canvas" aria-label={t('comic.canvas')} />
     {assets.loading && <div className="comic-status comic-canvas-status" role="status"><Loader2 size={16} className="spin" />{t('comic.loading')}</div>}
     {(renderFailed || imageFailed || !!assets.error) && <div className="comic-error comic-canvas-status" role="alert">{t(renderFailed ? 'comic.renderError' : 'comic.imageError')}</div>}
-    {selectedPanel && bounds && <div className="comic-panel-actions" style={{ left: view.origin.x + (bounds.x + bounds.width / 2) * view.scale, top: view.origin.y + (bounds.y + bounds.height * (selectedPanel.image ? .85 : .5)) * view.scale }}>
+    {active && layoutEditing && <ComicSplitLayer handles={splitHandles} selectedPath={selectedSplitPath} polygons={computePanels(project.page, project.layout)} origin={view.origin} scale={view.scale}
+      onSelect={path => onSplitSelect?.(path)} onNudge={(handle, part, delta) => { const next = updateProjectSplit(live.current, handle.path, splitDragPatch(handle, part, delta)); if (next !== live.current) { change(next); commit(next); } }} />}
+    {!layoutEditing && selectedPanel && bounds && <div className="comic-panel-actions" style={{ left: view.origin.x + (bounds.x + bounds.width / 2) * view.scale, top: view.origin.y + (bounds.y + bounds.height * (selectedPanel.image ? .85 : .5)) * view.scale }}>
       <Button size="sm" variant="secondary" onPress={() => setPicker(selectedPanel.id)}><ImagePlus size={16} />{t(selectedPanel.image ? 'comic.replaceImage' : 'comic.addImage')}</Button>
       {selectedPanel.image && <IconButton icon={<RotateCcw size={16} />} label={t('comic.resetCrop')} onPress={() => panelEdit.reset(selectedPanel.id)} />}
     </div>}
-    {active && selectedText && !editingText && <TextTransformLayer item={selectedText} scale={view.scale} origin={view.origin} screenToPage={view.screenToPage} onChange={item => patchText(item)} onCommit={item => patchText(item, true)} onEdit={() => setEditingText({ id: selectedText.id, text: selectedText.text })} />}
+    {active && !layoutEditing && selectedText && !editingText && <TextTransformLayer item={selectedText} scale={view.scale} origin={view.origin} screenToPage={view.screenToPage} onChange={item => patchText(item)} onCommit={item => patchText(item, true)} onEdit={() => setEditingText({ id: selectedText.id, text: selectedText.text })} />}
     {editItem && editBounds && <textarea ref={editorRef} className="comic-inline-text" aria-label={t('comic.editText')} value={editingText!.text}
       style={{ left: view.origin.x + editItem.center.x * view.scale, top: view.origin.y + editItem.center.y * view.scale, width: Math.max(60, editBounds.width * view.scale), height: Math.max(60, editBounds.height * view.scale),
         transform: `translate(-50%,-50%) rotate(${editItem.rotation}rad)${editItem.kind === 'sfx' ? ` scale(${editItem.scale.x},${editItem.scale.y}) skewX(${editItem.skewX}rad)` : ''}`,
