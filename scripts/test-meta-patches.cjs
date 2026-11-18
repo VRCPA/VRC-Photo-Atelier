@@ -28,7 +28,10 @@ const protectedFull = applyMetaPatches(full, patches.slice(0, 1), indexPhotosByR
 assert.equal(protectedFull[0].rating, 0); assert.equal(protectedFull[0].savedEdits, undefined); assert.equal(protectedFull[0].sidecarState, 'full');
 const collator = new Intl.Collator('en');
 const mixed = [next[0], { ...next[1], metaStatus: 'pending' }, { ...next[2], metaStatus: 'error' }];
+const search = { text: '', worlds: new Set(), friends: new Set(), sortBy: 'name', sortOrder: 'asc' };
 assert.equal(photoFilterOptions(mixed, collator).worlds[0].count, 1);
-assert.equal(queryPhotos(mixed, { text: '', worlds: new Set(['World']), friends: new Set(), sortBy: 'name', sortOrder: 'asc' }, collator).length, 1);
-assert.equal(queryPhotos(mixed, { text: 'friend', worlds: new Set(), friends: new Set(), sortBy: 'name', sortOrder: 'asc' }, collator).length, 1);
-console.log(JSON.stringify({ ok: true, photos: 10000, patches: 500, mergeMs: +ms.toFixed(3), checks: ['Reference reuse', 'Expired versions discarded', 'New versions update URLs', 'Dirty/full protection', 'Comic options and queries exclude unknown metadata'] }, null, 2));
+assert.deepEqual(queryPhotos(mixed, { ...search, worlds: new Set(['World']) }, collator), [mixed[0]]);
+assert.deepEqual(queryPhotos(mixed, { ...search, text: 'friend' }, collator), [mixed[0]]);
+assert.deepEqual(queryPhotos(mixed, { ...search, text: ' .PN ' }, collator), mixed);
+assert.deepEqual(queryPhotos(mixed, { ...search, text: '1.PNG', worlds: new Set(['World']) }, collator), []);
+console.log(JSON.stringify({ ok: true, photos: 10000, patches: 500, mergeMs: +ms.toFixed(3), checks: ['Reference reuse', 'Expired versions discarded', 'New versions update URLs', 'Dirty/full protection', 'Comic metadata filters and filename search'] }, null, 2));

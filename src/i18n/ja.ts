@@ -173,7 +173,7 @@ export const ja: Dict = {
   "comic.font.mincho": "明朝",
   "comic.font.rounded": "丸ゴシック",
   "comic.font.heavy": "極太",
-  "comic.searchPhoto": "ユーザー名やワールドで検索",
+  "comic.searchPhoto": "ファイル名・ユーザー名・ワールドで検索",
   "comic.loadFonts": "システムフォントを読み込む",
   "comic.loadFontsTip": "この端末のフォントを読み込み、この文字に使います",
   "comic.fontsError": "システムフォントを読み込めませんでした",

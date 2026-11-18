@@ -48,7 +48,10 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({ type: 'mouseMove', x: inputPoint.x + 25, y: inputPoint.y });
     win.webContents.sendInputEvent({ type: 'mouseUp', x: inputPoint.x + 25, y: inputPoint.y, button: 'left', clickCount: 1 }); await pause(80);
     assert.deepEqual(await read(), original); results.push('Dragging/searching in the modal leaves the background document unchanged');
-    await click('.comic-picker-search'); await key('A', ['control']); await key('Backspace');
+    await click('.comic-picker-search'); await key('A', ['control']); await type('SAMPLE-1.PN');
+    await check('document.querySelectorAll(".comic-picker-photo").length === 1 && document.querySelector(".comic-picker-photo").getAttribute("aria-label").startsWith("sample-1.png")',
+      'Filename search matches case-insensitive substrings');
+    await key('A', ['control']); await key('Backspace');
     await click('.comic-picker .lib-filter-trigger'); await until('document.querySelector(".lib-filter-popover [role=menu]")', 'filters');
     await click('.lib-filter-popover [role=menuitem]'); await pause(150);
     await until('document.querySelector(".lib-filter-submenu-popover [role=menu]")', 'world submenu');

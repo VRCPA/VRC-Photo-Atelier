@@ -49,19 +49,20 @@ export function photoFilterOptions(photos: readonly PhotoItem[], collator: Intl.
   return { worlds: toOptions(worldCounts), friends: toOptions(friendCounts) };
 }
 
-/** Same world/friend union as the library, then a name-or-world text query, then time or name order. */
+/** Filter by world or friend, search filenames and photo metadata, then sort. */
 export function queryPhotos(photos: readonly PhotoItem[], query: PhotoQuery, collator: Intl.Collator): PhotoItem[] {
   const needle = query.text.trim().toLocaleLowerCase();
   const filtering = query.worlds.size + query.friends.size > 0;
   const matched = photos.filter(photo => {
-    if ((filtering || needle) && photo.metaStatus !== 'ready') return false;
     if (filtering) {
+      if (photo.metaStatus !== 'ready') return false;
       const world = photo.vrc?.world?.trim();
       const worldHit = !!world && query.worlds.has(world);
       const friendHit = (photo.vrc?.players ?? []).some(name => query.friends.has(name.trim()));
       if (!worldHit && !friendHit) return false;
     }
-    return !needle || photoIdentity(photo).includes(needle);
+    return !needle || photo.name.toLocaleLowerCase().includes(needle)
+      || (photo.metaStatus === 'ready' && photoIdentity(photo).includes(needle));
   });
   matched.sort((a, b) => {
     const diff = query.sortBy === 'time' ? captureTime(a) - captureTime(b) : collator.compare(a.name, b.name);

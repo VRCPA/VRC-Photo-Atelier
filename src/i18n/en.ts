@@ -174,7 +174,7 @@ export const en = {
   "comic.font.mincho": "Mincho",
   "comic.font.rounded": "Rounded",
   "comic.font.heavy": "Heavy",
-  "comic.searchPhoto": "Search by username or world",
+  "comic.searchPhoto": "Search filename, username or world",
   "comic.loadFonts": "Load system fonts",
   "comic.loadFontsTip": "Read the fonts installed on this device and use one for this text",
   "comic.fontsError": "System fonts could not be loaded",

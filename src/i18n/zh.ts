@@ -173,7 +173,7 @@ export const zh: Dict = {
   "comic.font.mincho": "明朝",
   "comic.font.rounded": "圆体",
   "comic.font.heavy": "特粗",
-  "comic.searchPhoto": "按用户名或地图搜索",
+  "comic.searchPhoto": "按文件名、用户名或世界名搜索",
   "comic.loadFonts": "加载系统字体",
   "comic.loadFontsTip": "读取这台电脑已安装的字体，并用于这段文字",
   "comic.fontsError": "无法读取系统字体",
