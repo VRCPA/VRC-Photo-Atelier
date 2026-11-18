@@ -6,6 +6,7 @@ import type { ComicTemplate } from '../../comic/types';
 import { leafIds } from './editorModel';
 import { useT } from '../../i18n';
 import { Segmented } from '../ui';
+import type { GuideAnchorId } from '../../guide/anchors';
 
 function TemplateCard({ item, selected, onSelect }: { item: ComicTemplate; selected: boolean; onSelect: (item: ComicTemplate) => void }) {
   const t = useT();
@@ -25,12 +26,12 @@ function TemplateCard({ item, selected, onSelect }: { item: ComicTemplate; selec
 }
 
 /** Template grid used both as the empty-project page and inside the template dialog. */
-export function TemplateGallery({ selectedId, onSelect }: { selectedId?: string; onSelect: (item: ComicTemplate) => void }) {
+export function TemplateGallery({ selectedId, onSelect, guideId }: { selectedId?: string; onSelect: (item: ComicTemplate) => void; guideId?: GuideAnchorId }) {
   const t = useT();
   const [category, setCategory] = useState<'all' | 'collage' | 'yonkoma'>('all');
   const items = COMIC_TEMPLATES.filter(item => item.id !== COMIC_STARTER_TEMPLATE.id && (category === 'all' || item.category === category));
   return <div className="comic-gallery">
-    <Button variant="secondary" className="comic-start-card" onPress={() => onSelect(COMIC_STARTER_TEMPLATE)} aria-label={t('comic.startSingle')}>
+    <Button data-guide={guideId} variant="secondary" className="comic-start-card" onPress={() => onSelect(COMIC_STARTER_TEMPLATE)} aria-label={t('comic.startSingle')}>
       <span className="comic-start-icon" aria-hidden><PanelsTopLeft size={24} /></span>
       <span className="comic-start-copy"><strong>{t('comic.startSingle')}</strong><span>{t('comic.startSingleHint')}</span></span>
       <ArrowRight size={18} aria-hidden />

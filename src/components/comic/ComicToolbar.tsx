@@ -5,6 +5,7 @@ import { BUBBLE_PRESETS, SFX_PRESETS, createTextPreset, type TextPreset } from '
 import { drawTextItem, textItemBounds } from '../../comic/text/draw';
 import { useT, type DictKey } from '../../i18n';
 import { IconButton, Tip } from '../ui';
+import { guideAnchor, type GuideAnchorId } from '../../guide/anchors';
 
 const PRESET_KEY: Record<TextPreset, DictKey> = {
   oval: 'comic.preset.oval', shout: 'comic.preset.shout', thought: 'comic.preset.thought', box: 'comic.preset.box', wavy: 'comic.preset.wavy', flash: 'comic.preset.flash',
@@ -27,10 +28,10 @@ function PresetThumb({ preset }: { preset: TextPreset }) {
   return <canvas ref={canvas} className="comic-preset-thumb" width={84} height={56} aria-hidden />;
 }
 
-function PresetMenu({ label, tip, presets, onSelect }: { label: string; tip: string; presets: readonly TextPreset[]; onSelect: (preset: TextPreset) => void }) {
+function PresetMenu({ label, tip, presets, onSelect, guideId }: { label: string; tip: string; presets: readonly TextPreset[]; onSelect: (preset: TextPreset) => void; guideId?: GuideAnchorId }) {
   const t = useT();
   return <Dropdown>
-    <Tip tip={tip}><Button size="sm" variant="ghost" aria-label={tip}><Plus size={14} /><span className="comic-btn-label">{label}</span></Button></Tip>
+    <Tip tip={tip}><Button {...(guideId ? guideAnchor(guideId) : {})} size="sm" variant="ghost" aria-label={tip}><Plus size={14} /><span className="comic-btn-label">{label}</span></Button></Tip>
     <Dropdown.Popover placement="bottom start" className="comic-preset-popover">
       <Dropdown.Menu aria-label={label} onAction={key => { if (presets.includes(key as TextPreset)) onSelect(key as TextPreset); }}>
         {presets.map(preset => <Dropdown.Item key={preset} id={preset} textValue={t(PRESET_KEY[preset])} className="comic-preset-item">
@@ -53,16 +54,16 @@ export function ComicToolbar({
   const t = useT();
   const percent = `${Math.round(scale * 100)}%`;
   return <div className="comic-toolbar" role="toolbar" aria-label={t('more.nav.comic')}>
-    <Tip tip={t('comic.template')}><Button size="sm" variant="ghost" aria-label={t('comic.template')} onPress={onTemplate}><LayoutTemplate size={16} /><span className="comic-btn-label">{t('comic.template')}</span></Button></Tip>
-    {onLayoutEditingChange && <Tip tip={t('comic.layout.modeTip')}><ToggleButton size="sm" className="comic-layout-toggle" isSelected={layoutEditing} onChange={onLayoutEditingChange} aria-label={t('comic.layout.mode')}>
+    <Tip tip={t('comic.template')}><Button {...guideAnchor('comic-template')} size="sm" variant="ghost" aria-label={t('comic.template')} onPress={onTemplate}><LayoutTemplate size={16} /><span className="comic-btn-label">{t('comic.template')}</span></Button></Tip>
+    {onLayoutEditingChange && <Tip tip={t('comic.layout.modeTip')}><ToggleButton {...guideAnchor('comic-layout-mode')} size="sm" className="comic-layout-toggle" isSelected={layoutEditing} onChange={onLayoutEditingChange} aria-label={t('comic.layout.mode')}>
       <SlidersHorizontal size={16} /><span className="comic-btn-label">{t('comic.layout.mode')}</span>
     </ToggleButton></Tip>}
     <span className="toolbar-sep" aria-hidden />
     <IconButton icon={<Undo2 size={16} />} label={t('comic.undo')} tip={t('comic.undoTip')} isDisabled={!canUndo} onPress={onUndo} />
     <IconButton icon={<Redo2 size={16} />} label={t('comic.redo')} tip={t('comic.redoTip')} isDisabled={!canRedo} onPress={onRedo} />
     <span className="toolbar-sep" aria-hidden />
-    <PresetMenu label={t('comic.addBubble')} tip={t('comic.addBubble')} presets={BUBBLE_PRESETS} onSelect={onInsert} />
-    <PresetMenu label={t('comic.addSfx')} tip={t('comic.addSfx')} presets={SFX_PRESETS} onSelect={onInsert} />
+    <PresetMenu label={t('comic.addBubble')} tip={t('comic.addBubble')} presets={BUBBLE_PRESETS} onSelect={onInsert} guideId="comic-bubble" />
+    <PresetMenu label={t('comic.addSfx')} tip={t('comic.addSfx')} presets={SFX_PRESETS} onSelect={onInsert} guideId="comic-sfx" />
     <span className="toolbar-sep" aria-hidden />
     <IconButton icon={<Scaling size={16} />} label={t('comic.fit')} tip={t('comic.fitTip')} onPress={onFit} />
     <IconButton icon={<Minus size={16} />} label={t('comic.zoomOut')} onPress={onZoomOut} />
@@ -71,7 +72,7 @@ export function ComicToolbar({
     <span className="comic-toolbar-spacer" />
     <span className="comic-save-status" role={saveError ? 'alert' : 'status'}>{saveError ? t('comic.saveError') : saved ? t('comic.saved') : t('comic.saving')}</span>
     {projectMenu}
-    <Tip tip={t('comic.new')}><Button size="sm" variant="ghost" aria-label={t('comic.new')} onPress={onNew}><FilePlus size={16} /><span className="comic-btn-label">{t('comic.new')}</span></Button></Tip>
-    <Tip tip={t('comic.export')}><Button size="sm" variant="primary" aria-label={t('comic.export')} onPress={onExport}><Download size={16} /><span className="comic-btn-label">{t('comic.export')}</span></Button></Tip>
+    <Tip tip={t('comic.new')}><Button {...guideAnchor('comic-new')} size="sm" variant="ghost" aria-label={t('comic.new')} onPress={onNew}><FilePlus size={16} /><span className="comic-btn-label">{t('comic.new')}</span></Button></Tip>
+    <Tip tip={t('comic.export')}><Button {...guideAnchor('comic-export')} size="sm" variant="primary" aria-label={t('comic.export')} onPress={onExport}><Download size={16} /><span className="comic-btn-label">{t('comic.export')}</span></Button></Tip>
   </div>;
 }

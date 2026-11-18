@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { PhotoItem } from '../types/editor';
 import { useT } from '../i18n';
+import { guideAnchor } from '../guide/anchors';
 
 interface HistogramProps {
   data: {
@@ -88,7 +89,7 @@ export const Histogram: React.FC<HistogramProps> = ({
   }, [data]);
 
   return (
-    <div className="histogram-panel">
+    <div className="histogram-panel" {...guideAnchor('dock-histogram')}>
       <div className="histogram-canvas-box">
         <canvas ref={canvasRef} width={280} height={106} className="histogram-canvas" />
         {/* Shadow Clipping Warning Button (Top-Left) */}
@@ -107,6 +108,7 @@ export const Histogram: React.FC<HistogramProps> = ({
         {/* Highlight Clipping Warning Button (Top-Right) */}
         <button
           type="button"
+          {...guideAnchor('dock-clipping')}
           className={`clip-indicator clip-right ${showClipping ? 'is-active' : ''} ${
             data.highlightClipped ? 'has-clip' : ''
           }`}

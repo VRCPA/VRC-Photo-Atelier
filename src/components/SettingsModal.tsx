@@ -22,6 +22,7 @@ import { SIDECAR_EXT } from '../workspace/workspace';
 import { ExportSettingsForm } from './ExportSettingsForm';
 import { IconButton, Segmented, SelectField, SettingRow, Toggle } from './ui';
 import { DictKey, LOCALES, useT } from '../i18n';
+import type { SettingsTabKey } from '../guide/types';
 
 interface SettingsModalProps {
   open: boolean;
@@ -34,10 +35,8 @@ interface SettingsModalProps {
   /** 删除标签：App 同时清理照片上的标记 */
   onDeleteTag: (id: string) => void;
   /** 打开时直接显示的分页 */
-  initialTab?: TabKey;
+  initialTab?: SettingsTabKey;
 }
-
-type TabKey = 'general' | 'saving' | 'storage' | 'export' | 'extra' | 'mcp' | 'shortcuts';
 
 const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = [
   {
@@ -49,6 +48,7 @@ const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = 
       [['Ctrl', 'Shift', 'E'], 'keys.export'],
       [['Ctrl', 'Shift', 'X'], 'keys.exportX'],
       [['Ctrl', ','], 'keys.settings'],
+      [['F1'], 'keys.manual'],
       [['Ctrl', 'Z'], 'keys.undo'],
       [['Ctrl', 'Y'], 'keys.redo'],
       [['Ctrl', 'Shift', 'C'], 'keys.copy'],
@@ -109,7 +109,7 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, vrcImportState = null, onBrowseDir, onResetDone, onDeleteTag, initialTab }) => {
   const t = useT();
   const s = useSettings();
-  const [tab, setTab] = useState<TabKey>('general');
+  const [tab, setTab] = useState<SettingsTabKey>('general');
   useEffect(() => {
     if (open && initialTab) setTab(initialTab);
   }, [open, initialTab]);
@@ -139,7 +139,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
             <Tabs
               orientation="vertical"
               selectedKey={tab}
-              onSelectionChange={(k) => setTab(String(k) as TabKey)}
+              onSelectionChange={(k) => setTab(String(k) as SettingsTabKey)}
               className="settings-tabs"
             >
               <Tabs.ListContainer className="settings-tab-list">

@@ -6,6 +6,7 @@ import { presetDesc, presetName } from '../constants/defaults';
 import { ProSlider } from './ProSlider';
 import { IconButton, PanelSection } from './ui';
 import { DictKey, useT } from '../i18n';
+import { guideAnchor } from '../guide/anchors';
 
 interface LeftSidebarProps {
   openSections?: Record<string, boolean>;
@@ -113,7 +114,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   }, [activeCategory, presets]);
 
   return (
-    <aside ref={asideRef} className="side-panel left-panel" aria-label={t('left.presets')}>
+    <aside ref={asideRef} className="side-panel left-panel" aria-label={t('left.presets')} {...guideAnchor('left-panel')}>
       <input
         ref={lutInputRef}
         type="file"
@@ -127,6 +128,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         }}
       />
       <PanelSection
+        guideId="left-presets"
         title={t('left.presets')}
         icon={<Sparkles size={14} className="accent-icon" />}
         open={open.presets}
@@ -134,12 +136,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         className="left-sec-presets"
         bodyClassName="left-sec-body"
         action={
-          <IconButton
-            icon={<Plus size={14} />}
-            label={t('left.savePresetTip')}
-            isActive={showPresetInput}
-            onPress={() => setShowPresetInput((v) => !v)}
-          />
+          <span style={{ display: 'contents' }} {...guideAnchor('left-preset-new')}>
+            <IconButton
+              icon={<Plus size={14} />}
+              label={t('left.savePresetTip')}
+              isActive={showPresetInput}
+              onPress={() => setShowPresetInput((v) => !v)}
+            />
+          </span>
         }
       >
         {showPresetInput && (
@@ -164,18 +168,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </form>
         )}
 
-        <ProSlider
-          label={t('left.intensity')}
-          value={presetIntensity}
-          min={0}
-          max={150}
-          defaultValue={100}
-          unit="%"
-          onChange={onChangePresetIntensity}
-        />
+        <div style={{ display: 'contents' }} {...guideAnchor('left-preset-intensity')}>
+          <ProSlider
+            label={t('left.intensity')}
+            value={presetIntensity}
+            min={0}
+            max={150}
+            defaultValue={100}
+            unit="%"
+            onChange={onChangePresetIntensity}
+          />
+        </div>
         {missingLut && <p className="form-hint is-wrap" role="status">{t('lut.missing', { name: missingLut.name })}</p>}
 
-        <div className="category-chips" role="tablist" aria-label={t('left.presets')}>
+        <div className="category-chips" role="tablist" aria-label={t('left.presets')} {...guideAnchor('left-preset-cats')}>
           {CATEGORIES.map((cat) => (
             <button
               key={cat.key}
@@ -244,6 +250,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </PanelSection>
 
       <PanelSection
+        guideId="left-snapshots"
         title={t('left.snapshots')}
         icon={<BookmarkPlus size={14} />}
         badge={snapshots.length > 0 && <span className="count-pill">{snapshots.length}</span>}
@@ -275,6 +282,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </PanelSection>
 
       <PanelSection
+        guideId="left-history"
         title={t('left.history')}
         icon={<History size={14} />}
         badge={<span className="count-pill">{history.length}</span>}

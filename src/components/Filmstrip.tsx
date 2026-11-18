@@ -6,6 +6,7 @@ import { ColorLabel, PhotoItem, TagDef } from '../types/editor';
 import { isPhotoDirty } from '../workspace/workspace';
 import { Tip } from './ui';
 import { DictKey, useT } from '../i18n';
+import { guideAnchor } from '../guide/anchors';
 
 interface FilmstripProps {
   photos: PhotoItem[];
@@ -105,9 +106,9 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   }, [tagMenuOpen]);
 
   return (
-    <footer className="filmstrip">
+    <footer className="filmstrip" {...guideAnchor('strip')}>
       <div className="filmstrip-toolbar">
-        <div className="filmstrip-tools">
+        <div className="filmstrip-tools" {...guideAnchor('strip-copy-paste')}>
           <Tip tip={t('strip.importTip')} placement="top">
             <Button size="sm" variant="secondary" onPress={onImportClick}>
               <FolderPlus size={14} />
@@ -129,7 +130,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
           </Tip>
         </div>
 
-        <div className="filmstrip-filters" role="group" aria-label={t('strip.filter')}>
+        <div className="filmstrip-filters" role="group" aria-label={t('strip.filter')} {...guideAnchor('strip-filters')}>
           <span className="filter-label">{t('strip.filter')}</span>
           <div className="filter-pills">
             <button
@@ -249,7 +250,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
         </div>
       </div>
 
-      <div className="filmstrip-scroll" ref={stripRef}>
+      <div className="filmstrip-scroll" ref={stripRef} {...guideAnchor('strip-photos')}>
         <div style={{ position: 'relative', flexShrink: 0, width: Math.max(0, filteredPhotos.length * 122 - 10), height: 110 }}>
         {filteredPhotos.slice(start, end).map((photo, offset) => {
           const idx = start + offset;

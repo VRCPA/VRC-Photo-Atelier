@@ -15,6 +15,7 @@ import {
 } from '@heroui/react';
 import type { Key } from '@heroui/react';
 import { ChevronRight, RotateCcw } from 'lucide-react';
+import type { GuideAnchorId } from '../guide/anchors';
 
 type Placement = 'top' | 'bottom' | 'left' | 'right';
 
@@ -98,6 +99,7 @@ export function Segmented<T extends string>({
   size = 'sm',
   fullWidth = true,
   className = '',
+  guideId,
 }: {
   value: T | null;
   onChange: (v: T) => void;
@@ -106,9 +108,11 @@ export function Segmented<T extends string>({
   size?: 'sm' | 'md';
   fullWidth?: boolean;
   className?: string;
+  guideId?: GuideAnchorId;
 }) {
   return (
     <ToggleButtonGroup
+      data-guide={guideId}
       aria-label={ariaLabel}
       selectionMode="single"
       disallowEmptySelection={value !== null}
@@ -153,8 +157,9 @@ export const PanelSection: React.FC<{
   children?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
-}> = ({ title, icon, badge, open = true, onToggle, onReset, resetLabel, action, children, className = '', bodyClassName = '' }) => (
-  <section className={`panel-section ${open ? 'is-open' : ''} ${className}`.trim()}>
+  guideId?: GuideAnchorId;
+}> = ({ title, icon, badge, open = true, onToggle, onReset, resetLabel, action, children, className = '', bodyClassName = '', guideId }) => (
+  <section className={`panel-section ${open ? 'is-open' : ''} ${className}`.trim()} data-guide={guideId}>
     <header className="panel-section-header">
       {onToggle ? (
         <button type="button" className="panel-section-toggle" aria-expanded={open} onClick={onToggle}>

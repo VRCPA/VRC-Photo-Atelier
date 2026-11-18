@@ -31,6 +31,7 @@ import { getLocale, LOCALE_TAG, useT } from '../i18n';
 import { Segmented, Tip } from './ui';
 import { LibraryLoadStatus, useThrottledText } from './LibraryLoadStatus';
 import type { GalleryVisible, MetaProgress, WorkspaceLoadState } from '../workspace/bridge';
+import { guideAnchor } from '../guide/anchors';
 
 let visibleGeneration = 0;
 
@@ -187,8 +188,8 @@ function pickCoverPhotos(items: PhotoItem[], collator: Intl.Collator, times?: Re
   };
 }
 
-const PhotoCard = React.memo(function PhotoCard({ photo: p, selected, tags, onSelectPhoto, onOpenPhoto, onContextMenuPhoto }: {
-  photo: PhotoItem; selected: boolean; tags: TagDef[];
+const PhotoCard = React.memo(function PhotoCard({ photo: p, selected, isFirst, tags, onSelectPhoto, onOpenPhoto, onContextMenuPhoto }: {
+  photo: PhotoItem; selected: boolean; isFirst: boolean; tags: TagDef[];
   onSelectPhoto: (id: string) => void; onOpenPhoto: (id: string) => void;
   onContextMenuPhoto: (id: string, x: number, y: number) => void;
 }) {
@@ -196,6 +197,7 @@ const PhotoCard = React.memo(function PhotoCard({ photo: p, selected, tags, onSe
   return (
     <div
       key={p.id}
+      {...(isFirst ? guideAnchor('lib-first-card') : {})}
       className={`library-grid-card ${selected ? 'is-selected' : ''}`}
       onClick={() => onSelectPhoto(p.id)}
       onContextMenu={(e) => {
@@ -696,9 +698,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const selectPhoto = useCallback((id: string) => photoActions.current.onSelectPhoto(id), []);
   const openPhoto = useCallback((id: string) => photoActions.current.onOpenPhoto(id), []);
   const contextPhoto = useCallback((id: string, x: number, y: number) => photoActions.current.onContextMenuPhoto(id, x, y), []);
+  const firstPhotoId = displayedPhotos[0]?.id ?? null;
   const renderPhotoCard = useCallback((p: PhotoItem) => <PhotoCard key={p.id} photo={p} selected={p.id === currentPhotoId}
-    tags={tags} onSelectPhoto={selectPhoto} onOpenPhoto={openPhoto} onContextMenuPhoto={contextPhoto} />,
-    [currentPhotoId, tags, selectPhoto, openPhoto, contextPhoto]);
+    isFirst={p.id === firstPhotoId} tags={tags} onSelectPhoto={selectPhoto} onOpenPhoto={openPhoto} onContextMenuPhoto={contextPhoto} />,
+    [currentPhotoId, firstPhotoId, tags, selectPhoto, openPhoto, contextPhoto]);
 
   const renderFolderIcon = (folder: FolderCardData) => {
     if (folder.isUngrouped) return <Folder size={13} />;
@@ -708,7 +711,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   return (
-    <div ref={containerRef} className="library-grid-view">
+    <div ref={containerRef} className="library-grid-view" {...guideAnchor('lib-grid')}>
       <div className="library-header">
         <div className="library-heading">
           <h2>
@@ -729,6 +732,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <div className="library-actions">
           {libraryMode === 'vrchat' && (
             <Segmented<VrcGroupBy>
+              guideId="lib-group-by"
               value={vrcGroupBy}
               onChange={setVrcGroupBy}
               ariaLabel={t('lib.groupBy')}
@@ -745,6 +749,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {libraryMode === 'standard' && (
             <Dropdown>
               <Button
+                {...guideAnchor('lib-filter')}
                 size="sm"
                 variant={activeFilterCount > 0 ? 'primary' : 'secondary'}
                 className="lib-filter-trigger"
@@ -864,7 +869,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {rps && workspace && (
             <>
               <Tip tip={t('lib.refreshTip')}>
-                <Button size="sm" variant="secondary" onPress={onRefresh} isDisabled={loading}>
+                <Button {...guideAnchor('lib-refresh')} size="sm" variant="secondary" onPress={onRefresh} isDisabled={loading}>
                   <RefreshCw size={14} /> {t('lib.refresh')}
                 </Button>
               </Tip>
@@ -942,7 +947,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {/* VRChat mode breadcrumb & in-folder sort toolbar */}
       {libraryMode === 'vrchat' && photos.length > 0 && (
         <div className="library-vrc-toolbar">
-          <div className="library-breadcrumbs-wrap">
+          <div className="library-breadcrumbs-wrap" {...guideAnchor('lib-breadcrumbs')}>
             {folderPath.length > 0 && (
               <Button
                 size="sm"
@@ -968,7 +973,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </Breadcrumbs>
           </div>
 
-          <div className="library-sort-controls">
+          <div className="library-sort-controls" {...guideAnchor('lib-sort')}>
             {isInsideFolder ? (
               <>
                 <span className="library-folder-photo-count">{t('lib.count', { count: activeFolderPhotos.length })}</span>

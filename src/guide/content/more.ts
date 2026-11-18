@@ -1,0 +1,470 @@
+import { Columns2, FolderArchive, IdCard, LayoutGrid, MessageSquare } from 'lucide-react';
+import type { GuideCategory } from '../types';
+
+const comicGalleryFallback = { target: 'comic-template-start', hintKey: 'guide.comicChooseTemplate' } as const;
+
+export const guideMore: GuideCategory = {
+  id: 'more',
+  icon: LayoutGrid,
+  title: { zh: '更多功能', ja: 'その他の機能', en: 'More' },
+  topics: [
+    {
+      // 依据：MoreFeaturesView.tsx、ComicToolbar.tsx、ComicEditor.tsx、ComicInspector.tsx
+      id: 'more-comic-layout',
+      icon: Columns2,
+      steps: [
+        { id: 'nav', target: 'more-tab-comic', prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'template', target: 'comic-template', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'stage', target: 'comic-stage', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'layout', target: 'comic-layout-mode', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'inspector', target: 'comic-inspector', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+      ],
+      text: {
+        zh: {
+          title: '漫画：模板与分格',
+          summary: '选择漫画分格模板，在画布上自由添加、合并分格并调整分隔线位置与倾斜角度。',
+          howTo: [
+            '进入「更多功能 → 漫画分格」。',
+            '从模板库选一种分格版式。进入编辑器后，点「模板」可重新打开模板库。',
+            '在画布点击选中分格，在右侧检查器向上下左右「添加分格」或「与相邻格合并」。',
+            '开启「调整布局」后可拖动分隔线改变大小、拖动端点调整倾斜。',
+          ],
+          steps: {
+            nav: {
+              title: '漫画分格入口',
+              body: '在「更多功能」左侧导航切到「漫画分格」，无需预先有图库照片即可开始排版。',
+            },
+            template: {
+              title: '选择模板',
+              body: '进入编辑器后，点「模板」可重新打开模板库，切换分格版式。',
+            },
+            stage: {
+              title: '漫画画布',
+              body: '点击画布上的任意分格即可选中；在「调整布局」模式下可直接拖动分隔线。',
+            },
+            layout: {
+              title: '调整布局模式',
+              body: '开启「调整布局」后，可拖动分隔线调整分格大小，拖动端点调整斜切角度。',
+            },
+            inspector: {
+              title: '分格与页面检查器',
+              body: '选中分格时可向四周「添加分格」或「与相邻格合并」，下方可调页面边距、间距与边框。',
+            },
+          },
+        },
+        ja: {
+          title: 'マンガ：テンプレートとコマ割り',
+          summary: 'テンプレートからコマ割りを選び、コマの追加・結合や区切り線の位置・傾きを自在に調整できます。',
+          howTo: [
+            '「その他の機能 → マンガコマ割り」を開きます。',
+            '一覧からコマ割りを選びます。編集画面の「テンプレート」で一覧を開けます。',
+            'キャンバスでコマを選択し、右側のインスペクターで「コマを追加」や「隣のコマと結合」を行います。',
+            '「レイアウト調整」をオンにすると、区切り線をドラッグして大きさや傾きを変えられます。',
+          ],
+          steps: {
+            nav: {
+              title: 'マンガ機能を開く',
+              body: '「その他の機能」左側から「マンガコマ割り」に切り替えます。写真がなくてもレイアウトを始められます。',
+            },
+            template: {
+              title: 'テンプレート選択',
+              body: '編集画面の「テンプレート」から一覧を開き、コマ割りを変更できます。',
+            },
+            stage: {
+              title: 'マンガキャンバス',
+              body: 'キャンバス上のコマをクリックして選択します。レイアウト調整時は区切り線を直接ドラッグできます。',
+            },
+            layout: {
+              title: 'レイアウト調整モード',
+              body: '「レイアウト調整」をオンにすると、区切り線の移動や端点ドラッグでの傾き調整が行えます。',
+            },
+            inspector: {
+              title: 'コマとページの設定',
+              body: '選択中のコマへの「コマを追加」「隣のコマと結合」や、ページ全体の余白・間隔・枠線を調整します。',
+            },
+          },
+        },
+        en: {
+          title: 'Comics: templates & panels',
+          summary: 'Pick a comic template, add or merge panels, and drag dividers to adjust sizes and angles.',
+          howTo: [
+            'Open "More → Comic Panels".',
+            'Pick a layout from the gallery. In the editor, click "Templates" to reopen the gallery.',
+            'Click a panel on the canvas, then use the inspector to "Add a panel" or "Merge with neighbor".',
+            'Toggle "Adjust layout" to drag dividers and tilt their endpoints.',
+          ],
+          steps: {
+            nav: {
+              title: 'Comic Panels tab',
+              body: 'Select "Comic Panels" on the left of More. You can start laying out pages even with an empty library.',
+            },
+            template: {
+              title: 'Choose a template',
+              body: 'In the editor, click "Templates" to reopen the gallery and change the panel layout.',
+            },
+            stage: {
+              title: 'Comic canvas',
+              body: 'Click any panel on the canvas to select it, or drag dividers directly when layout mode is on.',
+            },
+            layout: {
+              title: 'Adjust layout toggle',
+              body: 'Turn on "Adjust layout" to drag dividers to resize panels or drag endpoints to tilt them.',
+            },
+            inspector: {
+              title: 'Panel & page inspector',
+              body: 'Add panels in four directions, merge with neighbors, and set page margins, gutters, and borders.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：ComicCanvas.tsx、ComicInspector.tsx、ComicToolbar.tsx、b02c78a
+      id: 'more-comic-content',
+      icon: MessageSquare,
+      steps: [
+        { id: 'photo', target: 'comic-stage', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'edit', target: 'comic-inspector', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'bubble', target: 'comic-bubble', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'sfx', target: 'comic-sfx', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'text', target: 'comic-stage', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+      ],
+      text: {
+        zh: {
+          title: '漫画：照片与文字',
+          summary: '向分格放入图库或本地照片并一键跳转修图，再添加对白气泡与拟声字。',
+          howTo: [
+            '双击空分格或拖入图片，可从图库或本地文件放入照片并拖动缩放构图。',
+            '选中带图库照片的分格时，可在检查器点「修改图片」跳去修图并同步更新分格画面。',
+            '点击顶栏「对白」或「拟声字」插入文字图层。',
+            '双击画布上的文字直接输入编辑，在检查器调整气泡形状、字体与描边。',
+          ],
+          steps: {
+            photo: {
+              title: '放入与调整照片',
+              body: '双击空分格（或拖放照片）可从图库或本地选图；放入后直接在格内拖动、缩放构图。',
+            },
+            edit: {
+              title: '修改分格照片',
+              body: '选中放入图库照片的分格后，点检查器「修改图片」可跳到「修改照片」调色，改完会自动反映到分格。',
+            },
+            bubble: {
+              title: '插入对白',
+              body: '点击「对白」选择气泡样式插入画布，支持椭圆、喊叫、思考、方框等多种外观。',
+            },
+            sfx: {
+              title: '插入拟声字',
+              body: '点击「拟声字」快速插入带倾斜、描边和阴影效果的漫画音效字。',
+            },
+            text: {
+              title: '编辑画布文字',
+              body: '双击画布上的对白或拟声字即可直接输入修改（`Ctrl+Enter` 完成），也可在右侧检查器细调样式。',
+            },
+          },
+        },
+        ja: {
+          title: 'マンガ：写真と文字',
+          summary: 'コマにライブラリやローカルの写真を入れてそのまま現像し、セリフや効果音を追加できます。',
+          howTo: [
+            '空のコマをダブルクリック（またはドロップ）して、ライブラリや端末から画像を入れます。',
+            'ライブラリの写真が入ったコマでは、右の「画像を編集」から現像へ飛び、結果を反映できます。',
+            '上部の「セリフ」や「効果音」からテキスト要素を追加します。',
+            'キャンバス上の文字をダブルクリックして直接入力し、インスペクターで書式を整えます。',
+          ],
+          steps: {
+            photo: {
+              title: '写真の配置と調整',
+              body: '空のコマをダブルクリックしてライブラリまたはローカル画像を入れ、ドラッグやズームで位置を合わせます。',
+            },
+            edit: {
+              title: 'コマの写真を現像',
+              body: 'ライブラリの写真を入れたコマでは、インスペクターの「画像を編集」から現像画面へ移動できます。',
+            },
+            bubble: {
+              title: 'セリフの追加',
+              body: '「セリフ」メニューから吹き出しのスタイルを選んでページに追加します。',
+            },
+            sfx: {
+              title: '効果音の追加',
+              body: '「効果音」メニューから傾きや縁取り付きの描き文字を追加できます。',
+            },
+            text: {
+              title: '文字の直接編集',
+              body: 'キャンバス上のセリフや効果音をダブルクリックして入力でき（`Ctrl+Enter` で確定）、右で細部を整えます。',
+            },
+          },
+        },
+        en: {
+          title: 'Comics: photos & text',
+          summary: 'Fill panels from your Library or local files, jump to Develop to edit them, and add dialogue or sound effects.',
+          howTo: [
+            'Double-click an empty panel (or drop an image) to pick a Library photo or local file and drag/zoom to frame.',
+            'For Library photos, click "Edit photo" in the inspector to adjust them in Develop and sync back.',
+            'Click "Dialogue" or "Sound effect" in the toolbar to insert text layers.',
+            'Double-click text on the canvas to edit inline, or style bubbles and fonts in the inspector.',
+          ],
+          steps: {
+            photo: {
+              title: 'Place & frame photos',
+              body: 'Double-click an empty panel or drop a file to insert a Library or local image, then drag and zoom inside.',
+            },
+            edit: {
+              title: 'Edit panel photo',
+              body: 'With a Library photo selected, click "Edit photo" in the inspector to jump to Develop and keep edits synced.',
+            },
+            bubble: {
+              title: 'Dialogue bubbles',
+              body: 'Click "Dialogue" to insert oval, shout, thought, box, wavy, or flash speech bubbles.',
+            },
+            sfx: {
+              title: 'Sound effects',
+              body: 'Click "Sound effect" to add stylized SFX text with skew, jitter, outlines, and shadows.',
+            },
+            text: {
+              title: 'Edit text inline',
+              body: 'Double-click any dialogue or SFX on the canvas to edit text (`Ctrl+Enter` commits), and style it on the right.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：ComicEditor.tsx、ComicToolbar.tsx、ComicProjectMenu.tsx、src/comic/storage.ts
+      id: 'more-comic-project',
+      icon: FolderArchive,
+      steps: [
+        { id: 'history', target: 'comic-history-tab', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'project', target: 'comic-project-menu', prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'new', target: 'comic-new', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+        { id: 'export', target: 'comic-export', fallback: comicGalleryFallback, prepare: [{ type: 'more', feature: 'comic' }] },
+      ],
+      text: {
+        zh: {
+          title: '漫画：项目与导出',
+          summary: '管理漫画独立历史记录、导入导出 .rpscomic 项目文件，并将成品导出为图片。',
+          howTo: [
+            '在右侧切换到「历史记录」标签查看并恢复漫画的任意历史版本。',
+            '点击「项目」打开本机项目列表，或导入、导出 `.rpscomic` 项目文件。',
+            '点击「新建」开启空白单格页面（原漫画仍保留在本机）。',
+            '点击「导出图片」选择格式与输出尺寸导出成品。',
+          ],
+          tips: [
+            '漫画会自动保存在本机浏览器数据库中；导出项目时可选择随项目打包图片或仅保存文件名。',
+          ],
+          steps: {
+            history: {
+              title: '漫画历史记录',
+              body: '漫画拥有独立的历史记录，可随时点击恢复之前的任意排版或文字版本。',
+            },
+            project: {
+              title: '项目菜单',
+              body: '可切换本机已保存的漫画项目，或导入、导出 `.rpscomic`（可选择打包图片或仅存文件名）。',
+            },
+            new: {
+              title: '新建漫画',
+              body: '点击「新建」从单个满版分格重新开始，当前漫画会保留在本机项目列表中。',
+            },
+            export: {
+              title: '导出图片',
+              body: '点击「导出图片」设置输出格式、尺寸倍率与文件名，将漫画渲染导出。',
+            },
+          },
+        },
+        ja: {
+          title: 'マンガ：プロジェクトと書き出し',
+          summary: 'マンガ専用の履歴管理、.rpscomic ファイルの入出力、完成画像の書き出しを行います。',
+          howTo: [
+            '右側の「ヒストリー」タブから、マンガの過去のバージョンへ戻せます。',
+            '「プロジェクト」から保存データの切替や `.rpscomic` の入出力が可能。',
+            '「新規」で新しいページを始めます（現在のマンガも端末内に残ります）。',
+            '「画像を書き出す」で形式や出力サイズを選んで書き出します。',
+          ],
+          tips: [
+            'マンガは端末内のデータベースに自動保存されます。プロジェクト書き出し時は画像同梱かファイル名のみを選べます。',
+          ],
+          steps: {
+            history: {
+              title: 'マンガの履歴',
+              body: 'マンガ専用の履歴が記録され、以前のコマ割りや文字の状態へいつでも戻れます。',
+            },
+            project: {
+              title: 'プロジェクトメニュー',
+              body: '端末内プロジェクトの切替や `.rpscomic` の入出力（画像同梱／ファイル名のみ）が行えます。',
+            },
+            new: {
+              title: '新規マンガ',
+              body: '「新規」を押すと全面 1 コマから新しく始められます。元のプロジェクトも端末に残ります。',
+            },
+            export: {
+              title: '画像を書き出す',
+              body: '「画像を書き出す」から形式と出力サイズを指定して完成画像を保存します。',
+            },
+          },
+        },
+        en: {
+          title: 'Comics: projects & export',
+          summary: 'Browse comic history, import or export .rpscomic archives, start new pages, and export finished images.',
+          howTo: [
+            'Switch to the "History" tab on the right to restore any earlier comic revision.',
+            'Click "Projects" to open local projects or import/export `.rpscomic` archives.',
+            'Click "New" to start a fresh single-panel page (your current comic stays saved locally).',
+            'Click "Export image" to choose format and output size.',
+          ],
+          tips: [
+            'Comics auto-save locally in IndexedDB; project export lets you package images or save filenames only.',
+          ],
+          steps: {
+            history: {
+              title: 'Comic history tab',
+              body: 'Comics keep an independent version history so you can jump back to any earlier state.',
+            },
+            project: {
+              title: 'Projects menu',
+              body: 'Switch local comic projects or import/export `.rpscomic` files (with images packaged or filenames only).',
+            },
+            new: {
+              title: 'New comic',
+              body: 'Start a fresh page from a full-page panel while keeping your previous comic saved locally.',
+            },
+            export: {
+              title: 'Export image',
+              body: 'Click "Export image" to set output format, size scale, and file name.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：PersonalCardPanel.tsx、src/cards/personalCard.ts、card.*
+      id: 'more-card',
+      icon: IdCard,
+      steps: [
+        { id: 'nav', target: 'more-tab-card', prepare: [{ type: 'more', feature: 'card' }] },
+        { id: 'template', target: 'card-template', prepare: [{ type: 'more', feature: 'card' }] },
+        { id: 'images', target: 'card-images', prepare: [{ type: 'more', feature: 'card' }] },
+        { id: 'fields', target: 'card-fields', prepare: [{ type: 'more', feature: 'card' }] },
+        { id: 'preview', target: 'card-preview', prepare: [{ type: 'more', feature: 'card' }] },
+        { id: 'export', target: 'card-export', prepare: [{ type: 'more', feature: 'card' }] },
+      ],
+      text: {
+        zh: {
+          title: '个人卡片',
+          summary: '使用你的照片和个人介绍制作并导出 PNG 个人主页卡片，草稿会自动保存在本机。',
+          howTo: [
+            '在「更多功能」切到「个人卡片」。',
+            '选择模板风格与主题色。',
+            '为 Banner（3:1）和头像选择图库照片或本地图片并拖动裁切构图。',
+            '填写名称、简介与标签文字，确认右侧预览后点击「导出 PNG」。',
+          ],
+          tips: [
+            '导出的 PNG 固定宽 1500 像素，高度随文字内容自适应；草稿会自动保存在本机。',
+          ],
+          steps: {
+            nav: {
+              title: '个人卡片入口',
+              body: '在「更多功能」左侧切到「个人卡片」，即可排版个人主页展示图。',
+            },
+            template: {
+              title: '模板与主题色',
+              body: '切换 VRChat 或 X 卡片模板，并选取强调主题色。',
+            },
+            images: {
+              title: 'Banner 与头像',
+              body: '分别为 Banner（3:1）和头像从图库或本地选图，并在槽内拖动与缩放调整构图。',
+            },
+            fields: {
+              title: '填写文字信息',
+              body: '输入名称、账号、简介、详情、数据统计与备注等文字，支持留空不显示。',
+            },
+            preview: {
+              title: '实时预览',
+              body: '右侧实时显示最终卡片排版与圆角效果，随编辑即时刷新。',
+            },
+            export: {
+              title: '导出 PNG',
+              body: '点击「导出 PNG」保存宽 1500 像素的成品卡片图片，当前草稿会自动保存在本机。',
+            },
+          },
+        },
+        ja: {
+          title: 'プロフィールカード',
+          summary: '写真と自己紹介をまとめて 1500 px 幅の PNG カードを作成・書き出しできます。下書きは自動保存されます。',
+          howTo: [
+            '「その他の機能」から「プロフィールカード」を開きます。',
+            '「テンプレート」とアクセントカラーを選びます。',
+            'バナー（3:1）とアバターにライブラリまたはローカル画像を選び、位置と倍率を合わせます。',
+            '名前や紹介文を入力し、右のプレビューを確認して「PNGを書き出す」を押します。',
+          ],
+          tips: [
+            '書き出しは幅 1500 px の PNG（高さは文章量に応じて自動調整）で、下書きは端末に自動保存されます。',
+          ],
+          steps: {
+            nav: {
+              title: 'プロフィールカード',
+              body: '「その他の機能」左側の「プロフィールカード」からカード作成画面を開きます。',
+            },
+            template: {
+              title: 'テンプレートと色',
+              body: 'VRChat 風と X 風のテンプレート、およびアクセントカラーを切り替えられます。',
+            },
+            images: {
+              title: 'バナーとアバター',
+              body: 'バナー（3:1）とアバターにライブラリやローカルの画像を設定し、ドラッグと拡大で構図を調整します。',
+            },
+            fields: {
+              title: 'テキスト項目の入力',
+              body: '名前、ID、自己紹介、詳細、ステータスなどを入力します。空欄の項目は非表示になります。',
+            },
+            preview: {
+              title: 'リアルタイムプレビュー',
+              body: '編集中のカード全体のレイアウトを右側のプレビューで即座に確認できます。',
+            },
+            export: {
+              title: 'PNG を書き出す',
+              body: '「PNGを書き出す」で幅 1500 px の PNG を出力します。入力内容は端末に自動保存されます。',
+            },
+          },
+        },
+        en: {
+          title: 'Personal card',
+          summary: 'Build and export a 1500 px wide PNG profile card from your photos and bio; drafts auto-save locally.',
+          howTo: [
+            'Open "More → Personal card".',
+            'Pick a template style and accent color.',
+            'Choose Library photos or local images for the Banner (3:1) and Avatar, then drag and zoom to frame.',
+            'Fill in your name, bio, and detail fields, check the preview, and click "Export PNG".',
+          ],
+          tips: [
+            'Exports a 1500 px wide PNG whose height adapts to your text; drafts auto-save locally in IndexedDB.',
+          ],
+          steps: {
+            nav: {
+              title: 'Personal card tab',
+              body: 'Switch to "Personal card" on the left of More to design a shareable profile card.',
+            },
+            template: {
+              title: 'Template & accent color',
+              body: 'Switch between VRChat and X templates and choose an accent color.',
+            },
+            images: {
+              title: 'Banner & Avatar',
+              body: 'Pick Library or local images for the 3:1 Banner and 1:1 Avatar, then drag and zoom to frame.',
+            },
+            fields: {
+              title: 'Text fields',
+              body: 'Enter name, handle, bio, details, stats, and notes; empty sections are omitted.',
+            },
+            preview: {
+              title: 'Live preview',
+              body: 'Preview the finished rounded card layout in real time on the right.',
+            },
+            export: {
+              title: 'Export PNG',
+              body: 'Click "Export PNG" to save a 1500 px wide PNG; your draft auto-saves on this device.',
+            },
+          },
+        },
+      },
+    },
+  ],
+};

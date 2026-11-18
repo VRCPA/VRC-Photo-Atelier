@@ -8,6 +8,7 @@ import { loadImageElement } from '../../engine/imageLoader';
 import { rps } from '../../workspace/bridge';
 import { DEFAULT_CARD, cardCropRect, cropCardImage, loadPersonalCard, renderPersonalCard, savePersonalCard, type PersonalCard } from '../../cards/personalCard';
 import '../../styles/personal-card.css';
+import { guideAnchor } from '../../guide/anchors';
 
 /** Embedded personal-card editor. Leaving the panel ends an in-progress crop. */
 export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem[]; active?: boolean }) {
@@ -101,7 +102,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
       </div>
       <div className="personal-card-bar-actions">
         <span role="status">{saved ? t('card.saved') : t('card.saving')}</span>
-        <Button variant="primary" size="sm" isDisabled={!ready || busy || !!slot} onPress={exportCard}><Download size={16} />{busy ? t('card.exporting') : t('card.export')}</Button>
+        <Button {...guideAnchor('card-export')} variant="primary" size="sm" isDisabled={!ready || busy || !!slot} onPress={exportCard}><Download size={16} />{busy ? t('card.exporting') : t('card.export')}</Button>
       </div>
     </header>
     <div className="personal-card-body">
@@ -139,22 +140,24 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
           <img loading="lazy" src={photo.thumbUrl || photo.url} alt="" /><span>{photo.name}</span>
         </button>)}</div>
       </div> : <div className="personal-card-layout">
-        <div className="personal-card-preview"><canvas ref={preview} aria-label={t('card.preview')} /><span>{t('card.outputHint')}</span></div>
+        <div className="personal-card-preview" {...guideAnchor('card-preview')}><canvas ref={preview} aria-label={t('card.preview')} /><span>{t('card.outputHint')}</span></div>
         <aside className="personal-card-inspector" aria-label={t('card.title')}>
-          <Segmented value={card.template} onChange={v => change('template', v)} ariaLabel={t('card.template')} options={[{ id: 'vrc', label: 'VRChat' }, { id: 'x', label: 'X' }]} />
-          <div className="card-image-slots">{(['banner', 'avatar'] as const).map(key => <div key={key}>
+          <Segmented guideId="card-template" value={card.template} onChange={v => change('template', v)} ariaLabel={t('card.template')} options={[{ id: 'vrc', label: 'VRChat' }, { id: 'x', label: 'X' }]} />
+          <div className="card-image-slots" {...guideAnchor('card-images')}>{(['banner', 'avatar'] as const).map(key => <div key={key}>
             <button type="button" onClick={() => { setSlot(key); setSource(null); }} disabled={!ready}>
               {card[key] ? <img src={card[key]} alt="" /> : key === 'avatar' ? <UserRound size={25} /> : <ImagePlus size={25} />}
               <span>{t(key === 'banner' ? 'card.banner' : 'card.avatar')}</span>
             </button>
             {card[key] && <Button size="sm" variant="ghost" onPress={() => change(key, '')}>{t('card.remove')}</Button>}
           </div>)}</div>
-          <label className="card-field">{t('card.accent')}<input type="color" value={card.accent} onChange={e => change('accent', e.target.value)} disabled={!ready} /></label>
-          {fields.map(key => <label className="card-field" key={key}>{t(`card.field.${key}` as Parameters<typeof t>[0])}
-            {['bio', 'note', 'details', 'stats'].includes(key)
-              ? <textarea rows={key === 'bio' ? 4 : 2} maxLength={key === 'bio' ? 1500 : 300} value={card[key]} disabled={!ready} onChange={e => change(key, e.target.value)} />
-              : <input maxLength={120} value={card[key]} disabled={!ready} onChange={e => change(key, e.target.value)} />}
-          </label>)}
+          <div style={{ display: 'contents' }} {...guideAnchor('card-fields')}>
+            <label className="card-field">{t('card.accent')}<input type="color" value={card.accent} onChange={e => change('accent', e.target.value)} disabled={!ready} /></label>
+            {fields.map(key => <label className="card-field" key={key}>{t(`card.field.${key}` as Parameters<typeof t>[0])}
+              {['bio', 'note', 'details', 'stats'].includes(key)
+                ? <textarea rows={key === 'bio' ? 4 : 2} maxLength={key === 'bio' ? 1500 : 300} value={card[key]} disabled={!ready} onChange={e => change(key, e.target.value)} />
+                : <input maxLength={120} value={card[key]} disabled={!ready} onChange={e => change(key, e.target.value)} />}
+            </label>)}
+          </div>
         </aside>
       </div>}
     </div>

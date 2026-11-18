@@ -27,6 +27,7 @@ import { PanelPicker } from './PanelPicker';
 import { TemplateGallery } from './TemplateGallery';
 import { duplicateText, projectFromTemplate, projectHasImages, withPanelImage } from './editorModel';
 import { registerComicController, type ComicController } from '../../mcp/comicBridge';
+import { guideAnchor } from '../../guide/anchors';
 
 function selectionExists(project: ComicProject, selection: ComicSelection): boolean {
   if (!selection) return true;
@@ -393,23 +394,23 @@ export function ComicEditor({ photos, active = true, onEditPhoto }: { photos: Ph
         </>}
         {projectMenu}
       </div>
-      <TemplateGallery selectedId={suspended ? undefined : project?.templateId} onSelect={chooseTemplate} />
+      <TemplateGallery guideId="comic-template-start" selectedId={suspended ? undefined : project?.templateId} onSelect={chooseTemplate} />
     </> : <>
       <ComicToolbar canUndo={canUndo} canRedo={canRedo} scale={scale} saved={saved} saveError={saveError} onUndo={undo} onRedo={redo} onTemplate={() => setTemplateOpen(true)} onInsert={insertPreset}
         layoutEditing={layoutEditing} onLayoutEditingChange={changeLayoutMode}
         onFit={() => canvasRef.current?.fit()} onZoomOut={() => zoomBy(1 / 1.25)} onZoomIn={() => zoomBy(1.25)} onActual={() => canvasRef.current?.actualSize()}
         onNew={() => { setNewName(''); setNewOpen(true); }} onExport={() => { finishEditing(); setExportOpen(true); }} projectMenu={projectMenu} />
-      <div className="comic-stage" ref={stageRef}>
+      <div className="comic-stage" ref={stageRef} {...guideAnchor('comic-stage')}>
         <ComicCanvas ref={canvasRef} project={project} photos={photos} active={active && !suspended && !projectBusy} selection={selection} onSelectionChange={setSelection} onViewChange={view => setScale(view.scale)}
           layoutEditing={layoutEditing} selectedSplitPath={splitPath} onSplitSelect={setSplitPath}
           onAddPanel={addPanel} onEditPhoto={onEditPhoto} onImageSizesChange={receiveImageSizes}
           onChange={next => show(next, false)} onCommit={next => show(next, true)} />
-        <Tabs className="comic-dock" selectedKey={dock} onSelectionChange={key => {
+        <Tabs className="comic-dock" {...guideAnchor('comic-dock')} selectedKey={dock} onSelectionChange={key => {
           if (key === 'inspector' || key === 'history') { finishEditing(); setDock(key); }
         }}>
           <Tabs.ListContainer><Tabs.List aria-label={t('more.nav.comic')}>
             <Tabs.Tab id="inspector">{t('comic.inspector')}<Tabs.Indicator /></Tabs.Tab>
-            <Tabs.Tab id="history">{t('left.history')}<Tabs.Indicator /></Tabs.Tab>
+            <Tabs.Tab id="history" {...guideAnchor('comic-history-tab')}>{t('left.history')}<Tabs.Indicator /></Tabs.Tab>
           </Tabs.List></Tabs.ListContainer>
           <Tabs.Panel id="inspector" shouldForceMount className="comic-dock-panel">
             <ComicInspector project={project} selection={selection} layoutEditing={layoutEditing} splitPath={splitPath} onAddPanel={addPanel} onChange={next => show(next, false)} onCommit={commitCurrent} onPickImage={setPickFor} onSelect={setSelection} />

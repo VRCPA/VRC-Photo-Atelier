@@ -61,6 +61,7 @@ import { createDefaultHSL, createDefaultParams } from '../constants/defaults';
 import { Button, Checkbox, Chip } from '@heroui/react';
 import { IconButton, Segmented, SubTitle, Toggle } from './ui';
 import { DictKey, t as tr, useT } from '../i18n';
+import { guideAnchor } from '../guide/anchors';
 
 type NumericAdjKey = {
   [K in keyof LocalAdjustments]-?: NonNullable<LocalAdjustments[K]> extends number ? K : never;
@@ -379,7 +380,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       );
     }
     return (
-      <div className="mask-tool-menu">
+      <div className="mask-tool-menu" {...(menu.target === 'new' ? guideAnchor('mask-create') : {})}>
         <div className="mask-menu-title">
           <span>
             {menu.target === 'new' ? t('mask.createNew') : t('mask.addTo', { mode: modeLabel(menu.target), name: activeMask?.name ?? '' })}
@@ -478,7 +479,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   return (
     <div className="masking-panel">
       {!menu && (
-        <Button variant="primary" size="sm" fullWidth className="mask-new-btn" onPress={() => setMenu({ target: 'new' })}>
+        <Button {...guideAnchor('mask-create')} variant="primary" size="sm" fullWidth className="mask-new-btn" onPress={() => setMenu({ target: 'new' })}>
           <Plus size={14} /> {t('mask.createNew')}
         </Button>
       )}
@@ -491,7 +492,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
         </div>
       ) : (
         <>
-          <div className="mask-list">
+          <div className="mask-list" {...guideAnchor('mask-list')}>
             {masks.map((m) => {
               const isSel = m.id === activeMaskId;
               return (
@@ -570,7 +571,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                           </div>
                         </div>
                       ))}
-                      <div className="mask-comp-add-row">
+                      <div className="mask-comp-add-row" {...guideAnchor('mask-combine')}>
                         <Button size="sm" variant="secondary" className="grow" onPress={() => setMenu({ target: 'add' })}>
                           <Plus size={12} /> {t('mask.mode.add')}
                         </Button>
@@ -623,14 +624,14 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
             })}
           </div>
 
-          <div className="mask-overlay-bar">
+          <div className="mask-overlay-bar" {...guideAnchor('mask-overlay')}>
             <Toggle isSelected={showMaskOverlay} onChange={() => onToggleMaskOverlay()} label={t('mask.overlay')} />
           </div>
         </>
       )}
 
       {activeMask && (
-        <div className="active-mask-controls">
+        <div className="active-mask-controls" {...guideAnchor('mask-adjust')}>
           {activeComp?.type === 'brush' && (
             <div className="brush-settings-box">
               <div className="brush-mode-pills">

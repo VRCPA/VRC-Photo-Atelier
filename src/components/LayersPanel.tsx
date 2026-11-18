@@ -8,6 +8,7 @@ import { IconButton, SelectField, Segmented } from './ui';
 import { ProSlider } from './ProSlider';
 import { useT } from '../i18n';
 import { rps } from '../workspace/bridge';
+import { guideAnchor } from '../guide/anchors';
 
 function FrameThumbnail({ style }: { style: NonNullable<OverlayLayer['frameStyle']> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -89,7 +90,7 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
   };
   const fontOptions = [...new Set([selected?.fontFamily ?? 'sans-serif', ...fonts.filter(f => f.toLowerCase().includes(fontQuery.toLowerCase()))])].map(f => ({ id: f, label: f }));
   return <div className="layers-panel">
-    <div className="layer-add-grid">
+    <div className="layer-add-grid" {...guideAnchor('layers-add')}>
       <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => file.current?.click()}><ImagePlus size={15} />{t('layers.image')}</Button>
       {([['text', Type], ['bubble', MessageCircle], ['burst', Sparkles], ['surprise', Zap], ['anger', Sparkles], ['frame', Frame]] as const).map(([kind, Icon]) =>
         <Button key={kind} size="sm" variant="secondary" onPress={() => add(kind)}><Icon size={15} />{t(`layers.${kind}`)}</Button>)}
@@ -98,7 +99,7 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
     {error && <p className="layer-error" role="alert">{error}</p>}
     {!layers.length ? <div className="layer-empty"><ImagePlus size={26} /><p>{t('layers.empty')}</p><small>{t('layers.hint')}</small></div> : <>
       <p className="layer-caption">{t('layers.stack')}</p>
-      <div className="layer-list">
+      <div className="layer-list" {...guideAnchor('layers-list')}>
         {[...layers].reverse().map(l => <div key={l.id} className={`layer-row ${selectedId === l.id ? 'is-selected' : ''}`}>
           <IconButton icon={l.visible ? <Eye size={14} /> : <EyeOff size={14} />} label={t('layers.visibility')}
             onPress={() => apply(layers.map(x => x.id === l.id ? { ...x, visible: !x.visible } : x))} />
@@ -120,7 +121,7 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
       </div>
       <fieldset disabled={selected.locked} className="layer-fields">
         <label className="layer-field">{t('layers.name')}<Input aria-label={t('layers.name')} value={selected.name} maxLength={160} onChange={e => patch({ name: e.target.value })} onBlur={() => onCommit(t('layers.edit'))} /></label>
-        {selected.kind === 'frame' && <div className="frame-presets" role="group" aria-label={t('layers.frameStyles')}>
+        {selected.kind === 'frame' && <div className="frame-presets" role="group" aria-label={t('layers.frameStyles')} {...guideAnchor('layers-frames')}>
           {FRAME_STYLES.map(style => <React.Fragment key={style}>{(style === 'kawaii' || style === 'neon') && <span className="frame-group-label">{t(style === 'kawaii' ? 'layers.framesPortrait' : 'layers.framesNight')}</span>}<button type="button" key={style} className={`frame-preset ${ (selected.frameStyle ?? 'simple') === style ? 'is-selected' : ''}`} aria-pressed={(selected.frameStyle ?? 'simple') === style}
             onClick={() => patch({ frameStyle: style, ...FRAME_PALETTES[style] }, true)}>
             <FrameThumbnail style={style} /><span>{t(`layers.frame.${style}`)}</span>

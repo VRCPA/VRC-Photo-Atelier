@@ -1,0 +1,1060 @@
+import {
+  Blend,
+  Copy,
+  Crop,
+  Eye,
+  History,
+  Layers,
+  SlidersHorizontal,
+  SlidersVertical,
+  Sparkles,
+  WandSparkles,
+} from 'lucide-react';
+import type { GuideCategory } from '../types';
+
+export const guideDevelop: GuideCategory = {
+  id: 'develop',
+  icon: SlidersHorizontal,
+  title: { zh: '修改照片', ja: '現像', en: 'Develop' },
+  topics: [
+    {
+      // 依据：App.tsx 快捷键、Histogram.tsx、top.*
+      id: 'develop-view',
+      icon: Eye,
+      requires: ['photo'],
+      steps: [
+        { id: 'tab', target: 'top-modules', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'stage', target: 'stage', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'compare', target: 'top-compare', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'original', target: 'top-original', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'history', target: 'top-history', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'histogram', target: 'dock-histogram', prepare: [{ type: 'module', mode: 'develop' }] },
+      ],
+      text: {
+        zh: {
+          title: '进入修图与查看画面',
+          summary: '掌握缩放、抓手平移、修改前后对比、撤销重做与直方图剪切警告等基础视图操作。',
+          howTo: [
+            '在图库双击照片，或点顶栏「修改照片」（`D`）进入修图。',
+            '用 `Ctrl+=` / `-` 或 `Z` 缩放，按 `Space` 平移。',
+            '按 `Y` 切换「修改前后」分屏对比，按住 `\\` 临时查看「原片」。',
+            '用 `Ctrl+Z` / `Ctrl+Y` 撤销重做，按 `J` 切换剪切警告。',
+          ],
+          steps: {
+            tab: {
+              title: '进入修改照片',
+              body: '在图库双击照片，或点击「修改照片」（`D`）即可打开当前选中照片开始调色。',
+            },
+            stage: {
+              title: '缩放与平移画布',
+              body: '用滚轮或 `Ctrl+=` / `Ctrl+-` 缩放，`Z` 切换 1:1 视图，`Ctrl+0` 适合窗口；按住 `Space` 拖动平移。',
+            },
+            compare: {
+              title: '修改前后对比',
+              body: '点击「修改前后」或按 `Y`，左右分屏对比调色前后的画面效果。',
+            },
+            original: {
+              title: '查看原片',
+              body: '按住「原片」按钮或按住 `\\` 键可临时查看未修改的原图，松开恢复。',
+            },
+            history: {
+              title: '撤销与重做',
+              body: '点顶栏箭头或按 `Ctrl+Z` 撤销、`Ctrl+Y`（或 `Ctrl+Shift+Z`）重做。',
+            },
+            histogram: {
+              title: '直方图与剪切警告',
+              body: '查看画面亮度与 RGB 分布；按 `J` 或点右上角按钮开启高光过曝与暗部死黑警告。',
+            },
+          },
+        },
+        ja: {
+          title: '現像と画面の確認',
+          summary: '拡大・縮小、手のひら移動、補正前後の比較、取り消し、ヒストグラムのクリッピング表示を覚えます。',
+          howTo: [
+            'ライブラリで写真をダブルクリックするか、上部の「現像」（`D`）を押します。',
+            '`Ctrl+=` / `-` / `0` や `Z` で拡大縮小し、`Space` ドラッグで移動。',
+            '`Y` で「補正前/補正後」の分割比較、`\\` を押している間は「補正前」を表示します。',
+            '`Ctrl+Z` 取り消し、`Ctrl+Y` やり直し、`J` で警告表示切替。',
+          ],
+          steps: {
+            tab: {
+              title: '現像を開く',
+              body: 'ライブラリから写真をダブルクリック、または「現像」（`D`）で編集画面へ切り替えます。',
+            },
+            stage: {
+              title: 'ズームと移動',
+              body: 'ホイールや `Ctrl+=` / `-` で拡大縮小、`Z` で 1:1 表示、`Ctrl+0` で全体表示、`Space` ドラッグで移動します。',
+            },
+            compare: {
+              title: '補正前/補正後の比較',
+              body: '「補正前/補正後」または `Y` キーで、編集前後の画像を左右に並べて比較できます。',
+            },
+            original: {
+              title: '補正前の確認',
+              body: '「補正前」ボタンまたは `\\` キーを押し続けている間だけ元の写真を確認できます。',
+            },
+            history: {
+              title: '取り消しとやり直し',
+              body: '上部の矢印ボタン、または `Ctrl+Z` で取り消し、`Ctrl+Y`（`Ctrl+Shift+Z`）でやり直せます。',
+            },
+            histogram: {
+              title: 'ヒストグラムと警告',
+              body: '明暗と RGB の分布を確認します。`J` キーや右上ボタンで白飛び・黒つぶれ警告を切り替えられます。',
+            },
+          },
+        },
+        en: {
+          title: 'Entering Develop & viewing',
+          summary: 'Zoom, pan, compare before and after, undo/redo, and check histogram clipping warnings.',
+          howTo: [
+            'Double-click a photo in Library or click "Develop" (`D`) to start editing.',
+            'Zoom with `Ctrl+=`, `Ctrl+-`, `Ctrl+0`, or `Z` (1:1), and hold `Space` to drag and pan.',
+            'Press `Y` for a "Before/After" split view, or hold `\\` to preview the "Original".',
+            'Undo with `Ctrl+Z`, redo with `Ctrl+Y`, and toggle clipping warnings with `J`.',
+          ],
+          steps: {
+            tab: {
+              title: 'Develop module',
+              body: 'Double-click any photo in Library or click "Develop" (`D`) to open it for editing.',
+            },
+            stage: {
+              title: 'Zoom & pan canvas',
+              body: 'Scroll or press `Ctrl+=` / `-` to zoom, `Z` for 1:1, `Ctrl+0` to fit, and hold `Space` to pan.',
+            },
+            compare: {
+              title: 'Before/After split',
+              body: 'Click "Before/After" or press `Y` to compare original and edited sides.',
+            },
+            original: {
+              title: 'Original preview',
+              body: 'Hold "Original" or the `\\` key to temporarily inspect the unedited image.',
+            },
+            history: {
+              title: 'Undo & redo',
+              body: 'Use the top-bar arrows or press `Ctrl+Z` to undo and `Ctrl+Y` (`Ctrl+Shift+Z`) to redo.',
+            },
+            histogram: {
+              title: 'Histogram & clipping',
+              body: 'Inspect tonal distribution and press `J` or click the warning icon to highlight clipped areas.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：LeftSidebar.tsx、App.tsx handleApplyPreset / handleSaveCustomPreset
+      id: 'develop-presets',
+      icon: Sparkles,
+      requires: ['photo'],
+      steps: [
+        { id: 'list', target: 'left-presets', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
+        { id: 'cats', target: 'left-preset-cats', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
+        { id: 'intensity', target: 'left-preset-intensity', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
+        { id: 'new', target: 'left-preset-new', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
+        { id: 'import', target: 'top-import-preset', prepare: [{ type: 'module', mode: 'develop' }] },
+      ],
+      text: {
+        zh: {
+          title: '预设与预设浓度',
+          summary: '一键套用内置或导入的调色预设，并用「预设浓度」调节强弱，也可将当前参数存为预设。',
+          howTo: [
+            '在左侧「预设」面板按分类浏览，点击任意预设即可套用。',
+            '拖动「预设浓度」滑块调节预设效果的强弱。',
+            '点击「新建」把当前全局参数存为「我的预设」（仅当前会话有效）。',
+            '点击顶栏「导入预设」导入 `.json` 预设或 `.cube` LUT 文件。',
+          ],
+          tips: [
+            '套用预设会重置全局调整，但会保留当前照片的裁剪、蒙版和图层。',
+            '需要长期保存自定义预设时，可在导出窗口点「导出调整参数为预设 (.json)」。',
+          ],
+          steps: {
+            list: {
+              title: '预设列表',
+              body: '点击列表中的预设即可套用；会重置全局调整，并保留当前的裁剪、蒙版和图层。',
+            },
+            cats: {
+              title: '预设分类筛选',
+              body: '可按 VRChat、人像、胶片、日系、电影、风光、黑白、我的预设、LUT 等分类筛选。',
+            },
+            intensity: {
+              title: '预设浓度',
+              body: '拖动「预设浓度」滑块，调整已套用预设（或 LUT）的整体影响强度。',
+            },
+            new: {
+              title: '新建自定义预设',
+              body: '将当前全局调整存为「我的预设」（不含裁剪、蒙版与图层，关闭软件后不保留）。',
+            },
+            import: {
+              title: '导入预设或 LUT',
+              body: '点击顶栏「导入预设」导入 `.json` 预设或 `.cube` LUT；导入的 LUT 会保留在「LUT」分类。',
+            },
+          },
+        },
+        ja: {
+          title: 'プリセットと適用量',
+          summary: '内蔵・読み込み済みのプリセットをワンクリックで適用し、適用量スライダーで強さを調整できます。',
+          howTo: [
+            '左の「プリセット」パネルでカテゴリを絞り、プリセットをクリックして適用します。',
+            '適用量スライダーでプリセットの効果の強さを調整します。',
+            '「新規」で現在の全体補正を「ユーザープリセット」へ保存できます（起動中のみ保持）。',
+            '上部の「プリセットを読み込み」から `.json` または `.cube` LUT を読み込みます。',
+          ],
+          tips: [
+            'プリセット適用時は全体補正が置き換わり、切り抜き・マスク・レイヤーは保持されます。',
+            'プリセットをファイルに残したい場合は、書き出し画面の「設定をプリセットとして書き出し（.json）」を使えます。',
+          ],
+          steps: {
+            list: {
+              title: 'プリセット一覧',
+              body: 'クリックするだけで適用できます。全体補正のみ置き換わり、切り抜き・マスク・レイヤーは残ります。',
+            },
+            cats: {
+              title: 'カテゴリ絞り込み',
+              body: 'VRChat、ポートレート、フィルム、映画風、風景、モノクロ、ユーザープリセット、LUT 等で絞り込めます。',
+            },
+            intensity: {
+              title: 'プリセットの適用量',
+              body: 'スライダーを動かして、適用したプリセットや LUT の強さを調整します。',
+            },
+            new: {
+              title: '新規プリセット作成',
+              body: '現在の全体補正を「ユーザープリセット」に保存します（切り抜き・マスクは含まず、再起動で消えます）。',
+            },
+            import: {
+              title: 'プリセット・LUT の読み込み',
+              body: '上部の「プリセットを読み込み」で `.json` や `.cube` を追加でき、LUT は再起動後も残ります。',
+            },
+          },
+        },
+        en: {
+          title: 'Presets & intensity',
+          summary: 'Apply built-in or imported looks in one click, scale their strength, or save your own preset.',
+          howTo: [
+            'Browse categories in the left Presets panel and click a preset to apply it.',
+            'Drag the preset intensity slider to dial the look up or down.',
+            'Click New to save current global edits to "User Presets" for this session.',
+            'Click "Import Preset" in the top bar to load `.json` presets or `.cube` LUTs.',
+          ],
+          tips: [
+            'Applying a preset resets global adjustments while preserving your crop, masks, and layers.',
+            'To keep a custom preset permanently, export it from the Export dialog as `.json`.',
+          ],
+          steps: {
+            list: {
+              title: 'Presets list',
+              body: 'Click any preset to apply it. Global edits are replaced while crop, masks, and layers stay intact.',
+            },
+            cats: {
+              title: 'Category chips',
+              body: 'Filter by VRChat, Portrait, Film, Airy, Cinematic, Landscape, B&W, User Presets, or LUT.',
+            },
+            intensity: {
+              title: 'Preset intensity',
+              body: 'Adjust this slider to blend the applied preset or LUT smoothly.',
+            },
+            new: {
+              title: 'Save custom preset',
+              body: 'Saves global adjustments to "User Presets" for the current session (crop, masks, and layers excluded).',
+            },
+            import: {
+              title: 'Import preset or LUT',
+              body: 'Click "Import Preset" to load `.json` presets or `.cube` LUT files; imported LUTs persist across restarts.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：RightDevelopDock.tsx、src/ai/optionalModels.ts、tool.*
+      id: 'develop-auto',
+      icon: WandSparkles,
+      requires: ['photo'],
+      steps: [
+        { id: 'auto', target: 'dock-auto', prepare: [{ type: 'tool', tool: 'develop' }] },
+        { id: 'portrait', target: 'dock-ai-portrait', prepare: [{ type: 'tool', tool: 'develop' }] },
+        { id: 'portrait-panel', target: 'dock-sec-portrait', prepare: [{ type: 'tool', tool: 'develop' }, { type: 'section', side: 'right', key: 'portrait' }] },
+        { id: 'wb', target: 'dock-wb-picker', prepare: [{ type: 'tool', tool: 'develop' }] },
+      ],
+      text: {
+        zh: {
+          title: '自动调整与 AI 一键人像',
+          summary: '用「自动」一键平衡曝光与高光阴影，用「AI 一键人像」自动美化皮肤并可在面板微调。',
+          howTo: [
+            '点击「自动」自动平衡曝光、高光和阴影。',
+            '点击「AI 一键人像」识别人脸并自动磨皮、匀肤、亮眼或美牙。',
+            '在「AI 人像精修」面板微调各项人像参数。',
+            '点击白平衡吸管（`W`）点选画面中应为中性灰或白色的区域校准偏色。',
+          ],
+          tips: [
+            '「设置 → 常规 → 自动调整风格」可切换 VRChat（保护夜景与霓虹）或通用风格。',
+            '基础磨皮与瘦脸内置可用；亮眼、美牙需要下载「增强人脸解析」可选模型。',
+          ],
+          steps: {
+            auto: {
+              title: '自动调整按钮',
+              body: '根据直方图自动平衡曝光、高光和阴影；可在「设置 → 常规 → 自动调整风格」切换 VRChat 与通用风格。',
+            },
+            portrait: {
+              title: 'AI 一键人像',
+              body: '自动识别人脸皮肤、眼睛与牙齿并应用磨皮、提亮等精修参数，适合快速人像处理。',
+            },
+            'portrait-panel': {
+              title: 'AI 人像精修面板',
+              body: '在「AI 人像精修」中可逐项微调磨皮、肤色、瘦脸等；亮眼和美牙需下载「增强人脸解析」模型。',
+            },
+            wb: {
+              title: '白平衡选择器',
+              body: '点击吸管或按 `W`，再点击画面中本应为中性灰或白色的位置即可校准色温与色调。',
+            },
+          },
+        },
+        ja: {
+          title: '自動補正と AI ポートレート',
+          summary: '「自動」で露出やハイライトを自動調整し、「AI ポートレート」で肌や目・歯をワンクリック補正できます。',
+          howTo: [
+            '「自動」をクリックして露出・ハイライト・シャドウのバランスを整えます。',
+            '「AI ポートレート」で顔を検出し、肌のスムージングなどを適用します。',
+            '「AI ポートレート」パネルの各スライダーで細かく調整します。',
+            'ホワイトバランス選択ツール（`W`）で灰または白の部分をクリックして色かぶりを直します。',
+          ],
+          tips: [
+            '「設定 → 一般 → 自動補正のスタイル」で VRChat（夜景とネオン保護）と標準を切り替えられます。',
+            '基本的な肌補正は内蔵ですが、目の明るさ・歯の白さには追加モデル（Face Parsing）が必要です。',
+          ],
+          steps: {
+            auto: {
+              title: '自動補正ボタン',
+              body: 'ヒストグラムから露出などを自動調整します。「設定 → 一般」で VRChat 向けと標準を切り替えられます。',
+            },
+            portrait: {
+              title: 'AI ポートレートボタン',
+              body: '肌・目・歯を検出して自動でポートレート補正を適用します。',
+            },
+            'portrait-panel': {
+              title: 'AI ポートレートパネル',
+              body: '肌の滑らかさや輪郭などを個別に微調整できます。目・歯の項目は追加モデルのダウンロードで有効になります。',
+            },
+            wb: {
+              title: 'ホワイトバランス選択ツール',
+              body: '`W` キーまたはアイコンを押してから、画像内の白や無彩色のグレーをクリックして色温度を合わせます。',
+            },
+          },
+        },
+        en: {
+          title: 'Auto tone & AI Portrait',
+          summary: 'Balance exposure automatically with "Auto", retouch faces in one click with "AI Portrait", and calibrate white balance.',
+          howTo: [
+            'Click "Auto" to balance exposure, highlights, and shadows.',
+            'Click "AI Portrait" to detect faces and apply skin smoothing and brightening.',
+            'Fine-tune individual sliders inside the "AI Portrait" panel.',
+            'Use the white balance picker (`W`) and click a neutral gray or white area.',
+          ],
+          tips: [
+            'Switch between VRChat (protects night scenes and neon) and Standard in "Settings → General → Auto style".',
+            'Basic skin/face retouching is built in; eye brightening and teeth whitening need the optional Face Parsing model.',
+          ],
+          steps: {
+            auto: {
+              title: 'Auto button',
+              body: 'Balances exposure, highlights, and shadows; switch between VRChat and Standard in "Settings → General".',
+            },
+            portrait: {
+              title: 'AI Portrait button',
+              body: 'Detects skin, eyes, and teeth to apply one-click portrait retouching.',
+            },
+            'portrait-panel': {
+              title: 'AI Portrait panel',
+              body: 'Fine-tune smoothing, skin tone, and slimming; eye and teeth sliders require the optional Face Parsing model.',
+            },
+            wb: {
+              title: 'White balance selector',
+              body: 'Click the eyedropper or press `W`, then click a neutral gray or white spot in the photo.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：RightDevelopDock.tsx、ProSlider.tsx、basic.*、panel.*
+      id: 'develop-global',
+      icon: SlidersVertical,
+      requires: ['photo'],
+      steps: [
+        { id: 'tool', target: 'dock-tools', prepare: [{ type: 'tool', tool: 'develop' }] },
+        { id: 'wb', target: 'dock-sec-basic', prepare: [{ type: 'tool', tool: 'develop' }, { type: 'section', side: 'right', key: 'basic' }] },
+        { id: 'exposure', target: 'dock-sec-basic', prepare: [{ type: 'tool', tool: 'develop' }, { type: 'section', side: 'right', key: 'basic' }] },
+        { id: 'tone', target: 'dock-sec-basic', prepare: [{ type: 'tool', tool: 'develop' }, { type: 'section', side: 'right', key: 'basic' }] },
+        { id: 'color', target: 'dock-sec-basic', prepare: [{ type: 'tool', tool: 'develop' }, { type: 'section', side: 'right', key: 'basic' }] },
+        { id: 'more', target: 'dock-sec-curve', prepare: [{ type: 'tool', tool: 'develop' }, { type: 'section', side: 'right', key: 'curve' }] },
+      ],
+      text: {
+        zh: {
+          title: '全局调整',
+          summary: '在「全局调整」中对整张照片进行白平衡、影调、色彩与曲线等精细调整。',
+          howTo: [
+            '确认右侧工具栏选中「全局调整」。',
+            '在「基本」面板先调「色温」「色调」，再调「曝光度」「高光」「阴影」。',
+            '用「鲜艳度」「饱和度」控制整体色彩浓淡。',
+            '展开下方的「色调曲线」「混色器」等面板做进一步调色。',
+          ],
+          tips: [
+            '双击任意滑块可立即复位该项参数；每个面板标题右侧也有复位按钮。',
+          ],
+          steps: {
+            tool: {
+              title: '全局调整工具',
+              body: '「全局调整」作用于整张照片，适合先定好整体明暗与色调基调。',
+            },
+            wb: {
+              title: '色温与色调',
+              body: '「色温」控制画面偏冷蓝或偏暖黄，「色调」修正偏绿或偏洋红。',
+            },
+            exposure: {
+              title: '曝光度与对比度',
+              body: '「曝光度」调节整体明暗，「对比度」拉开或柔和亮暗反差。',
+            },
+            tone: {
+              title: '高光与阴影',
+              body: '「高光」压低过亮细节，「阴影」提亮暗部。VRChat 夜景灯光多时，先压高光再提曝光更自然。',
+            },
+            color: {
+              title: '鲜艳度与饱和度',
+              body: '「鲜艳度」优先增强低饱和色并保护肤色，「饱和度」均匀改变所有颜色浓度。',
+            },
+            more: {
+              title: '更多调色面板',
+              body: '下方还有「色调曲线」「混色器」「颜色分级」「虚化与光晕」「细节」「效果与镜头校正」，点标题展开、右侧可复位。',
+            },
+          },
+        },
+        ja: {
+          title: '全体の補正',
+          summary: '「補正」ツールで写真全体のホワイトバランス、階調、カラー、カーブなどを調整します。',
+          howTo: [
+            '右のツール切替で「補正」が選ばれていることを確認します。',
+            '「基本補正」で「色温度」「色かぶり補正」、次に「露光量」「ハイライト」「シャドウ」を整えます。',
+            '「自然な彩度」「彩度」で発色を調整します。',
+            '下の「トーンカーブ」や「カラーミキサー」などのパネルを開いて細かく仕上げます。',
+          ],
+          tips: [
+            '各スライダーはダブルクリックでリセットでき、各パネル右上のボタンでパネル単位のリセットも可能です。',
+          ],
+          steps: {
+            tool: {
+              title: '補正ツール',
+              body: '「補正」は写真全体に適用されるツールです。最初に全体の明るさと色味を整えます。',
+            },
+            wb: {
+              title: '色温度と色かぶり補正',
+              body: '「色温度」で青みと暖かみを、「色かぶり補正」で緑とマゼンタのバランスを調整します。',
+            },
+            exposure: {
+              title: '露光量とコントラスト',
+              body: '「露光量」で全体の明るさを変え、「コントラスト」で明暗の差を強弱します。',
+            },
+            tone: {
+              title: 'ハイライトとシャドウ',
+              body: 'VRChat のネオンなど明るい光源が多い場面では、先に「ハイライト」を下げてから「露光量」を上げると自然です。',
+            },
+            color: {
+              title: '自然な彩度と彩度',
+              body: '「自然な彩度」は肌色を守りつつ淡い色を強調し、「彩度」はすべての色を均等に強めます。',
+            },
+            more: {
+              title: 'その他のパネル',
+              body: '「トーンカーブ」「カラーミキサー」「カラーグレーディング」「ぼかしとグロー」「ディテール」「効果とレンズ補正」をタイトルで開閉できます。',
+            },
+          },
+        },
+        en: {
+          title: 'Global adjustments',
+          summary: 'Adjust white balance, tone, color, and curves across the entire photo using the "Edit" tool.',
+          howTo: [
+            'Make sure "Edit" is selected in the right dock toolbar.',
+            'In "Basic", start with "Temp" and "Tint", then balance "Exposure", "Highlights", and "Shadows".',
+            'Control color intensity with "Vibrance" and "Saturation".',
+            'Expand "Tone Curve", "Color Mixer", and other panels below for finer control.',
+          ],
+          tips: [
+            'Double-click any slider to reset it, or click the reset icon in any panel header.',
+          ],
+          steps: {
+            tool: {
+              title: 'Edit tool',
+              body: '"Edit" applies global adjustments across the whole photo.',
+            },
+            wb: {
+              title: 'Temp & Tint',
+              body: 'Shift "Temp" between cool blue and warm amber, and "Tint" between green and magenta.',
+            },
+            exposure: {
+              title: 'Exposure & Contrast',
+              body: '"Exposure" sets overall brightness while "Contrast" controls separation between light and dark.',
+            },
+            tone: {
+              title: 'Highlights & Shadows',
+              body: 'In bright VRChat neon scenes, pull down "Highlights" before raising "Exposure" to keep lights from clipping.',
+            },
+            color: {
+              title: 'Vibrance & Saturation',
+              body: '"Vibrance" boosts muted colors while protecting skin tones; "Saturation" scales all colors equally.',
+            },
+            more: {
+              title: 'Additional panels',
+              body: 'Expand "Tone Curve", "Color Mixer", "Color Grading", "Blur & Glow", "Detail", and "Effects & Optics"; each has a header reset button.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：RightDevelopDock.tsx、crop.*
+      id: 'develop-crop',
+      icon: Crop,
+      requires: ['photo'],
+      steps: [
+        { id: 'tool', target: 'dock-tools', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'frame', target: 'stage', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'aspect', target: 'dock-crop-aspect', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'rotate', target: 'dock-crop-rotate', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'straighten', target: 'dock-crop-straighten', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'xsplit', target: 'dock-crop-xsplit', prepare: [{ type: 'tool', tool: 'crop' }] },
+      ],
+      text: {
+        zh: {
+          title: '裁剪',
+          summary: '裁切构图比例、旋转或翻转画面、拉直水平线，以及将横图切分为 X 多图。',
+          howTo: [
+            '点右侧「裁剪」或按 `R` 打开裁剪工具。',
+            '在画面拖动裁剪框边角调整构图，按 `Enter` 完成。',
+            '在「裁剪与几何」面板选择比例、旋转翻转或拖动「拉直角度」。',
+          ],
+          steps: {
+            tool: {
+              title: '切换裁剪工具',
+              body: '点击「裁剪」图标或按 `R` 进入裁剪模式。',
+            },
+            frame: {
+              title: '拖动裁剪框',
+              body: '拖动画面上的裁剪框边角或内部移动位置，按 `Enter` 或 `Esc` 退出裁剪模式。',
+            },
+            aspect: {
+              title: '裁剪比例',
+              body: '可选择「原始比例」「自由」或 1:1、4:5、16:9 等常见比例。',
+            },
+            rotate: {
+              title: '旋转与翻转',
+              body: '支持「左转 90°」「右转 90°」「水平翻转」与「垂直翻转」。',
+            },
+            straighten: {
+              title: '拉直角度',
+              body: '拖动「拉直角度」滑块校正倾斜的地平线或建筑线条。',
+            },
+            xsplit: {
+              title: '按 X 分割',
+              body: '开启「按 X 分割」可将横图等分为多张图，在 X 上左右滑动浏览，详见「导出到 X」。',
+            },
+          },
+        },
+        ja: {
+          title: '切り抜き',
+          summary: '構図の切り抜き、回転・反転、角度補正、さらに X 用の複数枚分割を行えます。',
+          howTo: [
+            '右側の「切り抜き」または `R` キーで切り抜きツールを開きます。',
+            '画像上の枠や角をドラッグして範囲を決め、`Enter` で確定します。',
+            '「切り抜きと変形」パネルで縦横比、回転・反転、「角度補正」を調整します。',
+          ],
+          steps: {
+            tool: {
+              title: '切り抜きツール',
+              body: '「切り抜き」アイコンまたは `R` キーで切り抜きモードに入ります。',
+            },
+            frame: {
+              title: '切り抜き枠の調整',
+              body: '画像上の枠をドラッグして範囲や位置を調整し、`Enter` または `Esc` で終了します。',
+            },
+            aspect: {
+              title: '縦横比の選択',
+              body: '「元の画像」「カスタム」のほか、1:1、4:5、16:9 などの比率を選べます。',
+            },
+            rotate: {
+              title: '回転と反転',
+              body: '「左回転」「右回転」「左右反転」「上下反転」をワンクリックで実行できます。',
+            },
+            straighten: {
+              title: '角度補正',
+              body: '「角度補正」スライダーで水平・垂直の傾きを整えられます。',
+            },
+            xsplit: {
+              title: 'X 用に分割',
+              body: '横長の写真を X でスワイプできる複数枚へ等分します。詳しくは「X 用に書き出し」を参照してください。',
+            },
+          },
+        },
+        en: {
+          title: 'Crop & geometry',
+          summary: 'Reframe with aspect ratios, rotate or flip, straighten horizons, and split wide shots for X.',
+          howTo: [
+            'Click "Crop" or press `R` to open the crop tool.',
+            'Drag the crop frame corners on the photo and press `Enter` when done.',
+            'Choose an aspect ratio, rotate/flip buttons, or adjust "Straighten" in "Crop & Geometry".',
+          ],
+          steps: {
+            tool: {
+              title: 'Crop tool',
+              body: 'Click the "Crop" button or press `R` to enter crop mode.',
+            },
+            frame: {
+              title: 'Adjust crop frame',
+              body: 'Drag edges or corners on the stage to reframe; press `Enter` or `Esc` to exit crop mode.',
+            },
+            aspect: {
+              title: 'Aspect ratio',
+              body: 'Pick "Original", "Free", or presets like 1:1, 4:5, 3:2, 4:3, 16:9, or 9:16.',
+            },
+            rotate: {
+              title: 'Rotate & flip',
+              body: 'Use "Rotate Left", "Rotate Right", "Flip Horizontal", and "Flip Vertical".',
+            },
+            straighten: {
+              title: 'Straighten angle',
+              body: 'Drag the "Straighten" slider to level tilted horizons.',
+            },
+            xsplit: {
+              title: 'Split for X',
+              body: 'Turn on "Split for X" to divide a wide shot into swipeable panels; see "Export for X" for details.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：MaskingPanel.tsx、src/ai/optionalModels.ts、mask.*
+      id: 'develop-mask',
+      icon: Blend,
+      requires: ['photo'],
+      steps: [
+        { id: 'tool', target: 'dock-tools', prepare: [{ type: 'tool', tool: 'mask' }] },
+        { id: 'create', target: 'mask-create', prepare: [{ type: 'tool', tool: 'mask' }] },
+        { id: 'draw', target: 'stage', prepare: [{ type: 'tool', tool: 'mask' }] },
+        { id: 'list', target: 'mask-list', prepare: [{ type: 'tool', tool: 'mask' }] },
+        { id: 'combine', target: 'mask-combine', prepare: [{ type: 'tool', tool: 'mask' }] },
+        { id: 'adjust', target: 'mask-adjust', prepare: [{ type: 'tool', tool: 'mask' }] },
+        { id: 'overlay', target: 'mask-overlay', prepare: [{ type: 'tool', tool: 'mask' }] },
+      ],
+      text: {
+        zh: {
+          title: '蒙版',
+          summary: '用画笔、渐变、范围或 AI 识别选出局部区域，单独调节光影色彩或添加遮挡效果。',
+          howTo: [
+            '点右侧「蒙版」或按 `M` 进入蒙版工具。',
+            '在「创建新蒙版」选择 AI 识别、画笔、线性渐变、径向渐变或颜色/亮度范围。',
+            '在画面涂抹或拖动控制点后，在下方调节该蒙版的曝光、色温等参数。',
+            '按 `O` 切换「显示叠加 (O)」，查看选区覆盖范围。',
+          ],
+          tips: [
+            '基础人物部位识别内置可用；主体/背景、天空/风景及眉毛/眼睛/嘴唇/牙齿需在「设置 → 额外功能」下载模型。',
+            '单张照片最多支持 12 个蒙版；画笔状态下按住 `Alt` 擦除、`[` `]` 调大小。',
+          ],
+          steps: {
+            tool: {
+              title: '蒙版工具',
+              body: '点击「蒙版」或按 `M` 切换到局部蒙版模式，只对照片的选定区域做调整。',
+            },
+            create: {
+              title: '新建蒙版方式',
+              body: '支持「画笔」「线性渐变」「径向渐变」「颜色范围」「亮度范围」以及 AI 主体、天空、背景、人物和风景识别。',
+            },
+            draw: {
+              title: '在画面上选区',
+              body: '在画布涂抹、拖动渐变点或点击取样；使用画笔时按住 `Alt` 可擦除，`[` 和 `]` 调画笔大小。',
+            },
+            list: {
+              title: '蒙版列表',
+              body: '新建蒙版后，这里会列出全部蒙版，可切换选中、开关显示、反相或删除。',
+            },
+            combine: {
+              title: '添加与减去组件',
+              body: '选中蒙版后，这里会显示「添加」「减去」按钮，用来叠加或挖空多个选区组件。',
+            },
+            adjust: {
+              title: '蒙版局部参数',
+              body: '选中蒙版后，下方会出现专属滑块，可单独调节该区域的曝光、色彩、柔化皮肤或马赛克/圣光遮挡。',
+            },
+            overlay: {
+              title: '显示蒙版叠加',
+              body: '新建蒙版后，可在此开关红色半透明叠加预览（快捷键 `O`），看清选区范围。',
+            },
+          },
+        },
+        ja: {
+          title: 'マスク',
+          summary: 'ブラシ、グラデーション、範囲選択、AI 検出で一部だけを選び、明るさや色、ぼかし等を個別に調整します。',
+          howTo: [
+            '「マスク」または `M` キーでマスクツールを開きます。',
+            'AI 検出、ブラシ、線形・円形グラデーション、カラー・輝度範囲から新規マスクを作成します。',
+            '写真上で塗るか範囲を調整し、下のスライダーでその部分だけを補正します。',
+            '`O` キーで「オーバーレイを表示 (O)」を切り替え、選択範囲を確認します。',
+          ],
+          tips: [
+            '基本的な人物パーツは内蔵ですが、被写体/背景、空/風景、目・眉・唇・歯には「設定 → 追加機能」でのモデル取得が必要です。',
+            '1 枚につき最大 12 個まで作成できます。ブラシ中は `Alt` で消去、`[` `]` でサイズ変更します。',
+          ],
+          steps: {
+            tool: {
+              title: 'マスクツール',
+              body: '「マスク」または `M` キーで部分補正モードに切り替え、写真の一部だけを調整できます。',
+            },
+            create: {
+              title: '新規マスクの作成',
+              body: 'ブラシ、線形/円形グラデーション、カラー/輝度範囲、AI による被写体・空・背景・人物・風景を使えます。',
+            },
+            draw: {
+              title: '写真上で範囲を指定',
+              body: 'ブラシで塗るかポイントをドラッグします。ブラシ中は `Alt` で消去、`[` と `]` でサイズを変更できます。',
+            },
+            list: {
+              title: 'マスク一覧',
+              body: 'マスクを作成するとここに一覧が表示され、選択・表示切替・反転・削除を行えます。',
+            },
+            combine: {
+              title: '追加と減算',
+              body: 'マスク選択中に表示され、「追加」「減算」で複数の要素を組み合わせて範囲を作れます。',
+            },
+            adjust: {
+              title: 'マスクの補正',
+              body: 'マスクを選択すると、その範囲だけに効く露光量・カラー・肌補正やモザイク/光修正の項目が現れます。',
+            },
+            overlay: {
+              title: 'オーバーレイ表示',
+              body: 'マスク作成後、`O` キーまたはこのスイッチで選択範囲のオーバーレイ表示を切り替えられます。',
+            },
+          },
+        },
+        en: {
+          title: 'Masking',
+          summary: 'Target part of a photo using brushes, gradients, color/luminance ranges, or AI selection and adjust it independently.',
+          howTo: [
+            'Click "Masking" or press `M` to open the masking tool.',
+            'Choose an AI mask, "Brush", "Linear Gradient", "Radial Gradient", "Color Range", or "Luminance Range".',
+            'Paint or drag handles on the canvas, then adjust exposure, color, or cover effects below.',
+            'Press `O` to toggle "Show Overlay (O)" and inspect the selected area.',
+          ],
+          tips: [
+            'Basic people parts are built in; Subject/Background, Sky/Landscape, and brow/eye/lip/tooth masks need optional models from "Settings → Extra features".',
+            'Up to 12 masks per photo. With the brush active, hold `Alt` to erase and use `[` / `]` to resize.',
+          ],
+          steps: {
+            tool: {
+              title: 'Masking tool',
+              body: 'Click "Masking" or press `M` to edit specific regions of your photo.',
+            },
+            create: {
+              title: 'Create New Mask',
+              body: 'Start with Brush, Gradients, Color/Luminance Range, or AI Subject, Sky, Background, People, and Landscape.',
+            },
+            draw: {
+              title: 'Paint or place on canvas',
+              body: 'Paint, drag gradient handles, or sample colors on the photo; hold `Alt` to erase and `[` / `]` to resize.',
+            },
+            list: {
+              title: 'Mask list',
+              body: 'Once you create a mask, it appears here so you can select, hide, invert, or delete it.',
+            },
+            combine: {
+              title: 'Add & Subtract',
+              body: 'With a mask selected, use Add or Subtract here to combine multiple components.',
+            },
+            adjust: {
+              title: 'Mask Adjustments',
+              body: 'With a mask selected, adjust its local light, color, skin softening, or mosaic/glow cover.',
+            },
+            overlay: {
+              title: 'Show Overlay',
+              body: 'When masks exist, toggle the red overlay preview here or with `O` to see exact coverage.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：LayersPanel.tsx、layers.*
+      id: 'develop-layers',
+      icon: Layers,
+      requires: ['photo'],
+      steps: [
+        { id: 'tool', target: 'dock-tools', prepare: [{ type: 'tool', tool: 'layers' }] },
+        { id: 'add', target: 'layers-add', prepare: [{ type: 'tool', tool: 'layers' }] },
+        { id: 'move', target: 'stage', prepare: [{ type: 'tool', tool: 'layers' }] },
+        { id: 'frames', target: 'layers-frames', prepare: [{ type: 'tool', tool: 'layers' }] },
+        { id: 'list', target: 'layers-list', prepare: [{ type: 'tool', tool: 'layers' }] },
+      ],
+      text: {
+        zh: {
+          title: '图层',
+          summary: '在照片上叠加透明 PNG 贴纸、文字、对话框、漫画效果标与装饰边框。',
+          howTo: [
+            '在右侧工具栏切到「图层」。',
+            '点击添加 PNG 图片、文字、对话框、爆炸框、惊讶标或愤怒标。',
+            '在画布上直接拖动、缩放或旋转图层位置。',
+            '也可点击「边框」预设一键套用主题边框。',
+          ],
+          tips: [
+            '最多支持 64 个图层；导入的 PNG 需小于 20 MB 且不超过 6400 万像素。',
+          ],
+          steps: {
+            tool: {
+              title: '图层工具',
+              body: '在右侧切到「图层」，为照片叠加 PNG 素材、文字气泡和装饰边框。',
+            },
+            add: {
+              title: '添加图层元素',
+              body: '可添加本地 PNG、文字、对话框、爆炸框、惊讶标和愤怒标，添加后可在下方编辑文字与样式。',
+            },
+            move: {
+              title: '画布调整位置',
+              body: '在中间画布直接拖动、缩放或旋转已选中的图层元素。',
+            },
+            frames: {
+              title: '边框预设',
+              body: '一键套用日系写真、夜景与舞台等装饰边框。',
+            },
+            list: {
+              title: '图层列表与顺序',
+              body: '添加图层后会显示在此处，列表上方的图层会覆盖在下方图层之上，可调整顺序或显隐。',
+            },
+          },
+        },
+        ja: {
+          title: 'レイヤー',
+          summary: '写真の上に PNG 画像、テキスト、吹き出し、集中線などの効果やフレームを重ねられます。',
+          howTo: [
+            '右側のツール切替で「レイヤー」を選びます。',
+            'PNG 画像、テキスト、吹き出し、集中線、驚き、怒りの各ボタンから要素を追加します。',
+            'キャンバス上でレイヤーを直接ドラッグして移動・拡大縮小します。',
+            '「フレーム」プリセットからテーマ枠をワンクリックで重ねられます。',
+          ],
+          tips: [
+            'レイヤーは最大 64 個まで追加できます。PNG は 20 MB・6400 万画素以下に対応しています。',
+          ],
+          steps: {
+            tool: {
+              title: 'レイヤーツール',
+              body: '「レイヤー」に切り替えて、PNG 素材や文字・吹き出し・フレームを重ねます。',
+            },
+            add: {
+              title: 'レイヤーを追加',
+              body: 'PNG、テキスト、吹き出し、集中線、驚き、怒りを追加できます。追加後は下で書式を変更できます。',
+            },
+            move: {
+              title: 'キャンバス上で配置',
+              body: '選択したレイヤーを写真上で直接ドラッグして位置や大きさを調整します。',
+            },
+            frames: {
+              title: 'フレームプリセット',
+              body: 'ポートレートや夜景向けの装飾フレームをワンクリックで適用できます。',
+            },
+            list: {
+              title: 'レイヤーの重なり順',
+              body: 'レイヤーを追加するとここに一覧表示され、上のレイヤーほど前面に重なります。',
+            },
+          },
+        },
+        en: {
+          title: 'Layers',
+          summary: 'Overlay transparent PNGs, text, speech bubbles, comic symbols, and decorative frames on your photo.',
+          howTo: [
+            'Switch to "Layers" in the right dock toolbar.',
+            'Add a PNG image, "Text", "Speech bubble", "Burst", "Surprise", or "Anger" layer.',
+            'Drag, resize, or rotate the selected layer directly on the canvas.',
+            'Apply one-click decorative borders from the "Frame" presets.',
+          ],
+          tips: [
+            'Supports up to 64 layers; imported PNGs must be under 20 MB and 64 megapixels.',
+          ],
+          steps: {
+            tool: {
+              title: 'Layers tool',
+              body: 'Select "Layers" to add PNG overlays, text, bubbles, and frames on top of your photo.',
+            },
+            add: {
+              title: 'Add layer buttons',
+              body: 'Insert local PNGs, text, speech bubbles, bursts, surprise, or anger marks and customize them below.',
+            },
+            move: {
+              title: 'Arrange on canvas',
+              body: 'Drag, scale, or rotate the active layer directly on the photo canvas.',
+            },
+            frames: {
+              title: 'Frame presets',
+              body: 'Click a frame style to apply portrait, journal, or stage-themed borders.',
+            },
+            list: {
+              title: 'Layer stack',
+              body: 'Added layers appear here; higher items render on top of lower ones, with reorder and visibility controls.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：LeftSidebar.tsx、src/workspace/workspace.ts、settings.historyLimit*
+      id: 'develop-snapshots',
+      icon: History,
+      requires: ['photo'],
+      steps: [
+        { id: 'snapshots', target: 'left-snapshots', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'snapshots' }] },
+        { id: 'history', target: 'left-history', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'history' }] },
+      ],
+      text: {
+        zh: {
+          title: '快照与历史记录',
+          summary: '用「快照」定格喜欢的版本随时切换对比，用「历史记录」回到任意操作步或一键复位。',
+          howTo: [
+            '调出满意的效果后，在左侧「快照」点「新建」保存当前状态。',
+            '继续尝试其他风格，点击任意快照即可瞬间切回对比。',
+            '在「历史记录」点击任意步骤回到当时状态，或点标题右侧复位全部参数。',
+          ],
+          tips: [
+            '保存照片时，快照与历史记录会一并写入 .rps 文件，保留步数可在「设置 → 保存」调整。',
+          ],
+          steps: {
+            snapshots: {
+              title: '快照面板',
+              body: '点击「新建」把当前全套参数定格为一个快照，随时点击不同快照切换比较版本。',
+            },
+            history: {
+              title: '历史记录与全部复位',
+              body: '列出每一步修改，点击任意步即可回到当时状态；面板标题右侧按钮可「复位全部参数」。',
+            },
+          },
+        },
+        ja: {
+          title: 'スナップショットとヒストリー',
+          summary: '「スナップショット」で途中の状態を保存して比較し、「ヒストリー」で任意の操作へ戻れます。',
+          howTo: [
+            '左側の「スナップショット」で「新規」を押し、現在の補正状態を記録します。',
+            '別の調整を試したあとでも、スナップショットをクリックすればすぐ戻せます。',
+            '「ヒストリー」の任意の行をクリックして戻るか、パネル右上からすべてリセットします。',
+          ],
+          tips: [
+            '写真を保存すると、スナップショットとヒストリーも .rps に保存されます（上限は「設定 → 保存」で変更可）。',
+          ],
+          steps: {
+            snapshots: {
+              title: 'スナップショット',
+              body: '現在の設定に名前を付けて記録し、別の調整パターンとワンクリックで比較できます。',
+            },
+            history: {
+              title: 'ヒストリーと全リセット',
+              body: '操作の履歴から任意の時点へ戻れます。ヘッダー右側のボタンで「すべての設定をリセット」できます。',
+            },
+          },
+        },
+        en: {
+          title: 'Snapshots & History',
+          summary: 'Save milestone versions with Snapshots for quick comparison, or step back to any edit in History.',
+          howTo: [
+            'Click New in the left Snapshots panel to capture your current look.',
+            'Try further edits and click any snapshot to switch back and compare.',
+            'Click any step in History to revert to that point, or use the header button to reset all settings.',
+          ],
+          tips: [
+            'Snapshots and history are saved inside the photo’s .rps file; adjust the step limit in "Settings → Saving".',
+          ],
+          steps: {
+            snapshots: {
+              title: 'Snapshots panel',
+              body: 'Capture a named milestone of all current settings and click between snapshots to compare.',
+            },
+            history: {
+              title: 'History & reset all',
+              body: 'Lists each edit step; click any entry to jump back, or click the header icon to "Reset all settings".',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：App.tsx handleCopySettings / handlePasteSettings、Filmstrip.tsx
+      id: 'develop-copy-paste',
+      icon: Copy,
+      requires: ['photo'],
+      steps: [
+        { id: 'copy', target: 'strip-copy-paste', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'photos', target: 'strip-photos', prepare: [{ type: 'module', mode: 'develop' }] },
+      ],
+      text: {
+        zh: {
+          title: '复制与粘贴参数',
+          summary: '将当前照片的调色、预设、蒙版与图层参数复制到另一张照片，快速统一一组照片风格。',
+          howTo: [
+            '在底部胶片栏点击「复制参数」或按 `Ctrl+Shift+C`。',
+            '在胶片栏点击目标照片切换过去。',
+            '点击「粘贴参数」或按 `Ctrl+Shift+V` 套用到当前照片。',
+          ],
+          tips: [
+            '粘贴会套用全局调色、预设、LUT、蒙版与图层，但会保留目标照片自己的裁剪。',
+            '每次粘贴作用于当前打开的这一张照片。',
+          ],
+          steps: {
+            copy: {
+              title: '复制与粘贴按钮',
+              body: '点击「复制参数」（`Ctrl+Shift+C`）记下当前参数，切到目标照片后点「粘贴参数」（`Ctrl+Shift+V`）。',
+            },
+            photos: {
+              title: '在胶片栏切换照片',
+              body: '在胶片栏选中目标照片后执行粘贴；粘贴会保留目标照片原本的裁剪。',
+            },
+          },
+        },
+        ja: {
+          title: '設定のコピーとペースト',
+          summary: '現在の写真の補正・プリセット・マスク・レイヤーを別の写真へコピーし、同じテイストを素早く適用します。',
+          howTo: [
+            'フィルムストリップの「コピー」または `Ctrl+Shift+C` で設定をコピーします。',
+            'フィルムストリップで適用先の写真に切り替えます。',
+            '「ペースト」または `Ctrl+Shift+V` で現在の写真に貼り付けます。',
+          ],
+          tips: [
+            'ペースト時は全体補正・プリセット・LUT・マスク・レイヤーが適用され、切り抜きは元のまま保たれます。',
+            'ペーストは現在選択中の 1 枚に対して行われます。',
+          ],
+          steps: {
+            copy: {
+              title: 'コピーとペースト',
+              body: '「コピー」（`Ctrl+Shift+C`）で設定を控え、別の写真を開いて「ペースト」（`Ctrl+Shift+V`）を押します。',
+            },
+            photos: {
+              title: 'フィルムストリップで切替',
+              body: '適用先の写真をここで選びます。貼り付け先自身の切り抜き範囲は上書きされません。',
+            },
+          },
+        },
+        en: {
+          title: 'Copy & paste settings',
+          summary: 'Copy adjustments, presets, masks, and layers from one photo and paste them onto another.',
+          howTo: [
+            'Click "Copy" in the filmstrip or press `Ctrl+Shift+C`.',
+            'Select the target photo in the filmstrip.',
+            'Click "Paste" or press `Ctrl+Shift+V` to apply.',
+          ],
+          tips: [
+            'Pasting applies global edits, presets, LUTs, masks, and layers while keeping the target photo’s own crop.',
+            'Paste applies to the currently active photo one at a time.',
+          ],
+          steps: {
+            copy: {
+              title: 'Copy & Paste buttons',
+              body: 'Click "Copy" (`Ctrl+Shift+C`) on the source photo, then "Paste" (`Ctrl+Shift+V`) on the target.',
+            },
+            photos: {
+              title: 'Switch target photo',
+              body: 'Click another thumbnail in the filmstrip before pasting; its existing crop stays untouched.',
+            },
+          },
+        },
+      },
+    },
+  ],
+};

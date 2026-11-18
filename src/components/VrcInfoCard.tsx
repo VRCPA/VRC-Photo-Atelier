@@ -6,6 +6,7 @@ import type { ShadowbanResult } from '../workspace/bridge';
 import { vrchatWorldUrl } from '../vrchat/metadata';
 import { IconButton } from './ui';
 import { DictKey, LOCALE_TAG, getLocale, useT } from '../i18n';
+import { guideAnchor } from '../guide/anchors';
 
 export type ShadowbanState =
   | { status: 'loading' }
@@ -126,6 +127,7 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, collapsed, onTog
   return (
     <div
       className={`vrc-card ${collapsed ? 'is-collapsed' : ''}`}
+      {...guideAnchor('vrc-card')}
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >

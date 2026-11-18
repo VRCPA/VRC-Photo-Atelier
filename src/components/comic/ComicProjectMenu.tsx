@@ -4,13 +4,14 @@ import { FileDown, FileUp, FolderOpen, Folder } from 'lucide-react';
 import { getLocale, LOCALE_TAG, useT } from '../../i18n';
 import type { ComicProject } from '../../comic/types';
 import { Tip } from '../ui';
+import { guideAnchor } from '../../guide/anchors';
 
 export function ComicProjectMenu({ canExport, onOpen, onImport, onExport }: {
   canExport: boolean; onOpen: () => void; onImport: () => void; onExport: () => void;
 }) {
   const t = useT();
   return <Dropdown>
-    <Tip tip={t('comic.projects')}><Button size="sm" variant="ghost" aria-label={t('comic.projects')}>
+    <Tip tip={t('comic.projects')}><Button {...guideAnchor('comic-project-menu')} size="sm" variant="ghost" aria-label={t('comic.projects')}>
       <Folder size={16} /><span className="comic-btn-label">{t('comic.projects')}</span>
     </Button></Tip>
     <Dropdown.Popover placement="bottom end">

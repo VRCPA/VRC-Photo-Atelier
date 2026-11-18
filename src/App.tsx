@@ -5,6 +5,7 @@ import { OverlayHandles } from './components/OverlayHandles';
 import React, { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Aperture,
+  BookOpen,
   Columns,
   Download,
   Eye,
@@ -83,6 +84,13 @@ import { PhotoContextMenu } from './components/PhotoContextMenu';
 import { AgentContext, createAgent, toJpeg } from './mcp/agent';
 import type { ShadowbanResult } from './workspace/bridge';
 import { parseVrcMeta, readPngTextChunks } from './vrchat/metadata';
+import { guideAnchor } from './guide/anchors';
+import { activateMoreFeature, registerGuideHost, type GuideHost } from './guide/bridge';
+import { GuideRunner } from './guide/GuideRunner';
+import { isGuideActive, startGuide, stopGuide } from './guide/store';
+import type { SettingsTabKey } from './guide/types';
+import { ManualDialog } from './components/guide/ManualDialog';
+import { ManualHint } from './components/guide/ManualHint';
 
 type DragMode =
   | null
@@ -228,7 +236,16 @@ export const App: React.FC = () => {
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** 打开设置时直接跳到的分页（如从 AI 接入指示器打开） */
-  const [settingsTab, setSettingsTab] = useState<'mcp' | undefined>(undefined);
+  const [settingsTab, setSettingsTab] = useState<SettingsTabKey | undefined>(undefined);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTopicId, setManualTopicId] = useState<string>();
+  const manualTrigger = useRef<HTMLButtonElement>(null);
+  const guideStartTimer = useRef<number | undefined>(undefined);
+  const cancelGuideStart = useCallback(() => {
+    window.clearTimeout(guideStartTimer.current);
+    guideStartTimer.current = undefined;
+  }, []);
+  const studioVisible = !rps || (!!workspace && wsReady);
   /** 最近一次 AI（MCP）工具调用：用于顶栏的“AI 操作中”指示 */
   const [aiActivity, setAiActivity] = useState<{ tool: string; at: number } | null>(null);
   const [aiNow, setAiNow] = useState(0);
@@ -1110,6 +1127,81 @@ export const App: React.FC = () => {
     setModuleMode('develop');
   };
 
+  const openManual = (topicId?: string) => {
+    if (!studioVisible) return;
+    cancelGuideStart();
+    setManualTopicId(topicId);
+    manualTrigger.current?.focus({ preventScroll: true });
+    setManualOpen(true);
+  };
+
+  const openGuideSettings = (tab: SettingsTabKey) => {
+    cancelGuideStart();
+    setManualOpen(false);
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
+
+  const hostState = { hasPhoto, isDesktop: !!rps, hasVrcPhoto: !!currentPhoto.vrc };
+  let openedDevelopPhoto = false;
+  const ensureGuideDevelop = () => {
+    if (!hasPhoto) return false;
+    if (loadedPhotoIdRef.current === currentPhoto.id || openedDevelopPhoto) setModuleMode('develop');
+    else {
+      openedDevelopPhoto = true;
+      openPhotoInDevelop(currentPhoto.id);
+    }
+    return true;
+  };
+  const guideHost = useRef<GuideHost>(null!);
+  guideHost.current = {
+    getState: () => hostState,
+    openManual,
+    openSettings: openGuideSettings,
+    run(action) {
+      switch (action.type) {
+        case 'module':
+          if (action.mode === 'develop') ensureGuideDevelop();
+          else setModuleMode(action.mode);
+          break;
+        case 'tool':
+          // The develop dock uses the same setter, including when leaving crop.
+          if (ensureGuideDevelop()) setActiveTool(action.tool);
+          break;
+        case 'section': {
+          const setSections = action.side === 'left' ? setLeftSections : setRightSections;
+          setSections((sections) => ({ ...sections, [action.key]: true }));
+          break;
+        }
+        case 'more':
+          setModuleMode('more');
+          activateMoreFeature(action.feature);
+          break;
+        case 'closeOverlays':
+          setCtxMenu(null);
+          setExportOpen(false);
+          setLutExportOpen(false);
+          setSettingsOpen(false);
+          setManualOpen(false);
+          break;
+      }
+    },
+  };
+  useEffect(() => {
+    if (!studioVisible) return;
+    const unregister = registerGuideHost({
+      getState: () => guideHost.current.getState(),
+      run: (action) => guideHost.current.run(action),
+      openManual: (topicId) => guideHost.current.openManual(topicId),
+      openSettings: (tab) => guideHost.current.openSettings(tab),
+    });
+    return () => {
+      unregister();
+      cancelGuideStart();
+      stopGuide();
+    };
+  }, [studioVisible, cancelGuideStart]);
+
   /** 保存照片修改到工作目录（<文件名>.rps）。返回成功数量 */
   const savePhotos = useCallback(
     async (ids: string[], quiet = false): Promise<number> => {
@@ -1385,6 +1477,9 @@ export const App: React.FC = () => {
         // VRChat 的照片目录：先确认（HeroUI 对话框），确认之前不改动任何文件
         if (pick.vrcDir && !pick.acknowledged && !(await askVrcFolder(pick))) return;
         const dir = await rps.commitWorkspace(pick.dir, !!pick.vrcDir);
+        cancelGuideStart();
+        stopGuide();
+        setManualOpen(false);
         workspaceRef.current = dir;
         cancelWorkspaceScan();
         resetSelection();
@@ -1406,7 +1501,7 @@ export const App: React.FC = () => {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resolveUnsaved, showToast, askVrcFolder, runWorkspaceScan, cancelWorkspaceScan]
+    [resolveUnsaved, showToast, askVrcFolder, runWorkspaceScan, cancelWorkspaceScan, cancelGuideStart]
   );
 
   // 启动：按设置自动打开上次的工作目录
@@ -1564,8 +1659,16 @@ export const App: React.FC = () => {
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      if (e.key === 'F1' && studioVisible) {
+        e.preventDefault();
+        if (!isGuideActive() && !document.querySelector('.modal__backdrop [role="dialog"]')) {
+          guideHost.current.openManual();
+        }
+        return;
+      }
       if (isTextField(e.target)) return;
       if (document.querySelector('.modal__backdrop [role="dialog"]')) return;
+      if ((e.key === ' ' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('.guide-card button')) return;
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key === ',') {
         e.preventDefault();
@@ -1711,7 +1814,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [currentPhoto.id, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom, moduleMode]);
+  }, [currentPhoto.id, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom, moduleMode, studioVisible]);
 
   /* ------------------------------ 滚轮 ------------------------------ */
 
@@ -2376,7 +2479,7 @@ export const App: React.FC = () => {
     />
   );
 
-  if (rps && (!workspace || !wsReady)) {
+  if (!studioVisible) {
     return (
       <>
         <WelcomeScreen
@@ -2431,7 +2534,7 @@ export const App: React.FC = () => {
             <span className="brand-main">Rom Photo Studio</span>
             {workspace ? (
               <Tip tip={t('top.workspaceTip', { path: workspace })}>
-                <Button size="sm" variant="ghost" className="ws-switch-btn" isDisabled={wsBusy} onPress={() => loadWorkspace(() => rps!.chooseWorkspace())}>
+                <Button {...guideAnchor('top-workspace')} size="sm" variant="ghost" className="ws-switch-btn" isDisabled={wsBusy} onPress={() => loadWorkspace(() => rps!.chooseWorkspace())}>
                   <Folder size={12} />
                   <span className="ws-name">{workspace.split(/[\\/]/).filter(Boolean).pop()}</span>
                 </Button>
@@ -2442,7 +2545,17 @@ export const App: React.FC = () => {
           </div>
         </div>
 
+        <Tip tip={t('guide.manualTip')}>
+          <Button {...guideAnchor('top-manual')} size="sm" variant="ghost" className="guide-manual-button"
+            ref={manualTrigger} aria-label={t('guide.manual')} onPress={() => openManual()}>
+            <BookOpen size={14} />
+            <span className="tb-label">{t('guide.manual')}</span>
+          </Button>
+        </Tip>
+        <ManualHint onOpenManual={openManual} />
+
         <Tabs
+          {...guideAnchor('top-modules')}
           selectedKey={moduleMode}
           onSelectionChange={(k) => { if (k === 'library' || k === 'develop' || k === 'more') setModuleMode(k); }}
           className="module-tabs"
@@ -2469,16 +2582,19 @@ export const App: React.FC = () => {
         </Tabs>
 
         {moduleMode !== 'more' && <div className="topbar-center toolbar-pill">
-          <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
-          <IconButton
-            icon={<Redo2 size={15} />}
-            label={t('top.redo')}
-            isDisabled={currentPhoto.historyIndex >= currentPhoto.history.length - 1}
-            onPress={handleRedo}
-          />
+          <span style={{ display: 'contents' }} {...guideAnchor('top-history')}>
+            <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
+            <IconButton
+              icon={<Redo2 size={15} />}
+              label={t('top.redo')}
+              isDisabled={currentPhoto.historyIndex >= currentPhoto.history.length - 1}
+              onPress={handleRedo}
+            />
+          </span>
           <span className="toolbar-sep" />
           <Tip tip={t('top.compareTip')}>
             <Button
+              {...guideAnchor('top-compare')}
               size="sm"
               variant="ghost"
               aria-pressed={splitCompare}
@@ -2490,6 +2606,7 @@ export const App: React.FC = () => {
             </Button>
           </Tip>
           <button
+            {...guideAnchor('top-original')}
             type="button"
             className={`button button--sm button--ghost rps-toggle-btn ${bypassPreview ? 'is-active' : ''}`}
             onPointerDown={() => setBypassPreview(true)}
@@ -2501,7 +2618,7 @@ export const App: React.FC = () => {
             <span className="tb-label">{t('top.original')}</span>
           </button>
           <span className="toolbar-sep" />
-          <div className="zoom-controls">
+          <div className="zoom-controls" {...guideAnchor('top-zoom')}>
             <IconButton
               icon={<ZoomOut size={15} />}
               label={t('top.zoomOut')}
@@ -2540,13 +2657,14 @@ export const App: React.FC = () => {
             </span>
           )}
           <Tip tip={t('top.importTip')}>
-            <Button size="sm" variant="secondary" onPress={handleImportClick}>
+            <Button {...guideAnchor('top-import')} size="sm" variant="secondary" onPress={handleImportClick}>
               <FolderOpen size={14} />
               <span className="tb-label">{t('top.import')}</span>
             </Button>
           </Tip>
           <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}${lastAutoSave && rps && settings.autoSaveEnabled ? `\n${t('top.autoSaved', { time: lastAutoSave })}` : ''}`}>
             <Button
+              {...guideAnchor('top-save')}
               size="sm"
               variant="secondary"
               className={`save-btn ${currentDirty ? 'is-unsaved' : ''}`}
@@ -2557,20 +2675,22 @@ export const App: React.FC = () => {
               <span className="tb-label">{currentDirty ? t('top.save') : t('top.saved')}</span>
             </Button>
           </Tip>
-          <IconButton
-            icon={<Upload size={15} />}
-            label={t('top.importPresetTip')}
-            variant="secondary"
-            onPress={() => presetInputRef.current?.click()}
-          />
+          <span style={{ display: 'contents' }} {...guideAnchor('top-import-preset')}>
+            <IconButton
+              icon={<Upload size={15} />}
+              label={t('top.importPresetTip')}
+              variant="secondary"
+              onPress={() => presetInputRef.current?.click()}
+            />
+          </span>
           <Tip tip={t('top.exportXTip')}>
-            <Button size="sm" variant="secondary" onPress={handleExportForX} isDisabled={!hasPhoto}>
+            <Button {...guideAnchor('top-export-x')} size="sm" variant="secondary" onPress={handleExportForX} isDisabled={!hasPhoto}>
               <Send size={14} />
               <span className="tb-label">{t('top.exportX')}</span>
             </Button>
           </Tip>
           <Tip tip={t('top.exportTip')}>
-            <Button size="sm" variant="primary" onPress={() => openExport(false)} isDisabled={!hasPhoto}>
+            <Button {...guideAnchor('top-export')} size="sm" variant="primary" onPress={() => openExport(false)} isDisabled={!hasPhoto}>
               <Download size={14} />
               <span className="tb-label">{t('top.export')}</span>
             </Button>
@@ -2579,6 +2699,7 @@ export const App: React.FC = () => {
           {rps && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION && (
             <Tip tip={aiBusy ? t('mcp.busyTip', { tool: aiActivity!.tool }) : t('mcp.onTip')}>
               <Button
+                {...guideAnchor('top-mcp')}
                 size="sm"
                 variant="ghost"
                 className={`mcp-indicator ${aiBusy ? 'is-busy' : ''}`}
@@ -2592,14 +2713,16 @@ export const App: React.FC = () => {
               </Button>
             </Tip>
           )}
-          <IconButton
-            icon={<Settings2 size={16} />}
-            label={t('top.settings')}
-            onPress={() => {
-              setSettingsTab(undefined);
-              setSettingsOpen(true);
-            }}
-          />
+          <span style={{ display: 'contents' }} {...guideAnchor('top-settings')}>
+            <IconButton
+              icon={<Settings2 size={16} />}
+              label={t('top.settings')}
+              onPress={() => {
+                setSettingsTab(undefined);
+                setSettingsOpen(true);
+              }}
+            />
+          </span>
         </div>
       </header>
 
@@ -2647,7 +2770,7 @@ export const App: React.FC = () => {
           missingLut={missingLut}
         />
 
-        <main className="center-stage">
+        <main className="center-stage" {...guideAnchor('stage')}>
           {moduleMode === 'develop' && hasPhoto && !cropMode && (currentPhoto.vrc || sbOn) && (
             <VrcInfoCard
               meta={currentPhoto.vrc ?? undefined}
@@ -2961,6 +3084,22 @@ export const App: React.FC = () => {
         onExport={handleExportLut}
       />
       {settingsModal}
+      <ManualDialog
+        open={manualOpen}
+        initialTopicId={manualTopicId}
+        hostState={hostState}
+        onClose={() => setManualOpen(false)}
+        onStartGuide={(topicId) => {
+          cancelGuideStart();
+          setManualOpen(false);
+          guideStartTimer.current = window.setTimeout(() => {
+            guideStartTimer.current = undefined;
+            startGuide(topicId);
+          }, 200);
+        }}
+        onOpenSettings={openGuideSettings}
+      />
+      <GuideRunner />
       <VrcWorkspaceDialog ask={vrcAsk} onConfirm={() => answerVrcFolder(true)} onCancel={() => answerVrcFolder(false)} />
       <PhotoContextMenu
         target={ctxMenu}

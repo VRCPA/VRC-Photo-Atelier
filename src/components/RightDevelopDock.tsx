@@ -30,6 +30,7 @@ import { IconButton, PanelSection, Segmented, SettingRow, SubTitle, Tip, Toggle 
 import type { AiStatus } from './MaskingPanel';
 import { DictKey, useT } from '../i18n';
 import { useSettings } from '../settings/settings';
+import { guideAnchor } from '../guide/anchors';
 
 type Tool = 'develop' | 'crop' | 'mask' | 'layers';
 
@@ -152,7 +153,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   };
 
   return (
-    <aside className="side-panel right-panel" aria-label={t('top.develop')}>
+    <aside className="side-panel right-panel" aria-label={t('top.develop')} {...guideAnchor('dock')}>
       <Histogram
         data={histogramData}
         showClipping={showClipping}
@@ -163,6 +164,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
 
       <div className="dock-toolbar">
         <Segmented<Tool>
+          guideId="dock-tools"
           ariaLabel={t('top.develop')}
           value={activeTool}
           onChange={(v) => onChangeActiveTool(v)}
@@ -187,36 +189,39 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
         />
         <div className="dock-quick-actions" style={{ display: activeTool === 'layers' ? 'none' : undefined }}>
           <Tip tip={autoStyle === 'vrchat' ? t('tool.autoTipVrc') : t('tool.autoTip')}>
-            <Button size="sm" variant="secondary" className="grow" onPress={onAutoTone}>
+            <Button {...guideAnchor('dock-auto')} size="sm" variant="secondary" className="grow" onPress={onAutoTone}>
               <Wand2 size={14} />
               {t('tool.auto')}
             </Button>
           </Tip>
           <Tip tip={t('tool.aiPortraitTip')}>
-            <Button size="sm" variant="secondary" className="grow ai-btn" onPress={onAiPortraitOneClick}>
+            <Button {...guideAnchor('dock-ai-portrait')} size="sm" variant="secondary" className="grow ai-btn" onPress={onAiPortraitOneClick}>
               <Sparkles size={14} />
               {t('tool.aiPortrait')}
             </Button>
           </Tip>
-          <IconButton
-            icon={<Droplet size={14} />}
-            label={t('tool.wbTip')}
-            variant="secondary"
-            isActive={wbPickerActive}
-            onPress={onToggleWbPicker}
-          />
+          <span style={{ display: 'contents' }} {...guideAnchor('dock-wb-picker')}>
+            <IconButton
+              icon={<Droplet size={14} />}
+              label={t('tool.wbTip')}
+              variant="secondary"
+              isActive={wbPickerActive}
+              onPress={onToggleWbPicker}
+            />
+          </span>
         </div>
       </div>
 
       <div className="dock-scroll">
         {activeTool === 'crop' && (
           <PanelSection
+            guideId="dock-crop"
             title={t('crop.title')}
             icon={<Crop size={14} className="accent-icon" />}
             onReset={() => onApplyAspect('original')}
             resetLabel={t('common.reset')}
           >
-            <div className="aspect-grid" role="radiogroup" aria-label={t('crop.title')}>
+            <div className="aspect-grid" role="radiogroup" aria-label={t('crop.title')} {...guideAnchor('dock-crop-aspect')}>
               {ASPECTS.map((key) => (
                 <button
                   key={key}
@@ -230,7 +235,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 </button>
               ))}
             </div>
-            <div className="rotate-row">
+            <div className="rotate-row" {...guideAnchor('dock-crop-rotate')}>
               <Button
                 size="sm"
                 variant="secondary"
@@ -264,68 +269,72 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 onPress={() => setCrop({ flipV: !crop.flipV }, 'hist.flipV')}
               />
             </div>
-            <SubTitle>X</SubTitle>
-            <SettingRow label={t('crop.xSplit')} description={t('crop.xSplitDesc')}>
-              <Toggle
-                ariaLabel={t('crop.xSplit')}
-                isSelected={!!xs}
-                onChange={(on) => onApplyXSplit(on ? { count: crop.xSplit?.count ?? 3, ratio: crop.xSplit?.ratio ?? 'auto' } : null)}
-              />
-            </SettingRow>
-            {xs && (
-              <div className="x-split-box">
-                <div className="x-split-row">
-                  <span className="x-split-label">{t('crop.xCount')}</span>
-                  <div className="x-stepper">
-                    <IconButton
-                      icon={<Minus size={13} />}
-                      label="-1"
-                      isDisabled={xs.count <= 2}
-                      onPress={() => setXs({ count: Math.max(2, xs.count - 1) })}
-                    />
-                    <span className="x-count" aria-live="polite">
-                      {xs.count}
-                    </span>
-                    <IconButton
-                      icon={<Plus size={13} />}
-                      label="+1"
-                      isDisabled={xs.count >= 20}
-                      onPress={() => setXs({ count: Math.min(20, xs.count + 1) })}
-                    />
-                  </div>
-                </div>
-                <div className="x-split-label">{t('crop.xRatio')}</div>
-                <Segmented<XPanelRatio>
-                  ariaLabel={t('crop.xRatio')}
-                  value={xs.ratio}
-                  onChange={(ratio) => setXs({ ratio })}
-                  options={X_RATIOS.map((r) => ({ id: r, label: r === 'auto' ? t('crop.xAuto') : r }))}
-                  className="panel-segmented x-ratio-seg"
+            <div style={{ display: 'contents' }} {...guideAnchor('dock-crop-xsplit')}>
+              <SubTitle>X</SubTitle>
+              <SettingRow label={t('crop.xSplit')} description={t('crop.xSplitDesc')}>
+                <Toggle
+                  ariaLabel={t('crop.xSplit')}
+                  isSelected={!!xs}
+                  onChange={(on) => onApplyXSplit(on ? { count: crop.xSplit?.count ?? 3, ratio: crop.xSplit?.ratio ?? 'auto' } : null)}
                 />
-                <p className="hint-text">
-                  {xs.ratio === 'auto' ? t('crop.xAutoHint') : xs.ratio === '9:16' ? t('crop.x916Hint') : t('crop.xHint')}
-                </p>
-                <p className="hint-text x-panels-info">
-                  {t('crop.xPanels', {
-                    n: xs.count,
-                    w: Math.round(outSize.w / xs.count),
-                    h: Math.round(outSize.h),
-                  })}
-                </p>
-              </div>
-            )}
+              </SettingRow>
+              {xs && (
+                <div className="x-split-box">
+                  <div className="x-split-row">
+                    <span className="x-split-label">{t('crop.xCount')}</span>
+                    <div className="x-stepper">
+                      <IconButton
+                        icon={<Minus size={13} />}
+                        label="-1"
+                        isDisabled={xs.count <= 2}
+                        onPress={() => setXs({ count: Math.max(2, xs.count - 1) })}
+                      />
+                      <span className="x-count" aria-live="polite">
+                        {xs.count}
+                      </span>
+                      <IconButton
+                        icon={<Plus size={13} />}
+                        label="+1"
+                        isDisabled={xs.count >= 20}
+                        onPress={() => setXs({ count: Math.min(20, xs.count + 1) })}
+                      />
+                    </div>
+                  </div>
+                  <div className="x-split-label">{t('crop.xRatio')}</div>
+                  <Segmented<XPanelRatio>
+                    ariaLabel={t('crop.xRatio')}
+                    value={xs.ratio}
+                    onChange={(ratio) => setXs({ ratio })}
+                    options={X_RATIOS.map((r) => ({ id: r, label: r === 'auto' ? t('crop.xAuto') : r }))}
+                    className="panel-segmented x-ratio-seg"
+                  />
+                  <p className="hint-text">
+                    {xs.ratio === 'auto' ? t('crop.xAutoHint') : xs.ratio === '9:16' ? t('crop.x916Hint') : t('crop.xHint')}
+                  </p>
+                  <p className="hint-text x-panels-info">
+                    {t('crop.xPanels', {
+                      n: xs.count,
+                      w: Math.round(outSize.w / xs.count),
+                      h: Math.round(outSize.h),
+                    })}
+                  </p>
+                </div>
+              )}
+            </div>
 
-            <ProSlider
-              label={t('crop.straighten')}
-              value={crop.straighten}
-              min={-45}
-              max={45}
-              step={0.2}
-              defaultValue={0}
-              unit="°"
-              onChange={(v) => onUpdateParams({ crop: { ...crop, straighten: v } })}
-              onCommit={onCommit}
-            />
+            <div style={{ display: 'contents' }} {...guideAnchor('dock-crop-straighten')}>
+              <ProSlider
+                label={t('crop.straighten')}
+                value={crop.straighten}
+                min={-45}
+                max={45}
+                step={0.2}
+                defaultValue={0}
+                unit="°"
+                onChange={(v) => onUpdateParams({ crop: { ...crop, straighten: v } })}
+                onCommit={onCommit}
+              />
+            </div>
           </PanelSection>
         )}
 
@@ -342,6 +351,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
         {activeTool !== 'mask' && activeTool !== 'layers' && (
           <>
             <PanelSection
+              guideId="dock-sec-basic"
               title={t('panel.basic')}
               open={open.basic}
               onToggle={() => toggle('basic')}
@@ -383,6 +393,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             </PanelSection>
 
             <PanelSection
+              guideId="dock-sec-portrait"
               title={t('panel.portrait')}
               icon={<UserCheck size={14} className="portrait-icon" />}
               badge={
@@ -425,6 +436,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             </PanelSection>
 
             <PanelSection
+              guideId="dock-sec-curve"
               title={t('panel.curve')}
               open={open.curve}
               onToggle={() => toggle('curve')}
@@ -449,6 +461,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             </PanelSection>
 
             <PanelSection
+              guideId="dock-sec-hsl"
               title={t('panel.hsl')}
               open={open.hsl}
               onToggle={() => toggle('hsl')}
@@ -459,6 +472,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             </PanelSection>
 
             <PanelSection
+              guideId="dock-sec-grading"
               title={t('panel.grading')}
               open={open.grading}
               onToggle={() => toggle('grading')}
@@ -480,6 +494,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             </PanelSection>
 
             <PanelSection
+              guideId="dock-sec-fx"
               title={t('panel.fx')}
               icon={<Aperture size={14} />}
               badge={
@@ -506,6 +521,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             </PanelSection>
 
             <PanelSection
+              guideId="dock-sec-detail"
               title={t('panel.detail')}
               open={open.detail}
               onToggle={() => toggle('detail')}
@@ -534,6 +550,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             </PanelSection>
 
             <PanelSection
+              guideId="dock-sec-effects"
               title={t('panel.effects')}
               open={open.effects}
               onToggle={() => toggle('effects')}

@@ -16,6 +16,7 @@ import { findSplitHandles, type SplitPath } from '../../comic/geometry';
 import { splitKey, updateProjectSplit, type SplitPatch } from '../../comic/layoutEdit';
 import { ComicNumberSlider } from './ComicNumberSlider';
 import { ComicPanelAddControls } from './ComicPanelAddControls';
+import { guideAnchor } from '../../guide/anchors';
 
 const SHAPE_ICON = { oval: Circle, shout: MessageCircle, thought: Cloud, box: Square, wavy: Waves, flash: Sun } as const;
 const deg = (rad: number) => Math.round(rad * 180 / Math.PI);
@@ -80,7 +81,7 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
     const next = mapText(project, item.id, recipe);
     (done ? commit : onChange)(next);
   };
-  return <aside className="comic-inspector" aria-label={t('more.nav.comic')}>
+  return <aside className="comic-inspector" aria-label={t('more.nav.comic')} {...guideAnchor('comic-inspector')}>
     {layoutEditing && !panel && project.layout.kind !== 'leaf' && <PanelSection {...layout}>
       {split ? <>
         <div className="comic-divider-summary">{split.dir === 'h' ? <Rows2 size={16} /> : <Columns2 size={16} />}<span>{t(split.dir === 'h' ? 'comic.layout.horizontal' : 'comic.layout.vertical')}</span><span>{t('comic.panelCount', { n: split.panelIds.length })}</span></div>
