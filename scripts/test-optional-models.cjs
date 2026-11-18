@@ -85,7 +85,8 @@ test('renderer capabilities and MCP reject unavailable edits before changing a p
     bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent',
   });
   let installed = false;
-  global.window = { rps: { modelStatus: async () => [{ id: 'subject', installed, downloading: false }] }, dispatchEvent() {} };
+  global.window = new EventTarget();
+  global.window.rps = { modelStatus: async () => [{ id: 'subject', installed, downloading: false }] };
   t.after(() => { delete global.window; });
   const api = require(bundle);
   await api.refreshModels();
