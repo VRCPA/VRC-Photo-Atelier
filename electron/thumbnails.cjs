@@ -214,6 +214,8 @@ function createThumbnailService(options = {}) {
         active: slots.filter(s => s.job).length, queued: queue.size, pending: pending.size, cacheBytes, decodeCount };
     },
     flushDisk() { return disk?.idle?.() ?? Promise.resolve(); },
+    storageUsage(workspace) { return disk?.storageUsage(workspace) ?? Promise.resolve(null); },
+    clearOutside(workspace) { return disk?.clearOutside(workspace) ?? Promise.reject(new Error('Disk cache unavailable')); },
     dispose() {
       disposed = true;
       disk?.dispose?.();

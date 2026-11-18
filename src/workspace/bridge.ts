@@ -61,6 +61,20 @@ export type ExportWriteResult =
   | { status: 'skipped'; name: string }
   | { status: 'canceled' };
 
+export interface StorageAmount { count: number; bytes: number }
+export type DiskCacheKind = 'thumbnails' | 'metadata';
+export interface DiskStorageUsage {
+  workspace: string | null;
+  thumbnails: { canClear: boolean; current: StorageAmount; outside: StorageAmount; unknown: StorageAmount } | null;
+  metadata: StorageAmount | null;
+  metadataBusy: boolean;
+}
+export interface DiskCacheCleanup {
+  workspaceChanged: boolean;
+  results: Array<{ target: DiskCacheKind; status: 'busy' | 'failed' }
+    | ({ target: DiskCacheKind; status: 'done'; failed: number } & StorageAmount)>;
+}
+
 /** 工作目录探测结果：VRChat 照片目录需要用户确认后才能打开 */
 export interface WorkspacePick {
   /** 目录绝对路径 */
@@ -155,6 +169,8 @@ export interface RpsBridge {
   modelRemove?: (id: string) => Promise<void>;
   modelLicense?: (id: string) => Promise<void>;
   isDesktop: true;
+  storageUsage?: () => Promise<DiskStorageUsage>;
+  clearStorageCaches?: (targets: DiskCacheKind[], workspace: string | null) => Promise<DiskCacheCleanup>;
   listFonts?: () => Promise<string[]>;
   /** 同步系统标题栏按钮颜色（旧版本桌面端没有） */
   setWindowTheme?: (theme: 'light' | 'dark') => Promise<void>;

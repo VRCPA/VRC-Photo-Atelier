@@ -8,6 +8,8 @@ import { computePanels, findSplitHandles, hitTestPanel, panelBounds, panelSideAn
 import { splitDragPatch, splitKey, updateProjectSplit, type SplitDragPart } from '../../comic/layoutEdit';
 import { useComicCanvas, useComicPreviewImages } from '../../comic/useComicCanvas';
 import { withComicImageSizes } from '../../comic/render';
+import { comicPhotoLookup } from '../../comic/photoReferences';
+import { beginComicImageAttachment } from '../../comic/storage';
 import { usePanelImageEdit } from '../../comic/usePanelImageEdit';
 import { hitTestTextItem, textItemLocalBounds } from '../../comic/text/draw';
 import { moveTextItem } from '../../comic/text/transform';
@@ -123,6 +125,7 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
       event.preventDefault(); event.stopPropagation();
       const current = latest.current, pagePoint = current.view.screenToPage({ x: event.clientX, y: event.clientY });
       const id = hitTestPanel(computePanels(current.project.page, current.project.layout), pagePoint); if (!id) return;
+      const finishAttachment = beginComicImageAttachment();
       try {
         const photoId = event.dataTransfer?.getData(COMIC_PHOTO_DRAG), file = event.dataTransfer?.files[0];
         const photo = current.photos.find(photo => photo.id === photoId);
@@ -131,14 +134,15 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
           latest.current.panelEdit.putImage(id, image); select({ kind: 'panel', id }); setPicker(null); setImageFailed(false);
         }
       } catch { setImageFailed(true); }
+      finally { finishAttachment(); }
     };
     window.addEventListener('dragover', over, true); window.addEventListener('drop', drop, true);
     return () => { window.removeEventListener('dragover', over, true); window.removeEventListener('drop', drop, true); };
   }, [active]);
   const selectedText = selection?.kind === 'text' ? project.texts.find(item => item.id === selection.id) : null;
   const selectedPanel = selection?.kind === 'panel' ? project.panels[selection.id] : null;
-  const selectedPhotoId = selectedPanel?.image?.photoId;
-  const editablePhotoId = selectedPhotoId && photos.some(photo => photo.id === selectedPhotoId) ? selectedPhotoId : null;
+  const findPhoto = useMemo(() => comicPhotoLookup(photos), [photos]);
+  const editablePhotoId = selectedPanel?.image && findPhoto(selectedPanel.image)?.id;
   const selectedPoly = selectedPanel ? computePanels(project.page, project.layout).get(selectedPanel.id) : null;
   const bounds = selectedPoly ? panelBounds(selectedPoly) : null;
   const actionAnchor = selectedPoly && bounds && panelSideAnchor(selectedPoly, 'bottom',

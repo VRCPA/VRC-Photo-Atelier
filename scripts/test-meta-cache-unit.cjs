@@ -43,7 +43,19 @@ async function run() {
   assert.equal(mismatch.misses.length, 3);
   await cache.flush(true); const badCount = await fs.readFile(store.file); badCount.writeUInt32LE(999,16); await fs.writeFile(store.file,badCount);
   assert.equal((await createMetaCache(directory).entries(root)).length,0);
+  const cleanup = createMetaCache(directory);
+  await cleanup.put(root, patch(1));
+  await cleanup.put(root, patch(2));
+  await cleanup.flush(true);
+  await cleanup.remove(root, '2.png');
+  await cleanup.flush();
+  const usage = await cleanup.storageUsage();
+  assert.deepEqual(usage, { count: 1, bytes: (await fs.stat(store.file)).size });
+  assert.deepEqual(await cleanup.clearStorage(), { ...usage, failed: 0 });
+  assert.deepEqual(await cleanup.storageUsage(), { count: 0, bytes: 0 });
+  assert.deepEqual(await cleanup.entries(root), []);
+  assert.ok(await fs.stat(path.join(root, '0.png.rps')));
   console.log(JSON.stringify({ok:true,peakSidecarStatConcurrency:peak,sidecarContentReads:contents,
-    checks:['Append journal roundtrip','30-percent atomic compaction','Deletion tombstone','Ready only','Obsolete read cannot resurrect deleted record','Photo size/mtime and sidecar presence invalidation','Invalid record count discarded']}));
+    checks:['Append journal roundtrip','30-percent atomic compaction','Deletion tombstone','Ready only','Obsolete read cannot resurrect deleted record','Photo size/mtime and sidecar presence invalidation','Invalid record count discarded','Storage stats count live records and cleanup invalidates memory and disk']}));
 }
 run().catch(error => {console.error(error);process.exitCode=1});

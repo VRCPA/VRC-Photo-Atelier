@@ -1,7 +1,7 @@
 const { readEntry } = require('./read-entry.cjs');
 const port = process.parentPort;
 let session, active = 0, concurrency = 4, latencies = [], timer;
-let cache, cacheReady;
+let cache, cacheReady, cacheReset, cacheRequests = 0;
 const send = value => port.postMessage(value);
 function flush(context) {
   clearTimeout(timer); timer = null;
@@ -25,7 +25,7 @@ function next(context) {
 }
 function pump() {
   const context = session;
-  if (!context) return;
+  if (!context || cacheReset) return;
   while (active < concurrency) {
     const entry = next(context);
     if (!entry) break;
@@ -63,9 +63,19 @@ port.on('message', ({ data: message }) => {
     cacheReady = cache.cleanup(); return;
   }
   if (message.type.startsWith('cache:')) {
+    const reply = (value, error) => send({ type: 'cache:reply', id: message.id, value, error });
+    if (message.type === 'cache:clearStorage') {
+      if (!cache || cacheReset || cacheRequests || active || session?.queue.size) { reply({ busy: true }); return; }
+      cacheReset = cacheReady.then(() => cache.clearStorage()).finally(() => { cacheReset = null; pump(); });
+      cacheReset.then(reply, error => reply(null, error.message));
+      return;
+    }
+    cacheRequests++;
     const run = async () => {
       if (!cache) return null;
+      await cacheReset?.catch(() => {});
       await cacheReady;
+      if (message.type === 'cache:storageUsage') return cache.storageUsage();
       if (message.type === 'cache:load') {
         const entries = (await cache.entries(message.root)).slice(0, message.limit ?? Infinity);
         return message.packed ? JSON.stringify(entries.map(entry => entry.meta)) : entries;
@@ -92,7 +102,7 @@ port.on('message', ({ data: message }) => {
       if (message.type === 'cache:flush') await cache.flush(true);
       return null;
     };
-    run().then(value => send({ type: 'cache:reply', id: message.id, value }), error => send({ type: 'cache:reply', id: message.id, error: error.message }));
+    run().then(reply, error => reply(null, error.message)).finally(() => { cacheRequests--; });
     return;
   }
   if (message.type === 'cancel') {

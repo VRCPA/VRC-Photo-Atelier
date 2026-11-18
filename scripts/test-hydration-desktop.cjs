@@ -1,5 +1,5 @@
 const electron = require('electron');
-const { app, BrowserWindow, ipcMain, nativeImage, protocol } = electron;
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, protocol } = electron;
 const fs = require('node:fs'), path = require('node:path'), Module = require('node:module'), assert = require('node:assert/strict');
 const root = fs.mkdtempSync(path.resolve('tmp/hydration-library-'));
 const profile = fs.mkdtempSync(path.resolve('tmp/hydration-profile-'));
@@ -88,10 +88,139 @@ app.whenReady().then(async () => {
     const preview = await tool('comic_get_preview', { max_size: 512 });
     assert.equal(preview.error, undefined);
     assert.equal(JSON.parse(preview.result.content[0].text).missing_images, 0);
+    const archivePath = path.join(profile, 'desktop-export.rpscomic');
+    let destination = archivePath;
+    dialog.showSaveDialog = async (_window, options) => {
+      assert.deepEqual(options.filters[0].extensions, ['rpscomic']);
+      return { canceled: false, filePath: destination };
+    };
+    const exportArchive = async includeImages => {
+      await until('!document.querySelector(".modal__backdrop")', 'previous dialog closed');
+      await run("document.querySelector('.comic-toolbar button[aria-label=项目]').click()");
+      await until("document.querySelector('[role=menuitem][data-key=export]')", 'project export menu in desktop');
+      await run("document.querySelector('[role=menuitem][data-key=export]').click()");
+      const checkbox = '.comic-project-export-dialog input[type=checkbox]';
+      await until(`document.querySelector(${JSON.stringify(checkbox)})`, 'project export options');
+      if (await run(`document.querySelector(${JSON.stringify(checkbox)}).checked`) !== includeImages) {
+        await run(`document.querySelector(${JSON.stringify(checkbox)}).click()`);
+      }
+      await run("document.querySelector('.comic-project-export-dialog .modal__footer button:last-child').click()");
+      for (let i = 0; i < 300 && !fs.existsSync(destination); i++) await pause(20);
+    };
+    await exportArchive(true);
+    const archive = fs.readFileSync(archivePath);
+    const manifest = JSON.parse(archive.subarray(4, 4 + archive.readUInt32BE(0)).toString('utf8'));
+    assert.equal(manifest.format, 'rom-photo-studio/comic');
+    assert.equal(manifest.timeline.snapshots.length, 2);
+    assert.equal(manifest.images.length, 1);
+    destination = path.join(profile, 'desktop-refs.rpscomic');
+    await exportArchive(false);
+    const references = fs.readFileSync(destination);
+    assert.equal(references.length, 4 + references.readUInt32BE(0));
+    await until('!document.querySelector(".modal__backdrop")', 'archive export finished');
+    const nextRoot = fs.mkdtempSync(path.resolve('tmp/referenced-comic-library-'));
+    fs.writeFileSync(path.join(nextRoot, 'base.png'), png);
+    await run(`window.__rps.openWorkspace(${JSON.stringify(nextRoot)})`);
+    await until('window.__rps.photoList.length===1 && window.__rps.photoList[0].rel==="base.png"', 'second workspace loaded');
+    await run('window.__rps.setMode("more")');
+    const encoded = references.toString('base64');
+    await run(`(()=>{const input=document.querySelector('input[accept=".rpscomic"]'),files=new DataTransfer();
+      files.items.add(new File([Uint8Array.from(atob(${JSON.stringify(encoded)}), c=>c.charCodeAt(0))],'refs.rpscomic'));
+      input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await until('!document.querySelector(".modal__backdrop") && document.querySelector(".comic-page-canvas")', 'reference archive opens');
+    const missing = await tool('comic_get_preview', { max_size: 512 });
+    assert.equal(JSON.parse(missing.result.content[0].text).missing_images, 1);
+    await tool('comic_select', { kind: 'panel', id: 'p1' });
+    await until('document.querySelector(".comic-panel-actions button")', 'replace action on missing panel');
+    await run('document.querySelector(".comic-panel-actions button").click()');
+    await until('document.querySelector(".comic-picker-photo")', 'missing panel opens the picker');
+    await run('document.querySelector(".comic-picker-photo").click()');
+    await until('!document.querySelector(".comic-picker") && !document.querySelector(".modal__backdrop")', 'replacement applied');
+    const replaced = await tool('comic_get_state');
+    assert.equal(JSON.parse(replaced.result.content[0].text).project.panels[0].image.photo_id, 'base.png');
+    await tool('comic_undo');
+    fs.writeFileSync(path.join(nextRoot, '17.png'), png);
+    await run('window.__rps.setMode("library")');
+    await until('[...document.querySelectorAll("button")].some(button=>button.textContent.trim()==="刷新")', 'library refresh control');
+    await run('[...document.querySelectorAll("button")].find(button=>button.textContent.trim()==="刷新").click()');
+    await until('window.__rps.photoList.some(photo=>photo.rel==="17.png")', 'rescanned workspace discovers the copied photo');
+    await run('window.__rps.setMode("more")');
+    const relinked = await tool('comic_get_preview', { max_size: 512 });
+    assert.equal(JSON.parse(relinked.result.content[0].text).missing_images, 0);
+    await until('document.querySelector(".comic-panel-edit-photo")', 'relinked panel opens the real workspace photo');
+    const { createThumbDiskCache } = require('../electron/thumb-disk-cache.cjs');
+    const cache = createThumbDiskCache();
+    const jpeg = nativeImage.createFromBuffer(png).toJPEG(85);
+    const inside = path.join(nextRoot, '17.png'), outside = path.join(root, '17.png');
+    await cache.put(inside, png.length, 1, 360, jpeg);
+    await cache.put(outside, png.length, 1, 360, jpeg);
+    const protectedFile = cache.fileFor(inside, png.length, 1, 360);
+    const removableFile = cache.fileFor(outside, png.length, 1, 360);
+    const unknownFile = cache.fileFor('legacy-without-origin', png.length, 1, 360);
+    fs.mkdirSync(path.dirname(unknownFile), { recursive: true });
+    fs.writeFileSync(unknownFile, jpeg);
+    const mismatch = await run('window.rps.clearStorageCaches(["thumbnails"], "stale workspace")');
+    assert.equal(mismatch.workspaceChanged, true);
+    assert.ok(fs.existsSync(removableFile), 'a stale workspace confirmation changes no cache files');
+    const upload = await tool('comic_import_image', { panel_id: 'p1', mime_type: 'image/png', data: png.toString('base64') });
+    assert.equal(upload.error, undefined);
+    assert.equal((await tool('comic_set_panel_image', { panel_id: 'p1', photo_id: '17.png' })).error, undefined);
+    const state = JSON.parse((await tool('comic_get_state')).result.content[0].text);
+    const click = selector => run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const clickText = (selector, title) => run(`[...document.querySelectorAll(${JSON.stringify(selector)})]
+      .find(element => element.textContent.trim() === ${JSON.stringify(title)}).click()`);
+    await click('.topbar button[aria-label^="设置"]');
+    await until('document.querySelector(".settings-tabs [role=tab]")', 'settings dialog');
+    await clickText('.settings-tabs [role=tab]', '存储与缓存');
+    await until('[...document.querySelectorAll(".storage-settings-toolbar button")].some(button=>button.textContent==="清理可重建缓存" && !button.disabled)', 'storage totals visible');
+    const usage = await run('window.rps.storageUsage()');
+    assert.equal(usage.thumbnails.current.count, 1);
+    assert.equal(usage.thumbnails.outside.count, 1);
+    assert.equal(usage.thumbnails.unknown.count, 1);
+    assert.ok(usage.metadata.count > 0 && usage.metadata.bytes > 0);
+    assert.equal(await run('[...document.querySelectorAll(".settings-panel .setting-row")].some(row=>row.textContent.includes("漫画上传或导入的素材") && row.querySelector(".storage-amount")?.textContent.startsWith("1 项 · "))'), true);
+    const screenshots = path.resolve('task/screenshots/storage-settings');
+    fs.mkdirSync(screenshots, { recursive: true });
+    await pause(420);
+    fs.writeFileSync(path.join(screenshots, 'overview.png'), (await win.webContents.capturePage()).toPNG());
+    await clickText('.storage-settings-toolbar button', '清理可重建缓存');
+    await until('document.querySelectorAll(".storage-confirm-list li").length===2', 'confirmation lists just rebuildable caches');
+    assert.ok(fs.existsSync(removableFile));
+    await clickText('.storage-confirm button', '清理');
+    await until('!document.querySelector(".storage-confirm") && document.querySelector(".storage-feedback")?.textContent.startsWith("已清理")', 'rebuildable cleanup succeeded');
+    assert.ok(fs.existsSync(protectedFile) && fs.existsSync(unknownFile) && !fs.existsSync(removableFile));
+    assert.ok(fs.existsSync(path.join(root, '17.png.rps')) && fs.existsSync(inside));
+    assert.deepEqual((await run('window.rps.storageUsage()')).metadata, { count: 0, bytes: 0 });
+    assert.equal(await run('[...document.querySelectorAll(".settings-panel button")].find(button=>button.textContent==="回收闲置素材").disabled'), true);
+    await clickText('.settings-panel button', '清理历史');
+    await until('document.querySelector(".storage-confirm .select__trigger")', 'history cleanup asks for project');
+    const cleanHistory = '[...document.querySelectorAll(".storage-confirm button")].find(button=>button.textContent==="清理")';
+    if (await run(`${cleanHistory}.disabled`)) {
+      await click('.storage-confirm .select__trigger');
+      const option = `[role=option][data-key="${state.project.project_id}"]`;
+      await until(`document.querySelector(${JSON.stringify(option)})`, 'saved comic project is selectable');
+      await click(option);
+    }
+    await clickText('.storage-confirm button', '清理');
+    await until('!document.querySelector(".storage-confirm") && document.querySelector(".storage-feedback")?.textContent.includes("当前画布已保留")', 'history cleanup succeeded');
+    await until('[...document.querySelectorAll(".settings-panel button")].some(button=>button.textContent==="回收闲置素材" && !button.disabled)', 'removed history image is now reclaimable');
+    await clickText('.settings-panel button', '回收闲置素材');
+    await until('document.querySelector(".storage-confirm")', 'image reclamation confirmation');
+    await clickText('.storage-confirm button', '清理');
+    await until('!document.querySelector(".storage-confirm") && [...document.querySelectorAll(".settings-panel button")].some(button=>button.textContent==="回收闲置素材" && button.disabled)', 'unused image reclaimed');
+    const after = JSON.parse((await tool('comic_get_state')).result.content[0].text);
+    assert.equal(after.project.project_id, state.project.project_id);
+    assert.equal(after.project.panels[0].image.photo_id, '17.png');
+    assert.equal(after.can_undo, false);
+    assert.equal(after.can_redo, false);
+    cache.dispose();
     console.log(JSON.stringify({ ok: true, photos: 20, reads: Object.fromEntries(reads), metadataErrors: await run('window.__rpsBench.state.errors'),
       checks: ['Real summary and selected full history', 'Unopened rating save preserves history/snapshots/PNG assets', 'Real MCP hydrates and saves',
         'Concurrent reads coalesce', 'Corrupt sidecar never overwritten', 'Sidecar path escape rejected', 'Reload restores saved rating, full history and snapshots',
-        'Comic links render the saved crop and overlays of an unopened photo'], errors }, null, 2));
+        'Comic links render the saved crop and overlays of an unopened photo', 'Desktop save dialog writes a complete comic archive',
+        'Reference export omits bytes and supports replacement or relinking after a workspace rescan',
+        'Settings cache cleanup protects the current workspace and unknown thumbnails',
+        'History cleanup resets the open editor and unreferenced images become reclaimable'], errors }, null, 2));
     assert.deepEqual(errors, []); clearTimeout(timeout); app.exit(0);
   } catch (error) { console.error(error); clearTimeout(timeout); app.exit(1); }
 });

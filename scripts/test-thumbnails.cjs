@@ -136,9 +136,37 @@ app.whenReady().then(async () => {
     assert.equal(fs.existsSync(damaged), false);
     sweep.dispose();
     shared.dispose();
+    const scopes = fs.mkdtempSync(path.resolve('tmp/thumb-scopes-'));
+    const current = path.join(scopes, 'photos');
+    const nested = path.join(current, 'nested', 'current.png');
+    const outside = path.join(scopes, 'photos-other', 'outside.png');
+    const legacy = path.join(current, 'legacy.png');
+    for (const source of [nested, outside, legacy]) {
+      fs.mkdirSync(path.dirname(source), { recursive: true });
+      fs.writeFileSync(source, 'fixture');
+    }
+    const indexed = createThumbDiskCache({ directory: path.join(scopes, 'cache', 'v1') });
+    await indexed.put(nested, 1, 2, 64, once);
+    await indexed.put(outside, 1, 2, 64, once);
+    for (const source of [legacy, 'unattributed']) {
+      const file = indexed.fileFor(source, 1, 2, 64);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, once);
+    }
+    assert.equal((await indexed.storageUsage(current)).unknown.count, 2);
+    assert.deepEqual(await indexed.read(legacy, 1, 2, 64), once);
+    const usage = await indexed.storageUsage(current);
+    assert.deepEqual(usage, { canClear: true, current: { count: 2, bytes: 2 * once.length },
+      outside: { count: 1, bytes: once.length }, unknown: { count: 1, bytes: once.length } });
+    await assert.rejects(indexed.clearOutside(null), /Workspace unavailable/);
+    assert.deepEqual(await indexed.clearOutside(current), { count: 1, bytes: once.length, failed: 0 });
+    assert.equal(fs.existsSync(indexed.fileFor(nested, 1, 2, 64)), true);
+    assert.equal(fs.existsSync(indexed.fileFor('unattributed', 1, 2, 64)), true);
+    assert.equal(fs.existsSync(indexed.fileFor(outside, 1, 2, 64)), false);
+    indexed.dispose();
     console.log(JSON.stringify({ ok: true, images: files.length, coldMs, warmMs, cacheStats,
       priorityCompleted: completed, cancelledCount, peakWorkers, stats: finalStats, maxMainThreadIntervalMs: Math.max(...gaps),
-      diskHitBytes: diskHit.length, sweep: swept }, null, 2));
+      diskHitBytes: diskHit.length, sweep: swept, scopedCleanup: usage }, null, 2));
     clearTimeout(timeout); app.exit(0);
   } catch (e) { console.error(e); clearInterval(timer); service.dispose(); clearTimeout(timeout); app.exit(1); }
 });

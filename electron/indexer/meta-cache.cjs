@@ -23,6 +23,31 @@ function prediction(record) {
   return { rel: record.rel, name: path.basename(record.rel), size: record.size, mtime: record.mtime,
     hasSidecar: record.sidecarMtime !== null, meta: asPatch(record) };
 }
+function decodeRecords(buffer, parserVersion) {
+  if (buffer.length < 24 || !buffer.subarray(0, 8).equals(MAGIC) || buffer.readUInt32LE(8) !== FORMAT_VERSION
+    || buffer.readUInt32LE(12) !== parserVersion) throw new Error('Cache version');
+  const count = buffer.readUInt32LE(16), length = buffer.readUInt32LE(20);
+  if (24 + length > buffer.length) throw new Error('Cache length');
+  const base = JSON.parse(buffer.toString('utf8', 24, 24 + length));
+  if (!Array.isArray(base) || base.length !== count || !base.every(valid)) throw new Error('Cache records');
+  const records = new Map(base.map(record => [record.rel, record]));
+  let appended = 0;
+  for (let offset = 24 + length; offset < buffer.length;) {
+    if (offset + 8 > buffer.length) throw new Error('Cache frame');
+    const bytes = buffer.readUInt32LE(offset), entries = buffer.readUInt32LE(offset + 4); offset += 8;
+    if (offset + bytes > buffer.length) throw new Error('Cache frame length');
+    const changes = JSON.parse(buffer.toString('utf8', offset, offset + bytes)); offset += bytes;
+    if (!Array.isArray(changes) || changes.length !== entries) throw new Error('Cache frame count');
+    for (const record of changes) {
+      if (record?.deleted === true && validRel(record.rel)) records.delete(record.rel);
+      else if (valid(record)) records.set(record.rel, record);
+      else throw new Error('Cache frame record');
+    }
+    appended += entries;
+  }
+  return { records, appended };
+}
+
 function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
   const stores = new Map();
   let statActive = 0; const statWaiters = [];
@@ -41,27 +66,7 @@ function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
       const store = { root, file, records: new Map(), pending: new Map(), appended: 0, exists: false,
         chain: Promise.resolve(), timer: null, revisions: new Map(), stats: { hits: 0, reads: 0, sidecarStats: 0 } };
       try {
-        const buffer = await fs.readFile(file);
-        if (buffer.length < 24 || !buffer.subarray(0, 8).equals(MAGIC) || buffer.readUInt32LE(8) !== FORMAT_VERSION
-          || buffer.readUInt32LE(12) !== parserVersion) throw new Error('Cache version');
-        const count = buffer.readUInt32LE(16), length = buffer.readUInt32LE(20);
-        if (24 + length > buffer.length) throw new Error('Cache length');
-        const records = JSON.parse(buffer.toString('utf8', 24, 24 + length));
-        if (!Array.isArray(records) || records.length !== count || !records.every(valid)) throw new Error('Cache records');
-        for (const record of records) store.records.set(record.rel, record);
-        for (let offset = 24 + length; offset < buffer.length;) {
-          if (offset + 8 > buffer.length) throw new Error('Cache frame');
-          const bytes = buffer.readUInt32LE(offset), entries = buffer.readUInt32LE(offset + 4); offset += 8;
-          if (offset + bytes > buffer.length) throw new Error('Cache frame length');
-          const changes = JSON.parse(buffer.toString('utf8', offset, offset + bytes)); offset += bytes;
-          if (!Array.isArray(changes) || changes.length !== entries) throw new Error('Cache frame count');
-          for (const record of changes) {
-            if (record.deleted === true && validRel(record.rel)) store.records.delete(record.rel);
-            else if (valid(record)) store.records.set(record.rel, record);
-            else throw new Error('Cache frame record');
-          }
-          store.appended += entries;
-        }
+        Object.assign(store, decodeRecords(await fs.readFile(file), parserVersion));
         store.exists = true;
         await fs.utimes(file, new Date(), new Date()).catch(() => {});
       } catch { store.records.clear(); await fs.unlink(file).catch(() => {}); }
@@ -104,6 +109,26 @@ function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
       }
     };
     store.chain = store.chain.catch(() => {}).then(run); return store.chain;
+  }
+  async function usageFiles() {
+    const entries = await fs.readdir(directory, { withFileTypes: true }).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return [];
+    });
+    const files = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !/^[a-f0-9]{40}\.bin(?:\.[a-f0-9-]+\.tmp)?$/.test(entry.name)) continue;
+      const file = path.join(directory, entry.name);
+      try {
+        const buffer = await fs.readFile(file);
+        let count = 0;
+        if (entry.name.endsWith('.bin')) {
+          try { count = decodeRecords(buffer, parserVersion).records.size; } catch { /* Unreadable records still occupy space. */ }
+        }
+        files.push({ file, count, bytes: buffer.length });
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    return files;
   }
   const service = {
     load,
@@ -149,6 +174,31 @@ function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
     },
     async flush(compact = false) { await Promise.all([...stores.values()].map(async value => flushStore(await value, compact))); },
     async stats(root) { return { ...(await load(root)).stats }; },
+    async storageUsage() {
+      const files = await usageFiles();
+      return files.reduce((sum, file) => ({ count: sum.count + file.count, bytes: sum.bytes + file.bytes }), { count: 0, bytes: 0 });
+    },
+    /** The worker pauses cache requests and photo reads until the reset finishes. */
+    async clearStorage() {
+      const loaded = await Promise.all(stores.values());
+      for (const store of loaded) {
+        clearTimeout(store.timer); store.timer = null;
+        store.pending.clear();
+      }
+      await Promise.allSettled(loaded.map(store => store.chain));
+      stores.clear();
+      const result = { count: 0, bytes: 0, failed: 0 };
+      for (const { file, count, bytes } of await usageFiles()) {
+        try {
+          await fs.unlink(file);
+          result.count += count;
+          result.bytes += bytes;
+        } catch (error) {
+          if (error.code !== 'ENOENT') result.failed++;
+        }
+      }
+      return result;
+    },
   };
   return service;
 }

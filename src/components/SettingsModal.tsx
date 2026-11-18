@@ -1,9 +1,10 @@
 import { ExtraFeaturesPanel } from './ExtraFeaturesPanel';
 import React, { useEffect, useState } from 'react';
 import { Button, Kbd, Modal, Tabs } from '@heroui/react';
-import { Bot, Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Bot, HardDrive, Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { McpSettingsPanel } from './McpSettingsPanel';
 import { VrcImportSettings } from './VrcImportSettings';
+import { StorageSettingsPanel } from './StorageSettingsPanel';
 import type { VrcImportState } from '../workspace/bridge';
 import {
   AUTO_SAVE_INTERVALS,
@@ -36,7 +37,7 @@ interface SettingsModalProps {
   initialTab?: TabKey;
 }
 
-type TabKey = 'general' | 'saving' | 'export' | 'extra' | 'mcp' | 'shortcuts';
+type TabKey = 'general' | 'saving' | 'storage' | 'export' | 'extra' | 'mcp' | 'shortcuts';
 
 const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = [
   {
@@ -151,6 +152,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     <Save size={14} /> {t('settings.saving')}
                     <Tabs.Indicator />
                   </Tabs.Tab>
+                  <Tabs.Tab id="storage">
+                    <HardDrive size={14} /> {t('storage.title')}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
                   <Tabs.Tab id="export">
                     <Share size={14} /> {t('settings.export')}
                     <Tabs.Indicator />
@@ -168,6 +173,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
               </Tabs.ListContainer>
 
               <Tabs.Panel id="extra" className="settings-panel"><ExtraFeaturesPanel /></Tabs.Panel>
+              <Tabs.Panel id="storage" className="settings-panel"><StorageSettingsPanel workspace={workspace} /></Tabs.Panel>
               <Tabs.Panel id="general" className="settings-panel">
                 <h4 className="settings-group-title">{t('settings.groupInterface')}</h4>
                 <div className="settings-group">

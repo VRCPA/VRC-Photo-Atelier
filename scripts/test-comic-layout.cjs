@@ -1,5 +1,5 @@
 // Native pointer/keyboard checks against the production ComicEditor.
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, nativeImage } = require('electron');
 const path = require('node:path'), fs = require('node:fs'), assert = require('node:assert/strict');
 app.setPath('userData', path.resolve('tmp/comic-layout-profile-' + process.pid));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -72,6 +72,8 @@ app.whenReady().then(async () => {
     await key('Escape');
     await click('.comic-toolbar button[aria-label="新建"]');
     await until('document.querySelector("[role=dialog]")', 'new page dialog');
+    await run('document.querySelector("[role=dialog] input").focus()');
+    await win.webContents.insertText('Second canvas');
     await run(`[...document.querySelectorAll('[role=dialog] button')].find(button=>button.textContent.trim()==='新建').click()`);
     await until('window.__layoutTest.controller().snapshot().project.templateId === "collage-custom" && document.querySelectorAll(".comic-panel-add-button").length === 4', 'full-page single panel');
     await check('Object.keys(window.__layoutTest.controller().snapshot().project.panels).length===1 && document.querySelector(".comic-layout-toggle").getAttribute("aria-pressed")==="true"', 'New page defaults to one full-page panel selected in layout mode');
@@ -109,6 +111,91 @@ app.whenReady().then(async () => {
     assert.equal(await layout(), customLayout);
     await check(`window.__layoutTest.controller().snapshot().project.panels.p1.image.src===${JSON.stringify(originalSource)} && Object.keys(window.__layoutTest.controller().snapshot().project.panels).length===5`, 'Directional layout and uploaded image survive a complete reload');
     await check('window.__layoutTest.exportMatches()', 'Custom multi-panel PNG remains pixel-identical to the shared renderer');
+    await nativeClick('.comic-dock [role=tab]:nth-child(2)');
+    await until('document.querySelectorAll(".comic-history-row").length > 4', 'history entries after reload');
+    fs.writeFileSync(path.join(dir, 'history.png'), (await win.webContents.capturePage()).toPNG());
+    await nativeClick('.comic-history-row:last-child');
+    await until('Object.keys(window.__layoutTest.controller().snapshot().project.panels).length === 1', 'jump back to initial version');
+    await nativeClick('.comic-history-row:first-child');
+    assert.equal(await layout(), customLayout); results.push('History jumps across many revisions and back after reload');
+    await nativeClick('.comic-dock [role=tab]:first-child');
+    const projectId = () => run('window.__layoutTest.controller().snapshot().project.id');
+    const originalProjectId = await projectId();
+    const chooseMenuItem = async id => {
+      await until('!document.querySelector(".modal__backdrop")', 'previous project dialog closed');
+      await nativeClick('.comic-toolbar button[aria-label="项目"]');
+      const item = `[role=menuitem][data-key="${id}"]`;
+      await until(`document.querySelector(${JSON.stringify(item)})`, 'project action ' + id);
+      await nativeClick(item);
+    };
+    const openLocal = async name => {
+      await chooseMenuItem('open');
+      await until('document.querySelector(".comic-project-row")', 'local project list');
+      const index = await run(`[...document.querySelectorAll(".comic-project-row")].findIndex(row => row.textContent.includes(${JSON.stringify(name)}))`);
+      assert.ok(index >= 0, name);
+      await nativeClick(`.comic-project-row:nth-of-type(${index + 1})`);
+    };
+    await openLocal('Layout editing');
+    await until('window.__layoutTest.controller().snapshot().project.name === "Layout editing"', 'the prior local project reopens');
+    await openLocal('Second canvas');
+    await until(`window.__layoutTest.controller().snapshot().project.id === ${JSON.stringify(originalProjectId)}`, 'switch back to custom local project');
+    assert.equal(await layout(), customLayout); results.push('Local projects retain their canvases when switching');
+
+    const captureDownload = (target) => new Promise((resolve, reject) => {
+      win.webContents.session.once('will-download', (_event, item) => {
+        item.setSavePath(target);
+        item.once('done', (_event, state) => state === 'completed' ? resolve(item.getFilename()) : reject(new Error(state)));
+      });
+    });
+    const archivePath = path.resolve('tmp', `comic-roundtrip-${process.pid}.rpscomic`);
+    const archiveDownload = captureDownload(archivePath);
+    await chooseMenuItem('export');
+    await until('document.querySelector(".comic-project-export-dialog input:checked")', 'embedded images selected by default');
+    await nativeClick('.comic-project-export-dialog .modal__footer button:last-child');
+    assert.match(await archiveDownload, /\.rpscomic$/i);
+    const encoded = fs.readFileSync(archivePath).toString('base64');
+    await run(`(()=>{const input=document.querySelector('input[accept=".rpscomic"]'),files=new DataTransfer();files.items.add(new File([Uint8Array.from(atob(${JSON.stringify(encoded)}), c=>c.charCodeAt(0))],'copy.rpscomic'));input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await until(`window.__layoutTest.controller().snapshot().project.id !== ${JSON.stringify(originalProjectId)} && !document.querySelector('[role=dialog]')`, 'imported project opens');
+    assert.equal(await layout(), customLayout);
+    await nativeClick('.comic-dock [role=tab]:nth-child(2)');
+    await check('document.querySelectorAll(".comic-history-row").length > 4', 'Imported project retains its revisions and opens as a copy');
+    await nativeClick('.comic-dock [role=tab]:first-child');
+    const importedId = await projectId();
+    await nativeClick('.comic-toolbar button[aria-label="模板"]');
+    await until('document.querySelector(".comic-gallery .comic-template-card")', 'templates for the imported project');
+    await click('.comic-gallery .comic-template-card');
+    await until('[...document.querySelectorAll("[role=dialog] .modal__heading")].some(heading => heading.textContent==="更换模板")', 'template confirmation');
+    await click('[role=dialog] .modal__footer button:last-child');
+    await until('window.__layoutTest.controller().snapshot().project.templateId !== "collage-custom" && !document.querySelector(".modal__backdrop")', 'template applied');
+    const replacedLayout = await layout();
+    assert.equal(await projectId(), importedId);
+    await nativeClick('.comic-dock [role=tab]:nth-child(2)');
+    await nativeClick('.comic-history-row:nth-child(2)');
+    assert.equal(await layout(), customLayout);
+    await nativeClick('.comic-history-row:first-child');
+    assert.equal(await layout(), replacedLayout);
+    await nativeClick('.comic-history-row:nth-child(2)');
+    await nativeClick('.comic-dock [role=tab]:first-child');
+    results.push('Changing a template keeps both layouts in the same project history');
+
+    await nativeClick('.comic-toolbar button[aria-label="导出图片"]');
+    await until('document.querySelector(".comic-export-dialog")', 'image export options');
+    await nativeClick('.comic-export-dialog .toggle-button:last-child');
+    await input('长边', 1237);
+    await nativeClick('.comic-export-dialog .select__trigger');
+    await until('document.querySelector(\'[role=option][data-key="jpeg"]\')', 'JPEG choice');
+    await nativeClick('[role=option][data-key="jpeg"]');
+    await input('品质', 65);
+    await check('document.querySelector(".comic-export-size").textContent.includes("1237")', 'Custom long edge appears in the output preview');
+    fs.writeFileSync(path.join(dir, 'export-custom.png'), (await win.webContents.capturePage()).toPNG());
+    const imagePath = path.resolve('tmp', `comic-custom-${process.pid}.jpg`);
+    const imageDownload = captureDownload(imagePath);
+    await nativeClick('.comic-export-dialog .modal__footer button');
+    assert.match(await imageDownload, /\.jpg$/i);
+    const dimensions = nativeImage.createFromPath(imagePath).getSize();
+    assert.equal(Math.max(dimensions.width, dimensions.height), 1237);
+    results.push('Custom-size JPEG downloads with the requested long edge');
+    await until('!document.querySelector("[role=dialog]")', 'image export completed');
     const selectedId = await run('Object.keys(window.__layoutTest.controller().snapshot().project.panels).at(-1)');
     const selectedPoint = await run(`window.__layoutTest.point(${JSON.stringify(selectedId)})`); mouse('mouseMove', selectedPoint); mouse('mouseDown', selectedPoint); mouse('mouseUp', selectedPoint); await pause(70);
     for (const language of ['zh', 'ja', 'en']) for (const theme of ['light', 'dark']) {

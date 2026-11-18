@@ -539,6 +539,43 @@
   width: 190px;
 }
 
+.storage-settings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.storage-amount,
+.storage-total {
+  color: var(--fg-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.storage-amount {
+  display: block;
+}
+.storage-feedback {
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--fg-2);
+}
+.storage-feedback.is-error {
+  color: var(--danger-text);
+}
+.storage-confirm-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.storage-confirm-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
 .vrc-import-flow {
   display: grid;
   gap: 10px;

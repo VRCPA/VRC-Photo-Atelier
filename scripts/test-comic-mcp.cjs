@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
     check((await tool('comic_update_page', { name: 'blocked' }, true)).includes('Close the open dialog'), 'Mutating tools respect open UI dialogs');
     check((await tool('comic_get_state')).project.name === 'MCP 漫画テスト', 'Read-only comic state remains available during a dialog');
     await win.loadURL(base + '/'); await loadAgent();
-    state = await tool('comic_get_state'); check(state.project.texts.length === 2 && !state.can_undo, 'Project restores after reload with a new UI history baseline');
+    state = await tool('comic_get_state'); check(state.project.texts.length === 2 && state.can_undo && state.can_redo, 'Reload restores the project, history, and redo cursor');
     check((await tool('comic_get_preview')).missing_images === 2, 'Missing library images are reported while persisted uploaded images still decode after reload');
     check((await tool('comic_export_png', {}, true)).includes('missing'), 'Export refuses incomplete comics rather than silently exporting missing images');
     check(errors.length === 0, 'No renderer errors during the full MCP workflow');

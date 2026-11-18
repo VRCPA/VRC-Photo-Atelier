@@ -25,7 +25,8 @@ export type SplitNode =
 
 export interface PanelImage {
   photoId: string | null;   // 来自图库时的 PhotoItem.id；本地上传为 null
-  src: string;              // 图库 url，或上传图片的 blob key（见持久化）
+  src: string;              // 图库 URL、上传图片键或工作目录文件引用键
+  fileName?: string;         // 不含路径的文件名，用于导出仅引用的项目
   naturalWidth: number;
   naturalHeight: number;
   scale: number;            // 1 = 正好 cover 该分格外接矩形

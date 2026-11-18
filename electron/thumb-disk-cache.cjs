@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
 
 /** Bump when the thumbnail bytes or dimensions change, then delete older trees. */
 const CACHE_VERSION = 'v1';
@@ -29,11 +30,18 @@ function defaultDirectory(version) {
   return path.join(app.getPath('userData'), 'thumb-cache', version);
 }
 
+function contains(root, source) {
+  const rel = path.relative(root.toLowerCase(), source.toLowerCase());
+  return !rel || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+}
+
 function createThumbDiskCache(options = {}) {
   const version = options.version || CACHE_VERSION;
   const directory = options.directory || defaultDirectory(version);
   const limitBytes = options.limitBytes ?? DISK_CACHE_LIMIT_BYTES;
   const writing = new Map();
+  const tracking = new Map();
+  let sourceIndex, disposed = false;
   let writes = 0;
   const timer = setTimeout(() => {
     void sweep().catch(error => console.warn('[thumb-cache] sweep failed', error));
@@ -41,6 +49,33 @@ function createThumbDiskCache(options = {}) {
   timer.unref?.();
 
   const ready = purgeOldVersions(directory);
+
+  function sources() {
+    if (!sourceIndex) sourceIndex = fs.mkdir(directory, { recursive: true }).then(() => {
+      const db = new DatabaseSync(path.join(directory, 'sources.sqlite'));
+      db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; CREATE TABLE IF NOT EXISTS sources (key TEXT PRIMARY KEY, source TEXT NOT NULL, real TEXT NOT NULL)');
+      return {
+        db, lookup: db.prepare('SELECT source, real FROM sources WHERE key = ?'),
+        add: db.prepare('INSERT OR IGNORE INTO sources (key, source, real) VALUES (?, ?, ?)'),
+        remove: db.prepare('DELETE FROM sources WHERE key = ?'),
+      };
+    }).catch(error => { sourceIndex = undefined; throw error; });
+    return sourceIndex;
+  }
+
+  function remember(hash, abs) {
+    if (disposed) return Promise.resolve();
+    if (tracking.has(hash)) return tracking.get(hash);
+    const task = (async () => {
+      const index = await sources();
+      if (index.lookup.get(hash)) return;
+      const real = await fs.realpath(abs).catch(() => null);
+      if (real) index.add.run(hash, path.resolve(abs), real);
+    })().catch(error => console.warn('[thumb-cache] source index failed', error))
+      .finally(() => tracking.delete(hash));
+    tracking.set(hash, task);
+    return task;
+  }
 
   async function read(abs, fileSize, mtimeMs, thumbSize) {
     const file = cacheFilePath(directory, abs, fileSize, mtimeMs, thumbSize);
@@ -56,6 +91,7 @@ function createThumbDiskCache(options = {}) {
       await fs.unlink(file).catch(() => {});
       return null;
     }
+    void remember(path.basename(file, '.jpg'), abs);
     return data;
   }
 
@@ -65,6 +101,7 @@ function createThumbDiskCache(options = {}) {
     const pending = writing.get(hash);
     if (pending) return pending;
     const task = writeOnce(cacheFilePath(directory, abs, fileSize, mtimeMs, thumbSize), data)
+      .then(valid => { if (valid) return remember(hash, abs); })
       .finally(() => { if (writing.get(hash) === task) writing.delete(hash); });
     writing.set(hash, task);
     return task;
@@ -79,7 +116,7 @@ function createThumbDiskCache(options = {}) {
       await handle.read(head, 0, 2, 0);
       await handle.close();
       handle = null;
-      if (stat.size >= MIN_JPEG_BYTES && head[0] === 0xff && head[1] === 0xd8) return;
+      if (stat.size >= MIN_JPEG_BYTES && head[0] === 0xff && head[1] === 0xd8) return true;
     } catch (error) {
       if (handle) await handle.close().catch(() => {});
       if (error.code !== 'ENOENT') console.warn('[thumb-cache] stat failed', error);
@@ -96,9 +133,11 @@ function createThumbDiskCache(options = {}) {
         await fs.rename(tmp, file);
       }
       writes += 1;
+      return true;
     } catch (error) {
       await fs.unlink(tmp).catch(() => {});
       console.warn('[thumb-cache] write failed', error);
+      return false;
     }
   }
 
@@ -116,6 +155,7 @@ function createThumbDiskCache(options = {}) {
         if (total <= target) break;
         try {
           await fs.unlink(file.path);
+          await forget(file.path);
           total -= file.size;
           deleted += 1;
         } catch (error) {
@@ -128,7 +168,56 @@ function createThumbDiskCache(options = {}) {
   }
 
   function idle() {
-    return Promise.all([...writing.values()]).then(() => {});
+    return Promise.all([...writing.values(), ...tracking.values()]).then(() => {});
+  }
+
+  async function forget(file) {
+    if (!sourceIndex) return;
+    try { (await sourceIndex).remove.run(path.basename(file, '.jpg')); }
+    catch (error) { console.warn('[thumb-cache] source index cleanup failed', error); }
+  }
+
+  async function inspect(workspace) {
+    await ready;
+    await idle();
+    const realRoot = workspace ? await fs.realpath(workspace).catch(() => null) : null;
+    const files = [];
+    await collect(directory, files);
+    const index = files.length ? await sources().catch(() => null) : null;
+    for (const file of files) {
+      const source = index?.lookup.get(path.basename(file.path, '.jpg'));
+      file.group = !source ? 'unknown' : workspace && (contains(workspace, source.source)
+        || (realRoot && contains(realRoot, source.real))) ? 'current' : 'outside';
+    }
+    return { files, canClear: !!realRoot };
+  }
+
+  async function storageUsage(workspace) {
+    const { files, canClear } = await inspect(workspace);
+    const usage = { canClear, current: { count: 0, bytes: 0 }, outside: { count: 0, bytes: 0 }, unknown: { count: 0, bytes: 0 } };
+    for (const file of files) {
+      usage[file.group].count++;
+      usage[file.group].bytes += file.size;
+    }
+    return usage;
+  }
+
+  async function clearOutside(workspace) {
+    const { files, canClear } = await inspect(workspace);
+    if (!canClear) throw new Error('Workspace unavailable');
+    const result = { count: 0, bytes: 0, failed: 0 };
+    for (const file of files) {
+      if (file.group !== 'outside') continue;
+      try {
+        await fs.unlink(file.path);
+        await forget(file.path);
+        result.count++;
+        result.bytes += file.size;
+      } catch (error) {
+        if (error.code !== 'ENOENT') result.failed++;
+      }
+    }
+    return result;
   }
 
   return {
@@ -137,8 +226,14 @@ function createThumbDiskCache(options = {}) {
     put,
     sweep,
     idle,
+    storageUsage,
+    clearOutside,
     ready,
-    dispose() { clearTimeout(timer); },
+    dispose() {
+      disposed = true;
+      clearTimeout(timer);
+      void idle().then(async () => (await sourceIndex)?.db.close()).catch(() => {});
+    },
     stats: () => ({ writes }),
     fileFor: (abs, fileSize, mtimeMs, thumbSize) => cacheFilePath(directory, abs, fileSize, mtimeMs, thumbSize),
   };
@@ -173,7 +268,8 @@ async function collect(dir, out) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) await collect(full, out);
     else if (entry.isFile() && entry.name.endsWith('.jpg')) {
-      const stat = await fs.stat(full);
+      const stat = await fs.lstat(full).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (!stat?.isFile()) continue;
       const time = Number.isFinite(stat.atimeMs) && stat.atimeMs > 0 ? stat.atimeMs : stat.mtimeMs;
       out.push({ path: full, size: stat.size, time });
     }

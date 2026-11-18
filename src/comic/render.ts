@@ -6,8 +6,10 @@ import { clampImageOffset, computePanels, coverTransform, findSplitHandles, pane
 import { loadComicImage } from './storage';
 import type { ComicProject, ComicTextItem, PanelImage, PanelImageSize, Vec2 } from './types';
 import { loadComicPhoto, renderComicPhoto } from './editedPhoto';
+import { comicPhotoLookup, usesComicLibraryPhoto } from './photoReferences';
 import { drawTextItem } from './text/draw';
 import { loadComicFonts } from './text/layout';
+import { FORMAT_MIME } from '../export/exportUtils';
 
 /** Injection point for the text module. Both preview and export use the same registered drawer. */
 export type ComicTextDrawer = (ctx: CanvasRenderingContext2D, item: ComicTextItem) => unknown;
@@ -95,16 +97,28 @@ export function renderComic(ctx: CanvasRenderingContext2D, project: ComicProject
   } finally { ctx.restore(); }
 }
 
+export const COMIC_MAX_EXPORT_SIDE = 16384;
+
 /** Conservative Chromium limit: no side above 16384, no bitmap above 64 million pixels. */
 export function comicExportSize(project: ComicProject, scale = 1): { width: number; height: number; scale: number } {
   const { width, height } = project.page;
   if (![width, height].every(n => Number.isFinite(n) && n >= 1) || !Number.isFinite(scale) || scale <= 0) throw new Error('Invalid comic export size');
-  const safe = Math.min(scale, 16384 / width, 16384 / height, Math.sqrt(64 * 1024 * 1024 / width / height));
-  return { width: Math.max(1, Math.floor(width * safe)), height: Math.max(1, Math.floor(height * safe)), scale: safe };
+  const safe = Math.min(scale, COMIC_MAX_EXPORT_SIDE / width, COMIC_MAX_EXPORT_SIDE / height, Math.sqrt(64 * 1024 * 1024 / width / height));
+  return { width: Math.max(1, Math.floor(width * safe + 1e-8)), height: Math.max(1, Math.floor(height * safe + 1e-8)), scale: safe };
 }
 
-/** Export through the same renderer, with all selection/guides disabled. Text drawer is shared. */
-export async function exportComicPng(project: ComicProject, images: ReadonlyMap<string, CanvasImageSource>, scale = 1): Promise<Blob> {
+export type ComicImageFormat = keyof typeof FORMAT_MIME;
+
+export function encodeComicCanvas(canvas: HTMLCanvasElement, format: ComicImageFormat = 'png', quality = 92): Promise<Blob> {
+  const mime = FORMAT_MIME[format];
+  return new Promise((resolve, reject) => canvas.toBlob(blob => {
+    if (!blob || blob.type !== mime) reject(new Error('Cannot encode comic image'));
+    else resolve(blob);
+  }, mime, format === 'png' ? undefined : Math.max(1, Math.min(100, quality)) / 100));
+}
+
+/** Export through the same renderer with all selection and guides disabled. */
+export async function exportComicImage(project: ComicProject, images: ReadonlyMap<string, CanvasImageSource>, scale: number, format: ComicImageFormat, quality?: number): Promise<Blob> {
   await loadComicFonts(project.texts.map(item => item.style));
   const size = comicExportSize(project, scale), canvas = document.createElement('canvas');
   canvas.width = size.width; canvas.height = size.height;
@@ -112,9 +126,17 @@ export async function exportComicPng(project: ComicProject, images: ReadonlyMap<
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Cannot allocate comic export canvas');
     renderComic(ctx, project, { scale: size.scale, images });
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Cannot encode comic PNG')), 'image/png'));
+    if (format === 'jpeg') {
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    return await encodeComicCanvas(canvas, format, quality);
   } finally { canvas.width = canvas.height = 1; }
 }
+
+export const exportComicPng = (project: ComicProject, images: ReadonlyMap<string, CanvasImageSource>, scale = 1) =>
+  exportComicImage(project, images, scale, 'png');
 
 /** Set preview backing pixels for high DPI; pass the returned scale into renderComic. */
 export function resizeComicPreview(canvas: HTMLCanvasElement, cssWidth: number, cssHeight: number, pageWidth: number, dpr = window.devicePixelRatio || 1): number {
@@ -139,9 +161,9 @@ export function withComicImageSizes(project: ComicProject, sizes: ReadonlyMap<st
   return panels === project.panels ? project : { ...project, panels };
 }
 
-/** Resolve live photo edits by library ID. Uploaded images are already rasterized. */
+/** Resolve live photo edits by library ID or a portable filename reference. */
 export async function loadComicImages(project: ComicProject, photos: readonly PhotoItem[], options: { maxSide?: number; signal?: AbortSignal } = {}) {
-  const available = new Map(photos.map(photo => [photo.id, photo]));
+  const findPhoto = comicPhotoLookup(photos);
   const images = new Map<string, HTMLImageElement | HTMLCanvasElement>();
   const sizes = new Map<string, PanelImageSize>();
   const missingSources = new Set<string>();
@@ -153,8 +175,8 @@ export async function loadComicImages(project: ComicProject, photos: readonly Ph
       options.signal?.throwIfAborted();
       let objectUrl: string | undefined;
       try {
-        if (image.photoId !== null) {
-          const photo = available.get(image.photoId);
+        if (usesComicLibraryPhoto(image)) {
+          const photo = findPhoto(image);
           if (!photo) { missingSources.add(src); continue; }
           const input = await loadComicPhoto(photo);
           options.signal?.throwIfAborted();

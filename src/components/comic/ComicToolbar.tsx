@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Dropdown, ToggleButton } from '@heroui/react';
 import { Download, FilePlus, LayoutTemplate, Minus, Plus, Redo2, Scaling, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { BUBBLE_PRESETS, SFX_PRESETS, createTextPreset, type TextPreset } from '../../comic/text/presets';
@@ -42,12 +42,13 @@ function PresetMenu({ label, tip, presets, onSelect }: { label: string; tip: str
 }
 
 export function ComicToolbar({
-  canUndo, canRedo, scale, saved, saveError, onUndo, onRedo, onTemplate, onInsert, onFit, onZoomOut, onZoomIn, onActual, onNew, onExport, layoutEditing = false, onLayoutEditingChange,
+  canUndo, canRedo, scale, saved, saveError, onUndo, onRedo, onTemplate, onInsert, onFit, onZoomOut, onZoomIn, onActual, onNew, onExport, layoutEditing = false, onLayoutEditingChange, projectMenu,
 }: {
   canUndo: boolean; canRedo: boolean; scale: number; saved: boolean; saveError: boolean;
   onUndo: () => void; onRedo: () => void; onTemplate: () => void; onInsert: (preset: TextPreset) => void;
   onFit: () => void; onZoomOut: () => void; onZoomIn: () => void; onActual: () => void; onNew: () => void; onExport: () => void;
   layoutEditing?: boolean; onLayoutEditingChange?: (value: boolean) => void;
+  projectMenu: ReactNode;
 }) {
   const t = useT();
   const percent = `${Math.round(scale * 100)}%`;
@@ -69,6 +70,7 @@ export function ComicToolbar({
     <IconButton icon={<Plus size={16} />} label={t('comic.zoomIn')} onPress={onZoomIn} />
     <span className="comic-toolbar-spacer" />
     <span className="comic-save-status" role={saveError ? 'alert' : 'status'}>{saveError ? t('comic.saveError') : saved ? t('comic.saved') : t('comic.saving')}</span>
+    {projectMenu}
     <Tip tip={t('comic.new')}><Button size="sm" variant="ghost" aria-label={t('comic.new')} onPress={onNew}><FilePlus size={16} /><span className="comic-btn-label">{t('comic.new')}</span></Button></Tip>
     <Tip tip={t('comic.export')}><Button size="sm" variant="primary" aria-label={t('comic.export')} onPress={onExport}><Download size={16} /><span className="comic-btn-label">{t('comic.export')}</span></Button></Tip>
   </div>;

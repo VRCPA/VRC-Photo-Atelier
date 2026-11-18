@@ -12,6 +12,8 @@ function subscribe(channel, cb) {
 
 contextBridge.exposeInMainWorld('rps', {
   isDesktop: true,
+  storageUsage: () => ipcRenderer.invoke('storage:usage'),
+  clearStorageCaches: (targets, workspace) => ipcRenderer.invoke('storage:clear', targets, workspace),
   vrcImport: {
     activate: (root) => ipcRenderer.invoke('vrcImport:activate', root),
     detect: (root) => ipcRenderer.invoke('vrcImport:detect', root),

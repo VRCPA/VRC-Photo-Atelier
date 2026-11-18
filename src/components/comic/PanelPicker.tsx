@@ -5,7 +5,8 @@ import type { PhotoItem } from '../../types/editor';
 import type { PanelImage } from '../../comic/types';
 import { loadImageElement } from '../../engine/imageLoader';
 import { loadComicPhoto } from '../../comic/editedPhoto';
-import { saveComicImage } from '../../comic/storage';
+import { isComicFileName } from '../../comic/photoReferences';
+import { beginComicImageAttachment, saveComicImage } from '../../comic/storage';
 import { getLocale, LOCALE_TAG, useT } from '../../i18n';
 import { Segmented, Tip } from '../ui';
 import { VirtualGrid } from '../VirtualGrid';
@@ -16,7 +17,7 @@ export const COMIC_PHOTO_DRAG = 'application/x-rps-comic-photo';
 /** Link the library photo and use its developed crop for the initial cover geometry. */
 export async function panelImageFromPhoto(photo: PhotoItem): Promise<PanelImage> {
   const { size } = await loadComicPhoto(photo);
-  return { photoId: photo.id, src: photo.url, naturalWidth: size.w, naturalHeight: size.h, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false };
+  return { photoId: photo.id, src: photo.url, fileName: isComicFileName(photo.name) ? photo.name : undefined, naturalWidth: size.w, naturalHeight: size.h, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false };
 }
 
 /** Store uploads by stable blob key, so project restoration does not depend on object URLs. */
@@ -27,7 +28,7 @@ export async function panelImageFromFile(file: File, maxPixels = Infinity): Prom
     const image = await loadImageElement(url);
     if (image.naturalWidth * image.naturalHeight > maxPixels) throw new Error('Image exceeds the supported pixel limit');
     const src = await saveComicImage(file);
-    return { photoId: null, src, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false };
+    return { photoId: null, src, fileName: isComicFileName(file.name) ? file.name : undefined, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false };
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -60,9 +61,10 @@ export function PanelPicker({ open, photos, onClose, onSelect, onDragPhoto }: Pa
   const sortTip = t(sortBy === 'time' ? (sortOrder === 'desc' ? 'lib.sortTimeDescTip' : 'lib.sortTimeAscTip') : (sortOrder === 'desc' ? 'lib.sortNameDescTip' : 'lib.sortNameAscTip'));
   const choose = async (load: () => Promise<PanelImage>) => {
     if (busyRef.current) return; busyRef.current = true; setLoading(true); setError(null);
+    const finishAttachment = beginComicImageAttachment();
     try { const image = await load(); onSelect(image); onClose(); }
     catch { setError(t('comic.imageError')); }
-    finally { busyRef.current = false; setLoading(false); }
+    finally { finishAttachment(); busyRef.current = false; setLoading(false); }
   };
   const renderPhoto = (photo: PhotoItem) => {
     const meta = [photo.vrc?.world, photo.vrc?.author].map(value => value?.trim()).filter(Boolean).join(' · ');

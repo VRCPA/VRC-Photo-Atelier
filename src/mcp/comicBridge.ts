@@ -22,6 +22,7 @@ export interface ComicController {
   undo: () => boolean;
   redo: () => boolean;
   save: () => Promise<void>;
+  clearHistory: (projectId: string) => Promise<void>;
 }
 
 let controller: (() => ComicController) | null = null;

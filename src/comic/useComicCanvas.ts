@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PhotoItem } from '../types/editor';
 import { clampImageOffset, computePanels, coverTransform, panelBounds } from './geometry';
 import { comicImageKey, loadComicImages, renderComic } from './render';
+import { comicPhotoLookup } from './photoReferences';
 import { drawTextItem } from './text/draw';
 import { loadComicFonts } from './text/layout';
 import type { ComicProject, PanelImageSize, Vec2 } from './types';
@@ -99,10 +100,10 @@ export function useComicPreviewImages(project: ComicProject, photos: readonly Ph
   const displayed = useRef<Map<string, CanvasImageSource>>(new Map()), loadedKey = useRef<string | null>(null);
   const paramRevisions = useRef(new WeakMap<PhotoItem['params'], number>());
   const nextRevision = useRef(0);
-  const photosById = useMemo(() => new Map(photos.map(photo => [photo.id, photo])), [photos]);
+  const findPhoto = useMemo(() => comicPhotoLookup(photos), [photos]);
   const sources = Object.values(project.panels).flatMap<Array<string | number | null | undefined>>(({ image }) => {
     if (!image) return [];
-    const photo = image.photoId === null ? undefined : photosById.get(image.photoId);
+    const photo = findPhoto(image);
     if (!photo) return [[image.src, image.photoId]];
     let revision = paramRevisions.current.get(photo.params);
     if (revision === undefined) {

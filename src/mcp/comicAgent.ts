@@ -7,6 +7,8 @@ import { drawTextItem } from '../comic/text/draw';
 import { comicExportSize, exportComicPng, loadComicImages, renderComic, withComicImageSizes } from '../comic/render';
 import { loadComicFonts } from '../comic/text/layout';
 import { writeComicPng } from '../comic/export';
+import { comicPhotoLookup, usesComicLibraryPhoto } from '../comic/photoReferences';
+import { beginComicImageAttachment } from '../comic/storage';
 import { duplicateText, leafIds, mergeProject, moveTextLayer, orderedPanelIds, projectFromTemplate, reconcileLayout, splitProject, withPage, withPanelImage } from '../components/comic/editorModel';
 import { panelImageFromFile, panelImageFromPhoto } from '../components/comic/PanelPicker';
 import { detectSystemFonts } from '../components/comic/systemFonts';
@@ -120,15 +122,18 @@ function textInfo(item: ComicTextItem) {
 function state() {
   const snapshot = getComicController()?.snapshot();
   const p = snapshot?.project;
+  const findPhoto = comicPhotoLookup(snapshot?.photos ?? []);
   const polys = p ? computePanels(p.page, p.layout) : new Map<string, Vec2[]>();
   return { ready: snapshot?.ready ?? false, active: snapshot?.active ?? false, saved: snapshot?.saved ?? false, save_error: snapshot?.saveError ?? false,
     can_undo: snapshot?.canUndo ?? false, can_redo: snapshot?.canRedo ?? false, selection: snapshot?.selection ?? null,
     project: p ? { project_id: p.id, name: p.name, template_id: p.templateId, page: p.page, layout: p.layout,
       splits: findSplitHandles(p.page, p.layout),
       panels: orderedPanelIds(p).map(id => {
-        const panel = p.panels[id], image = panel.image, photo = image && snapshot?.photos.find(photo => photo.id === image.photoId);
+        const panel = p.panels[id], image = panel.image;
+        const library = image && usesComicLibraryPhoto(image);
+        const photo = image && findPhoto(image);
         return { panel_id: id, polygon: polys.get(id), bounds: panelBounds(polys.get(id)!), fill: panel.fill,
-          image: image ? { photo_id: photo ? photoId(photo) : null, source: image.photoId === null ? 'upload' : 'library', available: image.photoId === null ? null : !!photo,
+          image: image ? { photo_id: photo ? photoId(photo) : null, source: library ? 'library' : 'upload', available: library ? !!photo : null,
             scale: image.scale, offset: image.offset, rotation: deg(image.rotation), flip_x: image.flipX, natural_width: image.naturalWidth, natural_height: image.naturalHeight } : null };
       }), texts: p.texts.map(textInfo), updated_at: p.updatedAt } : null };
 }
@@ -230,10 +235,13 @@ export function createComicTools(setModule: (mode: ModuleMode) => void): Record<
       if (!signature) throw new Error('Image bytes do not match mime_type');
       const name = a.filename === undefined ? 'comic-image' : str(a.filename, 'filename');
       const c = await ready(true), p = project(c), id = panel(p, a.panel_id);
-      const image = await panelImageFromFile(new File([bytes], name, { type: mime }), 64 * 1024 * 1024);
-      const current = getComicController()?.snapshot();
-      if (!current?.active || current.project?.id !== p.id || current.project.updatedAt !== p.updatedAt) throw new Error('Comic changed while importing the image. Read its state and retry.');
-      c.apply(withPanelImage(p, id, image), { kind: 'panel', id }); return done();
+      const finishAttachment = beginComicImageAttachment();
+      try {
+        const image = await panelImageFromFile(new File([bytes], name, { type: mime }), 64 * 1024 * 1024);
+        const current = getComicController()?.snapshot();
+        if (!current?.active || current.project?.id !== p.id || current.project.updatedAt !== p.updatedAt) throw new Error('Comic changed while importing the image. Read its state and retry.');
+        c.apply(withPanelImage(p, id, image), { kind: 'panel', id }); return await done();
+      } finally { finishAttachment(); }
     },
     async comic_swap_panel_images(a) {
       const c = await ready(true), p = project(c), first = panel(p, a.panel_id), second = panel(p, a.target_panel_id);

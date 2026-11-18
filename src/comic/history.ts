@@ -18,5 +18,10 @@ export function canRedo<T>(history: ComicHistory<T>): boolean { return history.i
 export function undo<T>(history: ComicHistory<T>): ComicHistory<T> { return canUndo(history) ? { ...history, index: history.index - 1 } : history; }
 /** Move the immutable history cursor one step forwards. */
 export function redo<T>(history: ComicHistory<T>): ComicHistory<T> { return canRedo(history) ? { ...history, index: history.index + 1 } : history; }
+/** Select a revision without removing either side of the timeline. */
+export function jumpTo<T>(history: ComicHistory<T>, index: number): ComicHistory<T> {
+  return Number.isInteger(index) && index >= 0 && index < history.snapshots.length && index !== history.index
+    ? { ...history, index } : history;
+}
 /** Return a detached working value, protecting committed history from live drag mutations. */
 export function current<T>(history: ComicHistory<T>): T { return structuredClone(history.snapshots[history.index]); }

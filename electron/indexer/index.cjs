@@ -136,6 +136,8 @@ function createIndexer({ onPatches, beforeEnqueue, cacheDirectory }) {
       return cacheDirectory ? request('cache:remove', { root, rel }).catch(() => {}) : Promise.resolve();
     },
     cacheStats(root) { return request('cache:stats', { root }); },
+    storageUsage() { return request('cache:storageUsage'); },
+    clearStorage() { return request('cache:clearStorage'); },
     enqueue(rels, priority = 'visible') {
       if (context && priority !== 'background') {
         for (const rel of rels) context.promoted.set(rel, priority);

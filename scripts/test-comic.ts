@@ -1,7 +1,9 @@
 import { computePanels, polygonArea, panelBounds, hitTestPanel, coverTransform, clampImageOffset, splitPanel, removePanel, setSplitParams, findSplitHandles } from '../src/comic/geometry';
-import { createHistory, current, push, undo, redo, canUndo, canRedo } from '../src/comic/history';
-import { renderComic, exportComicPng, comicExportSize, resizeComicPreview, loadComicImages, registerComicTextDrawer, withComicImageSizes } from '../src/comic/render';
-import { saveComicProject, loadComicProject, listComicProjects, saveComicImage, loadComicImage, scheduleComicSave, flushComicSaves, migrateComicProject, resolveProjectPhotos } from '../src/comic/storage';
+import { createHistory, current, jumpTo, push, undo, redo, canUndo, canRedo } from '../src/comic/history';
+import { renderComic, exportComicImage, exportComicPng, comicExportSize, resizeComicPreview, loadComicImages, registerComicTextDrawer, withComicImageSizes } from '../src/comic/render';
+import { beginComicImageAttachment, clearComicHistory, clearUnusedComicImages, comicStorageUsage, saveComicProject, loadComicProject, loadComicSession, listComicProjects, saveComicImage, loadComicImage, scheduleComicSave, flushComicSaves, migrateComicProject, resolveProjectPhotos } from '../src/comic/storage';
+import { recordComicRevision, startComicTimeline } from '../src/comic/timeline';
+import { createComicArchive, readComicArchive } from '../src/comic/archive';
 import type { ComicPage, ComicProject, ComicTemplate, PanelImage, SplitNode, Vec2 } from '../src/comic/types';
 import { updateSettings } from '../src/settings/settings';
 import { createSfx } from '../src/comic/text/presets';
@@ -86,6 +88,12 @@ try {
   check(ctx.getImageData(0, 0, page.width, page.height).data.every((v, i) => v === baseline[i]), 'Preview and export are pixel-identical; editing guides and selection are excluded');
   const double = await createImageBitmap(await exportComicPng(project, images, 2));
   check(double.width === 1200 && double.height === 1600, '2x export dimensions are correct'); double.close();
+  const lowQuality = await exportComicImage(project, images, 1237 / page.height, 'jpeg', 10);
+  const highQuality = await exportComicImage(project, images, 1237 / page.height, 'jpeg', 95);
+  const custom = await createImageBitmap(highQuality);
+  check(highQuality.type === 'image/jpeg' && custom.height === 1237 && lowQuality.size < highQuality.size, 'Custom longest edge and JPEG quality reach the encoder');
+  custom.close();
+  check((await exportComicImage(project, images, 1, 'webp', 80)).type === 'image/webp', 'WebP is encoded with its requested format');
   const safe = comicExportSize({ ...project, page: { ...page, width: 60000, height: 90000 } }, 2);
   check(safe.width <= 16384 && safe.height <= 16384 && safe.width * safe.height <= 64 * 1024 * 1024, 'Oversized PNG requests are reduced to safe side and area limits');
   check(resizeComicPreview(canvas, 300, 400, 600, 2) === 1 && canvas.width === 600 && canvas.height === 800, 'High-DPI preview uses physical pixels');
@@ -123,6 +131,49 @@ try {
   ctx.drawImage(editedPng, 0, 0); editedPng.close();
   check(ctx.getImageData(300, 100, 1, 1).data[0] < 60 && ctx.getImageData(170, 620, 1, 1).data[0] > 128,
     'PNG export paints each linked photo with its developed exposure');
+  const later = structuredClone(editedProject);
+  later.name = 'Later version';
+  later.updatedAt += 1;
+  later.panels.p1.image = { photoId: null, src: upload, fileName: 'uploaded-original.png', naturalWidth: 600, naturalHeight: 800, scale: 1, rotation: 0, offset: { x: 0, y: 0 }, flipX: false };
+  later.panels.p2.image = null;
+  const timeline = jumpTo(recordComicRevision(startComicTimeline(editedProject), later), 0);
+  const archive = await createComicArchive(timeline, linkedPhotos);
+  const restored = await readComicArchive(archive);
+  check(restored.images.size === 3 && restored.timeline.snapshots.length === 2 && restored.timeline.index === 0
+    && restored.project.id !== editedProject.id && restored.project.panels.p1.image?.photoId === null,
+    'Archive includes current and historical assets and imports as an independent copy');
+  await saveComicProject(restored.project, restored.timeline, restored.images);
+  const savedSession = (await loadComicSession(restored.project.id))!;
+  check(canRedo(savedSession.timeline) && current(redo(savedSession.timeline)).project.name === later.name, 'Saved cursor retains future versions across reload');
+  const archivedImages = await loadComicImages(savedSession.project, []);
+  check(archivedImages.missingSources.size === 0 && archivedImages.images.size === 2, 'Imported library images render without the source workspace');
+  const referenceArchive = await createComicArchive(timeline, linkedPhotos, false);
+  const manifestLength = new DataView(await referenceArchive.slice(0, 4).arrayBuffer()).getUint32(0);
+  const reference = await readComicArchive(referenceArchive);
+  check(referenceArchive.size === manifestLength + 4 && reference.images.size === 0
+    && reference.timeline.snapshots[1].project.panels.p1.image?.fileName === 'uploaded-original.png',
+    'Reference archives store filenames across history and omit binary image payloads');
+  const missingReferences = await loadComicImages(reference.project, []);
+  check(missingReferences.images.size === 0 && missingReferences.missingSources.size === 2, 'Unmatched references use the shared missing image state');
+  const otherWorkspace = linkedPhotos.map(photo => ({ ...photo, id: 'other|' + photo.name, name: photo.name.toUpperCase() }));
+  const relinked = await loadComicImages(reference.project, otherWorkspace);
+  check(relinked.images.size === 2 && relinked.missingSources.size === 0, 'Names match photos from another workspace regardless of case');
+  check(resolveProjectPhotos(reference.project, [...otherWorkspace, { ...otherWorkspace[0], id: 'duplicate' }]).missingSources.size === 1,
+    'Duplicate basenames remain unresolved');
+  const oldReference = startComicTimeline(editedProject);
+  oldReference.snapshots[0].project.panels.p1.image!.src = 'rps://ws/nested/old%20photo.png?v=123';
+  const legacy = await readComicArchive(await createComicArchive(oldReference, [], false));
+  check(legacy.project.panels.p1.image?.fileName === 'old photo.png', 'Old library links recover their filenames without the original workspace');
+  const legacyUpload = startComicTimeline(editedProject);
+  legacyUpload.snapshots[0].project.panels.p1.image = {
+    ...later.panels.p1.image!, fileName: undefined,
+    src: await saveComicImage(new File([png], 'legacy-upload.png', { type: 'image/png' })),
+  };
+  const legacyUploadArchive = await readComicArchive(await createComicArchive(legacyUpload, [], false));
+  check(legacyUploadArchive.project.panels.p1.image?.fileName === 'legacy-upload.png', 'Reference export recovers filenames from older local uploads');
+  let badArchive = false;
+  try { await readComicArchive(archive.slice(0, archive.size - 1)); } catch { badArchive = true; }
+  check(badArchive, 'A truncated project archive fails validation before any save');
   const unregister = registerComicTextDrawer((c, item) => { c.fillStyle = '#ff0000'; c.fillRect(item.center.x, item.center.y, 10, 10); });
   const textProject = { ...project, texts: [createSfx('whisper', { x: 50, y: 50 }, 'Text')] };
   renderComic(ctx, textProject, { scale: 1, images });
@@ -151,6 +202,33 @@ try {
   check((await listComicProjects()).length >= 1, 'Saved projects can be enumerated');
   rejected = false; try { migrateComicProject({ ...project, version: 99 }); } catch { rejected = true; }
   check(rejected, 'Future project versions are rejected at the migration boundary');
+  const historyAsset = await saveComicImage(png), unused = await saveComicImage(png), activeAsset = await saveComicImage(png);
+  const retained = structuredClone(project);
+  retained.id = 'cleanup-history';
+  retained.panels.p1.image = { ...later.panels.p1.image!, src: historyAsset };
+  const activeCanvas = structuredClone(retained);
+  activeCanvas.panels.p1.image!.src = activeAsset;
+  activeCanvas.updatedAt++;
+  const cleanupTimeline = recordComicRevision(startComicTimeline(activeCanvas), { ...retained, updatedAt: activeCanvas.updatedAt + 1 });
+  await saveComicProject(activeCanvas, jumpTo(cleanupTimeline, 0));
+  const storage = await comicStorageUsage();
+  check(storage.historyProjects.find(item => item.id === activeCanvas.id)?.removable.count === 1
+    && storage.unusedImages.count > 0 && storage.images.bytes >= 3 * png.size, 'Comic storage distinguishes project, history and image usage');
+  const finishAttachment = beginComicImageAttachment();
+  let blocked = false;
+  try { await clearUnusedComicImages(); } catch { blocked = true; }
+  finishAttachment();
+  check(blocked && !!await loadComicImage(unused), 'Image collection waits for panel assignment to finish');
+  await clearUnusedComicImages();
+  check(!await loadComicImage(unused) && !!await loadComicImage(historyAsset) && !!await loadComicImage(activeAsset),
+    'Image collection keeps current and future history assets');
+  await saveComicProject(project);
+  await clearComicHistory(activeCanvas.id);
+  const reset = (await loadComicSession(activeCanvas.id))!;
+  check(reset.project.panels.p1.image?.src === activeAsset && reset.timeline.snapshots.length === 1
+    && (await loadComicProject())?.id === project.id, 'History cleanup keeps the current canvas and active project pointer');
+  await clearUnusedComicImages();
+  check(!await loadComicImage(historyAsset) && !!await loadComicImage(activeAsset), 'Unused history images become reclaimable after resetting history');
   (window as unknown as { __testResult: unknown }).__testResult = { ok: true, results };
 } catch (error) {
   console.error(error);

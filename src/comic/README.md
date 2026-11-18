@@ -42,8 +42,9 @@ resolved accent color. `showGuides` and selection default off. Do not pass them 
 
 Use `resizeComicPreview(canvas, cssWidth, cssHeight, pageWidth, devicePixelRatio)`
 and pass its return value as the renderer's scale. Fit the CSS dimensions to the
-page's aspect ratio. `exportComicPng(project, images, scale)` uses the same renderer,
-clamps each side to 16384 and total area to 64 Mi pixels, and returns a PNG `Blob`.
+page's aspect ratio. `exportComicImage` renders to PNG, JPEG, or WebP and takes a
+quality value for JPEG and WebP. `exportComicPng(project, images, scale)` is its
+PNG wrapper. Export clamps sides to 16384 and total area to 64 Mi pixels.
 `comicExportSize` exposes the effective dimensions and scale for export dialogs.
 
 The text module is now the default renderer. A shared override can still be installed using:
@@ -70,22 +71,25 @@ object URLs are revoked after decoding. Missing sources get a hatched placeholde
 - `saveComicImage(blob)` accepts PNG/JPEG/WebP and returns a stable `comic-blob:…` key.
   Assign this key to `PanelImage.src`; never store a temporary `blob:` URL in a project.
   `loadComicImage(key)` returns the stored `Blob`, or null.
-- `saveComicProject(project)` writes a detached snapshot and the active project pointer
-  atomically. All writes share a recovering serial queue. Explicit saves supersede any
-  older autosave still waiting on its timer.
+- `saveComicProject(project, timeline?, images?)` writes the document and active
+  pointer atomically, including any supplied history and imported assets. All writes
+  share a recovering serial queue. Explicit saves supersede pending autosaves.
 - `scheduleComicSave(project, delay = 300)` coalesces snapshots per project in windows
   of at least 300ms, including during continuous pointer drags. Await or catch its returned
   promise to surface quota/write errors. `flushComicSaves()` commits pending autosaves;
   call it when deactivating the feature and before a controlled close.
-- `loadComicProject(id?)` restores the given or last active document; null means no project.
-  `listComicProjects()` returns newest-first documents. `migrateComicProject(unknown)`
-  validates v1 and rejects unknown future versions.
+- `loadComicSession(id?)` restores the given or last active document with its
+  timeline and selected revision. Old records get an initial revision from the
+  saved canvas. `listComicProjects()` returns newest-first documents.
 - `resolveProjectPhotos(project, photos)` returns a detached document with refreshed
   library URLs and a `missingSources` set. Missing images remain recorded for relinking.
-- `createHistory(initial)`, `push(history, project)`, `undo(history)`, `redo(history)`,
-  `canUndo(history)`, `canRedo(history)`, and `current(history)` use immutable cursor
-  state and detached working copies. Capacity is 100 snapshots including the current
-  state. Commit a completed drag at pointerup; do not push every pointermove.
+- `jumpTo(history, index)` moves the cursor while preserving the rest of the
+  timeline. A new edit from an older revision drops the redo branch. Capacity is
+  100 snapshots including the current state. Commit a drag at pointerup.
+- A `.rpscomic` archive stores the timeline. It can embed images from all revisions
+  with current Develop adjustments, or save filenames as references. Reference
+  imports match unique filenames in the current library and show the standard
+  missing-image placeholder until the matching file is scanned or replaced.
 
 ## Verification
 

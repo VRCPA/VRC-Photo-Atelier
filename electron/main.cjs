@@ -462,6 +462,43 @@ function registerIpc() {
   const scans = new Map();
   const visibility = new Map();
   const visibilitySenders = new WeakSet();
+  let cacheCleanup = null;
+  const storageCaller = event => {
+    if (event.senderFrame !== event.sender.mainFrame || !event.sender.getURL().startsWith(DEV_URL ?? 'app://local/')) {
+      throw new Error(tr('badData'));
+    }
+  };
+  const metadataBusy = () => {
+    const { total, done } = indexer.getStats();
+    return scans.size > 0 || (total ?? 0) > (done ?? 0);
+  };
+  ipcMain.handle('storage:usage', async event => {
+    storageCaller(event);
+    const root = workspace;
+    const [thumb, meta] = await Promise.allSettled([thumbnails.storageUsage(root), indexer.storageUsage()]);
+    return { workspace: root, thumbnails: thumb.status === 'fulfilled' ? thumb.value : null,
+      metadata: meta.status === 'fulfilled' ? meta.value : null, metadataBusy: metadataBusy() };
+  });
+  ipcMain.handle('storage:clear', async (event, targets, expectedWorkspace) => {
+    storageCaller(event);
+    if (!Array.isArray(targets) || !targets.length || targets.length > 2
+      || targets.some(target => target !== 'thumbnails' && target !== 'metadata') || new Set(targets).size !== targets.length) {
+      throw new Error(tr('badData'));
+    }
+    if (cacheCleanup) throw new Error('Storage cleanup in progress');
+    if (targets.includes('thumbnails') && (!workspace || workspace !== expectedWorkspace)) return { results: [], workspaceChanged: true };
+    const root = workspace;
+    cacheCleanup = Promise.all(targets.map(async target => {
+      try {
+        const result = target === 'thumbnails' ? await thumbnails.clearOutside(root)
+          : metadataBusy() ? { busy: true } : await indexer.clearStorage();
+        if (result.busy) return { target, status: 'busy' };
+        return { target, status: 'done', ...result };
+      } catch { return { target, status: 'failed' }; }
+    }));
+    try { return { results: await cacheCleanup, workspaceChanged: false }; }
+    finally { cacheCleanup = null; }
+  });
   ipcMain.on('meta:retry', (event, rels) => {
     if (metadataOwner?.sender !== event.sender || !Array.isArray(rels) || rels.length > 10000) return;
     indexer.retry(rels.filter(rel => typeof rel === 'string' && resolveInWorkspace(rel)));
@@ -587,7 +624,8 @@ function registerIpc() {
   ipcMain.handle('ws:open', (_e, dir) => workspacePick(dir, false));
 
   /** 页面确认之后真正打开工作目录；VRChat 照片目录必须确认过才放行 */
-  ipcMain.handle('ws:commit', (_e, dir, confirmed) => {
+  ipcMain.handle('ws:commit', async (_e, dir, confirmed) => {
+    if (cacheCleanup) await cacheCleanup;
     const pick = workspacePick(dir, false);
     if (!pick) return setWorkspace(dir);
     if (pick.vrcDir) {
@@ -863,7 +901,7 @@ function registerIpc() {
     if (!(raw instanceof ArrayBuffer) && !ArrayBuffer.isView(raw)) throw new Error(tr('badData'));
     const buf = Buffer.from(raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw);
     const ext = path.extname(String(req.name || '')).toLowerCase();
-    if (!['.jpg', '.png', '.webp'].includes(ext)) throw new Error(tr('badData'));
+    if (!['.jpg', '.png', '.webp'].includes(ext) && !(ext === '.rpscomic' && req.location === 'ask')) throw new Error(tr('badData'));
     let name = safeName(req.name, `export${ext}`);
     if (path.extname(name).toLowerCase() !== ext) name += ext;
 
