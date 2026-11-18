@@ -71,6 +71,40 @@ export interface WorkspacePick {
   acknowledged: boolean;
 }
 
+export type VrcImportFrequency = 'manual' | 'startup' | '1' | '5' | '10';
+export type VrcImportError = 'workspaceUnavailable' | 'sourceUnavailable' | 'sourceChanged' | 'overlap' | 'targetUnavailable' | 'unsupportedTarget' | 'invalidSettings' | 'io';
+export interface VrcImportCandidate {
+  token: string;
+  path: string;
+  detected: boolean;
+}
+export interface VrcImportCounts {
+  added: number;
+  skipped: number;
+  deferred: number;
+  failed: number;
+  error: VrcImportError | null;
+}
+export interface VrcImportState {
+  workspace: string | null;
+  source: string | null;
+  enabled: boolean;
+  frequency: VrcImportFrequency;
+  progress: VrcImportCounts | null;
+  last: (VrcImportCounts & { at: number }) | null;
+}
+type VrcImportReply = { error?: VrcImportError };
+interface VrcImportBridge {
+  activate(workspace: string): Promise<VrcImportState>;
+  detect(workspace: string): Promise<VrcImportReply & { candidate?: VrcImportCandidate; path?: string }>;
+  choose(workspace: string): Promise<VrcImportReply & { candidate?: VrcImportCandidate; path?: string }>;
+  reveal(workspace: string, token?: string): Promise<VrcImportReply>;
+  configure(workspace: string, settings: { token?: string; frequency: VrcImportFrequency; enabled: boolean }): Promise<VrcImportReply>;
+  sync(workspace: string): Promise<VrcImportReply>;
+  onStatus(cb: (state: VrcImportState) => void): () => void;
+  onEntries(cb: (batch: { workspace: string; entries: WorkspaceEntry[] }) => void): () => void;
+}
+
 /** 桌面版预加载脚本暴露的 API（网页版为 null） */
 export interface McpStatus {
   running: boolean;
@@ -115,6 +149,7 @@ export type ShadowbanResponse =
   | { ok: false; error: string; message?: string };
 
 export interface RpsBridge {
+  vrcImport?: VrcImportBridge;
   modelStatus?: () => Promise<OptionalModelStatus[]>;
   modelDownload?: (id: string, revision: string, accepted: boolean) => Promise<void>;
   modelRemove?: (id: string) => Promise<void>;

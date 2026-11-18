@@ -61,7 +61,7 @@ async function run() {
   const queued = [];
   const discoveryContext = { fs: require('node:fs'), path, scanPhotos, workspace: root, app: { getPath: () => root },
     require: () => ({ createIndexer: () => ({ start() {}, enqueue() {}, cancel() {} }) }),
-    SIDECAR_EXT: '.rps', isPhoto: options.isPhoto, LEGACY_EXPORT_DIR: 'Export', exportSubfolder: () => 'Export',
+    SIDECAR_EXT: '.rps', isPhoto: options.isPhoto, LEGACY_EXPORT_DIR: 'Export', VRC_IMPORT_DIR: 'VRC_Photos', exportSubfolder: () => 'Export',
     toRel: abs => path.relative(root, abs).split(path.sep).join('/'),
     resolveInWorkspace: rel => path.resolve(root, rel), queued,
   };
@@ -88,7 +88,7 @@ async function run() {
   const context = {
     scanPhotos, AbortController, workspace: root,
     ipcMain: { handle: (name, callback) => handlers.set(name, callback), on: () => {} },
-    isPhoto: options.isPhoto, LEGACY_EXPORT_DIR: 'Export', exportSubfolder: () => 'Export',
+    isPhoto: options.isPhoto, LEGACY_EXPORT_DIR: 'Export', VRC_IMPORT_DIR: 'VRC_Photos', exportSubfolder: () => 'Export',
     discoverEntry: options.readEntry, workspacePick: dir => ({ dir }),
     thumbnails: { resetVisible() {} },
     metadataOwner: null, indexer: { start() {}, cancel() {} },

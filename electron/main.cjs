@@ -7,10 +7,11 @@
  * 所有文件访问都限制在当前工作目录之内。
  */
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { scanPhotos } = require('./workspace-scan.cjs');
+const { createVrcImport, guessAlbum, TARGET: VRC_IMPORT_DIR } = require('./vrc-import.cjs');
 
 const APP_NAME = 'Rom Photo Studio';
 const DEV_URL = process.argv.includes('--dev') ? 'http://localhost:5173/' : null;
@@ -269,7 +270,7 @@ async function scanWorkspace() {
   if (!workspace) return [];
   const entries = [];
   await scanPhotos({ root: workspace, readEntry: discoverEntry, isPhoto,
-    excludedRootDirs: [LEGACY_EXPORT_DIR, exportSubfolder()],
+    excludedRootDirs: [LEGACY_EXPORT_DIR, exportSubfolder()], deepRootDirs: [VRC_IMPORT_DIR],
     onProgress: progress => entries.push(...progress.entries),
   });
   return entries;
@@ -284,6 +285,12 @@ const indexer = require('./indexer/index.cjs').createIndexer({ cacheDirectory: p
 function cancelMetadata() {
   if (metadataOwner) indexer.cancel(metadataOwner.scanId);
   metadataOwner = null;
+}
+
+function indexImported(root, entries) {
+  if (workspace !== root || metadataOwner?.root !== root || !entries.length) return;
+  indexer.start(metadataOwner.scanId, root, entries);
+  indexer.enqueue(entries.map(entry => entry.rel), 'visible');
 }
 
 /** 复制文件到工作目录根目录（重名自动加序号；已在工作目录内则不复制） */
@@ -329,10 +336,7 @@ async function importPaths(paths) {
     directoryNames.get(path.dirname(dest))?.add(path.basename(dest));
     results.push(await discoverImported(dest));
   }
-  if (workspace === root && metadataOwner?.root === root) {
-    indexer.start(metadataOwner.scanId, root, results);
-    indexer.enqueue(results.map(entry => entry.rel), 'visible');
-  }
+  indexImported(root, results);
   return results;
 }
 
@@ -431,6 +435,27 @@ function registerProtocols() {
   });
 }
 
+/* ------------------------------ VRChat 自动导入 ------------------------------ */
+
+let vrcImportOwner = null;
+const vrcImport = createVrcImport({
+  dbPath: path.join(app.getPath('userData'), 'vrc-import.sqlite'),
+  detectSource: () => guessAlbum(app.getPath('home'), app.getPath('pictures')),
+  isPhoto,
+  describeEntry: discoverEntry,
+  targetReserved: () => exportSubfolder().toLowerCase() === VRC_IMPORT_DIR.toLowerCase(),
+  onStatus: status => sendVrcImport(status.workspace, 'vrcImport:status', status),
+  onEntries: (root, entries) => {
+    sendVrcImport(root, 'vrcImport:entries', { workspace: root, entries });
+    indexImported(root, entries);
+  },
+});
+
+function sendVrcImport(root, channel, value) {
+  const sender = vrcImportOwner;
+  if (root === workspace && sender && !sender.isDestroyed()) sender.send(channel, value);
+}
+
 /* ------------------------------ IPC ------------------------------ */
 
 function registerIpc() {
@@ -498,7 +523,7 @@ function registerIpc() {
       });
       const result = await scanPhotos({
         root, readEntry: discoverEntry, isPhoto, batchSize: 500,
-        excludedRootDirs: [LEGACY_EXPORT_DIR, exportSubfolder()],
+        excludedRootDirs: [LEGACY_EXPORT_DIR, exportSubfolder()], deepRootDirs: [VRC_IMPORT_DIR],
         signal: job.controller.signal,
         onProgress: (progress) => {
           if (!cacheDelivered) waitingProgress.push(progress); else publish(progress);
@@ -574,7 +599,9 @@ function registerIpc() {
         saveConfig();
       }
     }
+    const previous = workspace;
     const opened = setWorkspace(pick.dir);
+    if (previous !== opened) vrcImport.detach();
     cancelMetadata();
     thumbnails.resetVisible();
     visibility.clear();
@@ -607,6 +634,58 @@ function registerIpc() {
   });
 
   ipcMain.handle('ws:importPaths', (_e, paths) => importPaths(Array.isArray(paths) ? paths : []));
+
+  const importSenders = new WeakSet();
+  ipcMain.handle('vrcImport:activate', async (e, root) => {
+    if (!root || workspace !== root) return vrcImport.state();
+    const sender = e.sender;
+    vrcImportOwner = sender;
+    if (!importSenders.has(sender)) {
+      importSenders.add(sender);
+      const release = () => {
+        if (vrcImportOwner !== sender) return;
+        vrcImportOwner = null;
+        vrcImport.detach();
+      };
+      sender.once('destroyed', release);
+      sender.on('render-process-gone', release);
+      sender.on('did-start-navigation', (details) => {
+        if (details.isMainFrame && !details.isSameDocument) release();
+      });
+    }
+    // Tests and new profiles may override userData before the first window opens.
+    await fs.promises.mkdir(app.getPath('userData'), { recursive: true });
+    return vrcImport.activate(root, () => workspace === root && vrcImportOwner === sender && !sender.isDestroyed());
+  });
+  const vrcRequest = handler => async (event, root, ...args) => {
+    if (!root || root !== workspace || event.sender !== vrcImportOwner || root !== vrcImport.state().workspace) {
+      return { error: 'workspaceUnavailable' };
+    }
+    try {
+      return await handler(event, root, ...args);
+    } catch (error) {
+      if (!error.importCode) console.error('VRChat import request failed', error);
+      return { error: error.importCode ?? 'io' };
+    }
+  };
+  ipcMain.handle('vrcImport:detect', vrcRequest((_e, root) => vrcImport.offer(root, undefined, true)));
+  ipcMain.handle('vrcImport:choose', vrcRequest(async (e, root) => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
+      title: tr('vrcImportChoose'),
+      defaultPath: vrcImport.getSource(root) || app.getPath('pictures'),
+      properties: ['openDirectory'],
+    });
+    if (result.canceled || !result.filePaths[0]) return {};
+    if (workspace !== root || e.sender !== vrcImportOwner) return { error: 'workspaceUnavailable' };
+    return vrcImport.offer(root, result.filePaths[0], false);
+  }));
+  ipcMain.handle('vrcImport:reveal', vrcRequest(async (_e, root, token) => {
+    const source = vrcImport.getSource(root, token);
+    if (!source || !isDir(source) || await shell.openPath(source)) return { error: 'sourceUnavailable' };
+    return {};
+  }));
+  ipcMain.handle('vrcImport:configure', vrcRequest(async (_e, root, settings) => ({ state: await vrcImport.configure(root, settings) })));
+  ipcMain.handle('vrcImport:sync', vrcRequest((_e, root) => ({ state: vrcImport.sync(root) })));
 
   ipcMain.handle('ws:readSidecar', async (_event, rel) => {
     const abs = resolveInWorkspace(rel);
@@ -1000,12 +1079,13 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     createWindow();
     syncMcp();
+    powerMonitor.on('resume', () => vrcImport.resume());
   });
   app.on('window-all-closed', () => app.quit());
   let cacheFlushed = false;
   app.on('before-quit', event => {
     if (cacheFlushed) return;
     event.preventDefault(); cancelMetadata();
-    Promise.resolve(indexer.dispose()).finally(() => { cacheFlushed = true; app.quit(); });
+    Promise.allSettled([indexer.dispose(), vrcImport.close()]).finally(() => { cacheFlushed = true; app.quit(); });
   });
 }

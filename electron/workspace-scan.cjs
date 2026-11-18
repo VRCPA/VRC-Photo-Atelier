@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 /** Bounded I/O and small IPC batches keep the library usable during a large scan. */
-async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], signal, onProgress, concurrency = 8, limit = 10000, batchSize = 32 }) {
+async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], deepRootDirs = [], signal, onProgress, concurrency = 8, limit = 10000, batchSize = 32 }) {
   let loaded = 0, discovered = 0, skipped = 0, limited = false, discoveryDone = false;
   let batch = [], sentFirst = false;
   const collator = new Intl.Collator('zh-CN', { numeric: true });
@@ -18,8 +18,8 @@ async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], sig
     batch = [];
     onProgress?.({ ...snapshot(), entries });
   };
-  async function* walk(dir, depth) {
-    if (signal?.aborted || depth > 6 || limited) return;
+  async function* walk(dir, depth, deep = false) {
+    if (signal?.aborted || (!deep && depth > 6) || limited) return;
     let items;
     try { items = await fs.readdir(dir, { withFileTypes: true }); }
     catch (error) {
@@ -35,7 +35,7 @@ async function scanPhotos({ root, readEntry, isPhoto, excludedRootDirs = [], sig
       const abs = path.join(dir, item.name);
       if (item.isDirectory()) {
         if (depth === 0 && excludedRootDirs.includes(item.name)) continue;
-        yield* walk(abs, depth + 1);
+        yield* walk(abs, depth + 1, deep || (depth === 0 && deepRootDirs.includes(item.name)));
       } else if (item.isFile() && isPhoto(item.name)) {
         if (discovered >= limit) { limited = true; return; }
         discovered++;

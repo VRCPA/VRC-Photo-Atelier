@@ -4,8 +4,24 @@
  */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+function subscribe(channel, cb) {
+  const handler = (_event, data) => cb(data);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
 contextBridge.exposeInMainWorld('rps', {
   isDesktop: true,
+  vrcImport: {
+    activate: (root) => ipcRenderer.invoke('vrcImport:activate', root),
+    detect: (root) => ipcRenderer.invoke('vrcImport:detect', root),
+    choose: (root) => ipcRenderer.invoke('vrcImport:choose', root),
+    reveal: (root, token) => ipcRenderer.invoke('vrcImport:reveal', root, token),
+    configure: (root, settings) => ipcRenderer.invoke('vrcImport:configure', root, settings),
+    sync: (root) => ipcRenderer.invoke('vrcImport:sync', root),
+    onStatus: (cb) => subscribe('vrcImport:status', cb),
+    onEntries: (cb) => subscribe('vrcImport:entries', cb),
+  },
   modelStatus: () => ipcRenderer.invoke('models:status'),
   modelDownload: (id, revision, accepted) => ipcRenderer.invoke('models:download', id, revision, accepted),
   modelRemove: (id) => ipcRenderer.invoke('models:remove', id),

@@ -539,6 +539,52 @@
   width: 190px;
 }
 
+.vrc-import-flow {
+  display: grid;
+  gap: 10px;
+  padding: 11px 0;
+  border-top: 1px solid var(--hairline);
+}
+.vrc-import-flow > .setting-row {
+  padding: 0;
+}
+.vrc-import-flow + .setting-row {
+  border-top: 1px solid var(--hairline);
+}
+.vrc-import-source {
+  min-width: 0;
+}
+.vrc-import-source-label,
+.vrc-import-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vrc-import-actions {
+  justify-content: flex-end;
+}
+.vrc-import-path {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--fg-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.vrc-import-progress {
+  margin-bottom: 9px;
+}
+.vrc-import-summary,
+.vrc-import-error {
+  font-size: 12px;
+  color: var(--fg-3);
+  margin: 0;
+  padding: 0 0 11px;
+}
+.vrc-import-error {
+  color: var(--danger-text);
+}
+
 .shortcut-row {
   display: flex;
   align-items: center;

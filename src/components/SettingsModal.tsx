@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { Button, Kbd, Modal, Tabs } from '@heroui/react';
 import { Bot, Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { McpSettingsPanel } from './McpSettingsPanel';
+import { VrcImportSettings } from './VrcImportSettings';
+import type { VrcImportState } from '../workspace/bridge';
 import {
   AUTO_SAVE_INTERVALS,
   HISTORY_LIMITS,
@@ -25,6 +27,7 @@ interface SettingsModalProps {
   onClose: () => void;
   isDesktop: boolean;
   workspace: string | null;
+  vrcImportState?: VrcImportState | null;
   onBrowseDir: (current: string) => Promise<string | null>;
   onResetDone: () => void;
   /** 删除标签：App 同时清理照片上的标记 */
@@ -102,7 +105,7 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
 );
 
 /** 软件设置（对标 Lightroom “首选项”）：修改即时生效并保存 */
-export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, onBrowseDir, onResetDone, onDeleteTag, initialTab }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, vrcImportState = null, onBrowseDir, onResetDone, onDeleteTag, initialTab }) => {
   const t = useT();
   const s = useSettings();
   const [tab, setTab] = useState<TabKey>('general');
@@ -213,6 +216,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     />
                   </SettingRow>
                 </div>
+                {isDesktop && <VrcImportSettings key={workspace ?? ''} workspace={workspace} state={vrcImportState} />}
                 <h4 className="settings-group-title">{t('top.develop')}</h4>
                 <div className="settings-group">
                   <SettingRow label={t('settings.autoStyle')} description={t('settings.autoStyleDesc')}>

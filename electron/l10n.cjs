@@ -1,6 +1,7 @@
 /** 主进程原生对话框的文本（语言来自软件设置） */
 module.exports = {
   en: {
+    vrcImportChoose: 'Choose the VRChat photo folder',
     chooseWs: 'Choose a workspace (photos and save files are kept here)',
     vrcConfirm: 'Confirm the VRChat photo folder warning before using it as the workspace.',
     wsMissing: 'Workspace folder not found: {p}',
@@ -29,6 +30,7 @@ module.exports = {
     noDir: 'No export folder is set. Choose one in Settings or in the Export dialog.',
   },
   zh: {
+    vrcImportChoose: '选择 VRChat 相册目录',
     chooseWs: '选择工作目录（照片与保存文件都将存放在这里）',
     vrcConfirm: '请先确认 VRChat 照片目录的提示，再把它设为工作目录。',
     wsMissing: '工作目录不存在：{p}',
@@ -56,6 +58,7 @@ module.exports = {
     noDir: '尚未设置导出文件夹，请在设置或导出窗口中选择。',
   },
   ja: {
+    vrcImportChoose: 'VRChat の写真フォルダーを選択',
     chooseWs: 'ワークスペースを選択（写真と保存ファイルはここに保存されます）',
     vrcConfirm: 'VRChat の写真フォルダーの警告を確認してからワークスペースに設定してください。',
     wsMissing: 'ワークスペースのフォルダーが見つかりません：{p}',

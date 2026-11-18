@@ -53,7 +53,7 @@ import { WebGLPhotoEngine } from './engine/WebGLEngine';
 import { decodeUserImageFile, loadPhotoSource } from './engine/imageLoader';
 import { createPhotoHydrator, currentHistoryId, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery, rps, savePhotoSidecar, SIDECAR_EXT } from './workspace/workspace';
 import { applyMetaPatches, indexPhotosByRel } from './workspace/metaPatches';
-import type { MetaPatches, MetaProgress, WorkspacePick, WorkspaceLoadState, WorkspaceScanProgress } from './workspace/bridge';
+import type { MetaPatches, MetaProgress, VrcImportState, WorkspacePick, WorkspaceLoadState, WorkspaceScanProgress } from './workspace/bridge';
 import type { PhotoMetaPatch, WorkspaceEntry } from './types/editor';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
@@ -168,6 +168,7 @@ export const App: React.FC = () => {
   const [rightSections, setRightSections] = useState(DEFAULT_RIGHT_SECTIONS);
   // 工作目录（桌面版）
   const [workspace, setWorkspace] = useState<string | null>(null);
+  const [vrcImportState, setVrcImportState] = useState<VrcImportState | null>(null);
   const [wsReady, setWsReady] = useState(!rps);
   const [wsBusy, setWsBusy] = useState(false);
   const [wsError, setWsError] = useState<string | null>(null);
@@ -1351,6 +1352,7 @@ export const App: React.FC = () => {
         // VRChat 的照片目录：先确认（HeroUI 对话框），确认之前不改动任何文件
         if (pick.vrcDir && !pick.acknowledged && !(await askVrcFolder(pick))) return;
         const dir = await rps.commitWorkspace(pick.dir, !!pick.vrcDir);
+        workspaceRef.current = dir;
         cancelWorkspaceScan();
         resetSelection();
         setPhotos([]);
@@ -1389,24 +1391,71 @@ export const App: React.FC = () => {
     await runWorkspaceScan(workspace, true);
   };
 
-  /** 导入：复制到工作目录后加入图库 */
-  const addEntries = (entries: Awaited<ReturnType<NonNullable<typeof rps>['scan']>>) => {
-    if (!workspace || workspaceRef.current !== workspace || !entries.length) return;
-    let lastId = '';
+  /** 合并磁盘上的新照片，保留已加载照片的编辑和元数据。 */
+  const addEntriesToGallery = useCallback((root: string, entries: WorkspaceEntry[]) => {
+    if (workspaceRef.current !== root || !entries.length) return;
     setPhotos((prev) => {
       const have = new Set(prev.map((p) => p.relPath));
-      let fresh = entries.filter((e) => !have.has(e.rel)).map((e) => photoFromDiscovery(e, workspace));
+      const fresh = [];
+      for (const entry of entries) {
+        if (have.has(entry.rel) || activeScan.current?.removedIds.has(`${root}|${entry.rel}`)) continue;
+        have.add(entry.rel);
+        fresh.push(photoFromDiscovery(entry, root));
+      }
+      if (!fresh.length) return prev;
       const early = fresh.flatMap(photo => {
         const patch = photo.relPath ? metaSession.current?.patches.get(photo.relPath) : undefined;
         return patch ? [patch] : [];
       });
-      fresh = applyMetaPatches(fresh, early, indexPhotosByRel(fresh));
-      lastId = fresh[fresh.length - 1]?.id || prev.find((p) => p.relPath === entries[entries.length - 1].rel)?.id || '';
-      return [...prev, ...fresh];
+      return [...prev, ...applyMetaPatches(fresh, early, indexPhotosByRel(fresh))];
     });
-    setTimeout(() => lastId && setCurrentPhotoId(lastId), 0);
+  }, []);
+
+  const addEntries = (entries: WorkspaceEntry[]) => {
+    if (!workspace || workspaceRef.current !== workspace || !entries.length) return;
+    const existing = new Set(photosRef.current.map(photo => photo.relPath));
+    let last = entries[entries.length - 1];
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (!existing.has(entries[i].rel)) {
+        last = entries[i];
+        break;
+      }
+    }
+    addEntriesToGallery(workspace, entries);
+    setCurrentPhotoId(`${workspace}|${last.rel}`);
     showToast(t('toast.imported', { count: entries.length }));
   };
+
+  useEffect(() => {
+    const importer = rps?.vrcImport;
+    if (!importer || !workspace) return;
+    let received = false;
+    let disposed = false;
+    const offStatus = importer.onStatus(status => {
+      if (status.workspace === workspace && workspaceRef.current === workspace) {
+        received = true;
+        setVrcImportState(status);
+      }
+    });
+    const offEntries = importer.onEntries(batch => {
+      if (batch.workspace !== workspace || workspaceRef.current !== workspace || !batch.entries.length) return;
+      addEntriesToGallery(workspace, batch.entries);
+      const firstId = `${workspace}|${batch.entries[0].rel}`;
+      setCurrentPhotoId(previous => previous || firstId);
+    });
+    void importer.activate(workspace).then(status => {
+      if (!disposed && !received && status.workspace === workspace && workspaceRef.current === workspace) setVrcImportState(status);
+    }).catch(error => {
+      console.error('VRChat import activation failed', error);
+      if (!disposed && workspaceRef.current === workspace) {
+        setVrcImportState({
+          workspace, source: null, enabled: false, frequency: 'manual', progress: null,
+          last: { added: 0, skipped: 0, deferred: 0, failed: 1, error: 'io', at: Date.now() },
+        });
+      }
+    });
+    return () => { disposed = true; offStatus(); offEntries(); };
+  }, [workspace, addEntriesToGallery]);
 
   const handleImportClick = async () => {
     if (rps) {
@@ -2263,6 +2312,7 @@ export const App: React.FC = () => {
       onClose={() => setSettingsOpen(false)}
       isDesktop={!!rps}
       workspace={workspace}
+      vrcImportState={vrcImportState?.workspace === workspace ? vrcImportState : null}
       onBrowseDir={browseDir}
       onDeleteTag={deleteTag}
       initialTab={settingsTab}
