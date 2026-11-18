@@ -17,7 +17,8 @@ const sc = { app: 'Rom Photo Studio', version: 1, file: 'test.png', rating: 3, f
 for (let i = 0; i < 20; i++) {
   const name = String(i).padStart(2, '0') + '.png';
   fs.writeFileSync(path.join(root, name), png);
-  fs.writeFileSync(path.join(root, name + '.rps'), i === 19 ? '{broken' : JSON.stringify(sc));
+  const sidecar = i === 17 ? { ...sc, params: { ...sc.params, crop: { w: .5 } } } : sc;
+  fs.writeFileSync(path.join(root, name + '.rps'), i === 19 ? '{broken' : JSON.stringify(sidecar));
 }
 const windows = [], reads = new Map(), replies = new Map();
 const handle = ipcMain.handle.bind(ipcMain);
@@ -78,9 +79,19 @@ app.whenReady().then(async () => {
     assert.equal(await run("window.__rps.photoList.find(p=>p.rel==='12.png').rating"), 5);
     assert.equal(await run("window.__rps.photoList.find(p=>p.rel==='12.png').steps"), 3);
     assert.equal(await run("window.__rps.photoList.find(p=>p.rel==='12.png').snapshots"), 1);
+    assert.equal(await run("window.__rps.photoList.find(p=>p.rel==='17.png').sidecarState"), 'summary');
+    const comic = await tool('comic_create_project', { template_id: 'collage-slash-2' });
+    assert.equal(comic.error, undefined);
+    const linked = await tool('comic_set_panel_image', { panel_id: 'p1', photo_id: '17.png' });
+    assert.equal(linked.error, undefined);
+    assert.equal(JSON.parse(linked.result.content[0].text).project.panels[0].image.natural_width, 180);
+    const preview = await tool('comic_get_preview', { max_size: 512 });
+    assert.equal(preview.error, undefined);
+    assert.equal(JSON.parse(preview.result.content[0].text).missing_images, 0);
     console.log(JSON.stringify({ ok: true, photos: 20, reads: Object.fromEntries(reads), metadataErrors: await run('window.__rpsBench.state.errors'),
       checks: ['Real summary and selected full history', 'Unopened rating save preserves history/snapshots/PNG assets', 'Real MCP hydrates and saves',
-        'Concurrent reads coalesce', 'Corrupt sidecar never overwritten', 'Sidecar path escape rejected', 'Reload restores saved rating, full history and snapshots'], errors }, null, 2));
+        'Concurrent reads coalesce', 'Corrupt sidecar never overwritten', 'Sidecar path escape rejected', 'Reload restores saved rating, full history and snapshots',
+        'Comic links render the saved crop and overlays of an unopened photo'], errors }, null, 2));
     assert.deepEqual(errors, []); clearTimeout(timeout); app.exit(0);
   } catch (error) { console.error(error); clearTimeout(timeout); app.exit(1); }
 });

@@ -34,6 +34,8 @@ export interface PanelImage {
   flipX: boolean;
 }
 
+export type PanelImageSize = Pick<PanelImage, 'naturalWidth' | 'naturalHeight'>;
+
 export interface ComicPanel {
   id: string;
   image: PanelImage | null;

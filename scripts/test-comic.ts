@@ -1,10 +1,11 @@
 import { computePanels, polygonArea, panelBounds, hitTestPanel, coverTransform, clampImageOffset, splitPanel, removePanel, setSplitParams, findSplitHandles } from '../src/comic/geometry';
 import { createHistory, current, push, undo, redo, canUndo, canRedo } from '../src/comic/history';
-import { renderComic, exportComicPng, comicExportSize, resizeComicPreview, loadComicImages, registerComicTextDrawer } from '../src/comic/render';
+import { renderComic, exportComicPng, comicExportSize, resizeComicPreview, loadComicImages, registerComicTextDrawer, withComicImageSizes } from '../src/comic/render';
 import { saveComicProject, loadComicProject, listComicProjects, saveComicImage, loadComicImage, scheduleComicSave, flushComicSaves, migrateComicProject, resolveProjectPhotos } from '../src/comic/storage';
 import type { ComicPage, ComicProject, ComicTemplate, PanelImage, SplitNode, Vec2 } from '../src/comic/types';
 import { updateSettings } from '../src/settings/settings';
 import { createSfx } from '../src/comic/text/presets';
+import { photoFromEntry } from '../src/workspace/workspace';
 
 const results: string[] = [];
 const check = (ok: unknown, label: string) => { if (!ok) throw new Error(label); results.push(label); };
@@ -100,6 +101,28 @@ try {
   check(resolveProjectPhotos(withImage, []).missingSources.size === 1, 'Missing references survive restoration for later relinking');
   renderComic(ctx, withImage, { scale: 1, images: absent.images });
   check(true, 'Missing images render a placeholder without crashing');
+  const original = document.createElement('canvas');
+  original.width = 64; original.height = 48;
+  const originalCtx = original.getContext('2d')!;
+  originalCtx.fillStyle = '#808080'; originalCtx.fillRect(0, 0, 64, 48);
+  const url = original.toDataURL();
+  const editedProject = structuredClone(project);
+  const linkedPhotos = ['p1', 'p2'].map((id, index) => {
+    const name = `linked-${id}.png`;
+    const photo = photoFromEntry({ rel: name, name, mtime: 0, size: 0, sidecar: null }, 'test');
+    photo.url = url;
+    photo.params = { ...photo.params, exposure: index ? 1 : -4, crop: { ...photo.params.crop, w: .5 } };
+    editedProject.panels[id].image = { photoId: photo.id, src: url, naturalWidth: 64, naturalHeight: 48, scale: 1, rotation: 0, offset: { x: 0, y: 0 }, flipX: false };
+    return photo;
+  });
+  const developed = await loadComicImages(editedProject, linkedPhotos);
+  check(developed.images.size === 2 && developed.missingSources.size === 0, 'Library links with identical source URLs keep their own Develop adjustments');
+  const developedProject = withComicImageSizes(editedProject, developed.sizes);
+  check(developedProject.panels.p1.image?.naturalWidth === 32, 'Existing panels use the developed crop dimensions');
+  const editedPng = await createImageBitmap(await exportComicPng(developedProject, developed.images));
+  ctx.drawImage(editedPng, 0, 0); editedPng.close();
+  check(ctx.getImageData(300, 100, 1, 1).data[0] < 60 && ctx.getImageData(170, 620, 1, 1).data[0] > 128,
+    'PNG export paints each linked photo with its developed exposure');
   const unregister = registerComicTextDrawer((c, item) => { c.fillStyle = '#ff0000'; c.fillRect(item.center.x, item.center.y, 10, 10); });
   const textProject = { ...project, texts: [createSfx('whisper', { x: 50, y: 50 }, 'Text')] };
   renderComic(ctx, textProject, { scale: 1, images });

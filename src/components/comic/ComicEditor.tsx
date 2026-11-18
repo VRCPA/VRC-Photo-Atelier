@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Modal } from '@heroui/react';
 import { Loader2, Redo2, Undo2 } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
-import type { ComicProject, ComicTemplate, PanelSide, Vec2 } from '../../comic/types';
+import type { ComicProject, ComicTemplate, PanelImageSize, PanelSide, Vec2 } from '../../comic/types';
+import { withComicImageSizes } from '../../comic/render';
 import { COMIC_STARTER_TEMPLATE } from '../../comic/templates';
 import { addPanelToProject } from '../../comic/panelAdd';
 import { canRedo as historyCanRedo, canUndo as historyCanUndo, createHistory, current, push, redo as redoHistory, undo as undoHistory, type ComicHistory } from '../../comic/history';
@@ -28,10 +29,11 @@ function selectionExists(project: ComicProject, selection: ComicSelection): bool
 }
 
 /** Assembles the comic feature: templates, canvas, inspector, history and export. */
-export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; active?: boolean }) {
+export function ComicEditor({ photos, active = true, onEditPhoto }: { photos: PhotoItem[]; active?: boolean; onEditPhoto?: (id: string) => void }) {
   const t = useT();
   const photosRef = useRef(photos); photosRef.current = photos;
   const projectRef = useRef<ComicProject | null>(null);
+  const imageSizes = useRef<ReadonlyMap<string, PanelImageSize>>(new Map());
   const historyRef = useRef<ComicHistory<ComicProject> | null>(null);
   const committedStamp = useRef(0);
   const returnRef = useRef(false);
@@ -68,8 +70,18 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     const task = immediate ? saveComicProject(next) : scheduleComicSave(next);
     void task.then(() => { if (saveSeq.current === seq) setSaved(true); }, () => { if (saveSeq.current === seq) setSaveError(true); });
   };
+  const resolvePhotos = (next: ComicProject) => withComicImageSizes(resolveProjectPhotos(next, photosRef.current).project, imageSizes.current);
+  const receiveImageSizes = useCallback((sizes: ReadonlyMap<string, PanelImageSize>) => {
+    imageSizes.current = sizes;
+    const currentProject = projectRef.current;
+    if (!currentProject) return;
+    const resized = withComicImageSizes(currentProject, sizes);
+    if (resized === currentProject) return;
+    projectRef.current = resized;
+    setProject(resized);
+  }, []);
   const show = (next: ComicProject, commit: boolean) => {
-    const resolved = resolveProjectPhotos(next, photosRef.current).project;
+    const resolved = resolvePhotos(next);
     resolved.updatedAt = next.updatedAt;
     projectRef.current = resolved;
     setProject(resolved);
@@ -99,7 +111,7 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
   };
   const restore = (nextHistory: ComicHistory<ComicProject>) => {
     historyRef.current = nextHistory;
-    const restored = resolveProjectPhotos(current(nextHistory), photosRef.current).project;
+    const restored = resolvePhotos(current(nextHistory));
     projectRef.current = restored;
     committedStamp.current = restored.updatedAt;
     suspendedRef.current = false;
@@ -122,7 +134,7 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
     if (!stack) return;
     if (suspendedRef.current) {
       suspendedRef.current = false; setSuspended(false);
-      const restored = resolveProjectPhotos(current(stack), photosRef.current).project;
+      const restored = resolvePhotos(current(stack));
       projectRef.current = restored; setProject(restored); setRev(value => value + 1); return;
     }
     if (historyCanRedo(stack)) restore(redoHistory(stack));
@@ -279,7 +291,7 @@ export function ComicEditor({ photos, active = true }: { photos: PhotoItem[]; ac
       <div className="comic-stage" ref={stageRef}>
         <ComicCanvas ref={canvasRef} project={project} photos={photos} active={active && !suspended} selection={selection} onSelectionChange={setSelection} onViewChange={view => setScale(view.scale)}
           layoutEditing={layoutEditing} selectedSplitPath={splitPath} onSplitSelect={setSplitPath}
-          onAddPanel={addPanel}
+          onAddPanel={addPanel} onEditPhoto={onEditPhoto} onImageSizesChange={receiveImageSizes}
           onChange={next => show(next, false)} onCommit={next => show(next, true)} />
         <ComicInspector project={project} selection={selection} layoutEditing={layoutEditing} splitPath={splitPath} onAddPanel={addPanel} onChange={next => show(next, false)} onCommit={commitCurrent} onPickImage={setPickFor} onSelect={setSelection} />
       </div>

@@ -48,6 +48,7 @@ export const ja: Dict = {
   "comic.canvas": "マンガキャンバス",
   "comic.addImage": "画像を追加",
   "comic.replaceImage": "画像を置き換え",
+  "comic.editPhoto": "画像を編集",
   "comic.resetCrop": "切り抜きをリセット",
   "comic.editText": "マンガの文字を編集",
   "comic.resizeHandle": "サイズ変更ハンドル {handle}",

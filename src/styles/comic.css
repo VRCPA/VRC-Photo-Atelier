@@ -7,6 +7,7 @@
 .comic-canvas[data-active="false"] { pointer-events: none; }
 .comic-panel-actions { position: absolute; display: flex; gap: 4px; align-items: center; transform: translate(-50%, -50%); white-space: nowrap; }
 .comic-panel-actions .button { box-shadow: var(--shadow-card); }
+.comic-panel-edit-photo.button { position: absolute; bottom: calc(100% + 4px); left: 0; }
 .comic-status { display: flex; gap: 8px; align-items: center; color: var(--fg-2); font-size: 12px; }
 .comic-canvas-status { position: absolute; left: 12px; top: 12px; padding: 8px 12px; background: var(--glass-strong); border-radius: var(--field-radius); max-width: calc(100% - 24px); }
 .comic-error { color: var(--danger-text); font-size: 12px; }

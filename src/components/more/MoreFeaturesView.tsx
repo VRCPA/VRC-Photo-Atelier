@@ -7,7 +7,7 @@ import { ComicEditor } from '../comic/ComicEditor';
 import { PersonalCardPanel } from './PersonalCardPanel';
 import { registerComicActivator } from '../../mcp/comicBridge';
 
-export interface MoreFeaturesViewProps { photos: PhotoItem[]; active: boolean }
+export interface MoreFeaturesViewProps { photos: PhotoItem[]; active: boolean; onEditPhoto?: (id: string) => void }
 
 type Feature = 'comic' | 'card';
 function initialFeature(): Feature {
@@ -15,7 +15,7 @@ function initialFeature(): Feature {
 }
 
 /** Persistent feature shell; individual editors keep their own state when inactive. */
-export function MoreFeaturesView({ photos, active }: MoreFeaturesViewProps) {
+export function MoreFeaturesView({ photos, active, onEditPhoto }: MoreFeaturesViewProps) {
   const t = useT();
   const [feature, setFeature] = useState<Feature>(initialFeature);
   useEffect(() => registerComicActivator(() => {
@@ -36,7 +36,7 @@ export function MoreFeaturesView({ photos, active }: MoreFeaturesViewProps) {
       </nav>
       <div className="more-content">
         <Tabs.Panel id="comic" shouldForceMount className="more-feature-panel">
-          <ComicEditor photos={photos} active={active && feature === 'comic'} />
+          <ComicEditor photos={photos} active={active && feature === 'comic'} onEditPhoto={onEditPhoto} />
         </Tabs.Panel>
         <Tabs.Panel id="card" shouldForceMount className="more-feature-panel">
           <PersonalCardPanel photos={photos} active={active && feature === 'card'} />

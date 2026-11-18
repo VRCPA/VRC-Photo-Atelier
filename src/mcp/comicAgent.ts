@@ -4,7 +4,7 @@ import { COMIC_TEMPLATES, getTemplate } from '../comic/templates';
 import { BUBBLE_PRESETS, SFX_PRESETS, createTextPreset, type TextPreset } from '../comic/text/presets';
 import { moveTextItem } from '../comic/text/transform';
 import { drawTextItem } from '../comic/text/draw';
-import { comicExportSize, exportComicPng, loadComicImages, renderComic } from '../comic/render';
+import { comicExportSize, exportComicPng, loadComicImages, renderComic, withComicImageSizes } from '../comic/render';
 import { loadComicFonts } from '../comic/text/layout';
 import { writeComicPng } from '../comic/export';
 import { duplicateText, leafIds, mergeProject, moveTextLayer, orderedPanelIds, projectFromTemplate, reconcileLayout, splitProject, withPage, withPanelImage } from '../components/comic/editorModel';
@@ -314,13 +314,14 @@ export function createComicTools(setModule: (mode: ModuleMode) => void): Record<
     async comic_save() { await ready(true); return done(); },
     async comic_get_preview(a) {
       const max = a.max_size === undefined ? 1024 : num(a.max_size, 'max_size', 256, 2048);
-      const c = await ready(), p = structuredClone(project(c)), { images, missingSources } = await loadComicImages(p, c.snapshot().photos);
+      const c = await ready(), p = structuredClone(project(c));
+      const { images, sizes, missingSources } = await loadComicImages(p, c.snapshot().photos, { maxSide: max });
       await loadComicFonts(p.texts.map(item => item.style));
       const scale = max / Math.max(p.page.width, p.page.height), canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(p.page.width * scale)); canvas.height = Math.max(1, Math.round(p.page.height * scale));
       try {
         const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Cannot allocate comic preview');
-        renderComic(ctx, p, { images, scale });
+        renderComic(ctx, withComicImageSizes(p, sizes), { images, scale });
         return { content: [text({ project_id: p.id, width: canvas.width, height: canvas.height, missing_images: missingSources.size }), { type: 'image', mimeType: 'image/png', data: canvas.toDataURL('image/png').split(',')[1] }] };
       } finally { canvas.width = canvas.height = 1; }
     },
@@ -328,9 +329,9 @@ export function createComicTools(setModule: (mode: ModuleMode) => void): Record<
       const scale = a.scale === undefined ? 2 : num(a.scale, 'scale', .25, 4);
       const filename = a.filename === undefined ? '' : str(a.filename, 'filename');
       const location = a.location === undefined ? 'ask' : choice(a.location, 'location', ['ask', 'workspace']);
-      const c = await ready(true), p = structuredClone(project(c)), { images, missingSources } = await loadComicImages(p, c.snapshot().photos);
+      const c = await ready(true), p = structuredClone(project(c)), { images, sizes, missingSources } = await loadComicImages(p, c.snapshot().photos);
       if (missingSources.size) throw new Error(`${missingSources.size} comic image(s) are missing. Relink them before exporting.`);
-      const size = comicExportSize(p, scale), blob = await exportComicPng(p, images, scale);
+      const size = comicExportSize(p, scale), blob = await exportComicPng(withComicImageSizes(p, sizes), images, scale);
       const result = await writeComicPng(blob, filename || p.name, location);
       await c.save();
       // Do not expose absolute output paths to the client.

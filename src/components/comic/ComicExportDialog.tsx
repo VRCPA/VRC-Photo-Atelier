@@ -3,7 +3,7 @@ import { Button, Modal, toast } from '@heroui/react';
 import { Download, Loader2 } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import type { ComicProject } from '../../comic/types';
-import { comicExportSize, exportComicPng, loadComicImages } from '../../comic/render';
+import { comicExportSize, exportComicPng, loadComicImages, withComicImageSizes } from '../../comic/render';
 import { comicFileName, writeComicPng } from '../../comic/export';
 import { useT } from '../../i18n';
 import { Segmented } from '../ui';
@@ -23,8 +23,8 @@ export function ComicExportDialog({ open, project, photos, onClose }: { open: bo
   const exportPng = async () => {
     setBusy(true);
     try {
-      const { images } = await loadComicImages(project, photos);
-      const blob = await exportComicPng(project, images, Number(scale));
+      const { images, sizes } = await loadComicImages(project, photos);
+      const blob = await exportComicPng(withComicImageSizes(project, sizes), images, Number(scale));
       const result = await writeComicPng(blob, comicFileName(name));
       if (result.status === 'canceled') return;
       toast(t('comic.exportDone'), { timeout: 2800 });

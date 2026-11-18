@@ -49,6 +49,7 @@ export const en = {
   "comic.canvas": "Comic canvas",
   "comic.addImage": "Add image",
   "comic.replaceImage": "Replace image",
+  "comic.editPhoto": "Edit photo",
   "comic.resetCrop": "Reset crop",
   "comic.editText": "Edit comic text",
   "comic.resizeHandle": "Resize handle {handle}",

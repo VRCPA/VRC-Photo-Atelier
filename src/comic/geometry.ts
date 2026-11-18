@@ -1,4 +1,4 @@
-import type { ComicPage, PanelImage, SplitNode, Vec2 } from './types';
+import type { ComicPage, PanelImage, PanelSide, SplitNode, Vec2 } from './types';
 
 export interface PanelBounds { x: number; y: number; width: number; height: number }
 export type SplitPath = (0 | 1)[];
@@ -26,6 +26,22 @@ export function panelBounds(poly: readonly Vec2[]): PanelBounds {
   const xs = poly.map(p => p.x), ys = poly.map(p => p.y);
   const x = Math.min(...xs), y = Math.min(...ys);
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+/** Place a control along a cardinal ray from the center of a convex panel. */
+export function panelSideAnchor(poly: readonly Vec2[], side: PanelSide, inset: number): Vec2 {
+  const center = poly.reduce((sum, p) => ({ x: sum.x + p.x / poly.length, y: sum.y + p.y / poly.length }), { x: 0, y: 0 });
+  const direction = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }[side];
+  let distance = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const normal = { x: b.y - a.y, y: a.x - b.x };
+    const denominator = dot(direction, normal);
+    if (denominator <= EPS) continue;
+    distance = Math.min(distance, dot({ x: a.x - center.x, y: a.y - center.y }, normal) / denominator);
+  }
+  const t = Number.isFinite(distance) ? Math.max(0, distance - inset) : 0;
+  return { x: center.x + direction.x * t, y: center.y + direction.y * t };
 }
 
 /** Clip a convex polygon to dot(point, normal) <= distance. */

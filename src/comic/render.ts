@@ -1,9 +1,11 @@
-import { loadImageElement, loadPhotoSource } from '../engine/imageLoader';
+import { loadImageElement } from '../engine/imageLoader';
+import { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import { t } from '../i18n';
 import type { PhotoItem } from '../types/editor';
 import { clampImageOffset, computePanels, coverTransform, findSplitHandles, panelBounds } from './geometry';
 import { loadComicImage } from './storage';
-import type { ComicProject, ComicTextItem, Vec2 } from './types';
+import type { ComicProject, ComicTextItem, PanelImage, PanelImageSize, Vec2 } from './types';
+import { loadComicPhoto, renderComicPhoto } from './editedPhoto';
 import { drawTextItem } from './text/draw';
 import { loadComicFonts } from './text/layout';
 
@@ -44,6 +46,9 @@ function missing(ctx: CanvasRenderingContext2D, poly: Vec2[], label: string) {
   ctx.restore();
 }
 
+/** Distinct library entries can reference identical bytes and have different edits. */
+export const comicImageKey = (image: PanelImage) => image.photoId === null ? image.src : `photo:${image.photoId}`;
+
 /** Shared page renderer. Scale maps design pixels to canvas pixels; edit decorations are opt-in. */
 export function renderComic(ctx: CanvasRenderingContext2D, project: ComicProject, opts: ComicRenderOptions): void {
   if (!Number.isFinite(opts.scale) || opts.scale <= 0) throw new Error('Invalid comic render scale');
@@ -63,7 +68,8 @@ export function renderComic(ctx: CanvasRenderingContext2D, project: ComicProject
         trace(ctx, poly); ctx.clip();
         ctx.fillStyle = panel?.fill ?? '#ffffff';
         const b = panelBounds(poly); ctx.fillRect(b.x, b.y, b.width, b.height);
-        const image = panel?.image, source = image ? opts.images.get(image.src) : undefined;
+        const image = panel?.image;
+        const source = image ? opts.images.get(comicImageKey(image)) ?? opts.images.get(image.src) : undefined;
         if (image && source) {
           const offset = clampImageOffset(image, poly);
           const tr = coverTransform({ ...image, offset }, b);
@@ -119,30 +125,63 @@ export function resizeComicPreview(canvas: HTMLCanvasElement, cssWidth: number, 
   return canvas.width / pageWidth;
 }
 
-/** Load referenced originals and persisted uploads. Missing library IDs are never resolved against stale paths.
- * RAW uses loadPhotoSource's embedded JPEG preview, not full sensor demosaicing; no thumbnail fallback.
- * Every temporary upload object URL is revoked after decoding.
- */
-export async function loadComicImages(project: ComicProject, photos: readonly PhotoItem[]): Promise<{ images: Map<string, HTMLImageElement>; missingSources: Set<string> }> {
+/** Use developed image dimensions for cover and offset limits even on older documents. */
+export function withComicImageSizes(project: ComicProject, sizes: ReadonlyMap<string, PanelImageSize>): ComicProject {
+  let panels = project.panels;
+  for (const [id, panel] of Object.entries(project.panels)) {
+    const image = panel.image;
+    if (!image) continue;
+    const size = sizes.get(comicImageKey(image));
+    if (!size || (image.naturalWidth === size.naturalWidth && image.naturalHeight === size.naturalHeight)) continue;
+    if (panels === project.panels) panels = { ...panels };
+    panels[id] = { ...panel, image: { ...image, ...size } };
+  }
+  return panels === project.panels ? project : { ...project, panels };
+}
+
+/** Resolve live photo edits by library ID. Uploaded images are already rasterized. */
+export async function loadComicImages(project: ComicProject, photos: readonly PhotoItem[], options: { maxSide?: number; signal?: AbortSignal } = {}) {
   const available = new Map(photos.map(photo => [photo.id, photo]));
-  const images = new Map<string, HTMLImageElement>(), missingSources = new Set<string>();
-  const unique = new Map(Object.values(project.panels).flatMap(panel => panel.image ? [[panel.image.src, panel.image] as const] : []));
-  await Promise.all([...unique].map(async ([src, image]) => {
-    let objectUrl: string | undefined;
-    try {
-      let element: HTMLImageElement;
-      if (image.photoId !== null) {
-        const photo = available.get(image.photoId);
-        if (!photo) { missingSources.add(src); return; }
-        element = await loadPhotoSource(photo.url, photo.name);
-      } else if (src.startsWith('comic-blob:')) {
-        const blob = await loadComicImage(src);
-        if (!blob) { missingSources.add(src); return; }
-        objectUrl = URL.createObjectURL(blob); element = await loadImageElement(objectUrl);
-      } else element = await loadImageElement(src);
-      images.set(src, element);
-    } catch { missingSources.add(src); }
-    finally { if (objectUrl) URL.revokeObjectURL(objectUrl); }
-  }));
-  return { images, missingSources };
+  const images = new Map<string, HTMLImageElement | HTMLCanvasElement>();
+  const sizes = new Map<string, PanelImageSize>();
+  const missingSources = new Set<string>();
+  const unique = new Map(Object.values(project.panels).flatMap(panel => panel.image ? [[comicImageKey(panel.image), panel.image] as const] : []));
+  let engine: WebGLPhotoEngine | undefined;
+  try {
+    for (const [key, image] of unique) {
+      const { src } = image;
+      options.signal?.throwIfAborted();
+      let objectUrl: string | undefined;
+      try {
+        if (image.photoId !== null) {
+          const photo = available.get(image.photoId);
+          if (!photo) { missingSources.add(src); continue; }
+          const input = await loadComicPhoto(photo);
+          options.signal?.throwIfAborted();
+          if (input.edited) {
+            engine ??= new WebGLPhotoEngine(document.createElement('canvas'));
+            const { canvas, size } = await renderComicPhoto(engine, input, options.maxSide, options.signal);
+            images.set(key, canvas);
+            sizes.set(key, { naturalWidth: size.w, naturalHeight: size.h });
+          } else {
+            images.set(key, input.original);
+            sizes.set(key, { naturalWidth: input.size.w, naturalHeight: input.size.h });
+          }
+        } else if (src.startsWith('comic-blob:')) {
+          const blob = await loadComicImage(src);
+          if (!blob) { missingSources.add(src); continue; }
+          objectUrl = URL.createObjectURL(blob);
+          images.set(src, await loadImageElement(objectUrl));
+        } else images.set(src, await loadImageElement(src));
+      } catch {
+        options.signal?.throwIfAborted();
+        missingSources.add(src);
+      } finally {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }
+    }
+  } finally {
+    engine?.dispose();
+  }
+  return { images, sizes, missingSources };
 }

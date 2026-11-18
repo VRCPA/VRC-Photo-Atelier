@@ -1,12 +1,13 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { Button } from '@heroui/react';
-import { ImagePlus, Loader2, RotateCcw } from 'lucide-react';
+import { ImagePlus, Loader2, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
-import type { ComicProject, ComicTextItem, PanelSide, Vec2 } from '../../comic/types';
+import type { ComicProject, ComicTextItem, PanelImageSize, PanelSide, Vec2 } from '../../comic/types';
 import { addPanelToProject, panelAdditionAvailability } from '../../comic/panelAdd';
-import { computePanels, findSplitHandles, hitTestPanel, panelBounds, type SplitHandle, type SplitPath } from '../../comic/geometry';
+import { computePanels, findSplitHandles, hitTestPanel, panelBounds, panelSideAnchor, type SplitHandle, type SplitPath } from '../../comic/geometry';
 import { splitDragPatch, splitKey, updateProjectSplit, type SplitDragPart } from '../../comic/layoutEdit';
 import { useComicCanvas, useComicPreviewImages } from '../../comic/useComicCanvas';
+import { withComicImageSizes } from '../../comic/render';
 import { usePanelImageEdit } from '../../comic/usePanelImageEdit';
 import { hitTestTextItem, textItemLocalBounds } from '../../comic/text/draw';
 import { moveTextItem } from '../../comic/text/transform';
@@ -28,6 +29,8 @@ export interface ComicCanvasProps {
   onViewChange?: (view: { scale: number; zoom: number; pan: Vec2 }) => void;
   layoutEditing?: boolean; selectedSplitPath?: SplitPath | null; onSplitSelect?: (path: SplitPath | null) => void;
   onAddPanel?: (id: string, side: PanelSide) => void;
+  onEditPhoto?: (id: string) => void;
+  onImageSizesChange?: (sizes: ReadonlyMap<string, PanelImageSize>) => void;
   ref?: Ref<ComicCanvasHandle>;
 }
 
@@ -35,8 +38,11 @@ export interface ComicCanvasProps {
 const isCanvasEvent = (event: { currentTarget: HTMLElement; target: EventTarget }) => event.currentTarget.contains(event.target as Node);
 
 /** Reusable image/text canvas and overlays. Toolbars and inspectors are provided by the parent editor. */
-export function ComicCanvas({ project, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, layoutEditing = false, selectedSplitPath = null, onSplitSelect, onAddPanel, ref }: ComicCanvasProps) {
+export function ComicCanvas({ project: savedProject, photos, active = true, onChange, onCommit, selection: controlledSelection, onSelectionChange, onRendered, onViewChange, layoutEditing = false, selectedSplitPath = null, onSplitSelect, onAddPanel, onEditPhoto, onImageSizesChange, ref }: ComicCanvasProps) {
   const t = useT(), [localSelection, setLocalSelection] = useState<ComicSelection>(null);
+  const assets = useComicPreviewImages(savedProject, photos, active);
+  const project = useMemo(() => withComicImageSizes(savedProject, assets.sizes), [savedProject, assets.sizes]);
+  useLayoutEffect(() => { onImageSizesChange?.(assets.sizes); }, [assets.sizes, onImageSizesChange]);
   const selection = controlledSelection === undefined ? localSelection : controlledSelection;
   const select = (next: ComicSelection) => { setLocalSelection(next); onSelectionChange?.(next); };
   const [picker, setPicker] = useState<string | null>(null), [imageFailed, setImageFailed] = useState(false), [renderFailed, setRenderFailed] = useState(false);
@@ -46,7 +52,6 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   const change = (next: ComicProject) => { live.current = next; onChange(next); };
   const commit = (next: ComicProject) => { live.current = next; onCommit(next); };
   const panelEdit = usePanelImageEdit({ project, selectedId: selection?.kind === 'panel' ? selection.id : null, onSelect: id => select(id ? { kind: 'panel', id } : null), onChange: change, onCommit: commit });
-  const assets = useComicPreviewImages(project, photos, active);
   const view = useComicCanvas({ project, images: assets.images, active, selectedPanelId: selection?.kind === 'panel' ? selection.id : null,
     editingPanelId: panelEdit.editingId, onError: error => { console.error('[comic] preview', error); setRenderFailed(true); }, onRendered: () => { setRenderFailed(false); onRendered?.(); } });
   useImperativeHandle(ref, () => ({ fit: view.fit, actualSize: view.actualSize, zoomAt: view.zoomAt, screenToPage: view.screenToPage, pageToScreen: view.pageToScreen,
@@ -132,8 +137,12 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
   }, [active]);
   const selectedText = selection?.kind === 'text' ? project.texts.find(item => item.id === selection.id) : null;
   const selectedPanel = selection?.kind === 'panel' ? project.panels[selection.id] : null;
+  const selectedPhotoId = selectedPanel?.image?.photoId;
+  const editablePhotoId = selectedPhotoId && photos.some(photo => photo.id === selectedPhotoId) ? selectedPhotoId : null;
   const selectedPoly = selectedPanel ? computePanels(project.page, project.layout).get(selectedPanel.id) : null;
   const bounds = selectedPoly ? panelBounds(selectedPoly) : null;
+  const actionAnchor = selectedPoly && bounds && panelSideAnchor(selectedPoly, 'bottom',
+    selectedPanel?.image ? bounds.height * .15 + 18 / view.scale : bounds.height);
   const allowedAdditions = useMemo(() => selectedPanel ? panelAdditionAvailability(project, selectedPanel.id) : null, [project.page, project.layout, selectedPanel?.id, Object.keys(project.panels).length]);
   const addPanel = (side: PanelSide) => {
     if (!selectedPanel) return;
@@ -150,7 +159,10 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
     onKeyDown={event => {
       if (!active || !isCanvasEvent(event) || (event.target as HTMLElement).closest('textarea,input,[contenteditable="true"]')) return;
       if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) { finishGesture(undefined, true); panelEdit.flush(); return; }
-      if (event.key === ' ') { event.preventDefault(); event.stopPropagation(); space.current = true; return; }
+      if (event.key === ' ') {
+        if ((event.target as HTMLElement).closest('button')) return;
+        event.preventDefault(); event.stopPropagation(); space.current = true; return;
+      }
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishGesture(undefined, true); select(null); onSplitSelect?.(null); return; }
       if (layoutEditing) return;
       if (!selection || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -221,7 +233,11 @@ export function ComicCanvas({ project, photos, active = true, onChange, onCommit
     {active && layoutEditing && <ComicSplitLayer handles={splitHandles} selectedPath={selectedSplitPath} polygons={computePanels(project.page, project.layout)} origin={view.origin} scale={view.scale}
       onSelect={path => { select(null); onSplitSelect?.(path); }} onNudge={(handle, part, delta) => { const next = updateProjectSplit(live.current, handle.path, splitDragPatch(handle, part, delta)); if (next !== live.current) { change(next); commit(next); } }} />}
     {active && layoutEditing && selectedPoly && allowedAdditions && bounds && bounds.width * view.scale >= 100 && bounds.height * view.scale >= 100 && <ComicPanelAddControls polygon={selectedPoly} allowed={allowedAdditions} scale={view.scale} origin={view.origin} onAdd={addPanel} />}
-    {selectedPanel && bounds && (!layoutEditing || !selectedPanel.image) && <div className="comic-panel-actions" style={{ left: view.origin.x + (bounds.x + bounds.width / 2) * view.scale, top: view.origin.y + (bounds.y + bounds.height * (selectedPanel.image ? .85 : .5)) * view.scale }}>
+    {selectedPanel && actionAnchor && (!layoutEditing || !selectedPanel.image) && <div className="comic-panel-actions" style={{ left: view.origin.x + actionAnchor.x * view.scale, top: view.origin.y + actionAnchor.y * view.scale }}>
+      {active && editablePhotoId && onEditPhoto && <Button size="sm" variant="secondary" className="comic-panel-edit-photo" onPress={() => {
+        finishGesture(); panelEdit.flush(); finishText();
+        onEditPhoto(editablePhotoId);
+      }}><SlidersHorizontal size={16} aria-hidden />{t('comic.editPhoto')}</Button>}
       {layoutEditing ? <IconButton icon={<ImagePlus size={16} />} label={t('comic.addImage')} variant="secondary" onPress={() => setPicker(selectedPanel.id)} />
         : <Button size="sm" variant="secondary" onPress={() => setPicker(selectedPanel.id)}><ImagePlus size={16} />{t(selectedPanel.image ? 'comic.replaceImage' : 'comic.addImage')}</Button>}
       {selectedPanel.image && <IconButton icon={<RotateCcw size={16} />} label={t('comic.resetCrop')} onPress={() => panelEdit.reset(selectedPanel.id)} />}

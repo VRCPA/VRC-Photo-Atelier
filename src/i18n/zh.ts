@@ -48,6 +48,7 @@ export const zh: Dict = {
   "comic.canvas": "漫画画布",
   "comic.addImage": "添加图片",
   "comic.replaceImage": "更换图片",
+  "comic.editPhoto": "修改图片",
   "comic.resetCrop": "重置裁剪",
   "comic.editText": "编辑漫画文字",
   "comic.resizeHandle": "缩放手柄 {handle}",

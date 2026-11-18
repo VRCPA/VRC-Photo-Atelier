@@ -18,6 +18,7 @@ async function main() {
     ctx.fillStyle = '#ffffff'; ctx.font = '40px sans-serif'; ctx.fillText(name, 50, 100);
     const photo = photoFromEntry({ rel: `sample-${i}.png`, name: `sample-${i}.png`, size: 1, mtime: i + 1, sidecar: null }, 'test');
     photo.url = canvas.toDataURL(); photo.thumbUrl = photo.url; photo.width = 640; photo.height = 480;
+    if (i > 0) photo.params = { ...photo.params, exposure: i === 2 ? -4 : 4, crop: { ...photo.params.crop, w: .5 } };
     photo.vrc = { author: name, players: [name], world: i === 0 ? 'Evening World' : 'Garden World', sources: ['vrcx'] };
     return photo;
   });

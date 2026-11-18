@@ -59,7 +59,8 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './engine/geometry';
 import { computeAutoTone, computeVrcAuto, neutralWhiteBalance } from './engine/autoTone';
-import { getAiMask, getPeople, isAiCached } from './ai/segmentation';
+import { getAiMask, isAiCached } from './ai/segmentation';
+import { developMaskKinds, loadDevelopMask, PORTRAIT_KINDS } from './ai/developMasks';
 import { LeftSidebar, DEFAULT_LEFT_SECTIONS } from './components/LeftSidebar';
 import { RightDevelopDock, DEFAULT_RIGHT_SECTIONS } from './components/RightDevelopDock';
 import { Filmstrip } from './components/Filmstrip';
@@ -98,8 +99,6 @@ type DragMode =
   | 'crop-w'
   | 'crop-rotate';
 
-const PORTRAIT_KINDS: AiMaskKind[] = ['faceSkin', 'bodySkin', 'sclera', 'iris', 'teeth'];
-
 const ASPECTS: Record<string, number> = {
   '1:1': 1,
   '4:5': 4 / 5,
@@ -108,24 +107,6 @@ const ASPECTS: Record<string, number> = {
   '16:9': 16 / 9,
   '9:16': 9 / 16,
 };
-
-function maskNeedsAi(masks: MaskLayer[]): AiMaskKind[] {
-  const out = new Set<AiMaskKind>();
-  masks.forEach((m) => {
-    if (!m.enabled) return;
-    const walk = (list: MaskComponent[]) =>
-      list.forEach((c) => {
-        if (c.type === 'ai' && c.aiKind) out.add(c.aiKind);
-        if (c.children) walk(c.children);
-      });
-    walk(m.components);
-  });
-  return [...out];
-}
-
-function portraitActive(p: DevelopParams) {
-  return p.skinSmooth > 0 || p.skinUnify > 0 || p.skinWhiten > 0 || p.skinRuddy !== 0 || p.faceSlim > 0 || p.eyeBrighten > 0 || p.teethWhiten > 0;
-}
 
 /** X 分割预览：分割线与序号（不参与导出） */
 const XSeams: React.FC<{ count: number; subtle?: boolean }> = ({ count, subtle }) => (
@@ -472,24 +453,12 @@ export const App: React.FC = () => {
       if (isPeople) showToast(t('toast.aiPeople'));
       else if (kind === 'subject' || kind === 'background') showToast(t('toast.aiSubject'));
       else showToast(t('toast.aiScene'));
-      const job = async () => {
-        const raw = await getAiMask(photoId, src, kind);
-        let faces = null;
-        if (isPeople) faces = (await getPeople(photoId, src)).faces;
-        return { raw, faces };
-      };
-      job()
+      loadDevelopMask(photoId, src, kind)
         .then(({ raw, faces }) => {
           if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine || !maskAvailable(kind)) return;
-          let nonEmpty = false;
-          if (raw) {
-            let cnt = 0;
-            for (let i = 0; i < raw.data.length; i += 7) if (raw.data[i] > 128) cnt++;
-            nonEmpty = cnt > 3;
-          }
-          if (raw && nonEmpty) engine.setAiMask(kind, raw);
+          if (raw) engine.setAiMask(kind, raw);
           if (faces) engine.setFaces(faces);
-          setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: nonEmpty ? 'ready' : 'empty' } }));
+          setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: raw ? 'ready' : 'empty' } }));
           setAiTick((t) => t + 1);
         })
         .catch((err) => {
@@ -511,12 +480,7 @@ export const App: React.FC = () => {
     setAiTick(t => t + 1);
   }, [installedModelKey]);
 
-  const neededAi = useMemo(() => {
-    const k = new Set(maskNeedsAi(params.masks));
-    if (portraitActive(params)) PORTRAIT_KINDS.forEach((x) => k.add(x));
-    if ((params.bgBlur ?? 0) > 0) k.add('subject');
-    return [...k].filter(maskAvailable).sort().join(',');
-  }, [params, optionalModels]);
+  const neededAi = useMemo(() => developMaskKinds(params).sort().join(','), [params, optionalModels]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -1075,6 +1039,13 @@ export const App: React.FC = () => {
     setActiveMaskId(null);
     setActiveComponentId(null);
     setActiveTool('develop');
+  };
+
+  const openPhotoInDevelop = (id: string) => {
+    if (!photosRef.current.some(photo => photo.id === id)) return;
+    resetSelection();
+    setCurrentPhotoId(id);
+    setModuleMode('develop');
   };
 
   /** 保存照片修改到工作目录（<文件名>.rps）。返回成功数量 */
@@ -2547,7 +2518,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      <MoreFeaturesView photos={photos} active={moduleMode === 'more'} />
+      <MoreFeaturesView photos={photos} active={moduleMode === 'more'} onEditPhoto={openPhotoInDevelop} />
 
       {moduleMode !== 'more' && <>
       <div className="studio-main-workspace">

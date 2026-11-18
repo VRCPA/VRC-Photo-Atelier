@@ -35,7 +35,8 @@ needs adjustment. Duplicate panel IDs and excessive layout depth are rejected.
 ## Rendering (TODO-06 / TODO-07 / TODO-09)
 
 `renderComic(ctx, project, { scale, images, selection?, showGuides? })` is the only
-page renderer. The images map is keyed by `PanelImage.src`, not by panel ID.
+page renderer. Use `comicImageKey(image)` for the image map. Library sources use
+the photo ID, and uploads use their stored source key.
 `selection` is `{ panelId?: string | null, color?: string }`; the UI can pass its
 resolved accent color. `showGuides` and selection default off. Do not pass them to exports.
 
@@ -57,13 +58,12 @@ override or the default `text/draw.ts` and awaits system fonts before drawing.
 `ComicSfx.jitter?: number` is a backwards-compatible extension for deterministic
 letter offsets; omitted values behave as zero.
 
-`loadComicImages(project, photos)` resolves originals and uploads, returning
-`{ images, missingSources }`. It checks library IDs against the current `photos`
-before using a URL. Missing references get a hatched placeholder, including during
-export. RAW follows the existing `loadPhotoSource` embedded JPEG extraction path:
-this is the camera preview, not full sensor demosaicing. RAW without a usable embedded
-preview is marked missing. Standard originals do not fall back to low-res thumbnails.
-Temporary upload object URLs are revoked after decoding.
+`loadComicImages(project, photos)` returns `{ images, sizes, missingSources }`.
+Library links resolve the current Develop adjustments by photo ID, including
+saved sidecars loaded on demand. Apply `withComicImageSizes(project, sizes)` before
+painting so that changed crops use the correct cover geometry. RAW uses the
+embedded JPEG as its source. Uploads retain their encoded pixels, and temporary
+object URLs are revoked after decoding. Missing sources get a hatched placeholder.
 
 ## Storage and history (TODO-06 / TODO-09)
 
@@ -135,7 +135,8 @@ and keyboard interactions, exact numeric edits, history, persistence, PNG parity
 Chinese/Japanese/English light/dark screenshots at 1280px and compact layout at 1024px.
 
 `ComicCanvas` takes `{ project, photos, active?, onChange, onCommit, selection?,
-onSelectionChange?, onViewChange?, onRendered?, ref? }`. It has no toolbar or inspector.
+onSelectionChange?, onViewChange?, onRendered?, onEditPhoto?, ref? }`.
+`onEditPhoto(photoId)` opens Develop from a selected panel with a library link.
 `onChange(next)` applies transient drag state. `onCommit(next)` receives exactly the
 completed document to pass to `push(history, next)`. Keep parent history separate
 from live drag state. Selection is `null | { kind: 'panel' | 'text', id: string }`.

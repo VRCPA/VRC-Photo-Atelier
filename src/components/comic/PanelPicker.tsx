@@ -3,7 +3,8 @@ import { Button, Chip, Dropdown, Label, Modal, Separator } from '@heroui/react';
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Filter, Globe, ImagePlus, Loader2, RotateCcw, Users, X } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import type { PanelImage } from '../../comic/types';
-import { loadPhotoSource, loadImageElement } from '../../engine/imageLoader';
+import { loadImageElement } from '../../engine/imageLoader';
+import { loadComicPhoto } from '../../comic/editedPhoto';
 import { saveComicImage } from '../../comic/storage';
 import { getLocale, LOCALE_TAG, useT } from '../../i18n';
 import { Segmented, Tip } from '../ui';
@@ -12,10 +13,10 @@ import { photoFilterOptions, queryPhotos, type PhotoSortBy, type PhotoSortOrder 
 
 export const COMIC_PHOTO_DRAG = 'application/x-rps-comic-photo';
 
-/** Decode a selected original (including RAW embedded preview) before assigning cover geometry. */
+/** Link the library photo and use its developed crop for the initial cover geometry. */
 export async function panelImageFromPhoto(photo: PhotoItem): Promise<PanelImage> {
-  const image = await loadPhotoSource(photo.url, photo.name);
-  return { photoId: photo.id, src: photo.url, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false };
+  const { size } = await loadComicPhoto(photo);
+  return { photoId: photo.id, src: photo.url, naturalWidth: size.w, naturalHeight: size.h, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false };
 }
 
 /** Store uploads by stable blob key, so project restoration does not depend on object URLs. */

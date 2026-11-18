@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PhotoItem } from '../types/editor';
 import { clampImageOffset, computePanels, coverTransform, panelBounds } from './geometry';
-import { loadComicImages, renderComic } from './render';
+import { comicImageKey, loadComicImages, renderComic } from './render';
 import { drawTextItem } from './text/draw';
 import { loadComicFonts } from './text/layout';
-import type { ComicProject, Vec2 } from './types';
+import type { ComicProject, PanelImageSize, Vec2 } from './types';
 
 export interface ComicView { zoom: number; pan: Vec2 }
 export interface ComicCanvasOptions {
@@ -62,7 +62,7 @@ export function useComicCanvas(options: ComicCanvasOptions) {
         ctx.setTransform(dpr * s.scale, 0, 0, dpr * s.scale, dpr * s.origin.x, dpr * s.origin.y);
         ctx.drawImage(buffer, 0, 0, s.project.page.width, s.project.page.height);
         const id = s.editingPanelId, image = id ? s.project.panels[id]?.image : null;
-        const source = image && s.images.get(image.src);
+        const source = image && s.images.get(comicImageKey(image));
         if (image && source && id) {
           const poly = computePanels(s.project.page, s.project.layout).get(id)!;
           const tr = coverTransform({ ...image, offset: clampImageOffset(image, poly) }, panelBounds(poly));
@@ -92,12 +92,32 @@ export function useComicCanvas(options: ComicCanvasOptions) {
     fit: () => setView({ zoom: 1, pan: { x: 0, y: 0 } }), actualSize: () => setView({ zoom: 1 / fit, pan: { x: 0, y: 0 } }) };
 }
 
-/** Decode originals once per source change and cache page-sized bitmaps for pointer-time painting. */
+/** Rebuild page-sized preview sources when a referenced photo or its adjustments change. */
 export function useComicPreviewImages(project: ComicProject, photos: readonly PhotoItem[], active: boolean) {
-  const [state, setState] = useState<{ images: Map<string, CanvasImageSource>; loading: boolean; missingSources: Set<string>; error: unknown }>({ images: new Map(), loading: false, missingSources: new Set(), error: null });
+  const [state, setState] = useState<{ images: Map<string, CanvasImageSource>; sizes: Map<string, PanelImageSize>; loading: boolean; error: unknown }>({ images: new Map(), sizes: new Map(), loading: false, error: null });
+  const [modelRevision, setModelRevision] = useState(0);
   const displayed = useRef<Map<string, CanvasImageSource>>(new Map()), loadedKey = useRef<string | null>(null);
-  const sources = JSON.stringify(Object.values(project.panels).flatMap(panel => panel.image ? [[panel.image.src, panel.image.photoId, photos.find(photo => photo.id === panel.image!.photoId)?.url ?? null]] : []));
-  const key = JSON.stringify([sources, project.page.width, project.page.height]);
+  const paramRevisions = useRef(new WeakMap<PhotoItem['params'], number>());
+  const nextRevision = useRef(0);
+  const photosById = useMemo(() => new Map(photos.map(photo => [photo.id, photo])), [photos]);
+  const sources = Object.values(project.panels).flatMap<Array<string | number | null | undefined>>(({ image }) => {
+    if (!image) return [];
+    const photo = image.photoId === null ? undefined : photosById.get(image.photoId);
+    if (!photo) return [[image.src, image.photoId]];
+    let revision = paramRevisions.current.get(photo.params);
+    if (revision === undefined) {
+      revision = ++nextRevision.current;
+      paramRevisions.current.set(photo.params, revision);
+    }
+    return [[image.src, photo.id, photo.url, photo.sidecarState, revision]];
+  });
+  const maxSide = Math.min(4096, Math.max(project.page.width, project.page.height));
+  const key = JSON.stringify([sources, maxSide, modelRevision]);
+  useEffect(() => {
+    const onModelsChanged = () => setModelRevision(revision => revision + 1);
+    window.addEventListener('rps-models-changed', onModelsChanged);
+    return () => window.removeEventListener('rps-models-changed', onModelsChanged);
+  }, []);
   useLayoutEffect(() => {
     const retained = new Set(state.images.values());
     for (const source of displayed.current.values()) if (source instanceof ImageBitmap && !retained.has(source)) source.close();
@@ -105,24 +125,35 @@ export function useComicPreviewImages(project: ComicProject, photos: readonly Ph
   }, [state.images]);
   useEffect(() => () => { for (const source of displayed.current.values()) if (source instanceof ImageBitmap) source.close(); }, []);
   useEffect(() => {
-    if (!active || loadedKey.current === key) return;
-    let cancelled = false, published = false;
+    if (!active) return;
+    if (loadedKey.current === key) {
+      setState(previous => previous.loading || previous.error ? { ...previous, loading: false, error: null } : previous);
+      return;
+    }
+    const abort = new AbortController();
     const bitmaps: ImageBitmap[] = [];
     setState(previous => ({ ...previous, loading: true, error: null }));
-    void loadComicImages(project, photos).then(async loaded => {
+    void loadComicImages(project, photos, { maxSide, signal: abort.signal }).then(async loaded => {
       const images = new Map<string, CanvasImageSource>();
-      for (const [src, element] of loaded.images) {
-        if (cancelled) break;
-        const ratio = Math.min(1, Math.max(project.page.width, project.page.height) / Math.max(element.naturalWidth, element.naturalHeight));
+      for (const [sourceKey, element] of loaded.images) {
+        abort.signal.throwIfAborted();
+        const width = element instanceof HTMLImageElement ? element.naturalWidth : element.width;
+        const height = element instanceof HTMLImageElement ? element.naturalHeight : element.height;
+        const ratio = Math.min(1, maxSide / Math.max(width, height));
         if (ratio < 1 && typeof createImageBitmap === 'function') {
-          const bitmap = await createImageBitmap(element, { resizeWidth: Math.max(1, Math.round(element.naturalWidth * ratio)), resizeHeight: Math.max(1, Math.round(element.naturalHeight * ratio)), resizeQuality: 'high' });
-          bitmaps.push(bitmap); images.set(src, bitmap);
-        } else images.set(src, element);
+          const bitmap = await createImageBitmap(element, { resizeWidth: Math.max(1, Math.round(width * ratio)), resizeHeight: Math.max(1, Math.round(height * ratio)), resizeQuality: 'high' });
+          bitmaps.push(bitmap);
+          images.set(sourceKey, bitmap);
+        } else images.set(sourceKey, element);
       }
-      if (!cancelled) { published = true; loadedKey.current = key; setState({ images, loading: false, missingSources: loaded.missingSources, error: null }); }
-      else bitmaps.forEach(bitmap => bitmap.close());
-    }).catch(error => { if (!cancelled) setState(previous => ({ ...previous, loading: false, error })); });
-    return () => { cancelled = true; if (!published) bitmaps.forEach(bitmap => bitmap.close()); };
+      abort.signal.throwIfAborted();
+      loadedKey.current = key;
+      setState({ images, sizes: loaded.sizes, loading: false, error: null });
+    }).catch(error => {
+      bitmaps.forEach(bitmap => bitmap.close());
+      if (!abort.signal.aborted) setState(previous => ({ ...previous, loading: false, error }));
+    });
+    return () => abort.abort();
   }, [key, active]);
   return state;
 }
