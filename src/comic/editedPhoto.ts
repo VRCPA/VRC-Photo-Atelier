@@ -5,6 +5,7 @@ import { outputSize } from '../engine/geometry';
 import { loadPhotoSource } from '../engine/imageLoader';
 import { assertOverlayAssets, loadOverlayAssets } from '../engine/overlays';
 import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
+import { ensureLutAssets } from '../lut/lutStore';
 import type { PhotoItem } from '../types/editor';
 import { hydratePhoto, rps } from '../workspace/workspace';
 
@@ -42,6 +43,7 @@ export async function renderComicPhoto(engine: WebGLPhotoEngine, input: Awaited<
     if (raw) engine.setAiMask(kind, raw);
     if (faces) engine.setFaces(faces);
   }
+  ensureLutAssets(params, engine);
   const size = engine.getOutputSize(params);
   const data = maxSide ? engine.renderPreview(params, maxSide) : engine.renderFull(params);
   const canvas = document.createElement('canvas');

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Checkbox, Modal } from '@heroui/react';
-import { Download, FileJson, Share } from 'lucide-react';
+import { Download, FileJson, Palette, Share } from 'lucide-react';
 import { PhotoItem } from '../types/editor';
 import { ExportSettings, getSettings } from '../settings/settings';
 import { exportScale, withXPreset } from '../export/exportUtils';
@@ -19,6 +19,7 @@ interface ExportModalProps {
   /** 从“导出到 X”打开：预填 X 设置 */
   forX?: boolean;
   onExportPresetJson: () => void;
+  onExportLut?: () => void;
   /** X 分割张数（1 = 不分割） */
   splitCount?: number;
 }
@@ -33,6 +34,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onBrowseDir,
   onExport,
   onExportPresetJson,
+  onExportLut,
   splitCount = 1,
   forX = false,
 }) => {
@@ -103,6 +105,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <FileJson size={15} />
               {t('export.presetJson')}
             </Button>
+            {onExportLut && (
+              <Button variant="ghost" size="sm" onPress={() => { onClose(); onExportLut(); }}>
+                <Palette size={15} />
+                {t('export.lut')}
+              </Button>
+            )}
             <div className="footer-right">
               <Checkbox isSelected={remember} onChange={setRemember} className="rps-checkbox">
                 <Checkbox.Content>

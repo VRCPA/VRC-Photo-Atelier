@@ -60,7 +60,7 @@ test('settings migrate, persist and sanitize permissions; queued renderer calls 
   const bundle = path.join(dir, 'settings.cjs');
   await require('esbuild').build({ stdin: { contents: "export * from './src/settings/settings'; export { createAgent } from './src/mcp/agent'; export { en } from './src/i18n/en'; export { zh } from './src/i18n/zh'; export { ja } from './src/i18n/ja';",
     resolveDir: path.resolve(__dirname, '..'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent' });
-  global.window = {};
+  global.window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } };
   let saved = null;
   global.localStorage = { setItem: (_key, value) => { saved = value; }, getItem: () => saved };
   t.after(async () => { delete global.window; delete global.localStorage; await fs.unlink(bundle); });

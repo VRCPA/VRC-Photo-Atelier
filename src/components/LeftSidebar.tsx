@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Input, ScrollShadow } from '@heroui/react';
-import { BookmarkPlus, Clock, History, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Clock, FileUp, History, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { HistoryEntry, PresetItem, SnapshotItem } from '../types/editor';
 import { presetDesc, presetName } from '../constants/defaults';
 import { ProSlider } from './ProSlider';
@@ -24,6 +24,9 @@ interface LeftSidebarProps {
   historyIndex: number;
   onJumpHistory: (index: number) => void;
   onResetAll: () => void;
+  onImportLutFiles: (files: File[], opts: { apply: boolean }) => Promise<unknown>;
+  onDeleteLutPreset: (id: string) => void;
+  missingLut: { name: string } | null;
 }
 
 const CATEGORIES: Array<{ key: string; label: DictKey }> = [
@@ -36,6 +39,7 @@ const CATEGORIES: Array<{ key: string; label: DictKey }> = [
   { key: 'landscape', label: 'left.cat.landscape' },
   { key: 'bw', label: 'left.cat.bw' },
   { key: 'custom', label: 'left.cat.custom' },
+  { key: 'lut', label: 'left.cat.lut' },
 ];
 
 export const DEFAULT_LEFT_SECTIONS: Record<string, boolean> = { presets: true, snapshots: true, history: true };
@@ -57,8 +61,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   historyIndex,
   onJumpHistory,
   onResetAll,
+  onImportLutFiles,
+  onDeleteLutPreset,
+  missingLut,
 }) => {
   const t = useT();
+  const asideRef = useRef<HTMLElement>(null);
+  const lutInputRef = useRef<HTMLInputElement>(null);
+  const pendingDelete = useRef<{ id: string; index: number } | null>(null);
   const [localOpen, setLocalOpen] = useState(DEFAULT_LEFT_SECTIONS);
   const open = openSections ?? localOpen;
   const setOpen = onChangeOpenSections ?? setLocalOpen;
@@ -78,8 +88,44 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     setActiveCategory('custom');
   };
 
+  const handleDeleteLut = (id: string, index: number) => {
+    pendingDelete.current = { id, index };
+    onDeleteLutPreset(id);
+  };
+
+  useLayoutEffect(() => {
+    const pending = pendingDelete.current;
+    if (!pending) return;
+    if (activeCategory !== 'lut') {
+      pendingDelete.current = null;
+      return;
+    }
+    if (presets.some(preset => preset.id === pending.id)) return;
+    pendingDelete.current = null;
+    const frame = requestAnimationFrame(() => {
+      const root = asideRef.current;
+      if (!root || ![document.body, root.ownerDocument.documentElement].includes(document.activeElement as HTMLElement)) return;
+      const buttons = root.querySelectorAll<HTMLButtonElement>('.preset-row-del');
+      const target = buttons[Math.min(pending.index, buttons.length - 1)] ?? root.querySelector<HTMLButtonElement>('.lut-import-btn');
+      target?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeCategory, presets]);
+
   return (
-    <aside className="side-panel left-panel" aria-label={t('left.presets')}>
+    <aside ref={asideRef} className="side-panel left-panel" aria-label={t('left.presets')}>
+      <input
+        ref={lutInputRef}
+        type="file"
+        accept=".cube"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          if (files.length) void onImportLutFiles(files, { apply: false });
+        }}
+      />
       <PanelSection
         title={t('left.presets')}
         icon={<Sparkles size={14} className="accent-icon" />}
@@ -127,6 +173,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           unit="%"
           onChange={onChangePresetIntensity}
         />
+        {missingLut && <p className="form-hint is-wrap" role="status">{t('lut.missing', { name: missingLut.name })}</p>}
 
         <div className="category-chips" role="tablist" aria-label={t('left.presets')}>
           {CATEGORIES.map((cat) => (
@@ -144,19 +191,55 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         </div>
 
         <ScrollShadow size={28} className="preset-list">
-          {visiblePresets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className={`preset-card ${preset.id === activePresetId ? 'is-selected' : ''}`}
-              aria-pressed={preset.id === activePresetId}
-              onClick={() => onApplyPreset(preset)}
-              title={preset.category === 'custom' ? undefined : presetDesc(preset)}
-            >
-              <span className="preset-name">{presetName(preset)}</span>
-              <span className="preset-desc">{preset.category === 'custom' ? t('preset.userDesc') : presetDesc(preset)}</span>
-            </button>
-          ))}
+          {activeCategory === 'lut' && (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                fullWidth
+                className="lut-import-btn"
+                onPress={() => lutInputRef.current?.click()}
+              >
+                <FileUp size={14} />
+                {t('lut.importTip')}
+              </Button>
+              {visiblePresets.length === 0 && <p className="form-hint is-wrap">{t('lut.emptyHint')}</p>}
+            </>
+          )}
+          {visiblePresets.map((preset, idx) =>
+            preset.category === 'lut' && activeCategory === 'lut' ? (
+              <div key={preset.id} className="preset-row">
+                <button
+                  type="button"
+                  className={`preset-card ${preset.id === activePresetId ? 'is-selected' : ''}`}
+                  aria-pressed={preset.id === activePresetId}
+                  onClick={() => onApplyPreset(preset)}
+                  title={presetName(preset)}
+                >
+                  <span className="preset-name">{presetName(preset)}</span>
+                  <span className="preset-desc">{presetDesc(preset)}</span>
+                </button>
+                <IconButton
+                  icon={<Trash2 size={13} />}
+                  label={t('lut.deleteTip')}
+                  className="preset-row-del danger-hover"
+                  onPress={() => handleDeleteLut(preset.id, idx)}
+                />
+              </div>
+            ) : (
+              <button
+                key={preset.id}
+                type="button"
+                className={`preset-card ${preset.id === activePresetId ? 'is-selected' : ''}`}
+                aria-pressed={preset.id === activePresetId}
+                onClick={() => onApplyPreset(preset)}
+                title={preset.category === 'custom' ? undefined : presetDesc(preset)}
+              >
+                <span className="preset-name">{presetName(preset)}</span>
+                <span className="preset-desc">{preset.category === 'custom' ? t('preset.userDesc') : presetDesc(preset)}</span>
+              </button>
+            ),
+          )}
         </ScrollShadow>
       </PanelSection>
 

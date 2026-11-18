@@ -85,8 +85,17 @@ async function run() {
   } finally { fs.open = oldOpen; fs.readFile = oldRead; }
   // Exercise the actual IPC handlers without launching the user's application.
   const handlers = new Map();
+  const saveDialogs = [];
   const context = {
     scanPhotos, AbortController, workspace: root,
+    registerLutIpc: require('../electron/luts.cjs').registerLutIpc,
+    ArrayBuffer, Buffer, path,
+    app: { getPath: () => root },
+    BrowserWindow: { fromWebContents: () => null },
+    dialog: { showSaveDialog: async (_window, options) => { saveDialogs.push(options); return { canceled: true }; } },
+    tr: key => key,
+    safeName: name => name,
+    isDir: () => true,
     ipcMain: { handle: (name, callback) => handlers.set(name, callback), on: () => {} },
     isPhoto: options.isPhoto, LEGACY_EXPORT_DIR: 'Export', VRC_IMPORT_DIR: 'VRC_Photos', exportSubfolder: () => 'Export',
     discoverEntry: options.readEntry, workspacePick: dir => ({ dir }),
@@ -115,7 +124,15 @@ async function run() {
   assert.equal(sender.listenerCount('destroyed'), 0);
   assert.equal(sender.listenerCount('render-process-gone'), 0);
   await assert.rejects(handlers.get('ws:scanStream')(event, {}), /Invalid scan ID/);
+  const cube = { name: 'Grade.CUBE', data: new ArrayBuffer(0) };
+  for (const location of ['workspace', 'custom']) {
+    await assert.rejects(handlers.get('export:write')(event, { ...cube, location }), /badData/);
+  }
+  assert.equal(saveDialogs.length, 0);
+  assert.equal((await handlers.get('export:write')(event, { ...cube, location: 'ask' })).status, 'canceled');
+  assert.equal(saveDialogs.length, 1);
+  assert.equal(saveDialogs[0].filters[0].extensions[0], 'cube');
   console.log(JSON.stringify({ ok: true, streamedPhotos: emitted.length, peakConcurrentReads: peak,
-    checks: ['early batches', 'sidecar presence from directory names', 'lightweight entries', 'excluded folders', 'read failures', 'scan limit', 'cancellation', 'missing root', 'restart', 'IPC sender isolation', 'workspace change cancellation', 'renderer destruction', 'IPC input validation'] }));
+    checks: ['early batches', 'sidecar presence from directory names', 'lightweight entries', 'excluded folders', 'read failures', 'scan limit', 'cancellation', 'missing root', 'restart', 'IPC sender isolation', 'workspace change cancellation', 'renderer destruction', 'IPC input validation', 'LUT export requires the native save dialog'] }));
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

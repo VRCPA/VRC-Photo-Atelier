@@ -32,6 +32,7 @@ import { isPhotoDirty } from '../workspace/workspace';
 import { createComicTools } from './comicAgent';
 import { getComicController } from './comicBridge';
 import { getSettings } from '../settings/settings';
+import { getLut } from '../lut/lutStore';
 
 /** 由 App 每次渲染时更新，工具在 await 之后重新读取，拿到最新状态 */
 export interface AgentContext {
@@ -224,6 +225,8 @@ function applyGlobalPatch(base: DevelopParams, patch: Record<string, any>, notes
           tc[k] = pts;
         } else unknown.push(`toneCurve.${k}`);
       }
+    } else if (key === 'lut') {
+      notes.push('lut can only be changed with apply_preset');
     } else unknown.push(key);
   }
   if (unknown.length) throw new Error(`Unknown adjustment keys: ${unknown.join(', ')}. See the set_adjustments description for valid keys.`);
@@ -423,6 +426,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
                   history_step: `${p.historyIndex + 1}/${p.history.length}`,
                   last_edit: p.history[p.historyIndex]?.label,
                   active_preset: c.params.activePresetId,
+                  lut: c.params.lut ? { name: c.params.lut.name, size: c.params.lut.size, available: getLut(c.params.lut.id) !== null } : null,
                   adjustments: diffFromDefault(c.params),
                   masks: c.params.masks.map(maskSummary),
                   crop: c.params.crop.aspectRatio === 'x' ? `X split ×${c.params.crop.xSplit?.count}` : c.params.crop.aspectRatio,

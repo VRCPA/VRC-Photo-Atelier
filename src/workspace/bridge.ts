@@ -1,4 +1,5 @@
 import type { PhotoMetaPatch, WorkspaceEntry } from '../types/editor';
+import type { LutAssetPayload } from '../lut/types';
 
 export interface GalleryVisible {
   generation: number;
@@ -164,6 +165,10 @@ export type ShadowbanResponse =
 
 export interface RpsBridge {
   vrcImport?: VrcImportBridge;
+  lutList?: () => Promise<Array<{ id: string; name: string; size: number; importedAt: number }>>;
+  lutRead?: (id: string) => Promise<(LutAssetPayload & { importedAt: number }) | null>;
+  lutSave?: (req: { id: string; payload: LutAssetPayload }) => Promise<void>;
+  lutRemove?: (id: string) => Promise<void>;
   modelStatus?: () => Promise<OptionalModelStatus[]>;
   modelDownload?: (id: string, revision: string, accepted: boolean) => Promise<void>;
   modelRemove?: (id: string) => Promise<void>;

@@ -1,3 +1,5 @@
+import type { LutAssetPayload } from '../lut/types';
+
 /** Top-level application modules; feature editors own their local tools and history. */
 export type ModuleMode = 'library' | 'develop' | 'more';
 
@@ -209,6 +211,12 @@ export interface CropSettings {
   h: number; // 0 to 1
 }
 
+export interface LutRef {
+  id: string;     // 'lut-' + 16 位小写十六进制（规范化 u16 数据的 SHA-256 前 8 字节）
+  name: string;   // 显示名：TITLE，没有 TITLE 时用文件名去掉扩展名
+  size: number;   // 3D 边长 N
+}
+
 export interface DevelopParams {
   /** Bottom to top; normalized to the cropped output. Embedded PNGs travel with .rps files. */
   overlays?: OverlayLayer[];
@@ -286,6 +294,7 @@ export interface DevelopParams {
   // Preset / LUT
   activePresetId: string | null;
   presetIntensity: number; // 0 to 100
+  lut?: LutRef | null;
 }
 
 export type FrameStyle = 'simple' | 'kawaii' | 'scrapbook' | 'sakura' | 'neon' | 'hud' | 'stage';
@@ -432,6 +441,7 @@ export interface VrcMeta {
 export interface SidecarFile {
   /** Deduplicated PNG data shared by current edits, history and snapshots. */
   overlayAssets?: Record<string, string>;
+  lutAssets?: Record<string, LutAssetPayload>;
   app: 'Rom Photo Studio';
   version: 1;
   file: string;
@@ -466,7 +476,7 @@ export interface WorkspaceEntry {
 export interface PresetItem {
   id: string;
   name: string;
-  category: 'vrchat' | 'portrait' | 'film' | 'cinematic' | 'filmsim' | 'landscape' | 'bw' | 'custom';
+  category: 'vrchat' | 'portrait' | 'film' | 'cinematic' | 'filmsim' | 'landscape' | 'bw' | 'custom' | 'lut';
   categoryLabel: string;
   badge?: string;
   description: string;

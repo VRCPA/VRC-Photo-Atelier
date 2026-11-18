@@ -2,7 +2,8 @@ import { componentsAvailable, modelInstalled } from '../ai/optionalModels';
 import { FS_OVERLAY, rasterOverlay, loadOverlayAssets, assertOverlayAssets } from './overlays';
 import { FS_MASK_BLUR_COMPOSITE, localBlurValue } from './maskBlur';
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
-import { HSL_BANDS } from '../constants/defaults';
+import { createDefaultParams, HSL_BANDS } from '../constants/defaults';
+import type { LutData } from '../lut/types';
 import { t } from '../i18n';
 import {
   LUT_SIZE,
@@ -72,6 +73,13 @@ interface Tex {
   w: number;
   h: number;
   id: number;
+}
+
+interface BakeGrid {
+  size: number;
+  cols: number;
+  rows: number;
+  curves: WebGLTexture;
 }
 
 /** 导向滤波结果：低分辨率线性系数，q = A·I + B */
@@ -171,9 +179,10 @@ export class WebGLPhotoEngine {
   private srcTex: Tex | null = null;
   private dummy2D: Tex;
   private dummyArr: WebGLTexture;
-  private lutTex: Tex;
+  private identityLutTex: WebGLTexture;
+  private lutTextures = new Map<string, { tex: WebGLTexture; size: number }>();
   private lutKey = '';
-  private maskLutTex: Tex;
+  private maskLutTex: WebGLTexture;
   private maskLutKeys: string[] = [];
   private maskParamTex: Tex;
 
@@ -274,12 +283,126 @@ export class WebGLPhotoEngine {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.dummyArr);
     gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, 1, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([0]));
     this.setFilter(gl.TEXTURE_2D_ARRAY, gl.NEAREST);
-    this.lutTex = this.makeTex(LUT_SIZE, 1, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
-    this.maskLutTex = this.makeTex(LUT_SIZE, MAX_MASKS, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    this.identityLutTex = this.makeLutTex(2, new Float32Array([
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0,
+      0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1,
+    ]));
+    this.maskLutTex = this.makeCurveTex();
     this.maskParamTex = this.makeTex(PARAM_TEXELS, MAX_MASKS, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
 
     this.sourceCanvas = document.createElement('canvas');
     this.sourceCtx = this.sourceCanvas.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  private makeCurveTex(): WebGLTexture {
+    const gl = this.gl;
+    // Keep the original mask row coordinates in layer 0 to preserve filtering exactly.
+    // Layer 1 holds the global curve in its last row, sampled at the clamped edge.
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA16F, LUT_SIZE, MAX_MASKS, 2, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    this.setFilter(gl.TEXTURE_2D_ARRAY, gl.LINEAR);
+    return tex;
+  }
+
+  private makeLutTex(size: number, rgb: Float32Array): WebGLTexture {
+    const gl = this.gl;
+    const rgba = new Float32Array(size ** 3 * 4);
+    for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) {
+      rgba[j] = rgb[i];
+      rgba[j + 1] = rgb[i + 1];
+      rgba[j + 2] = rgb[i + 2];
+      rgba[j + 3] = 1;
+    }
+    const tex = gl.createTexture();
+    if (!tex) throw new Error('Unable to allocate 3D LUT texture');
+    gl.bindTexture(gl.TEXTURE_3D, tex);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, size, size, size, 0, gl.RGBA, gl.FLOAT, rgba);
+    this.setFilter(gl.TEXTURE_3D, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+    if (gl.getError() !== gl.NO_ERROR) {
+      gl.deleteTexture(tex);
+      throw new Error('Unable to upload 3D LUT texture');
+    }
+    return tex;
+  }
+
+  public setLut(id: string, lut: LutData): void {
+    const { size, data } = lut;
+    if (!Number.isInteger(size) || size < 2 || size > 65 || data.length !== size ** 3 * 3) throw new Error('Invalid 3D LUT');
+    const tex = this.makeLutTex(size, data);
+    const previous = this.lutTextures.get(id);
+    if (previous) this.gl.deleteTexture(previous.tex);
+    this.lutTextures.delete(id);
+    this.lutTextures.set(id, { tex, size });
+    if (this.lutTextures.size > 4) {
+      const oldest = this.lutTextures.keys().next().value!;
+      this.gl.deleteTexture(this.lutTextures.get(oldest)!.tex);
+      this.lutTextures.delete(oldest);
+    }
+  }
+
+  public hasLut(id: string): boolean {
+    return this.lutTextures.has(id);
+  }
+
+  public bakeLut(params: DevelopParams, size: number): Float32Array {
+    if (!Number.isInteger(size) || size < 2 || size > 65) throw new RangeError('LUT size must be an integer from 2 to 65');
+    const gl = this.gl;
+    const cols = Math.ceil(Math.sqrt(size));
+    const rows = Math.ceil(size / cols);
+    const width = cols * size;
+    const height = rows * size;
+    const drawBuffer = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const readBuffer = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const viewport = gl.getParameter(gl.VIEWPORT) as Int32Array;
+    const curves = isIdentityCurve(params.toneCurve) ? this.maskLutTex : this.makeCurveTex();
+    try {
+      if (curves !== this.maskLutTex) this.uploadGlobalCurve(curves, params.toneCurve);
+      const { setup } = this.prepare(params, {}, { size, cols, rows, curves });
+      const rgba = new Float32Array(width * height * 4);
+      for (const [format, type] of [[gl.RGBA32F, gl.FLOAT], [gl.RGBA16F, gl.HALF_FLOAT]]) {
+        const target = this.makeTex(width, height, format, gl.RGBA, type, gl.NEAREST);
+        try {
+          if (gl.getError() !== gl.NO_ERROR) continue;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo([target]));
+          if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) continue;
+          this.pass(this.progs.develop, [target], width, height, () => setup({ x: 0, y: 0, w: 1, h: 1 }, 0, false));
+          gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, rgba);
+          if (gl.getError() !== gl.NO_ERROR) continue;
+
+          const rgb = new Float32Array(size ** 3 * 3);
+          let output = 0;
+          for (let b = 0; b < size; b++) {
+            const tileX = b % cols * size;
+            const tileY = Math.floor(b / cols) * size;
+            for (let g = 0; g < size; g++) {
+              let input = ((tileY + g) * width + tileX) * 4;
+              for (let r = 0; r < size; r++, input += 4) {
+                rgb[output++] = rgba[input];
+                rgb[output++] = rgba[input + 1];
+                rgb[output++] = rgba[input + 2];
+              }
+            }
+          }
+          return rgb;
+        } finally {
+          this.freeTex(target);
+        }
+      }
+      throw new Error('Unable to read floating-point LUT pixels');
+    } finally {
+      if (curves !== this.maskLutTex) gl.deleteTexture(curves);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawBuffer);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, readBuffer);
+      gl.viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    }
+  }
+
+  private uploadGlobalCurve(texture: WebGLTexture, curve: DevelopParams['toneCurve']): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, MAX_MASKS - 1, 1, LUT_SIZE, 1, 1, gl.RGBA, gl.FLOAT, buildCurveLUT(curve));
   }
 
   public getCanvas(): HTMLCanvasElement {
@@ -360,14 +483,15 @@ export class WebGLPhotoEngine {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+      gl.bindTexture(gl.TEXTURE_3D, null);
     }
     this.usedUnits = 0;
   }
 
-  private bindTex(p: Prog, name: string, tex: WebGLTexture, unit: number, array = false) {
+  private bindTex(p: Prog, name: string, tex: WebGLTexture, unit: number, target: number = this.gl.TEXTURE_2D) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, tex);
+    gl.bindTexture(target, tex);
     gl.uniform1i(p.loc(name), unit);
     this.usedUnits = Math.max(this.usedUnits, unit + 1);
   }
@@ -1240,8 +1364,8 @@ export class WebGLPhotoEngine {
         const key = JSON.stringify(a.toneCurve);
         if (this.maskLutKeys[i] !== key) {
           const lut = buildCurveLUT(a.toneCurve!);
-          gl.bindTexture(gl.TEXTURE_2D, this.maskLutTex.tex);
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, i, LUT_SIZE, 1, gl.RGBA, gl.FLOAT, lut);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.maskLutTex);
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, i, 0, LUT_SIZE, 1, 1, gl.RGBA, gl.FLOAT, lut);
           this.maskLutKeys[i] = key;
         }
       }
@@ -1257,23 +1381,40 @@ export class WebGLPhotoEngine {
   }
 
   /** 准备所有依赖纹理并返回 develop pass 的 uniform 设置函数 */
-  private prepare(params: DevelopParams, options: RenderOptions) {
+  private prepare(params: DevelopParams, options: RenderOptions, bake?: BakeGrid) {
     const gl = this.gl;
-    const P = params;
+    const P = bake ? {
+      ...createDefaultParams(),
+      temp: params.temp,
+      tint: params.tint,
+      exposure: params.exposure,
+      contrast: params.contrast,
+      highlights: params.highlights,
+      shadows: params.shadows,
+      whites: params.whites,
+      blacks: params.blacks,
+      toneCurve: params.toneCurve,
+      hsl: params.hsl,
+      vibrance: params.vibrance,
+      saturation: params.saturation,
+      colorGrading: params.colorGrading,
+      lut: params.lut,
+      presetIntensity: params.presetIntensity,
+    } : params;
     const k = (P.presetIntensity ?? 100) / 100;
     const enabledMasks = P.masks.slice(0, MAX_MASKS).filter((m) => m && m.enabled && m.components.length > 0 && componentsAvailable(m.components));
 
     const anyLocal = (f: (m: MaskLayer) => number) => enabledMasks.some((m) => Math.abs(f(m) || 0) > 0.01);
-    const needBases =
+    const needBases = !bake && (
       [P.highlights, P.shadows, P.clarity, P.texture, P.dehaze].some((v) => Math.abs(v) > 0.01) ||
       anyLocal((m) => m.adjustments.highlights) ||
       anyLocal((m) => m.adjustments.shadows) ||
       anyLocal((m) => m.adjustments.clarity) ||
       anyLocal((m) => m.adjustments.texture) ||
-      anyLocal((m) => m.adjustments.dehaze);
+      anyLocal((m) => m.adjustments.dehaze));
     if (needBases) this.ensureBases();
 
-    const hasPortrait = this.ensurePortrait();
+    const hasPortrait = !bake && this.ensurePortrait();
     const needSkin = P.skinSmooth > 0.5 || P.skinUnify > 0.5 || anyLocal((m) => m.adjustments.skinSmooth);
     if (needSkin) this.ensureSkin();
 
@@ -1290,26 +1431,33 @@ export class WebGLPhotoEngine {
     if (enabledMasks.length || useBokeh) this.updateMasks(enabledMasks, useBokeh ? 1 : 0);
     if (enabledMasks.length) this.updateMaskExtras(enabledMasks, k);
     if (useBokeh) this.ensureBokehLayer(bokehLayer);
-    const useLocalBokeh = this.ensureLocalBokeh(enabledMasks, k, useBokeh);
+    const useLocalBokeh = !bake && this.ensureLocalBokeh(enabledMasks, k, useBokeh);
     const glowSoft = ((P.glowSoft ?? 0) / 100) * k;
     const glowBloom = ((P.glowBloom ?? 0) / 100) * k;
     const useGlow = glowSoft > 0.005 || glowBloom > 0.005;
     if (useGlow) this.ensureGlow((P.glowSize ?? 50) / 100);
 
     const useCurve = !isIdentityCurve(P.toneCurve);
-    if (useCurve) {
+    if (useCurve && !bake) {
       const key = JSON.stringify(P.toneCurve);
       if (key !== this.lutKey) {
-        const lut = buildCurveLUT(P.toneCurve);
-        gl.bindTexture(gl.TEXTURE_2D, this.lutTex.tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT_SIZE, 1, 0, gl.RGBA, gl.FLOAT, lut);
+        this.uploadGlobalCurve(this.maskLutTex, P.toneCurve);
         this.lutKey = key;
       }
     }
 
-    const geo = computeGeometry(this.imageWidth, this.imageHeight, P.crop);
+    const lutId = P.lut?.id;
+    const lut = lutId ? this.lutTextures.get(lutId) : undefined;
+    if (lutId && lut && !bake) {
+      this.lutTextures.delete(lutId);
+      this.lutTextures.set(lutId, lut);
+    }
+
+    const srcW = bake ? 1 : this.imageWidth;
+    const srcH = bake ? 1 : this.imageHeight;
+    const geo = computeGeometry(srcW, srcH, P.crop);
     const crop = options.ignoreCrop ? { x: 0, y: 0, w: 1, h: 1 } : P.crop;
-    const out = outputSize(this.imageWidth, this.imageHeight, P.crop, options.ignoreCrop);
+    const out = bake ? { w: bake.cols * bake.size, h: bake.rows * bake.size } : outputSize(srcW, srcH, P.crop, options.ignoreCrop);
 
     const liq: number[] = [];
     let liqR = 1;
@@ -1334,13 +1482,13 @@ export class WebGLPhotoEngine {
       }
     }
 
-    this.overlayLiquify = { values: liq, radius: liqR };
+    if (!bake) this.overlayLiquify = { values: liq, radius: liqR };
     const p = this.progs.develop;
     const setup = (view: { x: number; y: number; w: number; h: number }, lod: number, display: boolean) => {
       const u1 = (n: string, v: number) => gl.uniform1f(p.loc(n), v);
       const i1 = (n: string, v: number) => gl.uniform1i(p.loc(n), v);
       const d = this.dummy2D.tex;
-      this.bindTex(p, 'u_src', this.srcTex!.tex, 0);
+      this.bindTex(p, 'u_src', bake ? d : this.srcTex!.tex, 0);
       this.bindTex(p, 'u_packA', needBases && this.packA ? this.packA.tex : d, 1);
       this.bindTex(p, 'u_packB', needBases && this.packB ? this.packB.tex : d, 2);
       this.bindTex(p, 'u_skinA', needSkin && this.skin ? this.skin.A.tex : d, 3);
@@ -1349,21 +1497,26 @@ export class WebGLPhotoEngine {
       this.bindTex(p, 'u_nrB', nrAmount > 0.005 && this.nr ? this.nr.B.tex : d, 6);
       this.bindTex(p, 'u_chromaAB', P.noiseColor > 0.5 && this.chromaAB ? this.chromaAB.tex : d, 7);
       this.bindTex(p, 'u_sharpTex', needSharp && this.sharpTex ? this.sharpTex.tex : d, 8);
-      this.bindTex(p, 'u_lut', this.lutTex.tex, 9);
-      this.bindTex(p, 'u_maskLut', this.maskLutTex.tex, 10);
+      this.bindTex(p, 'u_lut3d', lut?.tex ?? this.identityLutTex, 9, gl.TEXTURE_3D);
+      this.bindTex(p, 'u_maskLut', bake?.curves ?? this.maskLutTex, 10, gl.TEXTURE_2D_ARRAY);
       this.bindTex(p, 'u_maskParams', this.maskParamTex.tex, 11);
       this.bindTex(p, 'u_portrait', hasPortrait && this.portraitTex ? this.portraitTex.tex : d, 12);
-      this.bindTex(p, 'u_masks', (enabledMasks.length || useBokeh) && this.maskArr ? this.maskArr : this.dummyArr, 13, true);
+      this.bindTex(p, 'u_masks', (enabledMasks.length || useBokeh) && this.maskArr ? this.maskArr : this.dummyArr, 13, gl.TEXTURE_2D_ARRAY);
       this.bindTex(p, 'u_bokeh', useLocalBokeh ? this.localBokehTex!.tex : useBokeh && this.bokehTex ? this.bokehTex.tex : d, 14);
       this.bindTex(p, 'u_glow', useGlow && this.glowTex ? this.glowTex.tex : d, 15);
       i1('u_bokehLayer', useLocalBokeh ? -2 : bokehLayer);
       i1('u_hasGlow', useGlow ? 1 : 0);
       u1('u_glowSoft', glowSoft);
       u1('u_glowBloom', glowBloom);
+      u1('u_lut3dAmount', lut ? Math.max(0, Math.min(1.5, k)) : 0);
+      u1('u_lut3dSize', lut?.size ?? 2);
+      i1('u_bake', bake ? 1 : 0);
+      u1('u_bakeN', bake?.size ?? 0);
+      gl.uniform2f(p.loc('u_bakeGrid'), bake?.cols ?? 0, bake?.rows ?? 0);
 
       gl.uniform4f(p.loc('u_view'), view.x, view.y, view.w, view.h);
       u1('u_lod', lod);
-      gl.uniform2f(p.loc('u_srcSize'), this.imageWidth, this.imageHeight);
+      gl.uniform2f(p.loc('u_srcSize'), srcW, srcH);
       gl.uniform2f(p.loc('u_outSize'), out.w, out.h);
       u1('u_refScale', Math.max(out.w, out.h) / 2048);
       i1('u_hasBases', needBases ? 1 : 0);
@@ -1601,7 +1754,7 @@ export class WebGLPhotoEngine {
       try {
         this.pass(p, [target], target.w, target.h, () => {
           this.bindTex(p, 'u_art', entry!.tex.tex, 0);
-          this.bindTex(p, 'u_masks', this.maskArr ?? this.dummyArr, 1, true);
+          this.bindTex(p, 'u_masks', this.maskArr ?? this.dummyArr, 1, gl.TEXTURE_2D_ARRAY);
           gl.uniform4f(p.loc('u_view'), view.x, view.y, view.w, view.h);
           gl.uniform4f(p.loc('u_rect'), l.x, l.y, l.w, l.h);
           gl.uniform2f(p.loc('u_outputSize'), out.w, out.h);

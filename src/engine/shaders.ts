@@ -369,13 +369,18 @@ uniform sampler2D u_nrA;       // 明度降噪
 uniform sampler2D u_nrB;
 uniform sampler2D u_chromaAB;  // 彩色降噪 (A.ab, B.ab)
 uniform sampler2D u_sharpTex;  // 锐化高斯模糊（感知亮度，带 mip）
-uniform sampler2D u_lut;       // 1024 级全局曲线
-uniform sampler2D u_maskLut;   // 每个蒙版一行曲线
+uniform highp sampler3D u_lut3d;
+uniform float u_lut3dAmount;
+uniform float u_lut3dSize;
+uniform lowp sampler2DArray u_maskLut;   // 第 0 层：蒙版曲线；第 1 层末行：全局曲线
 uniform sampler2D u_maskParams;// 每个蒙版一行：HSL(6 texel) + 色彩分级(4 texel)
 uniform sampler2D u_portrait;  // r 皮肤 g 眼白 b 虹膜 a 牙齿
 uniform sampler2DArray u_masks;
 uniform sampler2D u_bokeh;     // 背景虚化（预乘背景权重）
 uniform sampler2D u_glow;      // 光晕（模糊后的线性原图）
+uniform int u_bake;
+uniform float u_bakeN;
+uniform vec2 u_bakeGrid;
 uniform int u_bokehLayer;      // 主体蒙版在 u_masks 中的层（-1 = 关闭）
 uniform int u_hasGlow;
 uniform float u_glowSoft, u_glowBloom;
@@ -518,45 +523,62 @@ float bandCenter(int i) {
   return 360.0;
 }
 
-vec3 lutLookup(sampler2D lut, vec3 c, float row) {
+vec3 lutLookup(lowp sampler2DArray lut, vec3 c, float row, float layer) {
   float lo = 0.5 / 1024.0, sc = 1023.0 / 1024.0;
   return vec3(
-    textureLod(lut, vec2(lo + c.r * sc, row), 0.0).r,
-    textureLod(lut, vec2(lo + c.g * sc, row), 0.0).g,
-    textureLod(lut, vec2(lo + c.b * sc, row), 0.0).b);
+    textureLod(lut, vec3(lo + c.r * sc, row, layer), 0.0).r,
+    textureLod(lut, vec3(lo + c.g * sc, row, layer), 0.0).g,
+    textureLod(lut, vec3(lo + c.b * sc, row, layer), 0.0).b);
 }
 
 void main() {
-  vec2 ouv = u_view.xy + v_uv * u_view.zw;
-  if (any(lessThan(ouv, vec2(0.0))) || any(greaterThan(ouv, vec2(1.0)))) {
-    outColor = vec4(0.0);
-    return;
-  }
-  vec2 suv = mapToSource(ouv);
-  bool outside = any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)));
-  suv = clamp(suv, vec2(0.0), vec2(1.0));
-
-  // ---------- 马赛克：把采样坐标量化到格子中心，后续所有调整都按格子计算 ----------
-  vec2 suvMask = suv;
-  float mosaicLod = -1.0;
-  for (int f = 0; f < 4; f++) {
-    if (f >= u_fxCount) break;
-    vec4 F = u_fx[f];
-    if (int(F.y + 0.5) != 2) continue;
-    if (textureLod(u_masks, vec3(suvMask, F.x), 0.0).r > 0.2) {
-      float cell = mix(0.008, 0.04, F.z) * max(u_srcSize.x, u_srcSize.y);
-      suv = clamp((floor(suv * u_srcSize / cell) + 0.5) * cell / u_srcSize, vec2(0.0), vec2(1.0));
-      mosaicLod = log2(cell);
-      break;
+  bool baking = u_bake == 1;
+  vec2 ouv = vec2(0.0), suv = vec2(0.0), suvMask = vec2(0.0);
+  bool outside = false;
+  vec3 lin0, origPer;
+  if (baking) {
+    // One tile per blue slice, with red across columns and green across rows.
+    int n = int(u_bakeN);
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 tile = pixel / n;
+    int b = tile.y * int(u_bakeGrid.x) + tile.x;
+    if (b >= n || tile.y >= int(u_bakeGrid.y)) {
+      outColor = vec4(0.0);
+      return;
     }
-  }
+    origPer = vec3(vec2(pixel - tile * n), float(b)) / (u_bakeN - 1.0);
+    lin0 = toLin(origPer);
+  } else {
+    ouv = u_view.xy + v_uv * u_view.zw;
+    if (any(lessThan(ouv, vec2(0.0))) || any(greaterThan(ouv, vec2(1.0)))) {
+      outColor = vec4(0.0);
+      return;
+    }
+    suv = mapToSource(ouv);
+    outside = any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)));
+    suv = clamp(suv, vec2(0.0), vec2(1.0));
 
-  vec3 lin0 = mosaicLod >= 0.0 ? max(textureLod(u_src, suv, mosaicLod).rgb, vec3(0.0)) : sampleSrc(suv);
-  vec3 origPer = toSrgb(lin0);
+    // ---------- 马赛克：把采样坐标量化到格子中心，后续所有调整都按格子计算 ----------
+    suvMask = suv;
+    float mosaicLod = -1.0;
+    for (int f = 0; f < 4; f++) {
+      if (f >= u_fxCount) break;
+      vec4 F = u_fx[f];
+      if (int(F.y + 0.5) != 2) continue;
+      if (textureLod(u_masks, vec3(suvMask, F.x), 0.0).r > 0.2) {
+        float cell = mix(0.008, 0.04, F.z) * max(u_srcSize.x, u_srcSize.y);
+        suv = clamp((floor(suv * u_srcSize / cell) + 0.5) * cell / u_srcSize, vec2(0.0), vec2(1.0));
+        mosaicLod = log2(cell);
+        break;
+      }
+    }
+    lin0 = mosaicLod >= 0.0 ? max(textureLod(u_src, suv, mosaicLod).rgb, vec3(0.0)) : sampleSrc(suv);
+    origPer = toSrgb(lin0);
+  }
   float Yg = lumaW(origPer);          // 导向图（感知亮度）
   float I = guideLog(lin0);           // 导向图（log 亮度）
 
-  if (u_bypass == 1 || (u_split >= 0.0 && ouv.x < u_split)) {
+  if (!baking && (u_bypass == 1 || (u_split >= 0.0 && ouv.x < u_split))) {
     outColor = vec4(outside ? vec3(0.0) : origPer, 1.0);
     return;
   }
@@ -729,8 +751,8 @@ void main() {
   }
 
   // ---------- 8. 局部感知影调：高光/阴影/清晰度/纹理 (log 域, 无光晕) ----------
-  if (u_hasBases == 1) {
-    vec4 bs = textureLod(u_packA, suv, 0.0) * I + textureLod(u_packB, suv, 0.0);
+  if (u_hasBases == 1 || baking) {
+    vec4 bs = baking ? vec4(I, 0.0, 0.0, 0.0) : textureLod(u_packA, suv, 0.0) * I + textureLod(u_packB, suv, 0.0);
     float base = mix(bs.r, I, 0.25) + exposure;     // 平滑的局部亮度（以中灰为 0 的 log2），混入少量逐像素亮度避免过度“HDR 感”
     float delta = 0.0;
     if (abs(shadows) > 0.001) {
@@ -785,13 +807,13 @@ void main() {
   }
   if (abs(contrast) > 0.001) per = contrastCurve(per, contrast * 0.95);
   per = clamp(per, 0.0, 1.0);
-  if (u_useCurve == 1) per = lutLookup(u_lut, per, 0.5);
+  if (u_useCurve == 1) per = lutLookup(u_maskLut, per, 1.0, 1.0);
   // 蒙版独立曲线：按蒙版权重混合
   for (int i = 0; i < ${MAX_MASKS}; i++) {
     if (i >= u_maskCount) break;
     if (mw[i] < 0.002) continue;
     if (texelFetch(u_maskParams, ivec2(7, i), 0).w < 0.5) continue;
-    vec3 c2 = lutLookup(u_maskLut, per, (float(i) + 0.5) / float(${MAX_MASKS}));
+    vec3 c2 = lutLookup(u_maskLut, per, (float(i) + 0.5) / float(${MAX_MASKS}), 0.0);
     per = mix(per, c2, clamp(mw[i], 0.0, 1.0));
   }
 
@@ -880,6 +902,18 @@ void main() {
     lab.yz += cTint;
 
     per = toSrgb(oklab2lin(lab));
+  }
+
+  if (u_lut3dAmount > 0.0) {
+    vec3 c = clamp(per, 0.0, 1.0);
+    vec3 uvw = c * ((u_lut3dSize - 1.0) / u_lut3dSize) + 0.5 / u_lut3dSize;
+    vec3 g = textureLod(u_lut3d, uvw, 0.0).rgb;
+    per = clamp(mix(c, g, u_lut3dAmount), 0.0, 1.0);
+  }
+
+  if (baking) {
+    outColor = vec4(per, 1.0);
+    return;
   }
 
   // ---------- 12. 人像精修（美白 / 红润 / 亮眼 / 美牙） ----------

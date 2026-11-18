@@ -11,6 +11,7 @@ const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, nativ
 const path = require('node:path');
 const fs = require('node:fs');
 const { scanPhotos } = require('./workspace-scan.cjs');
+const { registerLutIpc } = require('./luts.cjs');
 const { createVrcImport, guessAlbum, TARGET: VRC_IMPORT_DIR } = require('./vrc-import.cjs');
 
 const APP_NAME = 'Rom Photo Studio';
@@ -459,6 +460,7 @@ function sendVrcImport(root, channel, value) {
 /* ------------------------------ IPC ------------------------------ */
 
 function registerIpc() {
+  registerLutIpc(ipcMain, app);
   const scans = new Map();
   const visibility = new Map();
   const visibilitySenders = new WeakSet();
@@ -901,7 +903,7 @@ function registerIpc() {
     if (!(raw instanceof ArrayBuffer) && !ArrayBuffer.isView(raw)) throw new Error(tr('badData'));
     const buf = Buffer.from(raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw);
     const ext = path.extname(String(req.name || '')).toLowerCase();
-    if (!['.jpg', '.png', '.webp'].includes(ext) && !(ext === '.rpscomic' && req.location === 'ask')) throw new Error(tr('badData'));
+    if (!['.jpg', '.png', '.webp'].includes(ext) && !(['.rpscomic', '.cube'].includes(ext) && req.location === 'ask')) throw new Error(tr('badData'));
     let name = safeName(req.name, `export${ext}`);
     if (path.extname(name).toLowerCase() !== ext) name += ext;
 

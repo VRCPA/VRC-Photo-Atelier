@@ -32,6 +32,7 @@ import {
   ColorLabel,
   CropSettings,
   DevelopParams,
+  LutRef,
   MaskComponent,
   MaskLayer,
   MaskSettingsClip,
@@ -50,6 +51,9 @@ import {
   sanitizeParams,
 } from './constants/defaults';
 import { WebGLPhotoEngine } from './engine/WebGLEngine';
+import { buildLutExport, type LutExportOptions } from './lut/exportLut';
+import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams, saveLutExportFile, serializePresetParams,
+  type LutImportSummary } from './lut/lutStore';
 import { decodeUserImageFile, loadPhotoSource } from './engine/imageLoader';
 import { createPhotoHydrator, currentHistoryId, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery, rps, savePhotoSidecar, SIDECAR_EXT } from './workspace/workspace';
 import { applyMetaPatches, indexPhotosByRel } from './workspace/metaPatches';
@@ -67,6 +71,7 @@ import { Filmstrip } from './components/Filmstrip';
 import { LibraryView } from './components/LibraryView';
 import { LibraryLoadStatus } from './components/LibraryLoadStatus';
 import { ExportModal } from './components/ExportModal';
+import { LutExportDialog } from './components/LutExportDialog';
 import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop, IconButton, Tip } from './components/ui';
 import type { AiStatus, BrushSettings } from './components/MaskingPanel';
@@ -138,6 +143,10 @@ const EMPTY_PHOTO: PhotoItem = {
   snapshots: [],
 };
 
+function lutPreset(ref: LutRef): PresetItem {
+  return { id: ref.id, name: ref.name, category: 'lut', categoryLabel: 'LUT', description: '', params: { lut: ref } };
+}
+
 export const App: React.FC = () => {
   const optionalModels = useModels();
   useT(); // 语言切换时重新渲染
@@ -167,7 +176,14 @@ export const App: React.FC = () => {
   photosRef.current = photos;
   const workspaceRef = useRef(workspace); workspaceRef.current = workspace;
   const metadataEdits = useRef(new Map<string, Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>>());
-  const [presets, setPresets] = useState<PresetItem[]>(BUILTIN_PRESETS);
+  const [regularPresets, setPresets] = useState<PresetItem[]>(BUILTIN_PRESETS);
+  const [lutPresets, setLutPresets] = useState<PresetItem[]>([]);
+  const presets = useMemo(() => [...lutPresets, ...regularPresets], [lutPresets, regularPresets]);
+  const refreshLutPresets = useCallback(async () => {
+    try { setLutPresets((await listLuts()).map(lutPreset)); }
+    catch (error) { console.warn('Could not load LUT presets', error); }
+  }, []);
+  useEffect(() => { void refreshLutPresets(); }, [refreshLutPresets]);
 
   const [bypassPreview, setBypassPreview] = useState(false);
   const [splitCompare, setSplitCompare] = useState(false);
@@ -204,6 +220,7 @@ export const App: React.FC = () => {
 
   const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [lutExportOpen, setLutExportOpen] = useState(false);
   const [exportForX, setExportForX] = useState(false);
   const openExport = (forX: boolean) => {
     setExportForX(forX);
@@ -246,6 +263,7 @@ export const App: React.FC = () => {
   const currentPhoto = photos.find((p) => p.id === currentPhotoId) || photos[0] || EMPTY_PHOTO;
   const hasPhoto = currentPhoto !== EMPTY_PHOTO;
   const params = currentPhoto.params;
+  const missingLut = params.lut && !getLut(params.lut.id) ? params.lut : null;
   const cropMode = activeTool === 'crop';
 
   const lastToast = useRef<string | null>(null);
@@ -413,6 +431,7 @@ export const App: React.FC = () => {
           loadedImageRef.current = img;
           loadedPhotoIdRef.current = currentPhoto.id;
         }
+        ensureLutAssets(photosRef.current.find(photo => photo.id === currentPhoto.id)?.params ?? currentPhoto.params, engine);
         const ws = engine.getWorkSize();
         setWorkSize(ws);
         setLoadedPhotoId(currentPhoto.id);
@@ -536,12 +555,13 @@ export const App: React.FC = () => {
     const engine = engineRef.current;
     if (!engine || loadedPhotoId !== currentPhoto.id || moduleMode !== 'develop') return;
     try {
+      ensureLutAssets(params, engine);
       engine.render(params, { ...renderOpts, view: computeView() });
     } catch (e) {
       console.error(e);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params, renderOpts, loadedPhotoId, aiTick, moduleMode, zoom, pan, cssW, cssH, viewportSize]);
+  }, [params, renderOpts, loadedPhotoId, aiTick, moduleMode, zoom, pan, cssW, cssH, viewportSize, lutPresets]);
 
   // 直方图：节流（拖动滑块时不必每帧计算）
   useEffect(() => {
@@ -631,7 +651,7 @@ export const App: React.FC = () => {
     showToast(t('toast.resetAll'));
   }, [handleUpdateParams, handleCommitHistory, showToast]);
 
-  const handleApplyPreset = (preset: PresetItem) => {
+  const handleApplyPreset = (preset: PresetItem, notify = true) => {
     const merged = sanitizeParams({
       ...createDefaultParams(),
       ...cloneParams(preset.params),
@@ -642,9 +662,45 @@ export const App: React.FC = () => {
       presetIntensity: params.presetIntensity,
     });
     merged.masks = params.masks;
+    try { ensureLutAssets(merged, engineRef.current); }
+    catch (error) { console.warn('Could not upload preset LUT', error); }
     handleUpdateParams(merged);
     handleCommitHistory(t('hist.preset', { name: presetName(preset) }), merged);
-    showToast(t('toast.presetApplied', { name: presetName(preset) }));
+    if (notify) showToast(t('toast.presetApplied', { name: presetName(preset) }));
+  };
+
+  const onImportLutFiles = async (files: File[], opts: { apply: boolean }): Promise<LutImportSummary> => {
+    const photoId = hasPhoto ? currentPhoto.id : null;
+    const result = await importLutFiles(files);
+    await refreshLutPresets();
+    const { imported, duplicates, failed } = result;
+    const count = imported.length + duplicates.length;
+    const latest = agentCtxRef.current;
+    if (opts.apply && count === 1 && photoId === latest.currentPhoto.id && latest.currentPhoto.sidecarState !== 'summary') {
+      applyPresetRef.current(lutPreset(imported[0] ?? duplicates[0]), false);
+    }
+    if (files.length === 1 && failed.length === 1) {
+      const { code, line, expected, got } = failed[0];
+      showToast(t(`lut.err.${code}`, { line: line ?? '', expected: expected ?? '', got: got ?? '' }));
+    } else if (files.length === 1 && imported.length === 1) {
+      showToast(t('toast.lutImported', { name: imported[0].name }));
+    } else if (files.length === 1 && duplicates.length === 1) {
+      showToast(t('toast.lutDuplicate', { name: duplicates[0].name }));
+    } else if (files.length) {
+      showToast(t('toast.lutImportSummary', { ok: count, fail: failed.length }));
+    }
+    return result;
+  };
+  const applyPresetRef = useRef(handleApplyPreset);
+  applyPresetRef.current = handleApplyPreset;
+
+  const onDeleteLutPreset = (id: string) => {
+    const ref = lutPresets.find(preset => preset.id === id);
+    if (!ref) return;
+    void deleteLut(id).then(async () => {
+      await refreshLutPresets();
+      showToast(t('toast.lutDeleted', { name: ref.name }));
+    }).catch(error => showToast(t('toast.deleteFailed', { err: (error as Error).message })));
   };
 
   const handleSaveCustomPreset = (name: string) => {
@@ -835,7 +891,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!rps?.onMcpCall) return;
     const agent = createAgent(
-      () => agentCtxRef.current,
+      () => {
+        const context = agentCtxRef.current;
+        if (context.loadedPhotoId === context.currentPhoto.id) ensureLutAssets(context.params, context.engine);
+        return context;
+      },
       (tool) => setAiActivity({ tool, at: Date.now() })
     );
     return rps.onMcpCall(agent);
@@ -870,7 +930,9 @@ export const App: React.FC = () => {
     setSbState((s) => ({ ...s, [photoId]: { status: 'loading' } }));
     try {
       // 检测调整后的效果（也就是要发到 X 上的样子）
-      const image = toJpeg(engine.renderPreview(agentCtxRef.current.params, 1024), 0.85);
+      const currentParams = agentCtxRef.current.params;
+      ensureLutAssets(currentParams, engine);
+      const image = toJpeg(engine.renderPreview(currentParams, 1024), 0.85);
       const r = await rps.shadowbanCheck(image, getLocale());
       setSbState((s) => ({ ...s, [photoId]: r.ok ? { status: 'done', result: r.result } : { status: 'error', error: r.error, message: r.message } }));
     } catch (e) {
@@ -2052,6 +2114,7 @@ export const App: React.FC = () => {
     try {
       await loadOverlayAssets(params.overlays);
       if (loadedPhotoIdRef.current !== currentPhoto.id || engineRef.current !== live) throw new Error(t('err.render'));
+      ensureLutAssets(params, live);
       const data = live.renderFull(params);
       if (!data) throw new Error(t('err.render'));
       const full = document.createElement('canvas');
@@ -2174,7 +2237,7 @@ export const App: React.FC = () => {
   const browseDir = (current: string) => (rps ? rps.chooseDirectory(current || workspace || undefined) : Promise.resolve(null));
 
   const handleExportPresetJson = () => {
-    const blob = new Blob([JSON.stringify(params, null, 2)], { type: 'application/json' });
+    const blob = new Blob([serializePresetParams(params)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -2190,7 +2253,7 @@ export const App: React.FC = () => {
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
-        const merged = sanitizeParams(JSON.parse(ev.target?.result as string));
+        const merged = parsePresetParams(ev.target?.result as string);
         handleUpdateParams(merged);
         handleCommitHistory(t('hist.importPreset', { name: file.name }), merged);
         showToast(t('toast.presetLoaded', { name: file.name }));
@@ -2200,6 +2263,28 @@ export const App: React.FC = () => {
     };
     reader.readAsText(file);
     if (presetInputRef.current) presetInputRef.current.value = '';
+  };
+
+  const handleImportPresetOrLut = (file: File | undefined) => {
+    if (presetInputRef.current) presetInputRef.current.value = '';
+    if (file && /\.cube$/i.test(file.name)) return void onImportLutFiles([file], { apply: true });
+    handleImportPresetFile(file);
+  };
+
+  const handleExportLut = async (opts: LutExportOptions): Promise<'written' | 'canceled' | 'failed'> => {
+    try {
+      const engine = engineRef.current;
+      if (!engine) throw new Error(t('err.render'));
+      ensureLutAssets(params, engine);
+      const { fileName, bytes, mime } = await buildLutExport(engine, params, opts);
+      const status = await saveLutExportFile(fileName, bytes, mime);
+      if (status === 'written') showToast(t('toast.lutExported', { name: fileName }));
+      return status;
+    } catch (error) {
+      console.error('LUT export failed', error);
+      showToast(t('toast.lutExportFailed'));
+      return 'failed';
+    }
   };
 
   /* ------------------------------ 叠加层几何 ------------------------------ */
@@ -2330,9 +2415,9 @@ export const App: React.FC = () => {
       <input
         ref={presetInputRef}
         type="file"
-        accept=".json"
+        accept=".json,.cube"
         style={{ display: 'none' }}
-        onChange={(e) => handleImportPresetFile(e.target.files?.[0])}
+        onChange={(e) => handleImportPresetOrLut(e.target.files?.[0])}
       />
 
       <AmbientBackdrop src={settings.ambientBackground && hasPhoto ? currentPhoto.thumbUrl ?? currentPhoto.url : null} />
@@ -2557,6 +2642,9 @@ export const App: React.FC = () => {
           historyIndex={currentPhoto.historyIndex}
           onJumpHistory={handleJumpHistory}
           onResetAll={handleResetAll}
+          onImportLutFiles={onImportLutFiles}
+          onDeleteLutPreset={onDeleteLutPreset}
+          missingLut={missingLut}
         />
 
         <main className="center-stage">
@@ -2863,6 +2951,14 @@ export const App: React.FC = () => {
         forX={exportForX}
         splitCount={xSplit?.count ?? 1}
         onExportPresetJson={handleExportPresetJson}
+        onExportLut={hasPhoto ? () => setLutExportOpen(true) : undefined}
+      />
+      <LutExportDialog
+        open={lutExportOpen}
+        onClose={() => setLutExportOpen(false)}
+        params={params}
+        defaultTitle={currentPhoto.name.replace(/\.[^.]+$/, '')}
+        onExport={handleExportLut}
       />
       {settingsModal}
       <VrcWorkspaceDialog ask={vrcAsk} onConfirm={() => answerVrcFolder(true)} onCancel={() => answerVrcFolder(false)} />

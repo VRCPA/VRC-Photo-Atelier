@@ -30,7 +30,7 @@ const TOOLS = [
     name: 'get_editor_state',
     title: 'Get editor state',
     description:
-      'Returns the current photo, its non-default adjustments, masks, history position and whether there are unsaved changes. Call this first. Also returns optional-model capabilities: unavailable features require the user to review terms and download in Settings > Extra features. Never accept terms or download models for the user.',
+      'Returns the current photo, its non-default adjustments, masks, history position and whether there are unsaved changes. Call this first. Also returns optional-model capabilities: unavailable features require the user to review terms and download in Settings > Extra features. Never accept terms or download models for the user. current_photo.lut is {name, size, available} when a LUT is applied (available is false if that LUT is not loaded), otherwise null.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
@@ -89,12 +89,13 @@ const TOOLS = [
       'hsl: { red|orange|yellow|green|aqua|blue|purple|magenta: { hue, sat, lum -100..100 } }.',
       'colorGrading: { shadows|midtones|highlights|global: { hue 0..360, sat 0..100, lum -100..100 }, blending 0..100, balance -100..100 }.',
       'toneCurve: { parametricHighlights|parametricLights|parametricDarks|parametricShadows -100..100, rgb|r|g|b: [{x,y} 0..1, 2-16 points, x ascending] }.',
+      'lut cannot be set here and is ignored with a note (use apply_preset). reset_first clears the applied LUT together with the other global adjustments; masks and crop stay.',
     ].join(' '),
     inputSchema: {
       type: 'object',
       properties: {
         adjustments: { type: 'object', description: 'Partial adjustments, e.g. {"exposure":0.3,"highlights":-40,"hsl":{"blue":{"sat":-20}}}' },
-        reset_first: { type: 'boolean', default: false, description: 'Reset all global adjustments (not masks or crop) before applying' },
+        reset_first: { type: 'boolean', default: false, description: 'Reset all global adjustments before applying. This also clears an applied LUT. Masks and crop stay.' },
         label: { type: 'string', maxLength: 60, description: 'Short history label describing the change' },
         return_preview: { type: 'boolean', default: true, description: 'Also return a 768px preview of the result' },
       },
@@ -104,14 +105,14 @@ const TOOLS = [
   {
     name: 'list_presets',
     title: 'List presets',
-    description: 'Lists built-in and user presets with their descriptions.',
+    description: 'Lists built-in, user and imported LUT presets with their descriptions. category "lut" = imported 3D LUT; applying it resets other global adjustments like any preset; preset intensity scales the LUT.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'apply_preset',
     title: 'Apply preset',
-    description: 'Applies a preset to the current photo (replaces global adjustments, keeps masks and crop).',
+    description: 'Applies a preset to the current photo (replaces global adjustments, keeps masks and crop). An imported LUT preset is uploaded before the returned preview, so that preview includes the LUT.',
     inputSchema: {
       type: 'object',
       properties: { preset_id: { type: 'string' }, return_preview: { type: 'boolean', default: true } },

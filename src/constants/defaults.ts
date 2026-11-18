@@ -135,6 +135,7 @@ export function createDefaultParams(): DevelopParams {
     overlays: [],
     activePresetId: null,
     presetIntensity: 100,
+    lut: null,
   };
 }
 
@@ -239,6 +240,11 @@ function sanitizeComponent(c: any): MaskComponent {
 export function sanitizeParams(input: any): DevelopParams {
   const base = createDefaultParams();
   const p: any = { ...base, ...(input || {}) };
+  const lut = input?.lut;
+  p.lut = lut && typeof lut === 'object' && typeof lut.id === 'string' && /^lut-[0-9a-f]{16}$/.test(lut.id)
+    && typeof lut.name === 'string' && Number.isInteger(lut.size) && lut.size >= 2 && lut.size <= 65
+    ? { id: lut.id, name: lut.name.slice(0, 120), size: lut.size }
+    : null;
   p.toneCurve = { ...base.toneCurve, ...(input?.toneCurve || {}) };
   p.hsl = { ...base.hsl, ...(input?.hsl || {}) };
   p.colorGrading = { ...base.colorGrading, ...(input?.colorGrading || {}) };
@@ -1771,10 +1777,12 @@ export function pasteMaskSettings(m: MaskLayer, clip: MaskSettingsClip): MaskLay
 
 /** 内置预设的本地化名称 / 说明（自定义预设原样显示） */
 export function presetName(p: PresetItem): string {
+  if (p.category === 'lut') return p.name;
   const k = `preset.${p.id}.name`;
   return hasKey(k) ? t(k) : p.name;
 }
 export function presetDesc(p: PresetItem): string {
+  if (p.category === 'lut' && p.params.lut) return t('lut.presetDesc', { size: p.params.lut.size });
   const k = `preset.${p.id}.desc`;
   return hasKey(k) ? t(k) : p.description;
 }

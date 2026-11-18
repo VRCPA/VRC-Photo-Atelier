@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { getSettings } from '../settings/settings';
 import { parseVrcMeta } from '../vrchat/metadata';
 import { cloneParams, createDefaultParams, sanitizeParams } from '../constants/defaults';
+import { collectLutAssets, registerLutAssets } from '../lut/lutStore';
 
 export { rps } from './bridge';
 export type { RpsBridge } from './bridge';
@@ -49,6 +50,7 @@ function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof create
 
 /** Shared full restore for legacy entries and deferred hydration. */
 function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
+  registerLutAssets(sc?.lutAssets);
   const params = sc?.params ? sanitizeParams(resolveOverlayAssets(sc.params, sc.overlayAssets)) : createDefaultParams();
   let history = sanitizeHistory(sc?.history, params, sc?.overlayAssets);
   let historyIndex = typeof sc?.historyIndex === 'number' ? sc.historyIndex : history.length - 1;
@@ -224,6 +226,7 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
     history = history.slice(start, start + limit);
     historyIndex -= start;
   }
+  const lutAssets = collectLutAssets([p.params, ...history.map(h => h.params), ...p.snapshots.map(s => s.params)]);
   const overlayAssets: Record<string, string> = {};
   const assetIds = new Map<string, string>();
   const pack = (params: DevelopParams): DevelopParams => ({ ...params, overlays: (params.overlays ?? []).map(layer => {
@@ -234,6 +237,7 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
   }) });
   return {
     overlayAssets,
+    ...(Object.keys(lutAssets).length ? { lutAssets } : {}),
     app: 'Rom Photo Studio',
     version: 1,
     file: p.name,
