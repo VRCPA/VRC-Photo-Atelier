@@ -33,6 +33,9 @@ jobs:
         run: node scripts/check-release-version.mjs
       - name: Type check
         run: npx tsc -b
+      # task/ is gitignored; regenerate the deterministic LUT fixtures used by lut-codec.
+      - name: Generate test LUT fixtures
+        run: node scripts/gen-test-luts.mjs
       - name: Unit tests
         run: npm test
       # Fast code check only. Release builds separately restore all AI/wasm assets.
