@@ -283,7 +283,7 @@
   font-family: "Inter Variable", "Yu Gothic UI", "Meiryo UI", sans-serif;
 }
 .lang-native:lang(zh) {
-  font-family: "Inter Variable", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-family: var(--font-ui-zh);
 }
 .lang-english {
   margin-left: auto;

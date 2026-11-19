@@ -106,6 +106,7 @@
 /* 字体：拉丁字符用 Inter，CJK 按界面语言选择对应字形 */
 :root {
   --font-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Yu Gothic UI", "Microsoft YaHei UI", sans-serif;
+  --font-ui-zh: "Inter Variable", "Noto Sans SC Variable", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   --font-mono: "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --font-sans: var(--font-ui);
 }
@@ -113,7 +114,8 @@
   --font-ui: "Inter Variable", "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", system-ui, sans-serif;
 }
 :root:lang(zh) {
-  --font-ui: "Inter Variable", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-ui: var(--font-ui-zh);
+  --font-mono: var(--font-ui-zh);
 }
 
 html,
