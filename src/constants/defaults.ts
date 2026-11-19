@@ -236,6 +236,10 @@ function sanitizeComponent(c: any): MaskComponent {
   return out;
 }
 
+function effectPercent(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : fallback;
+}
+
 /** 兼容旧版本数据（旧蒙版结构 / 缺失的新参数） */
 export function sanitizeParams(input: any): DevelopParams {
   const base = createDefaultParams();
@@ -261,7 +265,9 @@ export function sanitizeParams(input: any): DevelopParams {
           ...m,
           amount: m.amount ?? 100,
           effect: m.effect === 'holyLight' || m.effect === 'mosaic' ? m.effect : undefined,
-          effectAmount: typeof m.effectAmount === 'number' ? Math.max(0, Math.min(100, m.effectAmount)) : 50,
+          effectAmount: effectPercent(m.effectAmount, 50),
+          lightBrightness: m.effect === 'holyLight' || m.lightBrightness !== undefined ? effectPercent(m.lightBrightness, 100) : undefined,
+          lightOpacity: m.effect === 'holyLight' || m.lightOpacity !== undefined ? effectPercent(m.lightOpacity, 100) : undefined,
           adjustments: { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}), blur: localBlurValue(m.adjustments?.blur), blurFeather: localBlurValue(m.adjustments?.blurFeather) },
           components: m.components.map(sanitizeComponent),
         } as MaskLayer;
@@ -1760,6 +1766,8 @@ export function copyMaskSettings(m: MaskLayer): MaskSettingsClip {
       amount: m.amount ?? 100,
       effect: m.effect,
       effectAmount: m.effectAmount,
+      lightBrightness: m.lightBrightness,
+      lightOpacity: m.lightOpacity,
     })
   );
 }
@@ -1772,6 +1780,8 @@ export function pasteMaskSettings(m: MaskLayer, clip: MaskSettingsClip): MaskLay
     amount: c.amount,
     effect: c.effect,
     effectAmount: c.effectAmount ?? m.effectAmount,
+    lightBrightness: c.lightBrightness,
+    lightOpacity: c.lightOpacity,
   };
 }
 

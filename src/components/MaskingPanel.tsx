@@ -74,6 +74,7 @@ export interface BrushSettings {
   feather: number; // 0..100
   flow: number; // 0..100
   erase: boolean;
+  straight: boolean;
 }
 
 interface MaskingPanelProps {
@@ -652,10 +653,23 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                   {t('mask.clear')}
                 </button>
               </div>
+              {activeMask.effect === 'holyLight' && (
+                <Segmented<'freehand' | 'line'>
+                  ariaLabel={t('mask.brushShape')}
+                  value={brush.straight ? 'line' : 'freehand'}
+                  onChange={(v) => onChangeBrush({ ...brush, straight: v === 'line' })}
+                  options={[
+                    { id: 'freehand', label: t('mask.brushFreehand') },
+                    { id: 'line', label: t('mask.brushLine') },
+                  ]}
+                  className="panel-segmented"
+                />
+              )}
               <ProSlider label={t('mask.size')} value={Math.round(brush.radius * 1000)} min={3} max={300} defaultValue={50} onChange={(v) => onChangeBrush({ ...brush, radius: v / 1000 })} />
               <ProSlider label={t('mask.feather')} value={brush.feather} min={0} max={100} defaultValue={60} onChange={(v) => onChangeBrush({ ...brush, feather: v })} />
               <ProSlider label={t('mask.flow')} value={brush.flow} min={1} max={100} defaultValue={70} onChange={(v) => onChangeBrush({ ...brush, flow: v })} />
               <div className="hint-text">{t('mask.brushHint')}</div>
+              {activeMask.effect === 'holyLight' && <div className="hint-text">{t('mask.brushLineHint')}</div>}
             </div>
           )}
           {activeComp?.type === 'radial' && (
@@ -737,7 +751,32 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                 onChange={(v) => updateMask(activeMask.id, { effectAmount: v })}
                 onCommit={onCommit}
               />
-              <p className="hint-text">{t('mask.coverHint')}</p>
+              {activeMask.effect === 'holyLight' ? (
+                <>
+                  <ProSlider
+                    label={t('mask.lightBrightness')}
+                    value={activeMask.lightBrightness ?? 100}
+                    min={0}
+                    max={100}
+                    defaultValue={100}
+                    unit="%"
+                    onChange={(v) => updateMask(activeMask.id, { lightBrightness: v })}
+                    onCommit={onCommit}
+                  />
+                  <ProSlider
+                    label={t('mask.lightOpacity')}
+                    value={activeMask.lightOpacity ?? 100}
+                    min={0}
+                    max={100}
+                    defaultValue={100}
+                    unit="%"
+                    onChange={(v) => updateMask(activeMask.id, { lightOpacity: v })}
+                    onCommit={onCommit}
+                  />
+                </>
+              ) : (
+                <p className="hint-text">{t('mask.coverHint')}</p>
+              )}
             </>
           )}
 

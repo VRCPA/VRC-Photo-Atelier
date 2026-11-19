@@ -101,6 +101,7 @@ type DragMode =
   | 'radial-rx'
   | 'radial-ry'
   | 'brush'
+  | 'brush-line'
   | 'crop-move'
   | 'crop-nw'
   | 'crop-ne'
@@ -198,7 +199,8 @@ export const App: React.FC = () => {
   const [splitPos, setSplitPos] = useState(0.5);
   const [draggingSplit, setDraggingSplit] = useState(false);
   const [showClipping, setShowClipping] = useState(false);
-  const [showMaskOverlay, setShowMaskOverlay] = useState(true);
+  const [showRegularMaskOverlay, setShowRegularMaskOverlay] = useState(true);
+  const [showLightMaskOverlay, setShowLightMaskOverlay] = useState(false);
 
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -209,7 +211,7 @@ export const App: React.FC = () => {
   const [wbPickerActive, setWbPickerActive] = useState(false);
   const [activeMaskId, setActiveMaskId] = useState<string | null>(null);
   const [activeComponentId, setActiveComponentId] = useState<string | null>(null);
-  const [brush, setBrush] = useState<BrushSettings>({ radius: 0.05, feather: 60, flow: 70, erase: false });
+  const [brush, setBrush] = useState<BrushSettings>({ radius: 0.05, feather: 60, flow: 70, erase: false, straight: false });
   const [altDown, setAltDown] = useState(false);
   const [spaceDown, setSpaceDown] = useState(false);
   const spaceDownRef = useRef(false);
@@ -535,6 +537,14 @@ export const App: React.FC = () => {
 
   /* ------------------------------ 渲染 ------------------------------ */
 
+  const activeMask = params.masks.find((m) => m.id === activeMaskId) ?? null;
+  const isLightMask = activeMask?.effect === 'holyLight';
+  const showMaskOverlay = isLightMask ? showLightMaskOverlay : showRegularMaskOverlay;
+  const toggleMaskOverlay = useCallback(() => {
+    const setOverlay = isLightMask ? setShowLightMaskOverlay : setShowRegularMaskOverlay;
+    setOverlay((visible) => !visible);
+  }, [isLightMask]);
+
   const renderOpts = useMemo(
     () => ({
       bypass: bypassPreview,
@@ -601,10 +611,14 @@ export const App: React.FC = () => {
   /* ------------------------------ 参数 / 历史 ------------------------------ */
 
   const handleUpdateParams = useCallback(
-    (patch: Partial<DevelopParams>) => {
+    (patch: Partial<DevelopParams> | ((params: DevelopParams) => Partial<DevelopParams> | null)) => {
       if (currentPhoto.sidecarState === 'summary') return;
       setPhotos((prev) =>
-        prev.map((p) => (p.id === currentPhoto.id ? { ...p, params: { ...p.params, ...patch }, pendingEdit: true } : p))
+        prev.map((p) => {
+          if (p.id !== currentPhoto.id) return p;
+          const next = typeof patch === 'function' ? patch(p.params) : patch;
+          return next ? { ...p, params: { ...p.params, ...next }, pendingEdit: true } : p;
+        })
       );
     },
     [currentPhoto.id, currentPhoto.sidecarState]
@@ -1769,7 +1783,7 @@ export const App: React.FC = () => {
       if (e.key === '\\') setBypassPreview(true);
       else if (k === 'y') setSplitCompare((v) => !v);
       else if (k === 'j') setShowClipping((v) => !v);
-      else if (k === 'o') setShowMaskOverlay((v) => !v);
+      else if (k === 'o') toggleMaskOverlay();
       else if (k === 'r') setActiveTool((t) => (t === 'crop' ? 'develop' : 'crop'));
       else if (k === 'm') setActiveTool((t) => (t === 'mask' ? 'develop' : 'mask'));
       else if (k === 'w') setWbPickerActive((v) => !v);
@@ -1814,7 +1828,7 @@ export const App: React.FC = () => {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [currentPhoto.id, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom, moduleMode, studioVisible]);
+  }, [currentPhoto.id, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom, moduleMode, studioVisible, toggleMaskOverlay]);
 
   /* ------------------------------ 滚轮 ------------------------------ */
 
@@ -1919,7 +1933,6 @@ export const App: React.FC = () => {
 
   /* ------------------------------ 画布交互 ------------------------------ */
 
-  const activeMask: MaskLayer | null = params.masks.find((m) => m.id === activeMaskId) || null;
   const activeComp: MaskComponent | null = activeMask?.components.find((c) => c.id === activeComponentId) || null;
   const maskToolOn = activeTool === 'mask';
   const brushOn = maskToolOn && activeComp?.type === 'brush';
@@ -1940,23 +1953,24 @@ export const App: React.FC = () => {
   };
   const clamp01 = (p: { x: number; y: number }) => ({ x: Math.max(0, Math.min(1, p.x)), y: Math.max(0, Math.min(1, p.y)) });
 
-  const updateComponent = (patch: Partial<MaskComponent> | ((c: MaskComponent) => Partial<MaskComponent>)) => {
+  const updateComponent = (patch: Partial<MaskComponent> | ((c: MaskComponent) => Partial<MaskComponent> | null)) => {
     if (!activeMask || !activeComp) return;
-    handleUpdateParams({
-      masks: params.masks.map((m) =>
-        m.id === activeMask.id
-          ? {
-              ...m,
-              components: m.components.map((c) =>
-                c.id === activeComp.id ? { ...c, ...(typeof patch === 'function' ? patch(c) : patch) } : c
-              ),
-            }
-          : m
-      ),
+    handleUpdateParams((live) => {
+      const mask = live.masks.find((m) => m.id === activeMask.id);
+      const comp = mask?.components.find((c) => c.id === activeComp.id);
+      if (!mask || !comp) return null;
+      const next = typeof patch === 'function' ? patch(comp) : patch;
+      if (!next) return null;
+      return {
+        masks: live.masks.map((m) => m === mask
+          ? { ...m, components: m.components.map((c) => c === comp ? { ...c, ...next } : c) }
+          : m),
+      };
     });
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary) return;
     if (e.button === 1 || (e.button === 0 && spaceDownRef.current)) {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -2005,8 +2019,9 @@ export const App: React.FC = () => {
     }
 
     if (brushOn) {
+      if (e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      setDragMode('brush');
+      setDragMode(isLightMask && (brush.straight || e.shiftKey) ? 'brush-line' : 'brush');
       const stroke: BrushStroke = {
         points: [{ x: s.x, y: s.y }],
         radius: brush.radius,
@@ -2027,6 +2042,7 @@ export const App: React.FC = () => {
 
   const startHandleDrag = (mode: DragMode) => (e: React.PointerEvent) => {
     e.stopPropagation();
+    if (!e.isPrimary) return;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const canvas = stageRef.current;
     if (canvas) {
@@ -2044,15 +2060,15 @@ export const App: React.FC = () => {
   const handleDragMove = (u: number, v: number) => {
     if (!dragMode) return false;
     const s = toSrc(u, v);
-    if (dragMode === 'brush') {
+    if (dragMode === 'brush' || dragMode === 'brush-line') {
       updateComponent((c) => {
-        if (!c.strokes.length) return {};
-        const strokes = c.strokes.slice();
-        const last = strokes[strokes.length - 1];
+        const last = c.strokes[c.strokes.length - 1];
+        if (!last?.points.length) return null;
         const lp = last.points[last.points.length - 1];
-        if (lp && Math.hypot(lp.x - s.x, lp.y - s.y) < last.radius * 0.08) return {};
-        strokes[strokes.length - 1] = { ...last, points: [...last.points, { x: s.x, y: s.y }] };
-        return { strokes };
+        const distance = Math.hypot(lp.x - s.x, lp.y - s.y);
+        if (dragMode === 'brush-line' ? distance === 0 : distance < last.radius * 0.08) return null;
+        const points = dragMode === 'brush-line' ? [last.points[0], s] : [...last.points, s];
+        return { strokes: [...c.strokes.slice(0, -1), { ...last, points }] };
       });
       return true;
     }
@@ -2127,6 +2143,7 @@ export const App: React.FC = () => {
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary) return;
     const { u, v } = getCanvasUv(e);
     setCursorUv({ u, v });
     if (engineRef.current && !dragMode) {
@@ -2141,14 +2158,19 @@ export const App: React.FC = () => {
     if (isPanning) setPan({ x: e.clientX - panStartRef.current.x, y: e.clientY - panStartRef.current.y });
   };
 
-  const handleCanvasPointerUp = () => {
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary) return;
     if (draggingSplit) setDraggingSplit(false);
     if (dragMode) {
       const mode = dragMode;
+      if (mode === 'brush-line' && e.type === 'pointerup') {
+        const { u, v } = getCanvasUv(e);
+        handleDragMove(u, v);
+      }
       setDragMode(null);
       dragStartRef.current = null;
       handleCommitHistory(
-        mode === 'brush'
+        mode === 'brush' || mode === 'brush-line'
           ? t('hist.brush')
           : mode === 'crop-rotate'
             ? t('hist.straighten', { deg: params.crop.straighten })
@@ -2840,6 +2862,7 @@ export const App: React.FC = () => {
               onPointerDown={handleCanvasPointerDown}
               onPointerMove={handleCanvasPointerMove}
               onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
               onPointerLeave={() => {
                 setCursorUv(null);
                 setCursorRgb(null);
@@ -3011,7 +3034,7 @@ export const App: React.FC = () => {
             onChangeMasks: (masks: MaskLayer[]) => handleUpdateParams({ masks }),
             onCommit: handleCommitHistory,
             showMaskOverlay,
-            onToggleMaskOverlay: () => setShowMaskOverlay((v) => !v),
+            onToggleMaskOverlay: toggleMaskOverlay,
             brush,
             onChangeBrush: setBrush,
             aiStatus: photoAiStatus,

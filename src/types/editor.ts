@@ -172,10 +172,14 @@ export interface MaskLayer {
   amount: number;
   components: MaskComponent[];
   adjustments: LocalAdjustments;
-  /** 遮挡效果：光修正（圣光）/ 马赛克。区域中心始终完全遮住 */
+  /** 遮挡效果：光修正（圣光）/ 马赛克 */
   effect?: MaskEffect;
   /** 0..100：光晕范围 / 格子大小 */
   effectAmount?: number;
+  /** 圣光亮度 0..100，默认 100 */
+  lightBrightness?: number;
+  /** 圣光不透明度 0..100，默认 100 */
+  lightOpacity?: number;
 }
 
 export type MaskEffect = 'holyLight' | 'mosaic';
@@ -187,6 +191,8 @@ export interface MaskSettingsClip {
   amount: number;
   effect?: MaskEffect;
   effectAmount?: number;
+  lightBrightness?: number;
+  lightOpacity?: number;
 }
 
 /** X 多图分割：每张图的比例。auto = 保持裁剪框高度，只按宽度等分 */

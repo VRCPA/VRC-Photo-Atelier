@@ -24,6 +24,7 @@ import {
   FS_GF_RESOLVE,
   FS_LUMA,
   FS_MASK_COMPONENT,
+  FS_MASK_HALO_DOWN,
   FS_PACK4,
   FS_PRESENT,
   FS_RESAMPLE,
@@ -207,7 +208,9 @@ export class WebGLPhotoEngine {
   private maskH = 0;
   private maskArr: WebGLTexture | null = null;
   private maskLayers = 0;
+  private maskHasHalo = false;
   private maskSigs: string[] = [];
+  private maskHaloScratch: [Tex, Tex] | null = null;
   private ping: Tex | null = null;
   private pong: Tex | null = null;
   private compTex = new Map<string, { tex: Tex; key: string }>();
@@ -265,6 +268,7 @@ export class WebGLPhotoEngine {
       blur1: FS_BLUR1,
       luma: FS_LUMA,
       mask: FS_MASK_COMPONENT,
+      maskHaloDown: FS_MASK_HALO_DOWN,
       develop: FS_DEVELOP,
       overlay: FS_OVERLAY,
       present: FS_PRESENT,
@@ -589,7 +593,10 @@ export class WebGLPhotoEngine {
     if (this.maskArr) gl.deleteTexture(this.maskArr);
     this.maskArr = null;
     this.maskLayers = 0;
+    this.maskHasHalo = false;
     this.maskSigs = [];
+    this.maskHaloScratch?.forEach((tex) => this.freeTex(tex));
+    this.maskHaloScratch = null;
     this.maskLutKeys = [];
     for (const c of this.compTex.values()) this.freeTex(c.tex);
     this.compTex.clear();
@@ -1301,25 +1308,68 @@ export class WebGLPhotoEngine {
     );
   }
 
+  private writeMaskHalo(layer: number, spread: number, array: WebGLTexture) {
+    const gl = this.gl;
+    if (!this.maskHaloScratch) {
+      const scale = Math.min(1, 512 / Math.max(this.maskW, this.maskH));
+      const w = Math.max(1, Math.round(this.maskW * scale));
+      const h = Math.max(1, Math.round(this.maskH * scale));
+      const make = () => this.makeTex(w, h, gl.R16F, gl.RED, gl.HALF_FLOAT, gl.LINEAR);
+      this.maskHaloScratch = [make(), make()];
+    }
+    const [coverage, temp] = this.maskHaloScratch;
+    const { w, h } = coverage;
+    const down = this.progs.maskHaloDown;
+    this.pass(down, [coverage], w, h, () => {
+      this.bindTex(down, 'u_masks', array, 0, gl.TEXTURE_2D_ARRAY);
+      gl.uniform1f(down.loc('u_layer'), layer);
+      gl.uniform2f(down.loc('u_step'), 0.25 / w, 0.25 / h);
+    });
+
+    const sigma = Math.max(0.5, (0.0015 + 0.0285 * Math.pow(spread, 1.35)) * Math.max(w, h));
+    const blur = this.progs.blur1;
+    const run = (input: Tex, output: Tex, dx: number, dy: number) => this.pass(blur, [output], w, h, () => {
+      this.bindTex(blur, 'u_t0', input.tex, 0);
+      gl.uniform2f(blur.loc('u_dir'), dx, dy);
+      gl.uniform1f(blur.loc('u_sigma'), sigma);
+      gl.uniform1i(blur.loc('u_radius'), Math.min(48, Math.ceil(sigma * 3)));
+    });
+    run(coverage, temp, 1 / w, 0);
+    run(temp, coverage, 0, 1 / h);
+
+    // Coverage stays in red. The green channel holds the halo without a new sampler.
+    const copy = this.progs.copy;
+    this.pass(copy, null, this.maskW, this.maskH, () => {
+      this.bindTex(copy, 'u_t0', coverage.tex, 0);
+      gl.uniform1i(copy.loc('u_mode'), 0);
+    }, { layer: { tex: array, layer }, colorMask: [false, true, false, false] });
+  }
+
   private updateMasks(masks: MaskLayer[], extraLayers = 0) {
     const gl = this.gl;
     const list = masks.slice(0, MAX_MASKS);
+    const spreads = list.map((m) => m.effect === 'holyLight' ? (m.effectAmount ?? 50) / 100 : 0);
+    const withHalo = this.maskHasHalo || spreads.some((v) => v > 0);
     const need = Math.max(1, list.length + extraLayers);
-    if (!this.maskArr || this.maskLayers < need) {
+    if (!this.maskArr || this.maskLayers < need || withHalo !== this.maskHasHalo) {
       if (this.maskArr) gl.deleteTexture(this.maskArr);
       this.bokehLayerKey = '';
       const layers = Math.min(MAX_MASKS + 1, Math.max(need, this.maskLayers + 2, 2));
       this.maskArr = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.maskArr);
-      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, this.maskW, this.maskH, layers, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, withHalo ? gl.RG8 : gl.R8, this.maskW, this.maskH, layers, 0,
+        withHalo ? gl.RG : gl.RED, gl.UNSIGNED_BYTE, null);
       this.setFilter(gl.TEXTURE_2D_ARRAY, gl.LINEAR);
       this.maskLayers = layers;
+      this.maskHasHalo = withHalo;
       this.maskSigs = [];
     }
     list.forEach((m, li) => {
-      const sig = this.maskSignature(m);
+      const spread = spreads[li];
+      const sig = `${spread}|${this.maskSignature(m)}`;
       if (this.maskSigs[li] === sig) return;
       this.foldComponents(m.components, m.inverted, null, { tex: this.maskArr!, layer: li });
+      if (spread > 0) this.writeMaskHalo(li, spread, this.maskArr!);
       this.maskSigs[li] = sig;
     });
     this.maskSigs.length = list.length;
@@ -1617,12 +1667,16 @@ export class WebGLPhotoEngine {
       });
       gl.uniform4fv(p.loc('u_la'), la);
       i1('u_maskCount', enabledMasks.length);
-      const fx = new Float32Array(16);
+      const fx = new Float32Array(MAX_MASKS * 4);
       let fxN = 0;
       enabledMasks.forEach((m, i) => {
-        const ty = m.effect === 'holyLight' ? 1 : m.effect === 'mosaic' ? 2 : 0;
-        if (!ty || fxN >= 4) return;
-        fx.set([i, ty, (m.effectAmount ?? 50) / 100, 0], fxN * 4);
+        if (m.effect === 'holyLight') {
+          const opacity = (m.lightOpacity ?? 100) / 100;
+          if (opacity <= 0) return;
+          fx.set([i, 1, (m.lightBrightness ?? 100) / 100, opacity], fxN * 4);
+        } else if (m.effect === 'mosaic') {
+          fx.set([i, 2, (m.effectAmount ?? 50) / 100, 0], fxN * 4);
+        } else return;
         fxN++;
       });
       gl.uniform4fv(p.loc('u_fx'), fx);

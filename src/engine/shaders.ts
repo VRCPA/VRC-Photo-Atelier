@@ -206,6 +206,26 @@ void main() {
 }
 `;
 
+/** Downsample the composed coverage before blurring, retaining thin strokes. */
+export const FS_MASK_HALO_DOWN = `#version 300 es
+${COMMON}
+in vec2 v_uv;
+uniform sampler2DArray u_masks;
+uniform float u_layer;
+uniform vec2 u_step;
+out vec4 o;
+void main() {
+  float coverage = 0.0;
+  for (int y = 0; y < 4; y++) {
+    for (int x = 0; x < 4; x++) {
+      vec2 uv = v_uv + (vec2(float(x), float(y)) - 1.5) * u_step;
+      coverage += textureLod(u_masks, vec3(uv, u_layer), 0.0).r;
+    }
+  }
+  o = vec4(coverage / 16.0);
+}
+`;
+
 /**
  * 背景虚化 / 光晕的低分辨率源图
  *  mode 0（虚化）：rgb·w, a = w，w = 背景权重（1 - 主体）。模糊后 rgb/a 只含背景颜色 → 主体边缘不产生光晕
@@ -315,7 +335,7 @@ float component() {
 void main() {
   float c = clamp(component(), 0.0, 1.0);
   if (u_type == 99) {
-    o = vec4(u_inv == 1 ? 1.0 - c : c);
+    o = vec4(u_inv == 1 ? 1.0 - c : c, 0.0, 0.0, 1.0);
     return;
   }
   if (u_inv == 1) c = 1.0 - c;
@@ -385,7 +405,7 @@ uniform int u_bokehLayer;      // 主体蒙版在 u_masks 中的层（-1 = 关�
 uniform int u_hasGlow;
 uniform float u_glowSoft, u_glowBloom;
 uniform int u_fxCount;         // 遮挡蒙版数量
-uniform vec4 u_fx[4];          // (蒙版层, 类型 1 光修正 / 2 马赛克, 强度, -)
+uniform vec4 u_fx[${MAX_MASKS}]; // (蒙版层, 类型 1 光修正 / 2 马赛克, 亮度 / 格子大小, 不透明度)
 
 uniform vec4 u_view;           // 本次渲染覆盖的输出 UV 区域 (x0, y0, w, h)
 uniform float u_lod;           // 原图采样 mip 级别
@@ -561,7 +581,7 @@ void main() {
     // ---------- 马赛克：把采样坐标量化到格子中心，后续所有调整都按格子计算 ----------
     suvMask = suv;
     float mosaicLod = -1.0;
-    for (int f = 0; f < 4; f++) {
+    for (int f = 0; f < ${MAX_MASKS}; f++) {
       if (f >= u_fxCount) break;
       vec4 F = u_fx[f];
       if (int(F.y + 0.5) != 2) continue;
@@ -998,25 +1018,17 @@ void main() {
 
   per = clamp(per, 0.0, 1.0);
 
-  // ---------- 光修正：中心不透明的暖白光 + 外侧柔光（在颗粒之后，保证干净） ----------
-  for (int f = 0; f < 4; f++) {
+  // ---------- 光修正：在颗粒后合成暖白光与高斯扩散光晕 ----------
+  for (int f = 0; f < ${MAX_MASKS}; f++) {
     if (f >= u_fxCount) break;
     vec4 F = u_fx[f];
-    if (int(F.y + 0.5) != 1) continue;
-    float core = textureLod(u_masks, vec3(suvMask, F.x), 0.0).r;
-    vec2 rr = (0.015 + F.z * 0.06) * max(u_srcSize.x, u_srcSize.y) / u_srcSize;
-    float halo = 0.0;
-    for (int k = 0; k < 12; k++) {
-      float a = float(k) * 0.5235988;
-      vec2 dir = vec2(cos(a), sin(a));
-      halo += textureLod(u_masks, vec3(suvMask + dir * rr, F.x), 0.0).r * 0.6;
-      halo += textureLod(u_masks, vec3(suvMask + dir * rr * 0.45, F.x), 0.0).r;
-    }
-    halo = clamp(halo / 19.2 * 1.3, 0.0, 1.0);
-    vec3 L = vec3(1.0, 0.988, 0.955);
-    float g = max(halo, core) * (0.55 + 0.35 * F.z);
-    per = 1.0 - (1.0 - per) * (1.0 - L * g);
-    per = mix(per, L, smoothstep(0.03, 0.35, core));
+    if (int(F.y + 0.5) != 1 || F.w <= 0.0) continue;
+    vec2 coverage = textureLod(u_masks, vec3(suvMask, F.x), 0.0).rg;
+    float core = smoothstep(0.0, 0.35, coverage.r);
+    float halo = 1.0 - exp(-coverage.g * 1.6);
+    vec3 light = vec3(1.0, 0.988, 0.955) * F.z;
+    vec3 scattered = per + (1.0 - per) * light * halo;
+    per = mix(per, mix(scattered, light, core), F.w);
   }
 
   if (u_overlayMask >= 0) {
