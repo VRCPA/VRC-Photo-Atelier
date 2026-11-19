@@ -1676,7 +1676,12 @@ export class WebGLPhotoEngine {
       this.viewTex = this.makeTex(vw, vh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     }
     this.pass(this.progs.develop, [this.viewTex], vw, vh, () => setup(view, lod, true));
-    this.drawOverlays(params, this.viewTex, view, options);
+    const overlayCap = Math.min(
+      this.maxTex,
+      8192,
+      Math.max(1024, Math.ceil((Math.max(cw / Math.max(0.05, view.w), ch / Math.max(0.05, view.h)) * 1.25) / 256) * 256),
+    );
+    this.drawOverlays(params, this.viewTex, view, options, overlayCap);
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw;
       this.canvas.height = ch;
@@ -1736,7 +1741,13 @@ export class WebGLPhotoEngine {
   private overlayLoading = new Set<string>();
   private disposed = false;
 
-  private drawOverlays(params: DevelopParams, target: Tex, view: { x: number; y: number; w: number; h: number }, options: RenderOptions = {}) {
+  private drawOverlays(
+    params: DevelopParams,
+    target: Tex,
+    view: { x: number; y: number; w: number; h: number },
+    options: RenderOptions = {},
+    maxDim = Math.min(this.maxTex, 8192),
+  ) {
     if (options.bypass) return;
     const gl = this.gl;
     const layers = params.overlays ?? [];
@@ -1755,13 +1766,14 @@ export class WebGLPhotoEngine {
     const composition = affine((x, y) => sourceToOutput(mapSource(x, y), this.imageWidth, this.imageHeight, params.crop));
     const masks = params.masks.slice(0, MAX_MASKS).filter(m => m.enabled && m.components.length > 0 && componentsAvailable(m.components));
     const p = this.progs.overlay;
+    const rasterLimit = Math.min(this.maxTex, 8192, Math.max(256, maxDim));
     for (const l of layers) {
       if (!l.visible || l.opacity <= 0) continue;
       // Placement changes do not rerasterize artwork.
-      const key: unknown[] = [out.w, out.h, l.kind, l.w, l.h, l.src, l.text, l.fontFamily, l.fontSize, l.bold, l.vertical, l.align, l.color, l.fill, l.stroke, l.strokeWidth, l.frameStyle, frameConfigCacheKey(l.frameConfig)];
+      const key: unknown[] = [out.w, out.h, rasterLimit, l.kind, l.w, l.h, l.src, l.text, l.fontFamily, l.fontSize, l.bold, l.vertical, l.align, l.color, l.fill, l.stroke, l.strokeWidth, l.frameStyle, frameConfigCacheKey(l.frameConfig)];
       let entry = this.overlayTextures.get(l.id);
       if (!entry || !sameKey(entry.key, key)) {
-        const canvas = rasterOverlay(l, out.w, out.h, Math.min(this.maxTex, 8192));
+        const canvas = rasterOverlay(l, out.w, out.h, rasterLimit);
         if (!canvas) {
           if (!this.overlayLoading.has(l.id)) {
             this.overlayLoading.add(l.id);
@@ -1771,13 +1783,20 @@ export class WebGLPhotoEngine {
           }
           continue;
         }
-        if (entry) this.freeTex(entry.tex);
-        const tex = this.makeTex(canvas.width, canvas.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
-        gl.bindTexture(gl.TEXTURE_2D, tex.tex);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-        entry = { key, tex }; this.overlayTextures.set(l.id, entry);
+        if (entry && entry.tex.w === canvas.width && entry.tex.h === canvas.height) {
+          // Reuse existing GPU texture in-place while dragging colors or sliders.
+          gl.bindTexture(gl.TEXTURE_2D, entry.tex.tex);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+          entry.key = key;
+        } else {
+          if (entry) this.freeTex(entry.tex);
+          const tex = this.makeTex(canvas.width, canvas.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+          gl.bindTexture(gl.TEXTURE_2D, tex.tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+          entry = { key, tex }; this.overlayTextures.set(l.id, entry);
+        }
       }
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

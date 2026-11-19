@@ -19,8 +19,73 @@
 .layer-field { display: grid; gap: 6px; font-size: 11px; color: var(--fg-2); }
 .layer-font-heading { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
 .layer-colors { display: flex; gap: 18px; }
-.layer-colors label { display: grid; justify-items: center; gap: 5px; font-size: 10px; color: var(--fg-2); }
-.layer-colors input { width: 30px; height: 30px; border: 1px solid var(--hairline); padding: 2px; border-radius: 9px; cursor: pointer; }
+.layer-color-item { display: grid; justify-items: center; gap: 5px; }
+.layer-color-label { font-size: 10px; color: var(--fg-2); }
+.layer-color-trigger.color-picker__trigger {
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  background: var(--group);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.layer-color-trigger.color-picker__trigger:hover:not([data-disabled]) {
+  border-color: color-mix(in srgb, var(--fg) 24%, transparent);
+  background: var(--fill);
+}
+.layer-color-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.layer-color-popover.color-picker__popover {
+  width: 244px;
+  min-width: 244px;
+  padding: 12px;
+  gap: 10px;
+  border-radius: 16px;
+  border: 1px solid var(--hairline);
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: var(--shadow-float);
+}
+.layer-color-area.color-area {
+  max-width: none;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 11px;
+}
+.layer-color-slider.color-slider,
+.layer-color-rgb-slider.color-slider {
+  width: 100%;
+}
+.layer-color-rgb {
+  display: grid;
+  gap: 6px;
+}
+.layer-color-rgb-slider.color-slider {
+  gap: 2px;
+}
+.layer-color-rgb-label,
+.layer-color-rgb-output {
+  font-size: 11px !important;
+  color: var(--fg-2);
+}
+.layer-color-rgb-slider .color-slider__track {
+  height: 14px !important;
+}
+.layer-color-rgb-slider .color-slider__thumb {
+  width: 14px !important;
+  height: 14px !important;
+}
+.layer-color-hex {
+  width: 100%;
+}
+.layer-color-hex input {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+}
 .layer-error { font-size: 11px; line-height: 1.5; color: var(--danger-text); }
 .overlay-handles { position: absolute; inset: 0; pointer-events: none; }
 .overlay-handle-box { position: absolute; pointer-events: auto; cursor: move; outline: 1px solid transparent; touch-action: none; }

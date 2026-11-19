@@ -6,6 +6,7 @@ import { createOverlay, loadOverlayAssets, cssFontFamily } from '../engine/overl
 import type { OverlayLayer, MaskLayer, PhotoItem } from '../types/editor';
 import { FrameStylePicker } from './FrameStylePicker';
 import { FrameCustomizer } from './FrameCustomizer';
+import { LayerColorPicker } from './LayerColorPicker';
 import { IconButton, SelectField, Segmented } from './ui';
 import { ProSlider } from './ProSlider';
 import { useT } from '../i18n';
@@ -151,10 +152,16 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
           <p className="layer-caption">{t('layers.textHint')}</p>
         </>}
         <div className="layer-colors">
-          {(selected.kind === 'image' ? [] : selected.kind === 'frame' ? ['stroke', 'fill'] : selected.kind === 'anger' ? ['stroke'] : selected.kind === 'text' ? ['color'] : ['color', 'fill', 'stroke']).map(key => <label key={key}>
-            <input type="color" aria-label={t(`layers.${key}` as 'layers.color')} value={selected[key as 'color' | 'fill' | 'stroke']} onChange={e => patch({ [key]: e.target.value })} onBlur={() => onCommit(t('layers.edit'))} />
-            {t(`layers.${key}` as 'layers.color')}
-          </label>)}
+          {(selected.kind === 'image' ? [] : selected.kind === 'frame' ? ['stroke', 'fill'] : selected.kind === 'anger' ? ['stroke'] : selected.kind === 'text' ? ['color'] : ['color', 'fill', 'stroke']).map(key => (
+            <LayerColorPicker
+              key={key}
+              label={t(`layers.${key}` as 'layers.color')}
+              value={selected[key as 'color' | 'fill' | 'stroke']}
+              isDisabled={selected.locked}
+              onChange={hex => patch({ [key]: hex })}
+              onCommit={() => onCommit(t('layers.edit'))}
+            />
+          ))}
         </div>
         {slider('opacity', t('layers.opacity'), 0, 100)}
         {slider('x', t('layers.x'), -100, 200, 100, .1)}
