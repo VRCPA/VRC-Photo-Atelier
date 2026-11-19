@@ -11,6 +11,8 @@ import { guideAnchor } from '../guide/anchors';
 interface LeftSidebarProps {
   openSections?: Record<string, boolean>;
   onChangeOpenSections?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  activeCategory: string;
+  setActiveCategory: (category: string) => void;
   presets: PresetItem[];
   activePresetId: string | null;
   presetIntensity: number;
@@ -48,6 +50,8 @@ export const DEFAULT_LEFT_SECTIONS: Record<string, boolean> = { presets: true, s
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   openSections,
   onChangeOpenSections,
+  activeCategory,
+  setActiveCategory,
   presets,
   activePresetId,
   presetIntensity,
@@ -73,7 +77,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const [localOpen, setLocalOpen] = useState(DEFAULT_LEFT_SECTIONS);
   const open = openSections ?? localOpen;
   const setOpen = onChangeOpenSections ?? setLocalOpen;
-  const [activeCategory, setActiveCategory] = useState<string>('all');
   const [newPresetName, setNewPresetName] = useState('');
   const [showPresetInput, setShowPresetInput] = useState(false);
   const toggle = (k: string) => setOpen((p) => ({ ...p, [k]: !p[k] }));
@@ -200,6 +203,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           {activeCategory === 'lut' && (
             <>
               <Button
+                {...guideAnchor('left-lut-import')}
                 size="sm"
                 variant="secondary"
                 fullWidth

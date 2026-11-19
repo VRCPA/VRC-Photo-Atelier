@@ -117,6 +117,7 @@ function acceptsAction(action) {
         && sections[action.side].includes(action.key);
     case 'more':
       return keys === 'feature,type' && ['comic', 'card'].includes(action.feature);
+    case 'showLutPresets':
     case 'closeOverlays':
       return keys === 'type';
     default:
@@ -174,6 +175,13 @@ test('catalog matches the agreed categories, topics, requirements and settings t
     }
   }
   assert.equal(new Set(topics.map((topic) => topic.id)).size, topics.length, 'duplicate topic ID');
+});
+
+test('the LUT tour opens the LUT category and highlights its dedicated import button', () => {
+  const [importStep] = topics.find(({ id }) => id === 'export-lut').steps;
+  assert.equal(importStep.id, 'import');
+  assert.equal(importStep.target, 'left-lut-import');
+  assert.ok(importStep.prepare?.some(({ type }) => type === 'showLutPresets'));
 });
 
 test('steps have unique IDs, known targets and valid preparation actions', () => {

@@ -17,6 +17,7 @@ export const GUIDE_ANCHORS = [
   'left-panel',
   'left-presets',
   'left-preset-cats',
+  'left-lut-import',
   'left-preset-intensity',
   'left-preset-new',
   'left-snapshots',

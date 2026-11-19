@@ -172,7 +172,7 @@ export const guideExport: GuideCategory = {
       icon: Palette,
       requires: ['photo'],
       steps: [
-        { id: 'import', target: 'top-import-preset', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'import', target: 'left-lut-import', prepare: [{ type: 'showLutPresets' }] },
         { id: 'presets', target: 'left-preset-cats', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
         { id: 'export', target: 'top-export', prepare: [{ type: 'module', mode: 'develop' }] },
       ],
@@ -181,7 +181,7 @@ export const guideExport: GuideCategory = {
           title: 'LUT 导入与导出',
           summary: '导入 .cube 调色查找表作为预设，或把当前调色导出为通用 .cube 与 Unity LDR 贴图 PNG。',
           howTo: [
-            '点击顶栏「导入预设」导入 `.cube` 文件，会保存在预设的「LUT」分类。',
+            '在左侧预设的「LUT」分类，点击「导入 .cube LUT」。',
             '在「LUT」分类点击套用，并用「预设浓度」调节强度。',
             '在「导出」点「导出 LUT」选 `.cube` 或 Unity 贴图 PNG。',
           ],
@@ -192,7 +192,7 @@ export const guideExport: GuideCategory = {
           steps: {
             import: {
               title: '导入 .cube LUT',
-              body: '点击顶栏「导入预设」导入 `.cube` 文件，导入后会自动归入左侧预设的「LUT」分类。',
+              body: '点击高亮的「导入 .cube LUT」并选择文件。导入的 LUT 会出现在下方列表中。',
             },
             presets: {
               title: '套用 LUT 预设',
@@ -208,7 +208,7 @@ export const guideExport: GuideCategory = {
           title: 'LUT の読み込みと書き出し',
           summary: '.cube LUT をプリセットとして読み込み、現在の色補正を .cube または Unity 用 PNG として書き出せます。',
           howTo: [
-            '上部の「プリセットを読み込み」から `.cube` を読み込むと、「LUT」カテゴリに追加されます。',
+            '左の「LUT」カテゴリで「.cube LUT を読み込む」を選びます。',
             '「LUT」カテゴリからクリックして適用し、適用量スライダーで強さを調整します。',
             '「書き出し」下の「LUT を書き出す」で形式を選びます。',
           ],
@@ -219,7 +219,7 @@ export const guideExport: GuideCategory = {
           steps: {
             import: {
               title: '.cube LUT を読み込む',
-              body: '上部の「プリセットを読み込み」で `.cube` を選ぶと、左パネルの「LUT」カテゴリに保存されます。',
+              body: '強調表示された「.cube LUT を読み込む」でファイルを選ぶと、下の一覧に追加されます。',
             },
             presets: {
               title: 'LUT を適用する',
@@ -235,7 +235,7 @@ export const guideExport: GuideCategory = {
           title: 'Importing & exporting LUTs',
           summary: 'Import .cube LUTs as presets, or export your color grade as a .cube file or Unity LDR lookup PNG.',
           howTo: [
-            'Click "Import Preset" in the top bar to load a `.cube` file into the "LUT" category.',
+            'In the left Presets panel, open the "LUT" category and click "Import .cube LUT".',
             'Select the "LUT" category in Presets to apply it and adjust preset intensity.',
             'Open "Export" and click "Export LUT" at the bottom to save `.cube` or "Unity texture (PNG)".',
           ],
@@ -246,7 +246,7 @@ export const guideExport: GuideCategory = {
           steps: {
             import: {
               title: 'Import .cube LUT',
-              body: 'Click "Import Preset" to add `.cube` files; they appear under the "LUT" category.',
+              body: 'Click the highlighted "Import .cube LUT" button and select your files. The imported LUTs appear in the list below.',
             },
             presets: {
               title: 'Apply from LUT category',

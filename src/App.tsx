@@ -110,6 +110,7 @@ export const App: React.FC = () => {
   const [currentPhotoId, setCurrentPhotoId] = useState<string>('');
   const [moduleMode, setModuleMode] = useState<ModuleMode>('library');
   const [leftSections, setLeftSections] = useState(DEFAULT_LEFT_SECTIONS);
+  const [presetCategory, setPresetCategory] = useState('all');
   const [rightSections, setRightSections] = useState(DEFAULT_RIGHT_SECTIONS);
   const [regularPresets, setPresets] = useState<PresetItem[]>(BUILTIN_PRESETS);
   const [lutPresets, setLutPresets] = useState<PresetItem[]>([]);
@@ -231,6 +232,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (moduleMode === 'develop') return;
+    if (moduleMode === 'more') setPresetCategory('all');
     setBypassPreview(false);
     setAltDown(false);
     setSpaceDown(false);
@@ -595,6 +597,12 @@ export const App: React.FC = () => {
           setSections((sections) => ({ ...sections, [action.key]: true }));
           break;
         }
+        case 'showLutPresets':
+          if (ensureGuideDevelop()) {
+            setLeftSections((sections) => ({ ...sections, presets: true }));
+            setPresetCategory('lut');
+          }
+          break;
         case 'more':
           setModuleMode('more');
           activateMoreFeature(action.feature);
@@ -883,6 +891,8 @@ export const App: React.FC = () => {
         <LeftSidebar
           openSections={leftSections}
           onChangeOpenSections={setLeftSections}
+          activeCategory={presetCategory}
+          setActiveCategory={setPresetCategory}
           presets={presets}
           activePresetId={params.activePresetId}
           presetIntensity={params.presetIntensity}
