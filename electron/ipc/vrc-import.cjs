@@ -52,7 +52,7 @@ function registerVrcImportIpc(ipcMain, ctx) {
   }));
   ipcMain.handle('vrcImport:reveal', vrcRequest(async (_e, root, token) => {
     const source = ctx.getVrcImport().getSource(root, token);
-    if (!source || !ctx.isDir(source) || await shell.openPath(source)) return { error: 'sourceUnavailable' };
+    if (!source || !(await ctx.isDirAsync(source)) || await shell.openPath(source)) return { error: 'sourceUnavailable' };
     return {};
   }));
   ipcMain.handle('vrcImport:configure', vrcRequest(async (_e, root, settings) => ({ state: await ctx.getVrcImport().configure(root, settings) })));

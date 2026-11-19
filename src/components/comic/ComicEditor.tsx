@@ -35,9 +35,15 @@ function selectionExists(project: ComicProject, selection: ComicSelection): bool
 }
 
 /** Assembles the comic feature: templates, canvas, inspector, history and export. */
-export function ComicEditor({ photos, active = true, onEditPhoto }: { photos: PhotoItem[]; active?: boolean; onEditPhoto?: (id: string) => void }) {
+export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
+  photos: PhotoItem[]; active?: boolean; onEditPhoto?: (id: string) => void;
+  /** Latest library snapshot; lets MCP/export read fresh photos while this hidden editor skips re-renders. */
+  getPhotos?: () => PhotoItem[];
+}) {
   const t = useT();
-  const photosRef = useRef(photos); photosRef.current = photos;
+  const renderedPhotos = useRef(photos); renderedPhotos.current = photos;
+  const getPhotosRef = useRef(getPhotos); getPhotosRef.current = getPhotos;
+  const photosRef = useRef({ get current() { return getPhotosRef.current?.() ?? renderedPhotos.current; } }).current;
   const projectRef = useRef<ComicProject | null>(null);
   const imageSizes = useRef<ReadonlyMap<string, PanelImageSize>>(new Map());
   const historyRef = useRef<ComicTimeline | null>(null);

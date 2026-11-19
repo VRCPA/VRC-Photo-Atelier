@@ -158,6 +158,13 @@ const AI_REFINE: Partial<Record<AiMaskKind, { r: number; eps: number }>> = {
 
 const PARAM_TEXELS = 10;
 
+/** Shallow compare of cache keys made of primitives (and immutable references). */
+function sameKey(a: readonly unknown[], b: readonly unknown[]) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
 export class WebGLPhotoEngine {
   private canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext;
@@ -1191,7 +1198,8 @@ export class WebGLPhotoEngine {
         if (c.type === 'linear') gl.uniform4f(p.loc('u_g0'), c.x1, c.y1, c.x2, c.y2);
         else gl.uniform4f(p.loc('u_g0'), c.cx, c.cy, c.rx, c.ry);
         gl.uniform4f(p.loc('u_g1'), ((c.angle ?? 0) * Math.PI) / 180, (c.feather ?? 50) / 100, 0, 0);
-        const samples = new Float32Array(15);
+        const samples = this.ubuf.samples;
+        samples.fill(0);
         (c.samples ?? []).slice(0, 5).forEach((s, i) => {
           samples.set(linearToOklab(srgbToLinear(s.r), srgbToLinear(s.g), srgbToLinear(s.b)), i * 3);
         });
@@ -1286,7 +1294,8 @@ export class WebGLPhotoEngine {
   /** 每个蒙版的独立曲线 LUT 与 HSL/色彩分级参数 */
   private updateMaskExtras(masks: MaskLayer[], k: number) {
     const gl = this.gl;
-    const params = new Float32Array(PARAM_TEXELS * MAX_MASKS * 4);
+    const params = this.ubuf.maskParams;
+    params.fill(0);
     masks.forEach((m, i) => {
       const a = m.adjustments;
       const row = i * PARAM_TEXELS * 4;
@@ -1535,9 +1544,7 @@ export class WebGLPhotoEngine {
       u1('u_lensK', (P.lensDistortion / 100) * 0.3);
       u1('u_lensVig', (P.lensVignette ?? 0) / 100);
       u1('u_ca', ((P.chromaticAberration ?? 0) / 100) * 0.004);
-      const liqArr = new Float32Array(MAX_LIQUIFY * 4);
-      liqArr.set(liq.slice(0, MAX_LIQUIFY * 4));
-      gl.uniform4fv(p.loc('u_liq'), liqArr);
+      gl.uniform4fv(p.loc('u_liq'), this.fillLiquify(liq));
       i1('u_liqCount', Math.min(MAX_LIQUIFY, liq.length / 4));
       u1('u_liqR', liqR);
 
@@ -1556,9 +1563,8 @@ export class WebGLPhotoEngine {
       u1('u_saturation', (P.saturation / 100) * k);
       gl.uniform3f(p.loc('u_airlight'), ...this.airlight);
 
-      const hh = new Float32Array(8);
-      const hs = new Float32Array(8);
-      const hl = new Float32Array(8);
+      const { hh, hs, hl } = this.ubuf;
+      hh.fill(0); hs.fill(0); hl.fill(0);
       HSL_BANDS.forEach((b, i) => {
         const ch = P.hsl[b.key];
         hh[i] = (ch.hue / 100) * k;
@@ -1599,31 +1605,34 @@ export class WebGLPhotoEngine {
       u1('u_vigHi', (P.vignetteHighlights ?? 0) / 100);
       gl.uniform4f(p.loc('u_grain'), (P.grainAmount / 100) * k, P.grainSize / 100, (P.grainRoughness ?? 50) / 100, 17.0);
 
-      const la = new Float32Array(MAX_MASKS * 5 * 4);
+      const la = this.ubuf.la;
+      la.fill(0);
       let overlayIdx = -1;
       enabledMasks.forEach((m, i) => {
         const a = m.adjustments;
         const o = i * 20;
-        la.set([a.exposure, a.contrast / 100, a.highlights / 100, a.shadows / 100], o);
-        la.set([(a.whites ?? 0) / 100, (a.blacks ?? 0) / 100, a.temp / 100, a.tint / 100], o + 4);
-        la.set([(a.hue ?? 0) / 100, a.saturation / 100, (a.texture ?? 0) / 100, a.clarity / 100], o + 8);
-        la.set([(a.dehaze ?? 0) / 100, (a.sharpness ?? 0) / 100, (a.noise ?? 0) / 100, (a.skinSmooth ?? 0) / 100], o + 12);
+        la[o] = a.exposure; la[o + 1] = a.contrast / 100; la[o + 2] = a.highlights / 100; la[o + 3] = a.shadows / 100;
+        la[o + 4] = (a.whites ?? 0) / 100; la[o + 5] = (a.blacks ?? 0) / 100; la[o + 6] = a.temp / 100; la[o + 7] = a.tint / 100;
+        la[o + 8] = (a.hue ?? 0) / 100; la[o + 9] = a.saturation / 100; la[o + 10] = (a.texture ?? 0) / 100; la[o + 11] = a.clarity / 100;
+        la[o + 12] = (a.dehaze ?? 0) / 100; la[o + 13] = (a.sharpness ?? 0) / 100; la[o + 14] = (a.noise ?? 0) / 100; la[o + 15] = (a.skinSmooth ?? 0) / 100;
         const dd = hueToOklabDir(a.colorHue ?? 0);
         const cs = ((a.colorSat ?? 0) / 100) * 0.09;
-        la.set([dd[0] * cs, dd[1] * cs, (m.amount ?? 100) / 100, (a.vibrance ?? 0) / 100], o + 16);
+        la[o + 16] = dd[0] * cs; la[o + 17] = dd[1] * cs; la[o + 18] = (m.amount ?? 100) / 100; la[o + 19] = (a.vibrance ?? 0) / 100;
         if (display && options.showMaskOverlay && m.id === options.activeMaskId) overlayIdx = i;
       });
       gl.uniform4fv(p.loc('u_la'), la);
       i1('u_maskCount', enabledMasks.length);
-      const fx = new Float32Array(MAX_MASKS * 4);
+      const fx = this.ubuf.fx;
+      fx.fill(0);
       let fxN = 0;
       enabledMasks.forEach((m, i) => {
+        const o = fxN * 4;
         if (m.effect === 'holyLight') {
           const opacity = (m.lightOpacity ?? 100) / 100;
           if (opacity <= 0) return;
-          fx.set([i, 1, (m.lightBrightness ?? 100) / 100, opacity], fxN * 4);
+          fx[o] = i; fx[o + 1] = 1; fx[o + 2] = (m.lightBrightness ?? 100) / 100; fx[o + 3] = opacity;
         } else if (m.effect === 'mosaic') {
-          fx.set([i, 2, (m.effectAmount ?? 50) / 100, 0], fxN * 4);
+          fx[o] = i; fx[o + 1] = 2; fx[o + 2] = (m.effectAmount ?? 50) / 100;
         } else return;
         fxN++;
       });
@@ -1703,7 +1712,26 @@ export class WebGLPhotoEngine {
   }
 
   private overlayLiquify = { values: [] as number[], radius: 1 };
-  private overlayTextures = new Map<string, { key: string; tex: Tex }>();
+  /** Per-frame uniform scratch buffers; uniform uploads copy, so reuse is safe. */
+  private readonly ubuf = {
+    liq: new Float32Array(MAX_LIQUIFY * 4),
+    hh: new Float32Array(8),
+    hs: new Float32Array(8),
+    hl: new Float32Array(8),
+    la: new Float32Array(MAX_MASKS * 5 * 4),
+    fx: new Float32Array(MAX_MASKS * 4),
+    samples: new Float32Array(15),
+    maskParams: new Float32Array(PARAM_TEXELS * MAX_MASKS * 4),
+  };
+
+  private fillLiquify(values: ArrayLike<number>): Float32Array {
+    const out = this.ubuf.liq;
+    const n = Math.min(out.length, values.length);
+    for (let i = 0; i < n; i++) out[i] = values[i];
+    out.fill(0, n);
+    return out;
+  }
+  private overlayTextures = new Map<string, { key: unknown[]; tex: Tex }>();
   private overlayLoading = new Set<string>();
   private disposed = false;
 
@@ -1729,9 +1757,9 @@ export class WebGLPhotoEngine {
     for (const l of layers) {
       if (!l.visible || l.opacity <= 0) continue;
       // Placement changes do not rerasterize artwork.
-      const key = JSON.stringify([out, l.kind, l.w, l.h, l.src, l.text, l.fontFamily, l.fontSize, l.bold, l.vertical, l.align, l.color, l.fill, l.stroke, l.strokeWidth, l.frameStyle]);
+      const key: unknown[] = [out.w, out.h, l.kind, l.w, l.h, l.src, l.text, l.fontFamily, l.fontSize, l.bold, l.vertical, l.align, l.color, l.fill, l.stroke, l.strokeWidth, l.frameStyle];
       let entry = this.overlayTextures.get(l.id);
-      if (!entry || entry.key !== key) {
+      if (!entry || !sameKey(entry.key, key)) {
         const canvas = rasterOverlay(l, out.w, out.h, Math.min(this.maxTex, 8192));
         if (!canvas) {
           if (!this.overlayLoading.has(l.id)) {
@@ -1766,9 +1794,7 @@ export class WebGLPhotoEngine {
           gl.uniform1f(p.loc('u_split'), options.splitPos ?? -1);
           gl.uniform2f(p.loc('u_srcSize'), this.imageWidth, this.imageHeight);
           gl.uniform1f(p.loc('u_lensK'), params.lensDistortion / 100 * .3);
-          const liq = new Float32Array(MAX_LIQUIFY * 4);
-          liq.set(this.overlayLiquify.values.slice(0, MAX_LIQUIFY * 4));
-          gl.uniform4fv(p.loc('u_liq'), liq);
+          gl.uniform4fv(p.loc('u_liq'), this.fillLiquify(this.overlayLiquify.values));
           gl.uniform1i(p.loc('u_liqCount'), Math.min(MAX_LIQUIFY, this.overlayLiquify.values.length / 4));
           gl.uniform1f(p.loc('u_liqR'), this.overlayLiquify.radius);
           gl.uniform1i(p.loc('u_mask'), masks.findIndex(m => m.id === l.behindMaskId));
@@ -1786,6 +1812,7 @@ export class WebGLPhotoEngine {
     const H = out.h;
     const data = new Uint8ClampedArray(W * H * 4);
     const T = 2048;
+    const tileBuf = new Uint8Array(Math.min(T, W) * Math.min(T, H) * 4);
     let tile: Tex | null = null;
     for (let ty = 0; ty < H; ty += T) {
       for (let tx = 0; tx < W; tx += T) {
@@ -1797,7 +1824,7 @@ export class WebGLPhotoEngine {
         }
         this.pass(this.progs.develop, [tile], tw, th, () => setup({ x: tx / W, y: ty / H, w: tw / W, h: th / H }, 0, false));
         this.drawOverlays(params, tile, { x: tx / W, y: ty / H, w: tw / W, h: th / H });
-        const buf = new Uint8Array(tw * th * 4);
+        const buf = tileBuf.subarray(0, tw * th * 4);
         gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (let r = 0; r < th; r++) {
           data.set(buf.subarray(r * tw * 4, (r + 1) * tw * 4), ((ty + r) * W + tx) * 4);
@@ -1915,7 +1942,45 @@ export class WebGLPhotoEngine {
   }
 
   public dispose() {
+    if (this.disposed) return;
     this.disposed = true;
-    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    const gl = this.gl;
+    // Free GPU objects explicitly: WEBGL_lose_context is optional, and even when present
+    // the JS-side caches below would keep large textures/canvases reachable.
+    if (!gl.isContextLost()) {
+      const texs: (Tex | null | undefined)[] = [
+        this.srcTex, this.dummy2D, this.maskParamTex, this.packA, this.packB,
+        this.skin?.A, this.skin?.B, this.nr?.A, this.nr?.B, this.chromaAB, this.sharpTex, this.sharpTmp,
+        ...(this.maskHaloScratch ?? []), this.ping, this.pong, this.portraitTex,
+        this.bokehTex, this.localBokehTex, this.glowTex, this.viewTex, this.halfTex, this.histTex,
+        ...[...this.gfScratch.values()].flat(), ...[...this.compTex.values()].map(e => e.tex),
+        ...this.aiRefined.values(), ...[...this.overlayTextures.values()].map(e => e.tex),
+      ];
+      const seen = new Set<WebGLTexture>();
+      const del = (t: WebGLTexture | null | undefined) => {
+        if (!t || seen.has(t)) return;
+        seen.add(t);
+        gl.deleteTexture(t);
+      };
+      for (const t of texs) del(t?.tex);
+      del(this.dummyArr); del(this.identityLutTex); del(this.maskLutTex); del(this.maskArr);
+      for (const e of this.lutTextures.values()) del(e.tex);
+      for (const fb of this.fboCache.values()) gl.deleteFramebuffer(fb);
+      for (const p of Object.values(this.progs)) gl.deleteProgram(p.program);
+      gl.deleteShader(this.vs);
+      gl.deleteVertexArray(this.vao);
+    }
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.fboCache.clear(); this.gfScratch.clear(); this.compTex.clear(); this.brushCache.clear();
+    this.aiRefined.clear(); this.aiVersion.clear(); this.overlayTextures.clear(); this.overlayLoading.clear();
+    this.lutTextures.clear();
+    this.srcTex = this.packA = this.packB = this.chromaAB = this.sharpTex = this.sharpTmp = null;
+    this.ping = this.pong = this.portraitTex = this.bokehTex = this.localBokehTex = this.glowTex = null;
+    this.viewTex = this.halfTex = this.histTex = null;
+    this.skin = this.nr = null; this.maskHaloScratch = null; this.maskArr = null;
+    this.darkRaw = null; this.faces = []; this.lastParams = null; this.lastView = null; this.hasImage = false;
+    this.overlayLiquify = { values: [], radius: 1 };
+    // Release the CPU-side copy of the source image.
+    this.sourceCanvas.width = this.sourceCanvas.height = 0;
   }
 }

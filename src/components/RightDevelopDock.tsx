@@ -31,6 +31,7 @@ import type { AiStatus } from './MaskingPanel';
 import { DictKey, useT } from '../i18n';
 import { useSettings } from '../settings/settings';
 import { guideAnchor } from '../guide/anchors';
+import { useFieldSetters, useStableCallback } from '../app/hooks/useStableCallback';
 
 type Tool = 'develop' | 'crop' | 'mask' | 'layers';
 
@@ -111,6 +112,9 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
 }) => {
   const t = useT();
   useModels();
+  // Stable handlers so memoized sliders/panels skip renders when their own value is unchanged.
+  const commit = useStableCallback(onCommit);
+  const field = useFieldSetters<DevelopParams>(onUpdateParams);
   const autoStyle = useSettings().autoStyle;
   const [localOpen, setLocalOpen] = useState(DEFAULT_RIGHT_SECTIONS);
   const open = openSections ?? localOpen;
@@ -137,8 +141,8 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
       value={(params[key] as number | undefined) ?? (extra.defaultValue ?? 0)}
       min={min}
       max={max}
-      onChange={(v) => onUpdateParams({ [key]: v } as Partial<DevelopParams>)}
-      onCommit={onCommit}
+      onChange={field(key) as (v: number) => void}
+      onCommit={commit}
       {...extra}
     />
   );
@@ -457,7 +461,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 })
               }
             >
-              <ToneCurveEditor curve={params.toneCurve} onChange={(toneCurve) => onUpdateParams({ toneCurve })} onCommit={onCommit} />
+              <ToneCurveEditor curve={params.toneCurve} onChange={field('toneCurve')} onCommit={commit} />
             </PanelSection>
 
             <PanelSection
@@ -468,7 +472,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               resetLabel={t('common.resetPanel', { panel: t('panel.hsl') })}
               onReset={() => resetPanel('panel.hsl', { hsl: createDefaultHSL() })}
             >
-              <HslMixer hsl={params.hsl} onChange={(hsl) => onUpdateParams({ hsl })} onCommit={onCommit} />
+              <HslMixer hsl={params.hsl} onChange={field('hsl')} onCommit={commit} />
             </PanelSection>
 
             <PanelSection
@@ -490,7 +494,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 })
               }
             >
-              <ColorWheels grading={params.colorGrading} onChange={(colorGrading) => onUpdateParams({ colorGrading })} onCommit={onCommit} />
+              <ColorWheels grading={params.colorGrading} onChange={field('colorGrading')} onCommit={commit} />
             </PanelSection>
 
             <PanelSection

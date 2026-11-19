@@ -16,7 +16,7 @@ interface ProSliderProps {
   onCommit?: (label: string) => void;
 }
 
-export const ProSlider: React.FC<ProSliderProps> = ({
+const ProSliderImpl: React.FC<ProSliderProps> = ({
   label,
   value,
   min,
@@ -115,3 +115,6 @@ export const ProSlider: React.FC<ProSliderProps> = ({
     </div>
   );
 };
+
+/** Memoized: unchanged sliders skip re-rendering while another one is dragged (pass stable callbacks). */
+export const ProSlider = React.memo(ProSliderImpl);

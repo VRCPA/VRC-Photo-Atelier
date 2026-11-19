@@ -7,6 +7,9 @@ const { app, BrowserWindow, clipboard, dialog, nativeImage, shell } = require('e
  * @param {import('../main.cjs').IpcContext} ctx
  */
 function registerAppIpc(ipcMain, ctx) {
+  /** fs.existsSync 的异步版：任何 stat 失败都视为不存在 */
+  const pathExists = (p) => fs.promises.stat(p).then(() => true, () => false);
+
   // Enumerate installed font family names only; no caller-provided shell commands or paths.
   let fontListPromise;
   ipcMain.handle('fonts:list', () => {
@@ -42,7 +45,7 @@ function registerAppIpc(ipcMain, ctx) {
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showOpenDialog(win, {
       title: ctx.tr('chooseDir'),
-      defaultPath: typeof defaultPath === 'string' && ctx.isDir(defaultPath) ? defaultPath : ctx.getWorkspace() || app.getPath('pictures'),
+      defaultPath: typeof defaultPath === 'string' && (await ctx.isDirAsync(defaultPath)) ? defaultPath : ctx.getWorkspace() || app.getPath('pictures'),
       properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
     });
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
@@ -71,7 +74,7 @@ function registerAppIpc(ipcMain, ctx) {
 
     if (req.location === 'ask') {
       let base = ctx.getWorkspace() ? path.join(ctx.getWorkspace(), ctx.exportSubfolder()) : app.getPath('pictures');
-      if (!ctx.isDir(base)) base = ctx.getWorkspace() || app.getPath('pictures');
+      if (!(await ctx.isDirAsync(base))) base = ctx.getWorkspace() || app.getPath('pictures');
       const r = await dialog.showSaveDialog(win, {
         title: ctx.tr('exportTitle'),
         defaultPath: path.join(base, name),
@@ -95,7 +98,7 @@ function registerAppIpc(ipcMain, ctx) {
     await fs.promises.mkdir(dir, { recursive: true });
 
     let dest = path.join(dir, name);
-    if (fs.existsSync(dest)) {
+    if (await pathExists(dest)) {
       let policy = req.conflict;
       if (policy === 'ask') {
         const r = await dialog.showMessageBox(win, {
@@ -112,7 +115,7 @@ function registerAppIpc(ipcMain, ctx) {
       if (policy === 'skip') return { status: 'skipped', name };
       if (policy !== 'overwrite') {
         const base = path.basename(name, ext);
-        for (let i = 1; fs.existsSync(dest); i++) dest = path.join(dir, `${base}-${i}${ext}`);
+        for (let i = 1; await pathExists(dest); i++) dest = path.join(dir, `${base}-${i}${ext}`);
       }
     }
     return finish(dest);

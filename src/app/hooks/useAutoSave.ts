@@ -3,7 +3,7 @@ import type { toast } from '@heroui/react';
 import { t, timeString } from '../../i18n';
 import { getSettings, type AppSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
-import type { PhotoItem } from '../../types/editor';
+import type { PhotoItem, SnapshotItem } from '../../types/editor';
 import { currentHistoryId, isPhotoDirty, rps, savePhotoSidecar, SIDECAR_EXT } from '../../workspace/workspace';
 
 interface AutoSaveOptions {
@@ -46,6 +46,27 @@ export function useAutoSave({ photoStore, currentPhotoId, workspace, settings, s
   return { lastAutoSave };
 }
 
+/** 标签是字符串数组：先比引用，再逐项比较（等价于原来的 JSON.stringify 比较，但不分配字符串） */
+function sameTags(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * 快照只会整体替换（新建 / 删除都生成新数组，单个快照创建后不会原地修改），
+ * 所以逐项比引用即可；引用不同时才退回到对该项做 JSON 比较，结果与整体 JSON 比较一致。
+ */
+function sameSnapshots(a: readonly SnapshotItem[], b: readonly SnapshotItem[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i] && JSON.stringify(a[i]) !== JSON.stringify(b[i])) return false;
+  }
+  return true;
+}
+
 interface SavePhotoEditsOptions {
   ids: string[];
   quiet: boolean;
@@ -73,7 +94,7 @@ export async function savePhotoEdits({
       saved[p.id] = { historyId: currentHistoryId(hydrated), photo: hydrated };
       const latest = photoStore.find(p.id);
       if (latest && latest.rating === hydrated.rating && latest.flag === hydrated.flag && latest.colorLabel === hydrated.colorLabel &&
-          JSON.stringify(latest.tags) === JSON.stringify(hydrated.tags)) metadataEdits.current.delete(p.id);
+          sameTags(latest.tags, hydrated.tags)) metadataEdits.current.delete(p.id);
       ok++;
     } catch (err) {
       if (p.sidecarState === 'summary') continue; // Hydration already reports this failure once.
@@ -90,8 +111,8 @@ export async function savePhotoEdits({
               sidecarState: 'full',
               savedHistoryId: saved[p.id].historyId,
               metaDirty: p.rating !== saved[p.id].photo.rating || p.flag !== saved[p.id].photo.flag || p.colorLabel !== saved[p.id].photo.colorLabel ||
-                JSON.stringify(p.tags) !== JSON.stringify(saved[p.id].photo.tags) ||
-                (p.snapshots !== saved[p.id].photo.snapshots && JSON.stringify(p.snapshots) !== JSON.stringify(saved[p.id].photo.snapshots)),
+                !sameTags(p.tags, saved[p.id].photo.tags) ||
+                !sameSnapshots(p.snapshots, saved[p.id].photo.snapshots),
               // 保存时已经写入了未提交的参数；若期间又有新的修改则保持未保存状态
               pendingEdit: currentHistoryId(p) === saved[p.id].historyId && p.params === saved[p.id].photo.params ? false : p.pendingEdit,
             }

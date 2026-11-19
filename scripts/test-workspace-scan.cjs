@@ -91,7 +91,7 @@ async function run() {
     registerLutIpc: require('../electron/luts.cjs').registerLutIpc,
     ...loadIpc('storage'), ...loadIpc('workspace'), ...loadIpc('vrc-import'), ...loadIpc('app'), ...loadIpc('settings'),
     ipcMain: { handle: (name, callback) => handlers.set(name, callback), on: () => {} },
-    config: {}, saveConfig() {}, tr: key => key, safeName: name => name, isDir: () => true,
+    config: {}, saveConfig() {}, tr: key => key, safeName: name => name, isDir: () => true, isDirAsync: async () => true,
     isPhoto: options.isPhoto, IMAGE_EXTS: new Set(['.png']), RAW_EXTS: new Set(), SIDECAR_EXT: '.rps',
     exportSubfolder: discoveryContext.exportSubfolder, resolveInWorkspace: discoveryContext.resolveInWorkspace,
     indexImported: discoveryContext.indexImported, discoverEntry: (...args) => readEntry(...args),

@@ -56,6 +56,7 @@ import { ManualDialog } from './components/guide/ManualDialog';
 import { TopBar } from './app/TopBar';
 import { savePhotoEdits, useAutoSave } from './app/hooks/useAutoSave';
 import { useCanvasInteraction } from './app/hooks/useCanvasInteraction';
+import { useStableCallback } from './app/hooks/useStableCallback';
 import { publishStudioDiagnostics, useDevelopEngine } from './app/hooks/useDevelopEngine';
 import { useExportActions } from './app/hooks/useExportActions';
 import { useKeyboardShortcuts } from './app/hooks/useKeyboardShortcuts';
@@ -544,12 +545,45 @@ export const App: React.FC = () => {
     });
   });
 
+  // Stable handlers for memoized panels: a slider tick re-renders App but must not re-render these.
+  const left = {
+    applyPreset: useStableCallback(handleApplyPreset),
+    changePresetIntensity: useStableCallback((presetIntensity: number) => handleUpdateParams({ presetIntensity })),
+    saveCustomPreset: useStableCallback(handleSaveCustomPreset),
+    createSnapshot: useStableCallback(() => {
+      if (currentPhoto.sidecarState === 'summary') return;
+      const now = timeString();
+      const name = t('left.snapshotName', { n: currentPhoto.snapshots.length + 1, time: now });
+      const snap: SnapshotItem = {
+        id: `snap-${Date.now()}`,
+        name,
+        timestamp: now,
+        params: cloneParams(params),
+      };
+      photoStore.update(currentPhoto.id, (p) => ({ ...p, snapshots: [snap, ...p.snapshots], metaDirty: true }));
+      showToast(t('toast.snapshot', { name }));
+    }),
+    applySnapshot: useStableCallback((snap: SnapshotItem) => {
+      const cloned = cloneParams(snap.params);
+      handleUpdateParams(cloned);
+      handleCommitHistory(t('hist.snapshot', { name: snap.name }), cloned);
+    }),
+    deleteSnapshot: useStableCallback((id: string) => {
+      if (currentPhoto.sidecarState !== 'summary') photoStore.update(currentPhoto.id, (p) => ({ ...p, snapshots: p.snapshots.filter((s) => s.id !== id), metaDirty: true }));
+    }),
+    jumpHistory: useStableCallback(handleJumpHistory),
+    resetAll: useStableCallback(handleResetAll),
+    importLutFiles: useStableCallback(onImportLutFiles),
+    deleteLutPreset: useStableCallback(onDeleteLutPreset),
+  };
+
   const openPhotoInDevelop = (id: string) => {
     if (!photoStore.find(id)) return;
     resetSelection();
     setCurrentPhotoId(id);
     setModuleMode('develop');
   };
+  const stableOpenPhotoInDevelop = useStableCallback(openPhotoInDevelop);
 
   const openManual = (topicId?: string) => {
     if (!studioVisible) return;
@@ -884,7 +918,7 @@ export const App: React.FC = () => {
         setSettingsOpen={setSettingsOpen}
       />
 
-      <MoreFeaturesView photos={photos} active={moduleMode === 'more'} onEditPhoto={openPhotoInDevelop} />
+      <MoreFeaturesView photos={photos} active={moduleMode === 'more'} onEditPhoto={stableOpenPhotoInDevelop} getPhotos={photoStore.get} />
 
       {moduleMode !== 'more' && <>
       <div className="studio-main-workspace">
@@ -896,37 +930,19 @@ export const App: React.FC = () => {
           presets={presets}
           activePresetId={params.activePresetId}
           presetIntensity={params.presetIntensity}
-          onApplyPreset={handleApplyPreset}
-          onChangePresetIntensity={(presetIntensity) => handleUpdateParams({ presetIntensity })}
-          onSaveCustomPreset={handleSaveCustomPreset}
+          onApplyPreset={left.applyPreset}
+          onChangePresetIntensity={left.changePresetIntensity}
+          onSaveCustomPreset={left.saveCustomPreset}
           snapshots={currentPhoto.snapshots}
-          onCreateSnapshot={() => {
-            if (currentPhoto.sidecarState === 'summary') return;
-            const now = timeString();
-            const name = t('left.snapshotName', { n: currentPhoto.snapshots.length + 1, time: now });
-            const snap: SnapshotItem = {
-              id: `snap-${Date.now()}`,
-              name,
-              timestamp: now,
-              params: cloneParams(params),
-            };
-            photoStore.update(currentPhoto.id, (p) => ({ ...p, snapshots: [snap, ...p.snapshots], metaDirty: true }));
-            showToast(t('toast.snapshot', { name }));
-          }}
-          onApplySnapshot={(snap) => {
-            const cloned = cloneParams(snap.params);
-            handleUpdateParams(cloned);
-            handleCommitHistory(t('hist.snapshot', { name: snap.name }), cloned);
-          }}
-          onDeleteSnapshot={(id) => {
-            if (currentPhoto.sidecarState !== 'summary') photoStore.update(currentPhoto.id, (p) => ({ ...p, snapshots: p.snapshots.filter((s) => s.id !== id), metaDirty: true }));
-          }}
+          onCreateSnapshot={left.createSnapshot}
+          onApplySnapshot={left.applySnapshot}
+          onDeleteSnapshot={left.deleteSnapshot}
           history={currentPhoto.history}
           historyIndex={currentPhoto.historyIndex}
-          onJumpHistory={handleJumpHistory}
-          onResetAll={handleResetAll}
-          onImportLutFiles={onImportLutFiles}
-          onDeleteLutPreset={onDeleteLutPreset}
+          onJumpHistory={left.jumpHistory}
+          onResetAll={left.resetAll}
+          onImportLutFiles={left.importLutFiles}
+          onDeleteLutPreset={left.deleteLutPreset}
           missingLut={missingLut}
         />
 

@@ -158,7 +158,7 @@ interface ColorWheelsProps {
   onCommit: (label: string) => void;
 }
 
-export const ColorWheels: React.FC<ColorWheelsProps> = ({
+const ColorWheelsImpl: React.FC<ColorWheelsProps> = ({
   grading,
   onChange,
   onCommit,
@@ -215,3 +215,5 @@ export const ColorWheels: React.FC<ColorWheelsProps> = ({
     </div>
   );
 };
+
+export const ColorWheels = React.memo(ColorWheelsImpl);

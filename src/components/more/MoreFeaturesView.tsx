@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Tabs } from '@heroui/react';
 import { Columns3, IdCard } from 'lucide-react';
 import { useT } from '../../i18n';
@@ -9,7 +9,13 @@ import { registerComicActivator } from '../../mcp/comicBridge';
 import { guideAnchor } from '../../guide/anchors';
 import { registerMoreFeatureActivator } from '../../guide/bridge';
 
-export interface MoreFeaturesViewProps { photos: PhotoItem[]; active: boolean; onEditPhoto?: (id: string) => void }
+export interface MoreFeaturesViewProps {
+  photos: PhotoItem[];
+  active: boolean;
+  onEditPhoto?: (id: string) => void;
+  /** Latest photos for background (MCP) reads while the hidden view skips re-renders. */
+  getPhotos?: () => PhotoItem[];
+}
 
 type Feature = 'comic' | 'card';
 function initialFeature(): Feature {
@@ -17,7 +23,7 @@ function initialFeature(): Feature {
 }
 
 /** Persistent feature shell; individual editors keep their own state when inactive. */
-export function MoreFeaturesView({ photos, active, onEditPhoto }: MoreFeaturesViewProps) {
+function MoreFeaturesViewImpl({ photos, active, onEditPhoto, getPhotos }: MoreFeaturesViewProps) {
   const t = useT();
   const [feature, setFeature] = useState<Feature>(initialFeature);
   useEffect(() => registerComicActivator(() => {
@@ -42,7 +48,7 @@ export function MoreFeaturesView({ photos, active, onEditPhoto }: MoreFeaturesVi
       </nav>
       <div className="more-content">
         <Tabs.Panel id="comic" shouldForceMount className="more-feature-panel">
-          <ComicEditor photos={photos} active={active && feature === 'comic'} onEditPhoto={onEditPhoto} />
+          <ComicEditor photos={photos} active={active && feature === 'comic'} onEditPhoto={onEditPhoto} getPhotos={getPhotos} />
         </Tabs.Panel>
         <Tabs.Panel id="card" shouldForceMount className="more-feature-panel">
           <PersonalCardPanel photos={photos} active={active && feature === 'card'} />
@@ -51,3 +57,12 @@ export function MoreFeaturesView({ photos, active, onEditPhoto }: MoreFeaturesVi
     </Tabs>
   </section>;
 }
+
+/**
+ * The view stays mounted (hidden) in every module. While hidden, ignore photo-list churn
+ * (e.g. every develop slider tick) so the force-mounted comic/card editors do not re-render;
+ * it catches up with the latest photos as soon as it becomes active.
+ */
+export const MoreFeaturesView = memo(MoreFeaturesViewImpl, (prev, next) =>
+  prev.active === next.active && prev.onEditPhoto === next.onEditPhoto && prev.getPhotos === next.getPhotos
+  && (!next.active || prev.photos === next.photos));

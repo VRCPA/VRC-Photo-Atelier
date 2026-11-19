@@ -21,7 +21,7 @@ const CHANNEL_META: Array<{ key: ChannelKey; label: DictKey | null; color: strin
   { key: 'b', label: 'curve.blue', color: '#4f9cff' },
 ];
 
-export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
+const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
   curve,
   onChange,
   onCommit,
@@ -300,3 +300,5 @@ export const ToneCurveEditor: React.FC<ToneCurveEditorProps> = ({
     </div>
   );
 };
+
+export const ToneCurveEditor = React.memo(ToneCurveEditorImpl);

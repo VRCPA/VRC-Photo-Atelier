@@ -17,7 +17,7 @@ type Mode = 'hue' | 'sat' | 'lum' | 'all';
 const FIELD_KEY: Record<'hue' | 'sat' | 'lum', DictKey> = { hue: 'hsl.hue', sat: 'hsl.sat', lum: 'hsl.lum' };
 
 /** HSL / 八色混色器（全局与蒙版共用） */
-export const HslMixer: React.FC<HslMixerProps> = ({ hsl, onChange, onCommit, labelPrefix }) => {
+const HslMixerImpl: React.FC<HslMixerProps> = ({ hsl, onChange, onCommit, labelPrefix }) => {
   const t = useT();
   const [mode, setMode] = useState<Mode>('sat');
   const [band, setBand] = useState<HSLColorBand>('orange');
@@ -99,3 +99,5 @@ export const HslMixer: React.FC<HslMixerProps> = ({ hsl, onChange, onCommit, lab
     </div>
   );
 };
+
+export const HslMixer = React.memo(HslMixerImpl);

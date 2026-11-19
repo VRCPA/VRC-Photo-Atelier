@@ -47,7 +47,7 @@ const CATEGORIES: Array<{ key: string; label: DictKey }> = [
 
 export const DEFAULT_LEFT_SECTIONS: Record<string, boolean> = { presets: true, snapshots: true, history: true };
 
-export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
   openSections,
   onChangeOpenSections,
   activeCategory,
@@ -323,3 +323,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     </aside>
   );
 };
+
+/** Memoized: App passes stable handlers, so develop slider ticks do not re-render the preset list. */
+export const LeftSidebar = React.memo(LeftSidebarImpl);

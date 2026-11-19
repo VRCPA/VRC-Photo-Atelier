@@ -28,20 +28,20 @@ function registerWorkspaceIpc(ipcMain, ctx) {
    *  - 目录自身名为 VRChat，或位于名为 VRChat 的文件夹内（如 Pictures/VRChat/2024-01）
    *  - 目录下直接含有名为 VRChat 的文件夹（把 Pictures 这类上级目录当成工作目录时）
    */
-  function vrcPhotoDir(dir) {
+  async function vrcPhotoDir(dir) {
     if (typeof dir !== 'string' || !dir) return null;
     const abs = path.resolve(dir);
-    if (!ctx.isDir(abs)) return null; // 不存在的目录交给 setWorkspace 报错
+    if (!(await ctx.isDirAsync(abs))) return null; // 不存在的目录交给 setWorkspace 报错
     for (let cur = abs; ; cur = path.dirname(cur)) {
       if (VRC_DIR_RE.test(path.basename(cur))) return cur;
       const parent = path.dirname(cur);
       if (parent === cur) break;
     }
     try {
-      for (const name of fs.readdirSync(abs)) {
+      for (const name of await fs.promises.readdir(abs)) {
         if (!VRC_DIR_RE.test(name)) continue;
         const child = path.join(abs, name);
-        if (ctx.isDir(child)) return child;
+        if (await ctx.isDirAsync(child)) return child;
       }
     } catch {
       /* 读不到目录内容时不提醒 */
@@ -53,14 +53,17 @@ function registerWorkspaceIpc(ipcMain, ctx) {
    * 工作目录探测：vrcDir 是命中的 VRChat 照片目录，acknowledged 表示之前确认过。
    * forceWarn：主动选择目录时每次都提醒；打开最近目录时不重复提醒已确认的目录。
    */
-  function workspacePick(dir, forceWarn) {
+  async function workspacePick(dir, forceWarn) {
     if (typeof dir !== 'string' || !dir) return null;
     const abs = path.resolve(dir);
-    const vrcDir = vrcPhotoDir(abs);
+    const vrcDir = await vrcPhotoDir(abs);
     const config = ctx.getConfig();
     const acked = Array.isArray(config.vrcWarned) ? config.vrcWarned : [];
     return { dir: abs, vrcDir, acknowledged: !!vrcDir && !forceWarn && acked.includes(pathKey(abs)) };
   }
+
+  /** fs.existsSync 的异步版：任何 stat 失败都视为不存在 */
+  const pathExists = (p) => fs.promises.stat(p).then(() => true, () => false);
 
   const toRel = (abs) => path.relative(ctx.getWorkspace(), abs).split(path.sep).join('/');
 
@@ -108,12 +111,12 @@ function registerWorkspaceIpc(ipcMain, ctx) {
       const ext = path.extname(abs);
       const base = path.basename(abs, ext);
       let dest = path.join(ctx.getWorkspace(), base + ext);
-      for (let i = 1; fs.existsSync(dest); i++) {
-        const ds = fs.statSync(dest);
+      for (let i = 1; await pathExists(dest); i++) {
+        const ds = await fs.promises.stat(dest);
         if (ds.size === st.size) break; // 同名同大小视为已导入
         dest = path.join(ctx.getWorkspace(), `${base} (${i})${ext}`);
       }
-      if (!fs.existsSync(dest)) await fs.promises.copyFile(abs, dest, fs.constants.COPYFILE_EXCL);
+      if (!(await pathExists(dest))) await fs.promises.copyFile(abs, dest, fs.constants.COPYFILE_EXCL);
       directoryNames.get(path.dirname(dest))?.add(path.basename(dest));
       results.push(await discoverImported(dest));
     }
@@ -206,12 +209,18 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     if (metadataOwner?.sender === event.sender && metadataOwner.scanId === requestId) ctx.cancelMetadata();
   });
 
-  ipcMain.handle('ws:getState', () => {
+  ipcMain.handle('ws:getState', async () => {
     const config = ctx.getConfig();
+    const workspace = ctx.getWorkspace();
+    const recent = config.recent;
+    const [lastOk, recentOk] = await Promise.all([
+      config.lastWorkspace ? ctx.isDirAsync(config.lastWorkspace) : false,
+      Promise.all(recent.map((p) => ctx.isDirAsync(p))),
+    ]);
     return {
-      workspace: ctx.getWorkspace(),
-      lastWorkspace: config.lastWorkspace && ctx.isDir(config.lastWorkspace) ? config.lastWorkspace : null,
-      recent: config.recent.filter(ctx.isDir),
+      workspace,
+      lastWorkspace: config.lastWorkspace && lastOk ? config.lastWorkspace : null,
+      recent: recent.filter((_p, i) => recentOk[i]),
     };
   });
 
@@ -223,7 +232,7 @@ function registerWorkspaceIpc(ipcMain, ctx) {
       properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
     });
     if (r.canceled || !r.filePaths[0]) return null;
-    fs.mkdirSync(r.filePaths[0], { recursive: true });
+    await fs.promises.mkdir(r.filePaths[0], { recursive: true });
     // 只返回探测结果：页面用 HeroUI 对话框提醒，确认后再调用 ws:commit 打开目录
     return workspacePick(r.filePaths[0], true);
   });
@@ -234,7 +243,7 @@ function registerWorkspaceIpc(ipcMain, ctx) {
   ipcMain.handle('ws:commit', async (_e, dir, confirmed) => {
     const cacheCleanup = ctx.getCacheCleanup();
     if (cacheCleanup) await cacheCleanup;
-    const pick = workspacePick(dir, false);
+    const pick = await workspacePick(dir, false);
     if (!pick) return ctx.setWorkspace(dir);
     if (pick.vrcDir) {
       const key = pathKey(pick.dir);
@@ -247,7 +256,7 @@ function registerWorkspaceIpc(ipcMain, ctx) {
       }
     }
     const previous = ctx.getWorkspace();
-    const opened = ctx.setWorkspace(pick.dir);
+    const opened = await ctx.setWorkspace(pick.dir);
     if (previous !== opened) ctx.getVrcImport().detach();
     ctx.cancelMetadata();
     ctx.getThumbnails().resetVisible();
@@ -319,7 +328,7 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     if (!abs || !ctx.isPhoto(abs)) return { ok: false, error: 'badPath' };
     try {
       const side = abs + ctx.getSidecarExt();
-      if (fs.existsSync(side)) await shell.trashItem(side);
+      if (await pathExists(side)) await shell.trashItem(side);
       await shell.trashItem(abs);
       await ctx.getIndexer().remove?.(root, rel);
       return { ok: true };

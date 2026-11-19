@@ -197,9 +197,18 @@ function isDir(p) {
   }
 }
 
-function setWorkspace(dir) {
+/** 异步版 isDir：IPC 处理里用它，避免网络盘 / 离线目录的 stat 卡住主进程 */
+async function isDirAsync(p) {
+  try {
+    return (await fs.promises.stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+async function setWorkspace(dir) {
   const abs = path.resolve(dir);
-  if (!isDir(abs)) throw new Error(tr('wsMissing', { p: abs }));
+  if (!(await isDirAsync(abs))) throw new Error(tr('wsMissing', { p: abs }));
   workspace = abs;
   config.lastWorkspace = abs;
   config.recent = [abs, ...config.recent.filter((p) => path.resolve(p) !== abs)].slice(0, 8);
@@ -374,6 +383,7 @@ function sendVrcImport(root, channel, value) {
  * @property {typeof saveConfig} saveConfig
  * @property {typeof tr} tr
  * @property {typeof isDir} isDir
+ * @property {typeof isDirAsync} isDirAsync
  * @property {typeof isPhoto} isPhoto
  * @property {() => string[]} getPhotoExtensions
  * @property {() => string} getSidecarExt
@@ -418,6 +428,7 @@ function registerIpc() {
     saveConfig,
     tr,
     isDir,
+    isDirAsync,
     isPhoto,
     getPhotoExtensions: () => [...IMAGE_EXTS, ...RAW_EXTS],
     getSidecarExt: () => SIDECAR_EXT,
