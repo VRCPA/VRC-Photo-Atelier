@@ -4,6 +4,7 @@ const path = require('node:path');
 const { scanPhotos } = require('../electron/workspace-scan.cjs');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
+const { createRequire } = require('node:module');
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function run() {
@@ -61,52 +62,65 @@ async function run() {
   const queued = [];
   const discoveryContext = { fs: require('node:fs'), path, scanPhotos, workspace: root, app: { getPath: () => root },
     require: () => ({ createIndexer: () => ({ start() {}, enqueue() {}, cancel() {} }) }),
-    SIDECAR_EXT: '.rps', isPhoto: options.isPhoto, LEGACY_EXPORT_DIR: 'Export', VRC_IMPORT_DIR: 'VRC_Photos', exportSubfolder: () => 'Export',
-    toRel: abs => path.relative(root, abs).split(path.sep).join('/'),
+    SIDECAR_EXT: '.rps', isPhoto: options.isPhoto, exportSubfolder: () => 'Export',
     resolveInWorkspace: rel => path.resolve(root, rel), queued,
   };
   vm.createContext(discoveryContext);
   vm.runInContext(main.slice(main.indexOf('async function discoverEntry('), main.indexOf('/* ------------------------------ 缩略图')), discoveryContext);
   vm.runInContext('indexer.enqueue = (rels, priority) => queued.push({ rels, priority })', discoveryContext);
   vm.runInContext("metadataOwner = { scanId: 'import', root: workspace }", discoveryContext);
+  const handlers = new Map();
+  const saveDialogs = [];
+  const app = { getPath: () => root };
+  const electron = {
+    app,
+    BrowserWindow: { fromWebContents: () => null },
+    dialog: { showSaveDialog: async (_window, options) => { saveDialogs.push(options); return { canceled: true }; } },
+  };
+  function loadIpc(file) {
+    const filename = path.resolve('electron/ipc', file + '.cjs');
+    const localRequire = createRequire(filename);
+    const module = { exports: {} };
+    const load = vm.compileFunction(require('node:fs').readFileSync(filename, 'utf8'), ['require', 'module'], { filename });
+    load(name => name === 'electron' ? electron : localRequire(name), module);
+    return module.exports;
+  }
+  let readEntry = discoveryContext.discoverEntry;
+  const context = {
+    app, workspace: root, ArrayBuffer, Buffer,
+    registerLutIpc: require('../electron/luts.cjs').registerLutIpc,
+    ...loadIpc('storage'), ...loadIpc('workspace'), ...loadIpc('vrc-import'), ...loadIpc('app'), ...loadIpc('settings'),
+    ipcMain: { handle: (name, callback) => handlers.set(name, callback), on: () => {} },
+    config: {}, saveConfig() {}, tr: key => key, safeName: name => name, isDir: () => true,
+    isPhoto: options.isPhoto, IMAGE_EXTS: new Set(['.png']), RAW_EXTS: new Set(), SIDECAR_EXT: '.rps',
+    exportSubfolder: discoveryContext.exportSubfolder, resolveInWorkspace: discoveryContext.resolveInWorkspace,
+    indexImported: discoveryContext.indexImported, discoverEntry: (...args) => readEntry(...args),
+    thumbnails: { resetVisible() {} }, titleBarOverlay() {}, mcpSettings() {}, mcpPort() {},
+    mcpAllowed() {}, mcpToken() {}, mcpBridgePath() {}, syncMcp() {},
+    vrcImport: { detach() {} }, vrcImportOwner: null, metadataOwner: null,
+    indexer: { start() {}, cancel() {} }, cancelMetadata: () => { context.metadataOwner = null; },
+    setWorkspace: dir => { context.workspace = dir; return dir; },
+  };
+  vm.createContext(context);
+  vm.runInContext(main.slice(main.indexOf('function registerIpc()'), main.indexOf('/* ------------------------------ 窗口')), context);
+  context.registerIpc();
+
   const oldOpen = fs.open, oldRead = fs.readFile;
   fs.open = () => { throw new Error('discovery must never open content'); };
   fs.readFile = () => { throw new Error('discovery must never read content'); };
   try {
-    const entries = await discoveryContext.scanWorkspace();
+    const entries = await handlers.get('ws:scan')();
     assert.equal(entries.length, 80);
     assert.equal(entries.filter(e => e.hasSidecar).length, 1);
-    const imported = await discoveryContext.importPaths([path.join(root, '000.png')]);
+    const imported = await handlers.get('ws:importPaths')(null, [path.join(root, '000.png')]);
     assert.equal(imported[0].hasSidecar, true);
     assert.equal('sidecar' in imported[0], false);
     assert.equal(queued.length, 1);
     assert.equal(queued[0].priority, 'visible');
     assert.equal(queued[0].rels.join(), '000.png');
   } finally { fs.open = oldOpen; fs.readFile = oldRead; }
-  // Exercise the actual IPC handlers without launching the user's application.
-  const handlers = new Map();
-  const saveDialogs = [];
-  const context = {
-    scanPhotos, AbortController, workspace: root,
-    registerLutIpc: require('../electron/luts.cjs').registerLutIpc,
-    ArrayBuffer, Buffer, path,
-    app: { getPath: () => root },
-    BrowserWindow: { fromWebContents: () => null },
-    dialog: { showSaveDialog: async (_window, options) => { saveDialogs.push(options); return { canceled: true }; } },
-    tr: key => key,
-    safeName: name => name,
-    isDir: () => true,
-    ipcMain: { handle: (name, callback) => handlers.set(name, callback), on: () => {} },
-    isPhoto: options.isPhoto, LEGACY_EXPORT_DIR: 'Export', VRC_IMPORT_DIR: 'VRC_Photos', exportSubfolder: () => 'Export',
-    discoverEntry: options.readEntry, workspacePick: dir => ({ dir }),
-    thumbnails: { resetVisible() {} },
-    metadataOwner: null, indexer: { start() {}, cancel() {} },
-    cancelMetadata: () => { context.metadataOwner = null; },
-    setWorkspace: dir => { context.workspace = dir; return dir; },
-  };
-  vm.createContext(context);
-  vm.runInContext(main.slice(main.indexOf('function registerIpc()'), main.indexOf('/* ------------------------------ 窗口')), context);
-  context.registerIpc();
+  // Delay discovery so the cancellation checks can interrupt a real scan in progress.
+  readEntry = options.readEntry;
   const sender = new EventEmitter(); sender.id = 1; sender.isDestroyed = () => false;
   sender.send = (channel, event) => { assert.equal(channel, 'ws:scanProgress'); assert.ok(event.entries.every(e => !e.rel.includes('..'))); };
   const event = { sender };

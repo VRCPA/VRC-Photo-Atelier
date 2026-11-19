@@ -8,6 +8,8 @@
     "dev": "vite --port 5173",
     "build": "node scripts/fetch-assets.mjs --quiet && tsc -b && vite build",
     "preview": "vite preview",
+    "test": "node scripts/run-tests.mjs",
+    "test:desktop": "node scripts/run-tests.mjs --desktop",
     "fetch-assets": "node scripts/fetch-assets.mjs",
     "check-assets": "node scripts/fetch-assets.mjs --check",
     "app": "vite build && electron .",

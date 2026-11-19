@@ -1,0 +1,158 @@
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Pure Node tests, in alphabetical order. */
+const NODE_TESTS = [
+  'develop-pure',
+  'discovery',
+  'guide-catalog',
+  'guide-text',
+  'indexer-parsers',
+  'indexer-queue',
+  'indexer-read',
+  'ipc-channels',
+  'lut-codec',
+  'lut-store',
+  'mcp-tool-settings',
+  'meta-cache-unit',
+  'meta-patches',
+  'optional-models',
+  'pack-indexer',
+  'photo-store',
+  'shortcuts',
+  'sidecar-summary',
+  'thumbnail-scheduler',
+  'ts-loader',
+  'vrc-import',
+  'workspace-scan',
+];
+
+const DESKTOP_TESTS = [
+  { name: 'comic', needs: [] },
+  { name: 'comic-features', needs: [] },
+  { name: 'comic-inspector', needs: [] },
+  { name: 'comic-layout', needs: [] },
+  { name: 'comic-mcp', needs: [] },
+  { name: 'comic-picker', needs: [] },
+  { name: 'engine-golden', needs: [] },
+  { name: 'hydration-desktop', needs: ['dist'] },
+  { name: 'indexer', needs: [] },
+  { name: 'large-library', needs: ['vite5174'] },
+  { name: 'library-scheduling', needs: [] },
+  { name: 'lut-engine', needs: [] },
+  { name: 'mask-blur', needs: ['vite5174'] },
+  { name: 'mcp-lut', needs: [] },
+  { name: 'mcp-settings-ui', needs: [] },
+  { name: 'meta-cache', needs: [] },
+  { name: 'meta-cache-desktop', needs: ['dist'] },
+  { name: 'meta-gallery', needs: [] },
+  { name: 'overlays', needs: ['vite5174'] },
+  { name: 'personal-card', needs: ['vite5174'] },
+  { name: 'thumbnails', needs: [] },
+  { name: 'workspace-desktop', needs: ['dist'] },
+  { name: 'workspace-loading', needs: [] },
+];
+
+const require = createRequire(import.meta.url);
+const root = fileURLToPath(new URL('..', import.meta.url));
+const windows = process.platform === 'win32';
+const [first, ...rest] = process.argv.slice(2);
+const desktop = first === '--desktop';
+const names = (desktop ? rest : [first, ...rest]).filter(name => name !== undefined);
+const catalog = desktop ? DESKTOP_TESTS : NODE_TESTS.map(name => ({ name, needs: [] }));
+const unknown = names.find(name => !catalog.some(test => test.name === name));
+
+function run(command, args, timeout) {
+  return new Promise(resolve => {
+    const child = spawn(command, args, { cwd: root, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
+    const output = [];
+    let failure = '';
+    child.stdout.on('data', chunk => output.push(chunk));
+    child.stderr.on('data', chunk => output.push(chunk));
+    child.on('error', error => {
+      failure ||= 'spawn failed';
+      output.push(Buffer.from(String(error) + '\n'));
+    });
+    const timer = setTimeout(() => {
+      failure = 'timeout';
+      if (windows) {
+        const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+        killer.on('error', () => child.kill('SIGKILL'));
+        killer.on('exit', code => { if (code !== 0) child.kill('SIGKILL'); });
+      } else {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+      }
+    }, timeout);
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      resolve({ failure: failure || (code === 0 ? '' : `exit ${code ?? signal}`), output: Buffer.concat(output).toString() });
+    });
+  });
+}
+
+async function main() {
+  if (unknown !== undefined) {
+    console.error(`Unknown test: ${unknown}\nAvailable tests: ${catalog.map(test => test.name).join(', ')}`);
+    return 2;
+  }
+
+  const tests = names.length ? names.map(name => catalog.find(test => test.name === name)) : [...catalog];
+  const sharedVite = tests.findIndex(test => test.needs.includes('vite5174'));
+  const ownVite = tests.findIndex(test => test.name === 'lut-engine');
+  // lut-engine binds the same fixed port itself. Run it before opening the shared server.
+  if (sharedVite >= 0 && ownVite > sharedVite) tests.splice(sharedVite, 0, ...tests.splice(ownVite, 1));
+
+  // Resolve the local Electron binary directly so Windows does not need a shell wrapper.
+  const executable = desktop ? require('electron') : process.execPath;
+  let build, server, serverError;
+  let passed = 0, failed = 0;
+  try {
+    for (const { name, needs } of tests) {
+      // CI: skipped because pack-indexer launches a packaged Windows build that CI does not produce.
+      if (name === 'pack-indexer' && process.env.CI === 'true') {
+        console.log(`- ${name}  skipped (CI)`);
+        continue;
+      }
+      const start = performance.now();
+      let result;
+      if (needs.includes('dist')) {
+        const viteCli = join(dirname(require.resolve('vite/package.json')), 'bin', 'vite.js');
+        build ??= await run(process.execPath, [viteCli, 'build'], 300_000);
+        if (build.failure) result = { failure: 'build failed', output: build.output };
+      }
+      if (needs.includes('vite5174')) {
+        if (!server && !serverError) {
+          try {
+            const { createServer } = await import('vite');
+            server = await createServer({
+              root,
+              server: { host: '127.0.0.1', port: 5174, strictPort: true, watch: { ignored: ['**/tmp/**', '**/task/**'] } },
+            });
+            await server.listen();
+          } catch (error) {
+            serverError = error;
+          }
+        }
+        if (serverError) result = { failure: 'vite failed', output: String(serverError) };
+      }
+      result ??= await run(executable, [`scripts/test-${name}.cjs`], desktop ? 300_000 : 120_000);
+      const seconds = ((performance.now() - start) / 1000).toFixed(1);
+      if (result.failure) {
+        failed++;
+        if (result.output) console.log(result.output.trimEnd());
+        console.log(`✗ ${name}  ${seconds}s  (${result.failure})`);
+      } else {
+        passed++;
+        console.log(`✓ ${name}  ${seconds}s`);
+      }
+    }
+  } finally {
+    await server?.close();
+  }
+  console.log(`${passed} passed, ${failed} failed`);
+  return failed ? 1 : 0;
+}
+
+process.exitCode = await main();

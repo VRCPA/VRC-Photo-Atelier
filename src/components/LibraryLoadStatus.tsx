@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, ProgressBar } from '@heroui/react';
 import { CircleAlert, CircleCheck, FolderSearch, Pause, RotateCcw } from 'lucide-react';
 import type { MetaProgress, WorkspaceLoadState } from '../workspace/bridge';

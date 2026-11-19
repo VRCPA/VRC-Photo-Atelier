@@ -1,4 +1,4 @@
-import type { ComicBubble, ComicTextItem, Vec2 } from '../types';
+import type { ComicTextItem, Vec2 } from '../types';
 import type { PanelBounds } from '../geometry';
 import { bubbleLocalPoint, bubblePath, seededRandom } from './shapes';
 import { comicFont, graphemes, layoutText, verticalTokens, type TextBox } from './layout';

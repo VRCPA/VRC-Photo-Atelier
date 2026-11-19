@@ -1,3 +1,4 @@
+import { brushRaster, type BrushRasterEntry } from './brushRaster';
 import { componentsAvailable, modelInstalled } from '../ai/optionalModels';
 import { FS_OVERLAY, rasterOverlay, loadOverlayAssets, assertOverlayAssets } from './overlays';
 import { FS_MASK_BLUR_COMPOSITE, localBlurValue } from './maskBlur';
@@ -174,7 +175,6 @@ export class WebGLPhotoEngine {
   private imageWidth = 0;
   private imageHeight = 0;
   private origWidth = 0;
-  private origHeight = 0;
   private hasImage = false;
 
   private srcTex: Tex | null = null;
@@ -214,10 +214,7 @@ export class WebGLPhotoEngine {
   private ping: Tex | null = null;
   private pong: Tex | null = null;
   private compTex = new Map<string, { tex: Tex; key: string }>();
-  private brushCache = new Map<
-    string,
-    { base: HTMLCanvasElement; work: HTMLCanvasElement; baseStrokes: unknown[] }
-  >();
+  private brushCache = new Map<string, BrushRasterEntry>();
   private aiRefined = new Map<AiMaskKind, Tex>();
   private aiVersion = new Map<AiMaskKind, number>();
   private portraitTex: Tex | null = null;
@@ -538,7 +535,6 @@ export class WebGLPhotoEngine {
     const rawW = (img as HTMLImageElement).naturalWidth || img.width || 1200;
     const rawH = (img as HTMLImageElement).naturalHeight || img.height || 800;
     this.origWidth = rawW;
-    this.origHeight = rawH;
     const scale = Math.min(1, this.maxWorkDim / Math.max(rawW, rawH));
     const w = Math.max(16, Math.round(rawW * scale));
     const h = Math.max(16, Math.round(rawH * scale));
@@ -1108,98 +1104,10 @@ export class WebGLPhotoEngine {
 
   /* ============================ 蒙版合成 ============================ */
 
-  private brushRaster(comp: MaskComponent): HTMLCanvasElement {
-    const W = this.maskW;
-    const H = this.maskH;
-    let entry = this.brushCache.get(comp.id);
-    if (!entry || entry.base.width !== W || entry.base.height !== H) {
-      const mk = () => {
-        const c = document.createElement('canvas');
-        c.width = W;
-        c.height = H;
-        const x = c.getContext('2d')!;
-        x.fillStyle = '#000';
-        x.fillRect(0, 0, W, H);
-        return c;
-      };
-      entry = { base: mk(), work: mk(), baseStrokes: [] };
-      this.brushCache.set(comp.id, entry);
-    }
-    const strokes = comp.strokes;
-    const n = strokes.length;
-    const prefixOk =
-      entry.baseStrokes.length <= Math.max(0, n - 1) && entry.baseStrokes.every((s, i) => s === strokes[i]);
-    const bctx = entry.base.getContext('2d')!;
-    if (!prefixOk) {
-      bctx.globalCompositeOperation = 'source-over';
-      bctx.globalAlpha = 1;
-      bctx.fillStyle = '#000';
-      bctx.fillRect(0, 0, W, H);
-      entry.baseStrokes = [];
-    }
-    while (entry.baseStrokes.length < n - 1) {
-      const s = strokes[entry.baseStrokes.length];
-      this.drawStroke(bctx, s, W, H);
-      entry.baseStrokes.push(s);
-    }
-    const wctx = entry.work.getContext('2d')!;
-    wctx.globalCompositeOperation = 'copy';
-    wctx.globalAlpha = 1;
-    wctx.drawImage(entry.base, 0, 0);
-    wctx.globalCompositeOperation = 'source-over';
-    if (n > 0) this.drawStroke(wctx, strokes[n - 1], W, H);
-    return entry.work;
-  }
-
   private dabCache = new Map<string, HTMLCanvasElement>();
-  private dab(feather: number, erase: boolean): HTMLCanvasElement {
-    const key = `${feather.toFixed(2)}|${erase}`;
-    let c = this.dabCache.get(key);
-    if (!c) {
-      c = document.createElement('canvas');
-      c.width = c.height = 128;
-      const x = c.getContext('2d')!;
-      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-      const col = erase ? '0,0,0' : '255,255,255';
-      const inner = Math.max(0, Math.min(0.98, 1 - feather));
-      g.addColorStop(0, `rgba(${col},1)`);
-      g.addColorStop(inner, `rgba(${col},1)`);
-      g.addColorStop(1, `rgba(${col},0)`);
-      x.fillStyle = g;
-      x.fillRect(0, 0, 128, 128);
-      this.dabCache.set(key, c);
-    }
-    return c;
-  }
 
-  private drawStroke(ctx: CanvasRenderingContext2D, s: MaskComponent['strokes'][number], W: number, H: number) {
-    if (!s.points.length) return;
-    const rPx = Math.max(1.5, s.radius * Math.max(W, H));
-    const sprite = this.dab(s.feather, !!s.erase);
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = Math.max(0.02, Math.min(1, s.flow ?? 1));
-    const spacing = Math.max(1, rPx * 0.18);
-    let px = s.points[0].x * W;
-    let py = s.points[0].y * H;
-    ctx.drawImage(sprite, px - rPx, py - rPx, rPx * 2, rPx * 2);
-    let carry = 0;
-    for (let i = 1; i < s.points.length; i++) {
-      const nx = s.points[i].x * W;
-      const ny = s.points[i].y * H;
-      const dx = nx - px;
-      const dy = ny - py;
-      const dist = Math.hypot(dx, dy);
-      let t = spacing - carry;
-      while (t <= dist) {
-        ctx.drawImage(sprite, px + (dx * t) / dist - rPx, py + (dy * t) / dist - rPx, rPx * 2, rPx * 2);
-        t += spacing;
-      }
-      carry = dist - (t - spacing);
-      px = nx;
-      py = ny;
-    }
-    ctx.restore();
+  private brushRaster(comp: MaskComponent): HTMLCanvasElement {
+    return brushRaster(comp, this.maskW, this.maskH, this.brushCache, this.dabCache, document);
   }
 
   private componentTexture(comp: MaskComponent): Tex | null {
@@ -1432,8 +1340,20 @@ export class WebGLPhotoEngine {
 
   /** 准备所有依赖纹理并返回 develop pass 的 uniform 设置函数 */
   private prepare(params: DevelopParams, options: RenderOptions, bake?: BakeGrid) {
-    const gl = this.gl;
-    const P = bake ? {
+    const P = this.developParams(params, bake);
+    const k = (P.presetIntensity ?? 100) / 100;
+    const enabledMasks = P.masks.slice(0, MAX_MASKS).filter((m) => m && m.enabled && m.components.length > 0 && componentsAvailable(m.components));
+    const imageCaches = this.prepareImageCaches(P, enabledMasks, bake);
+    const maskCaches = this.prepareMaskCaches(P, enabledMasks, k, bake);
+    const colorTextures = this.prepareColorTextures(P, bake);
+    const geometry = this.prepareGeometry(P, options, bake);
+    const liquify = this.prepareLiquify(P, k, bake);
+    const setup = this.developUniforms(P, options, bake, k, enabledMasks, imageCaches, maskCaches, colorTextures, geometry, liquify);
+    return { setup, out: geometry.out };
+  }
+
+  private developParams(params: DevelopParams, bake?: BakeGrid): DevelopParams {
+    return bake ? {
       ...createDefaultParams(),
       temp: params.temp,
       tint: params.tint,
@@ -1451,9 +1371,9 @@ export class WebGLPhotoEngine {
       lut: params.lut,
       presetIntensity: params.presetIntensity,
     } : params;
-    const k = (P.presetIntensity ?? 100) / 100;
-    const enabledMasks = P.masks.slice(0, MAX_MASKS).filter((m) => m && m.enabled && m.components.length > 0 && componentsAvailable(m.components));
+  }
 
+  private prepareImageCaches(P: DevelopParams, enabledMasks: MaskLayer[], bake?: BakeGrid) {
     const anyLocal = (f: (m: MaskLayer) => number) => enabledMasks.some((m) => Math.abs(f(m) || 0) > 0.01);
     const needBases = !bake && (
       [P.highlights, P.shadows, P.clarity, P.texture, P.dehaze].some((v) => Math.abs(v) > 0.01) ||
@@ -1475,6 +1395,10 @@ export class WebGLPhotoEngine {
     const needSharp = P.sharpenAmount > 0.5 || needSkin || P.eyeBrighten > 0.5 || anyLocal((m) => m.adjustments.sharpness);
     if (needSharp) this.ensureSharp(P.sharpenRadius ?? 1);
 
+    return { needBases, hasPortrait, needSkin, nrAmount, needSharp };
+  }
+
+  private prepareMaskCaches(P: DevelopParams, enabledMasks: MaskLayer[], k: number, bake?: BakeGrid) {
     const bgAmt = modelInstalled('subject') ? Math.min(1, ((P.bgBlur ?? 0) / 100) * k) : 0;
     const useBokeh = bgAmt > 0.005 && this.ensureBokeh(bgAmt);
     const bokehLayer = useBokeh ? enabledMasks.length : -1;
@@ -1487,6 +1411,10 @@ export class WebGLPhotoEngine {
     const useGlow = glowSoft > 0.005 || glowBloom > 0.005;
     if (useGlow) this.ensureGlow((P.glowSize ?? 50) / 100);
 
+    return { useBokeh, bokehLayer, useLocalBokeh, useGlow, glowSoft, glowBloom };
+  }
+
+  private prepareColorTextures(P: DevelopParams, bake?: BakeGrid) {
     const useCurve = !isIdentityCurve(P.toneCurve);
     if (useCurve && !bake) {
       const key = JSON.stringify(P.toneCurve);
@@ -1503,12 +1431,20 @@ export class WebGLPhotoEngine {
       this.lutTextures.set(lutId, lut);
     }
 
+    return { useCurve, lut };
+  }
+
+  private prepareGeometry(P: DevelopParams, options: RenderOptions, bake?: BakeGrid) {
     const srcW = bake ? 1 : this.imageWidth;
     const srcH = bake ? 1 : this.imageHeight;
     const geo = computeGeometry(srcW, srcH, P.crop);
     const crop = options.ignoreCrop ? { x: 0, y: 0, w: 1, h: 1 } : P.crop;
     const out = bake ? { w: bake.cols * bake.size, h: bake.rows * bake.size } : outputSize(srcW, srcH, P.crop, options.ignoreCrop);
 
+    return { srcW, srcH, geo, crop, out };
+  }
+
+  private prepareLiquify(P: DevelopParams, k: number, bake?: BakeGrid) {
     const liq: number[] = [];
     let liqR = 1;
     if (P.faceSlim > 0.5 && this.faces.length) {
@@ -1533,8 +1469,20 @@ export class WebGLPhotoEngine {
     }
 
     if (!bake) this.overlayLiquify = { values: liq, radius: liqR };
+    return { liq, liqR };
+  }
+
+  private developUniforms(
+    P: DevelopParams, options: RenderOptions, bake: BakeGrid | undefined, k: number, enabledMasks: MaskLayer[],
+    { needBases, hasPortrait, needSkin, nrAmount, needSharp }: ReturnType<WebGLPhotoEngine['prepareImageCaches']>,
+    { useBokeh, bokehLayer, useLocalBokeh, useGlow, glowSoft, glowBloom }: ReturnType<WebGLPhotoEngine['prepareMaskCaches']>,
+    { useCurve, lut }: ReturnType<WebGLPhotoEngine['prepareColorTextures']>,
+    { srcW, srcH, geo, crop, out }: ReturnType<WebGLPhotoEngine['prepareGeometry']>,
+    { liq, liqR }: ReturnType<WebGLPhotoEngine['prepareLiquify']>,
+  ) {
+    const gl = this.gl;
     const p = this.progs.develop;
-    const setup = (view: { x: number; y: number; w: number; h: number }, lod: number, display: boolean) => {
+    return (view: { x: number; y: number; w: number; h: number }, lod: number, display: boolean) => {
       const u1 = (n: string, v: number) => gl.uniform1f(p.loc(n), v);
       const i1 = (n: string, v: number) => gl.uniform1i(p.loc(n), v);
       const d = this.dummy2D.tex;
@@ -1688,7 +1636,6 @@ export class WebGLPhotoEngine {
       u1('u_split', display ? options.splitPos ?? -1 : -1);
       i1('u_showClip', display && options.showClipping ? 1 : 0);
     };
-    return { setup, out };
   }
 
   /**

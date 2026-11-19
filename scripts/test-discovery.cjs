@@ -39,7 +39,7 @@ async function run() {
   const main = await fs.promises.readFile(path.resolve('electron/main.cjs'), 'utf8');
   const modern = main.includes('async function discoverEntry(');
   const first = main.indexOf(modern ? 'async function discoverEntry(' : 'async function readSidecar(');
-  const last = main.indexOf('async function scanWorkspace()');
+  const last = main.indexOf(modern ? 'const indexer =' : 'async function scanWorkspace()', first);
   const context = { fs, path, Buffer, workspace: root, SIDECAR_EXT: '.rps' };
   vm.createContext(context); vm.runInContext(main.slice(first, last), context);
   let opens = 0, reads = 0;

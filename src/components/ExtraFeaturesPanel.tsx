@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Checkbox, Chip, Label, ProgressBar } from '@heroui/react';
 import { Check, Download, ExternalLink, Trash2 } from 'lucide-react';
 import { rps, OptionalModelStatus } from '../workspace/bridge';

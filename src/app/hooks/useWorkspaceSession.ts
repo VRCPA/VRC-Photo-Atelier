@@ -1,0 +1,497 @@
+import { startTransition, useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import type { toast } from '@heroui/react';
+import { stopGuide } from '../../guide/store';
+import { t } from '../../i18n';
+import { getSettings, updateSettings, type AppSettings } from '../../settings/settings';
+import type { PhotoStore } from '../../state/photoStore';
+import type { ModuleMode, PhotoItem, PhotoMetaPatch, TagDef, WorkspaceEntry } from '../../types/editor';
+import type { MetaPatches, MetaProgress, VrcImportState, WorkspaceLoadState, WorkspacePick, WorkspaceScanProgress } from '../../workspace/bridge';
+import { applyMetaPatches, indexPhotosByRel } from '../../workspace/metaPatches';
+import { createPhotoHydrator, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery, rps } from '../../workspace/workspace';
+
+type MetadataEdits = Map<string, Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>>;
+type ShowToast = (message: string, options?: Parameters<typeof toast>[1]) => void;
+
+interface WorkspaceHydrationOptions {
+  photoStore: PhotoStore;
+  currentPhoto: PhotoItem;
+  hasPhoto: boolean;
+  showToast: ShowToast;
+}
+
+interface WorkspaceHydration {
+  metadataEdits: RefObject<MetadataEdits>;
+  hydrationError: { id: string; message: string } | null;
+  ensureHydrated: (id: string) => Promise<PhotoItem>;
+}
+
+// Saving needs hydration before the workspace switch can ask about unsaved edits.
+export function useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, showToast }: WorkspaceHydrationOptions): WorkspaceHydration {
+  const metadataEdits = useRef<MetadataEdits>(new Map());
+  const hydrator = useRef<ReturnType<typeof createPhotoHydrator> | null>(null);
+  const [hydrationError, setHydrationError] = useState<{ id: string; message: string } | null>(null);
+  if (!hydrator.current) hydrator.current = createPhotoHydrator({
+    getPhoto: photoStore.find,
+    readSidecar: rel => {
+      if (!rps?.readSidecar) return Promise.reject(new Error('Sidecar reader is unavailable'));
+      return rps.readSidecar(rel);
+    },
+    commit: (id, sidecar) => {
+      photoStore.update(id, photo => photo.sidecarState === 'full' ? photo : hydratePhoto(photo, sidecar, metadataEdits.current.get(id)));
+      const photo = photoStore.find(id);
+      if (!photo) throw new Error('Photo is no longer in this workspace');
+      return photo;
+    },
+    onError: (photo, error) => showToast(t('toast.openFailed', { name: photo.name, err: error.message })),
+  });
+  const ensureHydrated = useCallback(async (id: string) => {
+    setHydrationError(previous => previous?.id === id ? null : previous);
+    try { return await hydrator.current!.ensureHydrated(id); }
+    catch (error) { setHydrationError({ id, message: (error as Error).message }); throw error; }
+  }, []);
+  useEffect(() => {
+    if (!hasPhoto) return;
+    let cancelled = false, idle: number | undefined;
+    void ensureHydrated(currentPhoto.id).then(() => {
+      if (cancelled) return;
+      idle = window.requestIdleCallback(() => {
+        const latest = photoStore.get();
+        const index = latest.findIndex(photo => photo.id === currentPhoto.id);
+        for (const neighbor of [latest[index - 1], latest[index + 1]]) {
+          if (neighbor) void hydrator.current!.ensureHydrated(neighbor.id, true).catch(() => {});
+        }
+      });
+    }).catch(() => {});
+    return () => { cancelled = true; if (idle !== undefined) window.cancelIdleCallback(idle); };
+  }, [currentPhoto.id, hasPhoto, ensureHydrated]);
+
+
+  return { metadataEdits, hydrationError, ensureHydrated };
+}
+
+interface WorkspaceSessionOptions {
+  photoStore: PhotoStore;
+  photos: PhotoItem[];
+  metadataEdits: RefObject<MetadataEdits>;
+  setCurrentPhotoId: Dispatch<SetStateAction<string>>;
+  setModuleMode: Dispatch<SetStateAction<ModuleMode>>;
+  setManualOpen: Dispatch<SetStateAction<boolean>>;
+  showToast: ShowToast;
+  resolveUnsaved: () => Promise<boolean>;
+  cancelGuideStart: () => void;
+  resetSelection: () => void;
+  settings: Pick<AppSettings, 'tags'>;
+}
+
+interface WorkspaceSession {
+  workspace: string | null;
+  wsReady: boolean;
+  wsBusy: boolean;
+  wsError: string | null;
+  recentWs: string[];
+  setRecentWs: Dispatch<SetStateAction<string[]>>;
+  workspaceLoad: WorkspaceLoadState | null;
+  metaProgress: MetaProgress | null;
+  vrcAsk: { dir: string; vrcDir: string } | null;
+  vrcImportState: VrcImportState | null;
+  loadWorkspace: (open: () => Promise<WorkspacePick | null>) => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
+  stopWorkspaceScan: () => void;
+  markScanPhotoRemoved: (id: string) => void;
+  retryMeta: (rels: string[]) => void;
+  addEntries: (entries: WorkspaceEntry[]) => void;
+  answerVrcFolder: (ok: boolean) => void;
+}
+
+export function useWorkspaceSession({
+  photoStore, photos, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
+  showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings,
+}: WorkspaceSessionOptions): WorkspaceSession {
+  const [workspace, setWorkspace] = useState<string | null>(null);
+  const [vrcImportState, setVrcImportState] = useState<VrcImportState | null>(null);
+  const [wsReady, setWsReady] = useState(!rps);
+  const [wsBusy, setWsBusy] = useState(false);
+  const [wsError, setWsError] = useState<string | null>(null);
+  const [recentWs, setRecentWs] = useState<string[]>([]);
+  const [workspaceLoad, setWorkspaceLoad] = useState<WorkspaceLoadState | null>(null);
+  const [metaProgress, setMetaProgress] = useState<MetaProgress | null>(null);
+  const metaSession = useRef<{ id: string; patches: Map<string, PhotoMetaPatch>; restored: Set<string>;
+    discoveryDone: boolean; expectedTotal: number; announced: boolean; progress: MetaProgress } | null>(null);
+  const openingWorkspace = useRef(false);
+  const activeScan = useRef<{ id: string; unsubscribe: () => void; releaseDelivery: () => void; removedIds: Set<string> } | null>(null);
+  // VRChat 照片目录确认（HeroUI 对话框）：确认之前不会打开该目录
+  const [vrcAsk, setVrcAsk] = useState<{ dir: string; vrcDir: string } | null>(null);
+  const vrcAnswer = useRef<((ok: boolean) => void) | null>(null);
+  const workspaceRef = useRef(workspace); workspaceRef.current = workspace;
+
+  const finishMetadata = useCallback(() => {
+    const session = metaSession.current;
+    if (!session || session.announced || !session.discoveryDone || session.progress.total < session.expectedTotal ||
+        session.patches.size < session.expectedTotal || session.progress.done < session.progress.total) return;
+    session.announced = true;
+    if (session.restored.size) showToast(t('toast.wsRestored', { count: session.restored.size }));
+  }, [showToast]);
+  useEffect(() => rps?.onMetaPatches?.((batch: MetaPatches) => {
+    const session = metaSession.current;
+    if (!session || session.id !== batch.scanId) return;
+    session.progress = batch.progress;
+    for (const patch of batch.patches) {
+      session.patches.set(patch.rel, patch);
+      if (patch.status === 'ready' && patch.sidecar && (patch.sidecar.hasEdits || patch.sidecar.rating || patch.sidecar.flag !== 'none')) session.restored.add(patch.rel);
+    }
+    photoStore.set(previous => metaSession.current !== session ? previous : applyMetaPatches(previous, batch.patches, indexPhotosByRel(previous)), { transition: true });
+    startTransition(() => {
+      setMetaProgress(previous => metaSession.current === session ? batch.progress : previous);
+    });
+    finishMetadata();
+  }), [finishMetadata]);
+  const retryMeta = useCallback((rels: string[]) => rps?.retryMeta?.(rels), []);
+
+  /** 打开 VRChat 照片目录前先让用户确认（确认返回 true） */
+  const askVrcFolder = useCallback((pick: WorkspacePick) => new Promise<boolean>((resolve) => {
+    vrcAnswer.current?.(false);
+    vrcAnswer.current = resolve;
+    setVrcAsk({ dir: pick.dir, vrcDir: pick.vrcDir ?? pick.dir });
+  }), []);
+
+  const answerVrcFolder = useCallback((ok: boolean) => {
+    setVrcAsk(null);
+    const resolve = vrcAnswer.current;
+    vrcAnswer.current = null;
+    resolve?.(ok);
+  }, []);
+
+  const cancelWorkspaceScan = useCallback(() => {
+    const scan = activeScan.current;
+    const metadata = metaSession.current;
+    metaSession.current = null;
+    setMetaProgress(null);
+    if (metadata && metadata.id !== scan?.id) void rps?.cancelScan?.(metadata.id).catch(console.error);
+    if (!scan) return;
+    activeScan.current = null;
+    scan.unsubscribe();
+    scan.releaseDelivery();
+    void rps?.cancelScan?.(scan.id).catch(console.error);
+  }, []);
+
+  const stopWorkspaceScan = useCallback(() => {
+    cancelWorkspaceScan();
+    setWorkspaceLoad((state) => state ? { ...state, status: 'stopped' } : null);
+  }, [cancelWorkspaceScan]);
+
+  const runWorkspaceScan = useCallback(async (dir: string, refresh = false) => {
+    if (!rps) return;
+    cancelWorkspaceScan();
+    const scan = { id: crypto.randomUUID(), unsubscribe: () => {}, releaseDelivery: () => {}, removedIds: new Set<string>() };
+    activeScan.current = scan;
+    metaSession.current = { id: scan.id, patches: new Map(), restored: new Set(), discoveryDone: false, expectedTotal: Infinity,
+      announced: false, progress: { done: 0, total: 0, errors: 0 } };
+    setMetaProgress(rps.onMetaPatches ? { done: 0, total: 0, errors: 0 } : null);
+    const initialIds = new Set(refresh ? photoStore.get().map((p) => p.id) : []);
+    const seen = new Set<string>();
+    const predictedIds = new Set<string>();
+    const delivered = new Set<string>();
+    let expectedLoaded = Infinity;
+    let loaded = 0;
+    let lastScanFeedback = -Infinity;
+    let predictionPainting = false;
+    const waitingForPrediction: WorkspaceScanProgress[] = [];
+    setWorkspaceLoad({ status: 'loading', loaded: 0, skipped: 0, limited: false });
+    const receive = (progress: WorkspaceScanProgress) => {
+      if (activeScan.current !== scan || progress.requestId !== scan.id) return;
+      if (predictionPainting) { waitingForPrediction.push(progress); return; }
+      const entries = progress.entries.filter((entry) => {
+        if (delivered.has(entry.rel)) return false;
+        delivered.add(entry.rel);
+        return true;
+      });
+      const accepted = entries.filter(entry => !scan.removedIds.has(`${dir}|${entry.rel}`));
+      const existing = photoStore.get(), byRel = indexPhotosByRel(existing);
+      const incoming = accepted.filter(entry => {
+        const index = byRel.get(entry.rel), photo = index === undefined ? undefined : existing[index];
+        return !photo || photo.fileSize !== entry.size || photo.mtime !== entry.mtime
+          || photo.sidecarState !== 'full' && (photo.sidecarState !== 'none') !== entry.hasSidecar;
+      }).map(entry => photoFromDiscovery(entry, dir));
+      for (const entry of accepted) seen.add(`${dir}|${entry.rel}`);
+      loaded += accepted.length;
+      if (incoming.length) {
+        // Preserve edits, imports and selection made while the scan is in progress.
+        photoStore.set((previous) => {
+          const found = new Map(incoming.map(p => [p.id, p]));
+          let next = previous.map(photo => {
+            const actual = found.get(photo.id);
+            if (!actual) return photo;
+            found.delete(photo.id);
+            if (isPhotoDirty(photo)) return photo;
+            const changed = photo.fileSize !== actual.fileSize || photo.mtime !== actual.mtime
+              || photo.sidecarState !== 'full' && (photo.sidecarState === 'none') !== (actual.sidecarState === 'none');
+            return changed ? actual : photo;
+          });
+          if (found.size) next = [...next, ...found.values()];
+          const pending = incoming.flatMap(p => {
+            const patch = p.relPath ? metaSession.current?.patches.get(p.relPath) : undefined;
+            return patch ? [patch] : [];
+          });
+          return applyMetaPatches(next, pending, indexPhotosByRel(next));
+        });
+        setCurrentPhotoId((previous) => previous || incoming[0].id);
+      }
+      if (performance.now() - lastScanFeedback >= 100 || progress.discoveryDone) {
+        lastScanFeedback = performance.now();
+        setWorkspaceLoad({ status: 'loading', loaded, skipped: progress.skipped, limited: progress.limited });
+      }
+      if (delivered.size >= expectedLoaded) scan.releaseDelivery();
+    };
+    try {
+      let result;
+      if (rps.scanStream && rps.onScanProgress) {
+        const stopProgress = rps.onScanProgress(receive);
+        const stopCache = rps.onCachedEntries?.(batch => {
+          if (activeScan.current !== scan || batch.requestId !== scan.id) return;
+          const cached: (WorkspaceEntry & { meta: PhotoMetaPatch })[] = batch.entries
+            ?? (JSON.parse(batch.patchesJson ?? '[]') as PhotoMetaPatch[]).map(meta => ({
+              rel: meta.rel, name: meta.rel.slice(meta.rel.lastIndexOf('/') + 1), size: meta.size, mtime: meta.mtime,
+              hasSidecar: meta.sidecar !== null, meta,
+            }));
+          if (!cached.length) return;
+          // Let the existing deferred grid paint predictions before discovery
+          // feedback schedules more urgent renders. Real scanning keeps running.
+          if (!photoStore.get().length) {
+            predictionPainting = true;
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+              predictionPainting = false;
+              for (const progress of waitingForPrediction.splice(0)) receive(progress);
+            }));
+          }
+          const incoming = cached.filter(entry => !scan.removedIds.has(`${dir}|${entry.rel}`));
+          const cards = incoming.map(entry => photoFromCached(entry, dir));
+          for (const photo of cards) predictedIds.add(photo.id);
+          const patches = incoming.map(entry => entry.meta);
+          photoStore.set(previous => {
+            if (activeScan.current !== scan) return previous;
+            if (!previous.length) return cards;
+            const have = new Set(previous.map(photo => photo.id));
+            const fresh = cards.filter(photo => !have.has(photo.id));
+            const next = [...previous, ...fresh];
+            const index = indexPhotosByRel(next);
+            return applyMetaPatches(next, patches.filter(patch => {
+              const photoIndex = index.get(patch.rel), photo = photoIndex === undefined ? undefined : next[photoIndex];
+              return have.has(`${dir}|${patch.rel}`) && photo && photo.fileSize === patch.size && photo.mtime === patch.mtime
+                && !metaSession.current?.patches.has(patch.rel);
+            }), index);
+          });
+          setCurrentPhotoId(previous => previous || cards[0]?.id || '');
+        });
+        scan.unsubscribe = () => { stopProgress(); stopCache?.(); };
+        result = await rps.scanStream(scan.id);
+      } else {
+        // Older desktop bridges can still open a workspace inside the main shell.
+        const entries = await rps.scan();
+        result = { loaded: entries.length, discovered: entries.length, skipped: 0, limited: false, discoveryDone: true, cancelled: false };
+        receive({ ...result, requestId: scan.id, entries });
+      }
+      if (activeScan.current !== scan) return;
+      if (metaSession.current?.id === scan.id) {
+        metaSession.current.discoveryDone = !result.cancelled;
+        metaSession.current.expectedTotal = result.loaded;
+        finishMetadata();
+      }
+      // invoke() replies and send() batches cross different IPC channels. The
+      // reply can arrive first: keep listening until every photo is delivered.
+      expectedLoaded = result.loaded;
+      if (!result.cancelled && delivered.size < expectedLoaded) {
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(() => reject(new Error(t('lib.loadIncomplete'))), 30000);
+          scan.releaseDelivery = () => { window.clearTimeout(timer); resolve(); };
+        });
+      }
+      if (activeScan.current !== scan) return;
+      if (!result.cancelled && result.skipped === 0) {
+        const checked = new Set([...(result.limited ? [] : initialIds), ...predictedIds]);
+        photoStore.set((previous) => {
+          const next = previous.filter(p => !checked.has(p.id) || seen.has(p.id));
+          return next.length === previous.length ? previous : next;
+        });
+        setCurrentPhotoId((previous) => checked.has(previous) && !seen.has(previous) ? seen.values().next().value ?? '' : previous);
+      }
+      setWorkspaceLoad(result.cancelled
+        ? { status: 'stopped', loaded, skipped: result.skipped, limited: result.limited }
+        : loaded || result.skipped || result.limited ? { status: 'done', loaded, skipped: result.skipped, limited: result.limited } : null);
+      if (!result.cancelled) showToast(refresh ? t('toast.refreshed', { count: loaded })
+        : t('toast.wsOpened', { count: loaded }));
+    } catch (error) {
+      if (activeScan.current === scan) {
+        console.error(error);
+        setWorkspaceLoad({ status: 'error', loaded, skipped: 0, limited: false, error: (error as Error).message });
+      }
+    } finally {
+      scan.releaseDelivery();
+      scan.unsubscribe();
+      if (activeScan.current === scan) activeScan.current = null;
+    }
+  }, [cancelWorkspaceScan, showToast, finishMetadata]);
+
+  useEffect(() => () => cancelWorkspaceScan(), [cancelWorkspaceScan]);
+
+  // Keep the finished-scan message until metadata is settled. Errors stay until a retry clears them.
+  const metadataSettled = !photos.some((photo) => photo.metaStatus === 'pending' || photo.metaStatus === 'error')
+    && !(metaProgress && metaProgress.total > 0 && (metaProgress.done < metaProgress.total || metaProgress.errors > 0));
+  useEffect(() => {
+    if (workspaceLoad?.status !== 'done' || workspaceLoad.skipped || workspaceLoad.limited || !metadataSettled) return;
+    const timer = window.setTimeout(() => setWorkspaceLoad((current) => current === workspaceLoad ? null : current), 1200);
+    return () => window.clearTimeout(timer);
+  }, [workspaceLoad, metadataSettled]);
+
+  const loadWorkspace = useCallback(
+    async (open: () => Promise<WorkspacePick | null>) => {
+      if (!rps || openingWorkspace.current) return;
+      openingWorkspace.current = true;
+      try {
+        if (!(await resolveUnsaved())) return;
+        setWsBusy(true);
+        setWsError(null);
+        const pick = await open();
+        if (!pick) return;
+        // VRChat 的照片目录：先确认（HeroUI 对话框），确认之前不改动任何文件
+        if (pick.vrcDir && !pick.acknowledged && !(await askVrcFolder(pick))) return;
+        const dir = await rps.commitWorkspace(pick.dir, !!pick.vrcDir);
+        cancelGuideStart();
+        stopGuide();
+        setManualOpen(false);
+        workspaceRef.current = dir;
+        cancelWorkspaceScan();
+        resetSelection();
+        photoStore.set([]);
+        metadataEdits.current.clear();
+        setCurrentPhotoId('');
+        setWorkspace(dir);
+        setModuleMode('library');
+        setWsReady(true);
+        void runWorkspaceScan(dir);
+      } catch (err) {
+        console.error(err);
+        setWsError((err as Error).message);
+      } finally {
+        openingWorkspace.current = false;
+        setWsBusy(false);
+        const st = await rps.getState().catch(() => null);
+        if (st) setRecentWs(st.recent);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resolveUnsaved, showToast, askVrcFolder, runWorkspaceScan, cancelWorkspaceScan, cancelGuideStart]
+  );
+
+  // 启动：按设置自动打开上次的工作目录
+  useEffect(() => {
+    if (!rps) return;
+    rps.getState().then((st) => {
+      setRecentWs(st.recent);
+      if (st.lastWorkspace && getSettings().openLastWorkspace) loadWorkspace(() => rps!.openWorkspace(st.lastWorkspace!));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const refreshWorkspace = async () => {
+    if (!rps || !workspace || activeScan.current) return;
+    await runWorkspaceScan(workspace, true);
+  };
+
+  /** 合并磁盘上的新照片，保留已加载照片的编辑和元数据。 */
+  const addEntriesToGallery = useCallback((root: string, entries: WorkspaceEntry[]) => {
+    if (workspaceRef.current !== root || !entries.length) return;
+    photoStore.set((prev) => {
+      const have = new Set(prev.map((p) => p.relPath));
+      const fresh = [];
+      for (const entry of entries) {
+        if (have.has(entry.rel) || activeScan.current?.removedIds.has(`${root}|${entry.rel}`)) continue;
+        have.add(entry.rel);
+        fresh.push(photoFromDiscovery(entry, root));
+      }
+      if (!fresh.length) return prev;
+      const early = fresh.flatMap(photo => {
+        const patch = photo.relPath ? metaSession.current?.patches.get(photo.relPath) : undefined;
+        return patch ? [patch] : [];
+      });
+      return [...prev, ...applyMetaPatches(fresh, early, indexPhotosByRel(fresh))];
+    });
+  }, []);
+
+  const addEntries = (entries: WorkspaceEntry[]) => {
+    if (!workspace || workspaceRef.current !== workspace || !entries.length) return;
+    const existing = new Set(photoStore.get().map(photo => photo.relPath));
+    let last = entries[entries.length - 1];
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (!existing.has(entries[i].rel)) {
+        last = entries[i];
+        break;
+      }
+    }
+    addEntriesToGallery(workspace, entries);
+    setCurrentPhotoId(`${workspace}|${last.rel}`);
+    showToast(t('toast.imported', { count: entries.length }));
+  };
+
+  useEffect(() => {
+    const importer = rps?.vrcImport;
+    if (!importer || !workspace) return;
+    let received = false;
+    let disposed = false;
+    const offStatus = importer.onStatus(status => {
+      if (status.workspace === workspace && workspaceRef.current === workspace) {
+        received = true;
+        setVrcImportState(status);
+      }
+    });
+    const offEntries = importer.onEntries(batch => {
+      if (batch.workspace !== workspace || workspaceRef.current !== workspace || !batch.entries.length) return;
+      addEntriesToGallery(workspace, batch.entries);
+      const firstId = `${workspace}|${batch.entries[0].rel}`;
+      setCurrentPhotoId(previous => previous || firstId);
+    });
+    void importer.activate(workspace).then(status => {
+      if (!disposed && !received && status.workspace === workspace && workspaceRef.current === workspace) setVrcImportState(status);
+    }).catch(error => {
+      console.error('VRChat import activation failed', error);
+      if (!disposed && workspaceRef.current === workspace) {
+        setVrcImportState({
+          workspace, source: null, enabled: false, frequency: 'manual', progress: null,
+          last: { added: 0, skipped: 0, deferred: 0, failed: 1, error: 'io', at: Date.now() },
+        });
+      }
+    });
+    return () => { disposed = true; offStatus(); offEntries(); };
+  }, [workspace, addEntriesToGallery]);
+
+  useEffect(() => {
+    const known = new Set(settings.tags.map((x) => x.id));
+    const found: TagDef[] = [];
+    photos.forEach((p) => {
+      (p.tags ?? []).forEach((id) => {
+        if (known.has(id) || found.some((x) => x.id === id)) return;
+        const def = (p.tagDefs ?? []).find((x) => x.id === id);
+        if (def) found.push(def);
+      });
+    });
+    if (found.length) {
+      const s = getSettings();
+      updateSettings({ tags: [...s.tags, ...found.filter((f) => !s.tags.some((x) => x.id === f.id))] });
+    }
+  }, [photos, settings.tags]);
+
+  // 关闭窗口：未保存提醒
+  useEffect(() => {
+    if (!rps) return;
+    return rps.onRequestClose(async () => {
+      if (await resolveUnsaved()) await rps!.confirmClose();
+      else await rps!.cancelClose();
+    });
+  }, [resolveUnsaved]);
+
+  const markScanPhotoRemoved = (id: string) => { activeScan.current?.removedIds.add(id); };
+
+  return {
+    workspace, wsReady, wsBusy, wsError, recentWs, setRecentWs, workspaceLoad, metaProgress, vrcAsk, vrcImportState,
+    loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, answerVrcFolder,
+  };
+}

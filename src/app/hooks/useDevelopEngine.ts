@@ -1,0 +1,468 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import type { toast } from '@heroui/react';
+import { maskAvailable, modelInstalled, type useModels } from '../../ai/optionalModels';
+import { developMaskKinds, loadDevelopMask, PORTRAIT_KINDS } from '../../ai/developMasks';
+import { getAiMask, isAiCached } from '../../ai/segmentation';
+import type { AiStatus } from '../../components/MaskingPanel';
+import { sanitizeParams } from '../../constants/defaults';
+import { computeAutoTone, computeVrcAuto } from '../../engine/autoTone';
+import { loadPhotoSource } from '../../engine/imageLoader';
+import { WebGLPhotoEngine } from '../../engine/WebGLEngine';
+import { getLocale, t } from '../../i18n';
+import { ensureLutAssets } from '../../lut/lutStore';
+import { toJpeg } from '../../mcp/agent';
+import { getSettings, MCP_TERMS_VERSION, updateSettings, type AppSettings, type ExportSettings } from '../../settings/settings';
+import type { PhotoStore } from '../../state/photoStore';
+import type { AiMaskKind, DevelopParams, ModuleMode, PhotoItem, PresetItem } from '../../types/editor';
+import type { ShadowbanResult, WorkspacePick } from '../../workspace/bridge';
+import { isPhotoDirty, rps } from '../../workspace/workspace';
+
+interface Size {
+  w: number;
+  h: number;
+}
+
+type AiStatuses = Record<string, Partial<Record<AiMaskKind, AiStatus>>>;
+type ShadowbanState = Record<string, { status: 'loading' } | { status: 'done'; result: ShadowbanResult } | { status: 'error'; error: string; message?: string }>;
+
+type UpdateParams = (patch: Partial<DevelopParams> | ((params: DevelopParams) => Partial<DevelopParams> | null)) => void;
+type CommitHistory = (label: string, explicitParams?: DevelopParams) => void;
+
+interface DevelopEngineOptions {
+  moduleMode: ModuleMode;
+  currentPhoto: PhotoItem;
+  hasPhoto: boolean;
+  params: DevelopParams;
+  photoStore: PhotoStore;
+  showToast: (message: string, options?: Parameters<typeof toast>[1]) => void;
+  optionalModels: ReturnType<typeof useModels>;
+  handleUpdateParams: UpdateParams;
+  handleCommitHistory: CommitHistory;
+  setWorkSize: Dispatch<SetStateAction<Size>>;
+  stageRef: RefObject<HTMLDivElement | null>;
+  zoom: number;
+  pan: { x: number; y: number };
+  cssW: number;
+  cssH: number;
+  viewportSize: Size;
+  lutPresets: PresetItem[];
+  bypassPreview: boolean;
+  splitCompare: boolean;
+  splitPos: number;
+  showClipping: boolean;
+  showMaskOverlay: boolean;
+  activeTool: 'develop' | 'crop' | 'mask' | 'layers';
+  activeMaskId: string | null;
+  cropMode: boolean;
+  settings: Pick<AppSettings, 'shadowban' | 'mcp'>;
+  agentCtxRef: RefObject<{ params: DevelopParams }>;
+}
+
+interface DevelopEngine {
+  glCanvasRef: RefObject<HTMLCanvasElement | null>;
+  engineRef: RefObject<WebGLPhotoEngine | null>;
+  loadedPhotoIdRef: RefObject<string | null>;
+  loadedPhotoId: string | null;
+  histogramData: ReturnType<WebGLPhotoEngine['computeHistogram']>;
+  aiStatus: AiStatuses;
+  handleAutoTone: () => Promise<void>;
+  handleAiPortraitOneClick: () => void;
+  requestAi: (kind: AiMaskKind) => void;
+  sbOn: boolean;
+  sbState: ShadowbanState;
+  setSbState: Dispatch<SetStateAction<ShadowbanState>>;
+  runShadowban: (photoId: string) => Promise<void>;
+}
+
+export function useDevelopEngine({
+  moduleMode, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
+  zoom, pan, cssW, cssH, viewportSize, lutPresets, bypassPreview, splitCompare, splitPos, showClipping,
+  showMaskOverlay, activeTool, activeMaskId, cropMode, settings, agentCtxRef, handleUpdateParams, handleCommitHistory,
+}: DevelopEngineOptions): DevelopEngine {
+  const glCanvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<WebGLPhotoEngine | null>(null);
+  const loadedImageRef = useRef<HTMLImageElement | null>(null);
+  const loadedPhotoIdRef = useRef<string | null>(null);
+  const [loadedPhotoId, setLoadedPhotoId] = useState<string | null>(null);
+
+  const [aiStatus, setAiStatus] = useState<AiStatuses>({});
+  const [aiTick, setAiTick] = useState(0);
+  const [histogramData, setHistogramData] = useState(() => ({
+    r: new Uint32Array(256),
+    g: new Uint32Array(256),
+    b: new Uint32Array(256),
+    lum: new Uint32Array(256),
+    highlightClipped: false,
+    shadowClipped: false,
+  }));
+
+  const ensureEngine = useCallback((): WebGLPhotoEngine | null => {
+    const canvas = glCanvasRef.current;
+    if (!canvas) return null;
+    if (!engineRef.current || engineRef.current.getCanvas() !== canvas) {
+      try {
+        engineRef.current?.dispose();
+        engineRef.current = new WebGLPhotoEngine(canvas);
+        loadedPhotoIdRef.current = null;
+      } catch (err) {
+        console.error('WebGL init error:', err);
+        showToast(String((err as Error).message));
+        return null;
+      }
+    }
+    return engineRef.current;
+  }, [showToast]);
+
+  // The develop canvas is unmounted in other modules. Release its GPU resources
+  // and invalidate asynchronous image/AI jobs before creating the next engine.
+  useLayoutEffect(() => {
+    if (moduleMode !== 'develop' || !hasPhoto) return;
+    return () => {
+      const previousPhotoId = loadedPhotoIdRef.current;
+      engineRef.current?.dispose();
+      engineRef.current = null;
+      loadedPhotoIdRef.current = null;
+      loadedImageRef.current = null;
+      setLoadedPhotoId(null);
+      // Canceled jobs must not leave a permanent "loading" status on re-entry.
+      setAiStatus(previous => {
+        if (!previousPhotoId || !(previousPhotoId in previous)) return previous;
+        const next = { ...previous };
+        delete next[previousPhotoId];
+        return next;
+      });
+    };
+  }, [moduleMode, hasPhoto]);
+
+  /* ------------------------------ 载入图像 ------------------------------ */
+
+  useEffect(() => {
+    if (!hasPhoto || moduleMode !== 'develop' || currentPhoto.sidecarState === 'summary') return;
+    let cancelled = false;
+    loadPhotoSource(currentPhoto.url, currentPhoto.name)
+      .then((img) => {
+        if (cancelled) return;
+        const engine = ensureEngine();
+        if (!engine) return;
+        if (loadedPhotoIdRef.current !== currentPhoto.id || loadedImageRef.current !== img) {
+          engine.setImage(img);
+          loadedImageRef.current = img;
+          loadedPhotoIdRef.current = currentPhoto.id;
+        }
+        ensureLutAssets(photoStore.find(currentPhoto.id)?.params ?? currentPhoto.params, engine);
+        const ws = engine.getWorkSize();
+        setWorkSize(ws);
+        setLoadedPhotoId(currentPhoto.id);
+        setAiTick((t) => t + 1);
+        photoStore.update(currentPhoto.id, (p) => (
+          { ...p, width: img.naturalWidth || img.width || p.width, height: img.naturalHeight || img.height || p.height }
+        ));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Failed to load image:', err);
+        showToast(t('toast.openFailed', { name: currentPhoto.name, err: (err as Error)?.message || t('toast.openFailedHint') }));
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPhoto.id, currentPhoto.url, currentPhoto.sidecarState, moduleMode, ensureEngine]);
+
+  /* ------------------------------ AI 调度 ------------------------------ */
+
+  const requestAi = useCallback(
+    (kind: AiMaskKind) => {
+      const engine = engineRef.current;
+      const photoId = loadedPhotoIdRef.current;
+      if (!engine || !photoId) return;
+      setAiStatus((prev) => {
+        const cur = prev[photoId]?.[kind];
+        if (cur === 'loading') return prev;
+        return { ...prev, [photoId]: { ...prev[photoId], [kind]: 'loading' } };
+      });
+      const src = engine.getSourceCanvas();
+      const isPeople = !['subject', 'background', 'sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground'].includes(kind);
+      if (isPeople) showToast(t('toast.aiPeople'));
+      else if (kind === 'subject' || kind === 'background') showToast(t('toast.aiSubject'));
+      else showToast(t('toast.aiScene'));
+      loadDevelopMask(photoId, src, kind)
+        .then(({ raw, faces }) => {
+          if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine || !maskAvailable(kind)) return;
+          if (raw) engine.setAiMask(kind, raw);
+          if (faces) engine.setFaces(faces);
+          setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: raw ? 'ready' : 'empty' } }));
+          setAiTick((t) => t + 1);
+        })
+        .catch((err) => {
+          if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine) return;
+          console.error('AI mask failed', kind, err);
+          setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: 'error' } }));
+          showToast(t('toast.aiFailed', { err: (err as Error).message }));
+        });
+    },
+    [showToast]
+  );
+
+  const installedModelKey = optionalModels.filter(m => m.installed).map(m => m.id).join(',');
+  useEffect(() => {
+    // Recompute existing photo masks when an optional enhancement becomes available.
+    setAiStatus({});
+    const engine = engineRef.current;
+    for (const kind of ['subject', 'background', 'sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground', 'person', 'hair', 'clothes', 'eyebrows', 'lips', ...PORTRAIT_KINDS]) engine?.setAiMask(kind as AiMaskKind, null);
+    setAiTick(t => t + 1);
+  }, [installedModelKey]);
+
+  const neededAi = useMemo(() => developMaskKinds(params).sort().join(','), [params, optionalModels]);
+
+  useEffect(() => {
+    const engine = engineRef.current;
+    const photoId = loadedPhotoIdRef.current;
+    if (moduleMode !== 'develop' || !engine || !photoId || photoId !== currentPhoto.id || !neededAi) return;
+    const st = aiStatus[photoId] ?? {};
+    neededAi.split(',').forEach((kind) => {
+      const k = kind as AiMaskKind;
+      if (engine.hasAiMask(k)) return;
+      const s = st[k];
+      if (s === 'loading' || s === 'empty' || s === 'error') return;
+      requestAi(k);
+    });
+    // 注：切换照片后引擎 AI 纹理被清空，上面的循环会从缓存重新灌入（瞬间完成）
+  }, [neededAi, loadedPhotoId, currentPhoto.id, aiStatus, requestAi, moduleMode]);
+
+  /* ------------------------------ 渲染 ------------------------------ */
+
+  const renderOpts = useMemo(
+    () => ({
+      bypass: bypassPreview,
+      splitPos: splitCompare && !cropMode ? splitPos : -1,
+      showClipping,
+      showMaskOverlay: activeTool === 'mask' && showMaskOverlay,
+      activeMaskId,
+      ignoreCrop: cropMode,
+    }),
+    [bypassPreview, splitCompare, splitPos, showClipping, showMaskOverlay, activeTool, activeMaskId, cropMode]
+  );
+
+  const histRaf = useRef(0);
+  const histTimer = useRef(0);
+  const computeView = useCallback(() => {
+    const canvas = glCanvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !stage) return undefined;
+    const c = canvas.getBoundingClientRect();
+    const s0 = stage.getBoundingClientRect();
+    if (s0.width < 1 || s0.height < 1) return undefined;
+    const d = window.devicePixelRatio || 1;
+    return {
+      x: (c.left - s0.left) / s0.width,
+      y: (c.top - s0.top) / s0.height,
+      w: c.width / s0.width,
+      h: c.height / s0.height,
+      canvasW: Math.round(c.width * d),
+      canvasH: Math.round(c.height * d),
+    };
+  }, []);
+
+  // 视口渲染：参数、缩放、平移、窗口尺寸任一变化都重新渲染可见区域
+  useLayoutEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || loadedPhotoId !== currentPhoto.id || moduleMode !== 'develop') return;
+    try {
+      ensureLutAssets(params, engine);
+      engine.render(params, { ...renderOpts, view: computeView() });
+    } catch (e) {
+      console.error(e);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, renderOpts, loadedPhotoId, aiTick, moduleMode, zoom, pan, cssW, cssH, viewportSize, lutPresets]);
+
+  // 直方图：节流（拖动滑块时不必每帧计算）
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || loadedPhotoId !== currentPhoto.id || moduleMode !== 'develop') return;
+    window.clearTimeout(histTimer.current);
+    cancelAnimationFrame(histRaf.current);
+    histTimer.current = window.setTimeout(() => {
+      histRaf.current = requestAnimationFrame(() => {
+        if (engineRef.current) setHistogramData(engineRef.current.computeHistogram());
+      });
+    }, 60);
+    return () => {
+      window.clearTimeout(histTimer.current);
+      cancelAnimationFrame(histRaf.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, renderOpts, loadedPhotoId, aiTick, moduleMode]);
+
+  /* ------------------------------ Shadowban 检测 ------------------------------ */
+
+  const sbOn = !!rps?.shadowbanCheck && settings.shadowban.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
+  /** 每张照片的检测结果（本次运行内缓存；打开照片时自动检测一次，之后只在点击“重新检测”时更新） */
+  const [sbState, setSbState] = useState<ShadowbanState>({});
+  const sbRunning = useRef(new Set<string>());
+
+  const runShadowban = useCallback(async (photoId: string) => {
+    const engine = engineRef.current;
+    if (!rps?.shadowbanCheck || !engine || loadedPhotoIdRef.current !== photoId || sbRunning.current.has(photoId)) return;
+    sbRunning.current.add(photoId);
+    setSbState((s) => ({ ...s, [photoId]: { status: 'loading' } }));
+    try {
+      // 检测调整后的效果（也就是要发到 X 上的样子）
+      const currentParams = agentCtxRef.current.params;
+      ensureLutAssets(currentParams, engine);
+      const image = toJpeg(engine.renderPreview(currentParams, 1024), 0.85);
+      const r = await rps.shadowbanCheck(image, getLocale());
+      setSbState((s) => ({ ...s, [photoId]: r.ok ? { status: 'done', result: r.result } : { status: 'error', error: r.error, message: r.message } }));
+    } catch (e) {
+      setSbState((s) => ({ ...s, [photoId]: { status: 'error', error: 'unknown', message: String((e as Error)?.message ?? e) } }));
+    } finally {
+      sbRunning.current.delete(photoId);
+    }
+  }, []);
+
+  // 打开照片时自动检测一次（等预览稳定一下再截图，切换太快就不检测）
+  useEffect(() => {
+    if (!sbOn || moduleMode !== 'develop' || !hasPhoto || loadedPhotoId !== currentPhoto.id || sbState[currentPhoto.id]) return;
+    const id = currentPhoto.id;
+    const timer = window.setTimeout(() => runShadowban(id), 900);
+    return () => window.clearTimeout(timer);
+  }, [sbOn, moduleMode, hasPhoto, loadedPhotoId, currentPhoto.id, sbState, runShadowban]);
+
+
+  const handleAutoTone = async () => {
+    const engine = engineRef.current;
+    const photoId = loadedPhotoIdRef.current;
+    if (!engine || !photoId) return;
+    const sign = (v: number | undefined) => `${(v ?? 0) > 0 ? '+' : ''}${v ?? 0}`;
+
+    if (getSettings().autoStyle === 'standard') {
+      const auto = computeAutoTone(engine.getSourceCanvas());
+      handleUpdateParams(auto);
+      handleCommitHistory(t('hist.autoTone'));
+      showToast(t('toast.autoTone', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) }));
+      return;
+    }
+
+    // VRChat：先取 AI 主体（Avatar）蒙版用于测光；失败时退回整幅测光
+    const src = engine.getSourceCanvas();
+    let subject = null;
+    try {
+      if (!modelInstalled('subject')) throw new Error('Optional subject model unavailable; using whole-image metering');
+      if (!isAiCached(photoId, 'subject')) showToast(t('toast.aiSubject'));
+      subject = await getAiMask(photoId, src, 'subject');
+      if (subject && engineRef.current === engine && !engine.hasAiMask('subject')) {
+        engine.setAiMask('subject', subject);
+        setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], subject: 'ready' } }));
+      }
+    } catch (err) {
+      console.warn('auto: subject mask unavailable', err);
+    }
+    if (loadedPhotoIdRef.current !== photoId) return;
+    const { params: auto, night } = computeVrcAuto(src, subject);
+    handleUpdateParams(auto);
+    handleCommitHistory(t('hist.autoVrc'));
+    showToast(
+      t(night ? 'toast.autoVrcNight' : 'toast.autoVrc', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) })
+    );
+  };
+
+  const handleAiPortraitOneClick = () => {
+    const next: DevelopParams = {
+      ...params,
+      highlights: Math.min(params.highlights, -18),
+      shadows: Math.max(params.shadows, 18),
+      skinSmooth: 55,
+      skinUnify: 40,
+      skinWhiten: 30,
+      skinRuddy: 8,
+      faceSlim: 18,
+      eyeBrighten: 40,
+      teethWhiten: 40,
+      hsl: { ...params.hsl, orange: { hue: 3, sat: -10, lum: 14 }, red: { hue: 2, sat: -4, lum: 6 } },
+    };
+    handleUpdateParams(next);
+    handleCommitHistory(t('hist.aiPortrait'), next);
+    showToast(t('toast.aiPortrait'));
+  };
+
+  return {
+    glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
+    aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, sbOn, sbState, setSbState, runShadowban,
+  };
+}
+
+interface StudioDiagnosticsOptions {
+  params: DevelopParams;
+  engineRef: RefObject<WebGLPhotoEngine | null>;
+  aiStatus: AiStatuses;
+  photos: PhotoItem[];
+  workspace: string | null;
+  presets: PresetItem[];
+  handleUpdateParams: UpdateParams;
+  handleCommitHistory: CommitHistory;
+  handleApplyPreset: (preset: PresetItem) => void;
+  handleAutoTone: () => Promise<void>;
+  handleExportCurrentImage: (opts?: ExportSettings, extra?: { forX?: boolean }) => Promise<number>;
+  handleApplyXSplit: (value: NonNullable<DevelopParams['crop']['xSplit']> | null) => void;
+  handleExportForX: () => void;
+  setCurrentPhotoId: (id: string) => void;
+  setModuleMode: (mode: ModuleMode) => void;
+  setActiveTool: (tool: DevelopEngineOptions['activeTool']) => void;
+  setActiveMaskId: (id: string | null) => void;
+  setActiveComponentId: (id: string | null) => void;
+  ensureHydrated: (id: string) => Promise<PhotoItem>;
+  savePhotos: (ids: string[], quiet?: boolean) => Promise<number>;
+  updatePhotoMeta: (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>) => void;
+  loadWorkspace: (open: () => Promise<WorkspacePick | null>) => Promise<void>;
+}
+
+export function publishStudioDiagnostics({
+  params, engineRef, aiStatus, photos, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
+  handleAutoTone, handleExportCurrentImage, handleApplyXSplit, handleExportForX, setCurrentPhotoId, setModuleMode,
+  setActiveTool, setActiveMaskId, setActiveComponentId, ensureHydrated, savePhotos, updatePhotoMeta, loadWorkspace,
+}: StudioDiagnosticsOptions): void {
+  (window as any).__rps = {
+    update: handleUpdateParams,
+    commit: handleCommitHistory,
+    params,
+    engine: engineRef.current,
+    aiStatus,
+    selectPhoto: setCurrentPhotoId,
+    ensureHydrated,
+    savePhotos: (ids: string[]) => savePhotos(ids, true),
+    updatePhotoMeta,
+    openWorkspace: (dir: string) => loadWorkspace(() => rps!.openWorkspace(dir)),
+    photos: photos.map((p) => p.id),
+    photoList: photos.map((p) => ({ id: p.id, rel: p.relPath, name: p.name, dirty: isPhotoDirty(p), rating: p.rating, flag: p.flag, tags: p.tags ?? [],
+      steps: p.history.length, snapshots: p.snapshots.length, metaStatus: p.metaStatus, sidecarState: p.sidecarState, vrc: p.vrc })),
+    workspace,
+    setMode: setModuleMode,
+    setTool: setActiveTool,
+    exportImage: handleExportCurrentImage,
+    applyXSplit: handleApplyXSplit,
+    exportX: handleExportForX,
+    autoTone: handleAutoTone,
+    applyPreset: (id: string) => {
+      const preset = presets.find((x) => x.id === id);
+      if (preset) handleApplyPreset(preset);
+      return !!preset;
+    },
+    presetIds: presets.map((x) => x.id),
+    settings: () => getSettings(),
+    updateSettings: (patch: Parameters<typeof updateSettings>[0]) => updateSettings(patch),
+    setParams: (raw: unknown) => {
+      const next = sanitizeParams(raw);
+      handleUpdateParams(next);
+      handleCommitHistory('test', next);
+    },
+    renderFull: () => engineRef.current?.renderFull(params),
+    select: (m: string | null, c: string | null) => {
+      setActiveMaskId(m);
+      setActiveComponentId(c);
+    },
+  };
+  (window as any).__rpsBench = { version: 1, state: { total: photos.length,
+    done: photos.filter(photo => photo.metaStatus !== 'pending').length,
+    errors: photos.filter(photo => photo.metaStatus === 'error').length } };
+}
