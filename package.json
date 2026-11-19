@@ -1,7 +1,7 @@
 {
   "name": "rom-photo-studio",
   "private": true,
-  "version": "3.0.0",
+  "version": "0.0.1",
   "description": "Rom Photo Studio (RPS) · 线性光 / 导向滤波 / AI 蒙版 修图工作台",
   "type": "module",
   "scripts": {
