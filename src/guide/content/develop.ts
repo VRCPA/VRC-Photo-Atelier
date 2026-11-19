@@ -552,7 +552,7 @@ export const guideDevelop: GuideCategory = {
             },
             xsplit: {
               title: '按 X 分割',
-              body: '开启「按 X 分割」可将横图等分为多张图，在 X 上左右滑动浏览，详见「导出到 X」。',
+              body: '开启「按 X 分割」可将横图等分为多张图，在 X 上左右滑动浏览，详见「按 X 分割」。',
             },
           },
         },
@@ -587,7 +587,7 @@ export const guideDevelop: GuideCategory = {
             },
             xsplit: {
               title: 'X 用に分割',
-              body: '横長の写真を X でスワイプできる複数枚へ等分します。詳しくは「X 用に書き出し」を参照してください。',
+              body: '横長の写真を X でスワイプできる複数枚へ等分します。詳しくは「X 用に分割」を参照してください。',
             },
           },
         },
@@ -622,7 +622,7 @@ export const guideDevelop: GuideCategory = {
             },
             xsplit: {
               title: 'Split for X',
-              body: 'Turn on "Split for X" to divide a wide shot into swipeable panels; see "Export for X" for details.',
+              body: 'Turn on "Split for X" to divide a wide shot into swipeable panels; see the "Split for X" guide for details.',
             },
           },
         },

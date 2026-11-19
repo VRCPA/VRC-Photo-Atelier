@@ -1,4 +1,4 @@
-import { Palette, Send, Share2, ShieldAlert, Twitter } from 'lucide-react';
+import { Columns3, Palette, Send, Share2, ShieldAlert, Twitter } from 'lucide-react';
 import type { GuideCategory } from '../types';
 
 export const guideExport: GuideCategory = {
@@ -161,6 +161,132 @@ export const guideExport: GuideCategory = {
             split: {
               title: 'Split for X',
               body: 'Enable "Split for X" in Crop, pick image count and panel ratio, and export all slices at once.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：RightDevelopDock.tsx、useCanvasInteraction.ts、useExportActions.ts、ExportModal.tsx、crop.x*
+      id: 'export-x-split',
+      icon: Columns3,
+      requires: ['photo'],
+      steps: [
+        { id: 'tool', target: 'dock-tools', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'split', target: 'dock-crop-xsplit', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'frame', target: 'stage', prepare: [{ type: 'tool', tool: 'crop' }] },
+        { id: 'export-x', target: 'top-export-x', prepare: [{ type: 'module', mode: 'develop' }] },
+        { id: 'export', target: 'top-export', prepare: [{ type: 'module', mode: 'develop' }] },
+      ],
+      text: {
+        zh: {
+          title: '按 X 分割',
+          summary: '将一张横图横向等分为多张连续图片，在 X 帖子中左右滑动无缝衔接浏览，导出时自动按顺序编号。',
+          howTo: [
+            '在「修改照片」点右侧「裁剪」（`R`），打开「按 X 分割」开关。',
+            '设置「张数」（2–20），再选「保持高度」或固定「单张比例」。',
+            '在画面拖动裁剪框并观察分割线，确认每张构图后按 `Enter` 完成。',
+            '点「导出到 X」（`Ctrl+Shift+X`）按顺序导出多图。',
+          ],
+          tips: [
+            '「保持高度」只按宽度等分且可自由调整裁剪框；选用 3:4、4:5、1:1、20:17 等固定比例时，每张不宽于 20:17，在 X 上完整显示不裁切。',
+            '9:16 在 X App 中完整显示，网页版可能会裁掉上下部分；开启期间画面会保留浅色分割线便于继续调色。',
+            '导出文件会自动加上 _01of03 等顺序后缀，发帖时按编号上传即可；关闭「按 X 分割」可恢复单图。',
+          ],
+          steps: {
+            tool: {
+              title: '进入裁剪工具',
+              body: '点击右侧工具栏的「裁剪」或按 `R`，打开「裁剪与几何」面板。',
+            },
+            split: {
+              title: '设置分割张数与比例',
+              body: '打开「按 X 分割」开关后，可调整「张数」（2–20）和「单张比例」，下方会实时显示每张输出像素尺寸。',
+            },
+            frame: {
+              title: '调整构图与分割线',
+              body: '拖动裁剪框调整取景，使主体避开竖向分割线；按 `Enter` 退出裁剪后仍会保留浅色分割线参考。',
+            },
+            'export-x': {
+              title: '按 X 规格导出多图',
+              body: '点击「导出到 X」（`Ctrl+Shift+X`）以 JPEG、长边 4096 px 以内、单张小于 5 MB 按顺序切分导出。',
+            },
+            export: {
+              title: '常规导出也支持分割',
+              body: '需要 PNG、WebP 或自定义尺寸时，点「导出」（`Ctrl+Shift+E`）同样会自动切分并按从左到右编号输出。',
+            },
+          },
+        },
+        ja: {
+          title: 'X 用に分割',
+          summary: '横長の 1 枚をスワイプで見られる複数枚に等分し、左から順番に連番付きで書き出せます。',
+          howTo: [
+            '「現像」で右側の「切り抜き」（`R`）を開き、「X 用に分割」をオンにします。',
+            '「枚数」（2〜20）と「1 枚の縦横比」（または「高さを保持」）を選びます。',
+            'キャンバス上で枠を動かして分割線の位置を確認し、`Enter` で確定します。',
+            '「X 用に書き出し」（`Ctrl+Shift+X`）で順番どおりに書き出します。',
+          ],
+          tips: [
+            '「高さを保持」は幅だけを等分し、切り抜き枠を自由に調整できます。3:4・4:5・1:1・20:17 は 20:17 以下のため X で切り取られずに表示されます。',
+            '9:16 は X アプリでは全体が表示されますが、Web 版では上下が切れることがあります。切り抜き終了後も薄い分割線で位置を確認できます。',
+            '書き出しファイルには _01of03 のような連番が自動で付きます。解除するときは「X 用に分割」をオフにします。',
+          ],
+          steps: {
+            tool: {
+              title: '切り抜きツールを開く',
+              body: '右側の「切り抜き」または `R` キーで「切り抜きと変形」パネルを開きます。',
+            },
+            split: {
+              title: '枚数と縦横比を設定',
+              body: '「X 用に分割」をオンにして「枚数」（2〜20）と「1 枚の縦横比」を設定します。下部に 1 枚あたりのピクセル数が出ます。',
+            },
+            frame: {
+              title: '構図と分割線を確認',
+              body: '枠をドラッグして被写体と分割線の重なりを調整します。`Enter` で確定した後も薄い分割線が表示されます。',
+            },
+            'export-x': {
+              title: 'X 用規格で分割書き出し',
+              body: '「X 用に書き出し」（`Ctrl+Shift+X`）で JPEG・長辺 4096 px 以下・5 MB 未満のまま順番に出力します。',
+            },
+            export: {
+              title: '通常の書き出しでも分割',
+              body: 'PNG・WebP や任意のサイズで出力したい場合も、「書き出し」（`Ctrl+Shift+E`）でそのまま連番分割されます。',
+            },
+          },
+        },
+        en: {
+          title: 'Split for X',
+          summary: 'Divide a wide photo horizontally into swipeable carousel panels for X, automatically exported in left-to-right order.',
+          howTo: [
+            'Open "Crop" (`R`) on the right in "Develop" and turn on "Split for X".',
+            'Choose "Images" (2–20) and pick "Keep height" or a fixed "Ratio of each image".',
+            'Drag the crop box on the photo to align the vertical seams, then press `Enter`.',
+            'Click "Export for X" (`Ctrl+Shift+X`) or "Export" to save all panels in order.',
+          ],
+          tips: [
+            '"Keep height" splits only the width while letting you resize the crop freely; fixed ratios (3:4, 4:5, 1:1, 20:17) stay no wider than 20:17 so X shows each image uncropped.',
+            '9:16 displays uncropped in the X app, while X on the web may trim the top and bottom. Subtle seam lines stay visible after leaving Crop.',
+            'Exported panels get sequential suffixes such as _01of03 so you can attach them in order. Turn off "Split for X" to return to single-image export.',
+          ],
+          steps: {
+            tool: {
+              title: 'Open the Crop tool',
+              body: 'Click "Crop" in the right toolbar or press `R` to open "Crop & Geometry".',
+            },
+            split: {
+              title: 'Set image count & ratio',
+              body: 'Turn on "Split for X" to set "Images" (2–20) and "Ratio of each image"; per-panel pixel dimensions appear below.',
+            },
+            frame: {
+              title: 'Frame around the seams',
+              body: 'Drag the crop box to keep subjects clear of the vertical split seams; subtle seam lines remain visible after pressing `Enter`.',
+            },
+            'export-x': {
+              title: 'Export panels for X',
+              body: 'Click "Export for X" (`Ctrl+Shift+X`) to export every panel in order as JPEG, up to 4096 px long edge and under 5 MB each.',
+            },
+            export: {
+              title: 'Regular export also splits',
+              body: 'For PNG, WebP, or custom sizing, "Export" (`Ctrl+Shift+E`) also splits the photo into numbered files from left to right.',
             },
           },
         },

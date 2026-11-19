@@ -6,6 +6,13 @@ import { ProSlider } from './ProSlider';
 import { Segmented } from './ui';
 import { DictKey, useT } from '../i18n';
 
+const QUICK_CURVES = [
+  { key: 'linear', label: 'curve.linear', path: 'M1 11 L13 1' },
+  { key: 'softS', label: 'curve.medium', path: 'M1 11 C5 10.5 9 1.5 13 1' },
+  { key: 'strongS', label: 'curve.strong', path: 'M1 11 C6.5 11 7.5 1 13 1' },
+  { key: 'matte', label: 'curve.matte', path: 'M1 9 C4.5 8.5 9 2.5 13 1.5' },
+] as const;
+
 interface ToneCurveEditorProps {
   curve: ToneCurveSettings;
   onChange: (next: ToneCurveSettings) => void;
@@ -249,16 +256,19 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
       </div>
 
       <div className="curve-quick-btns">
-        {(
-          [
-            ['linear', 'curve.linear'],
-            ['softS', 'curve.medium'],
-            ['strongS', 'curve.strong'],
-            ['matte', 'curve.matte'],
-          ] as const
-        ).map(([k, label]) => (
-          <Button key={k} size="sm" variant="secondary" className="rps-chip-btn" onPress={() => applyQuickCurve(k)}>
-            {t(label)}
+        {QUICK_CURVES.map(({ key, label, path }) => (
+          <Button
+            key={key}
+            size="sm"
+            variant="secondary"
+            fullWidth
+            className="rps-chip-btn"
+            onPress={() => applyQuickCurve(key)}
+          >
+            <svg className="rps-curve-icon" viewBox="0 0 14 12" fill="none" aria-hidden="true">
+              <path d={path} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <span className="rps-chip-btn-label">{t(label)}</span>
           </Button>
         ))}
       </div>

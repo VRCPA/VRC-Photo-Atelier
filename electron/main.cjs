@@ -7,7 +7,7 @@
  * 所有文件访问都限制在当前工作目录之内。
  */
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonitor, protocol, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonitor, protocol, screen, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { registerLutIpc } = require('./luts.cjs');
@@ -482,21 +482,26 @@ function registerIpc() {
 /* ------------------------------ 窗口 ------------------------------ */
 
 function createWindow() {
+  const initialTheme = resolveTheme(config.settings?.theme);
+  // 直接以主屏工作区尺寸创建隐藏窗口，避免首帧按较小尺寸绘制并在最大化时闪现跳变
+  const workArea = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
     // 隐藏系统标题栏，由页面顶栏充当标题栏；最小化 / 最大化 / 关闭仍是系统按钮（保留 Win11 贴靠布局）
     titleBarStyle: 'hidden',
-    titleBarOverlay: titleBarOverlay(resolveTheme(config.settings?.theme)),
+    titleBarOverlay: titleBarOverlay(initialTheme),
     // macOS 红黄绿按钮与 52px 顶栏垂直居中；左右避让由页面的 WCO 安全区域负责。
     ...(process.platform === 'darwin' ? {
       trafficLightPosition: { x: 12, y: Math.round((TITLEBAR_HEIGHT - 14) / 2) },
     } : {}),
-    width: 1600,
-    height: 1000,
+    x: workArea.x,
+    y: workArea.y,
+    width: workArea.width,
+    height: workArea.height,
     minWidth: 1200,
     minHeight: 720,
     show: false,
     title: APP_NAME,
-    backgroundColor: '#111318',
+    backgroundColor: initialTheme === 'light' ? '#ececef' : '#0d0d0f',
     autoHideMenuBar: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
@@ -514,10 +519,35 @@ function createWindow() {
     cancelMetadata();
     indexer.dispose();
   });
+  // 首次点击还原按钮退出最大化时，从满工作区收缩为居中的默认浮动尺寸（不干扰拖拽脱离最大化）
+  let restoreDefaultBounds = true;
+  win.on('unmaximize', () => {
+    if (!restoreDefaultBounds) return;
+    restoreDefaultBounds = false;
+    const b = win.getBounds();
+    const area = screen.getDisplayMatching(b).workArea;
+    if (
+      Math.abs(b.x - area.x) <= 16 &&
+      Math.abs(b.y - area.y) <= 16 &&
+      b.width >= area.width - 16 &&
+      b.height >= area.height - 16
+    ) {
+      const w = Math.min(1600, area.width, Math.max(1200, Math.round(area.width * 0.85)));
+      const h = Math.min(1000, area.height, Math.max(720, Math.round(area.height * 0.85)));
+      win.setBounds({
+        x: area.x + Math.round((area.width - w) / 2),
+        y: area.y + Math.round((area.height - h) / 2),
+        width: w,
+        height: h,
+      });
+    }
+  });
   win.once('ready-to-show', () => {
     if (process.env.RPS_TEST_HIDDEN === '1') return;
+    // maximize() 会直接显示未显示窗口，随后仅 focus() 避免在 Windows 上二次 ShowWindow
     win.maximize();
-    win.show();
+    if (win.isVisible()) win.focus();
+    else win.show();
   });
 
   // 关闭：交给页面判断是否有未保存修改；页面 3 秒无响应时再次点击关闭则直接退出

@@ -37,6 +37,7 @@ const expectedCatalog = {
   export: [
     ['export-photo', 'photo', 'export'],
     ['export-x', 'photo'],
+    ['export-x-split', 'photo'],
     ['export-lut', 'photo'],
     ['export-shadowban', 'desktop', 'mcp'],
   ],
@@ -182,6 +183,21 @@ test('the LUT tour opens the LUT category and highlights its dedicated import bu
   assert.equal(importStep.id, 'import');
   assert.equal(importStep.target, 'left-lut-import');
   assert.ok(importStep.prepare?.some(({ type }) => type === 'showLutPresets'));
+});
+
+test('the Split for X tour walks through crop tool, X-split controls, stage framing and export', () => {
+  const topic = topics.find(({ id }) => id === 'export-x-split');
+  assert.ok(topic, 'missing export-x-split topic');
+  assert.deepEqual(topic.steps.map((step) => step.target), [
+    'dock-tools',
+    'dock-crop-xsplit',
+    'stage',
+    'top-export-x',
+    'top-export',
+  ]);
+  for (const step of topic.steps.slice(0, 3)) {
+    assert.ok(step.prepare?.some((action) => action.type === 'tool' && action.tool === 'crop'), step.id);
+  }
 });
 
 test('steps have unique IDs, known targets and valid preparation actions', () => {
