@@ -433,9 +433,15 @@ export function publishStudioDiagnostics({
     savePhotos: (ids: string[]) => savePhotos(ids, true),
     updatePhotoMeta,
     openWorkspace: (dir: string) => loadWorkspace(() => rps!.openWorkspace(dir)),
-    photos: photos.map((p) => p.id),
-    photoList: photos.map((p) => ({ id: p.id, rel: p.relPath, name: p.name, dirty: isPhotoDirty(p), rating: p.rating, flag: p.flag, tags: p.tags ?? [],
-      steps: p.history.length, snapshots: p.snapshots.length, metaStatus: p.metaStatus, sidecarState: p.sidecarState, vrc: p.vrc })),
+    get photos() {
+      return photos.map((p) => p.id);
+    },
+    get photoList() {
+      return photos.map((p) => ({
+        id: p.id, rel: p.relPath, name: p.name, dirty: isPhotoDirty(p), rating: p.rating, flag: p.flag, tags: p.tags ?? [],
+        steps: p.history.length, snapshots: p.snapshots.length, metaStatus: p.metaStatus, sidecarState: p.sidecarState, vrc: p.vrc,
+      }));
+    },
     workspace,
     setMode: setModuleMode,
     setTool: setActiveTool,
