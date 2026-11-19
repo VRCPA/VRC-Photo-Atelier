@@ -1,4 +1,4 @@
-import { drawFrame, FRAME_STYLES } from './frames';
+import { drawFrame, FRAME_STYLES, sanitizeFrameConfig } from './frames';
 import { MAX_LIQUIFY, GLSL_SOURCE_WARP } from './shaders';
 import type { OverlayLayer } from '../types/editor';
 
@@ -17,7 +17,8 @@ export function sanitizeOverlays(value: unknown): OverlayLayer[] {
     const base = createOverlay(v.kind, typeof v.name === 'string' ? v.name.slice(0, 160) : v.kind);
     const num = (key: keyof OverlayLayer, min: number, max: number) =>
       typeof v[key] === 'number' && Number.isFinite(v[key]) ? Math.max(min, Math.min(max, v[key])) : base[key];
-    return { ...base, frameStyle: FRAME_STYLES.includes(v.frameStyle) ? v.frameStyle : 'simple', id: typeof v.id === 'string' ? v.id : base.id,
+    const frameConfig = v.kind === 'frame' ? sanitizeFrameConfig(v.frameConfig) : undefined;
+    return { ...base, frameStyle: FRAME_STYLES.includes(v.frameStyle) ? v.frameStyle : 'simple', ...(frameConfig ? { frameConfig } : {}), id: typeof v.id === 'string' ? v.id : base.id,
       visible: v.visible !== false, locked: v.locked === true,
       x: num('x', -1, 2), y: num('y', -1, 2), w: num('w', .01, 3), h: num('h', .01, 3),
       rotation: num('rotation', -180, 180), opacity: num('opacity', 0, 100),

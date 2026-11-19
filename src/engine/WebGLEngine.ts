@@ -1,6 +1,7 @@
 import { brushRaster, type BrushRasterEntry } from './brushRaster';
 import { componentsAvailable, modelInstalled } from '../ai/optionalModels';
 import { FS_OVERLAY, rasterOverlay, loadOverlayAssets, assertOverlayAssets } from './overlays';
+import { frameConfigCacheKey } from './frames';
 import { FS_MASK_BLUR_COMPOSITE, localBlurValue } from './maskBlur';
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
 import { createDefaultParams, HSL_BANDS } from '../constants/defaults';
@@ -1757,7 +1758,7 @@ export class WebGLPhotoEngine {
     for (const l of layers) {
       if (!l.visible || l.opacity <= 0) continue;
       // Placement changes do not rerasterize artwork.
-      const key: unknown[] = [out.w, out.h, l.kind, l.w, l.h, l.src, l.text, l.fontFamily, l.fontSize, l.bold, l.vertical, l.align, l.color, l.fill, l.stroke, l.strokeWidth, l.frameStyle];
+      const key: unknown[] = [out.w, out.h, l.kind, l.w, l.h, l.src, l.text, l.fontFamily, l.fontSize, l.bold, l.vertical, l.align, l.color, l.fill, l.stroke, l.strokeWidth, l.frameStyle, frameConfigCacheKey(l.frameConfig)];
       let entry = this.overlayTextures.get(l.id);
       if (!entry || !sameKey(entry.key, key)) {
         const canvas = rasterOverlay(l, out.w, out.h, Math.min(this.maxTex, 8192));

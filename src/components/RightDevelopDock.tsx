@@ -350,7 +350,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
 
         {activeTool === 'layers' && <PanelSection title={t('layers.title')} icon={<Layers size={14} />}>
           <LayersPanel key={photo.id} layers={params.overlays ?? []} masks={params.masks} selectedId={activeOverlayId}
-            onSelect={onSelectOverlay} onChange={overlays => onUpdateParams({ overlays })} onCommit={onCommit} outSize={outSize} />
+            onSelect={onSelectOverlay} onChange={overlays => onUpdateParams({ overlays })} onCommit={onCommit} outSize={outSize} photo={photo} />
         </PanelSection>}
         {activeTool !== 'mask' && activeTool !== 'layers' && (
           <>

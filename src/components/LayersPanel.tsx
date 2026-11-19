@@ -1,27 +1,20 @@
-import { drawFrame, FRAME_STYLES, FRAME_PALETTES } from '../engine/frames';
-import React, { useRef, useState, useEffect } from 'react';
+import { DEFAULT_FRAME_STYLE, FRAME_PALETTES } from '../engine/frames';
+import { useRef, useState } from 'react';
 import { Button, Input, TextArea } from '@heroui/react';
 import { ArrowUp, ArrowDown, Copy, Eye, EyeOff, Lock, Unlock, Trash2, ImagePlus, Type, MessageCircle, Sparkles, Frame, Zap } from 'lucide-react';
 import { createOverlay, loadOverlayAssets, cssFontFamily } from '../engine/overlays';
-import type { OverlayLayer, MaskLayer } from '../types/editor';
+import type { OverlayLayer, MaskLayer, PhotoItem } from '../types/editor';
+import { FrameStylePicker } from './FrameStylePicker';
+import { FrameCustomizer } from './FrameCustomizer';
 import { IconButton, SelectField, Segmented } from './ui';
 import { ProSlider } from './ProSlider';
 import { useT } from '../i18n';
 import { rps } from '../workspace/bridge';
 import { guideAnchor } from '../guide/anchors';
 
-function FrameThumbnail({ style }: { style: NonNullable<OverlayLayer['frameStyle']> }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = canvas.current!.getContext('2d')!; ctx.clearRect(0, 0, 160, 110);
-    drawFrame(ctx, 160, 110, { ...createOverlay('frame', ''), frameStyle: style, ...FRAME_PALETTES[style] }, 2.2);
-  }, [style]);
-  return <canvas ref={canvas} width={160} height={110} aria-hidden="true" />;
-}
-
-export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onCommit, outSize }: {
+export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onCommit, outSize, photo }: {
   layers: OverlayLayer[]; masks: MaskLayer[]; selectedId: string | null; onSelect: (id: string | null) => void;
-  onChange: (layers: OverlayLayer[]) => void; onCommit: (label: string) => void; outSize: { w: number; h: number };
+  onChange: (layers: OverlayLayer[]) => void; onCommit: (label: string) => void; outSize: { w: number; h: number }; photo?: PhotoItem | null;
 }) {
   const t = useT();
   const file = useRef<HTMLInputElement>(null);
@@ -40,7 +33,7 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
   const add = (kind: OverlayLayer['kind']) => {
     if (layers.length >= 64) { setError(t('layers.limit')); return; }
     const layer = createOverlay(kind, t(`layers.${kind}`));
-    if (kind === 'frame') Object.assign(layer, { frameStyle: 'kawaii', ...FRAME_PALETTES.kawaii });
+    if (kind === 'frame') Object.assign(layer, { frameStyle: DEFAULT_FRAME_STYLE, ...FRAME_PALETTES[DEFAULT_FRAME_STYLE] });
     if (['bubble', 'burst', 'text'].includes(kind)) layer.text = t('layers.sample');
     if (['anger', 'surprise'].includes(kind)) { layer.w = .14; layer.h = .14 * outSize.w / outSize.h; }
     apply([...layers, layer], t('layers.add')); onSelect(layer.id);
@@ -121,12 +114,25 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
       </div>
       <fieldset disabled={selected.locked} className="layer-fields">
         <label className="layer-field">{t('layers.name')}<Input aria-label={t('layers.name')} value={selected.name} maxLength={160} onChange={e => patch({ name: e.target.value })} onBlur={() => onCommit(t('layers.edit'))} /></label>
-        {selected.kind === 'frame' && <div className="frame-presets" role="group" aria-label={t('layers.frameStyles')} {...guideAnchor('layers-frames')}>
-          {FRAME_STYLES.map(style => <React.Fragment key={style}>{(style === 'kawaii' || style === 'neon') && <span className="frame-group-label">{t(style === 'kawaii' ? 'layers.framesPortrait' : 'layers.framesNight')}</span>}<button type="button" key={style} className={`frame-preset ${ (selected.frameStyle ?? 'simple') === style ? 'is-selected' : ''}`} aria-pressed={(selected.frameStyle ?? 'simple') === style}
-            onClick={() => patch({ frameStyle: style, ...FRAME_PALETTES[style] }, true)}>
-            <FrameThumbnail style={style} /><span>{t(`layers.frame.${style}`)}</span>
-          </button></React.Fragment>)}
-        </div>}
+        {selected.kind === 'frame' && (
+          <>
+            <FrameStylePicker
+              value={selected.frameStyle ?? 'simple'}
+              stroke={selected.stroke}
+              fill={selected.fill}
+              isDisabled={selected.locked}
+              onSelect={(frameStyle, palette) => patch({ frameStyle, ...palette, frameConfig: undefined }, true)}
+              onResetPalette={(palette) => patch(palette, true)}
+            />
+            <FrameCustomizer
+              layer={selected}
+              photo={photo}
+              isDisabled={selected.locked}
+              onChangeConfig={(frameConfig, commit) => patch({ frameConfig }, commit)}
+              onCommit={() => onCommit(t('layers.edit'))}
+            />
+          </>
+        )}
         {['text', 'bubble', 'burst'].includes(selected.kind) && <>
           <label className="layer-field">{t('layers.content')}<TextArea aria-label={t('layers.content')} value={selected.text} maxLength={4000} rows={3} onChange={e => patch({ text: e.target.value })} onBlur={() => onCommit(t('layers.edit'))} /></label>
           <div className="layer-font-heading"><span>{t('layers.font')}</span><Button size="sm" variant="ghost" onPress={() => void loadFonts()}>{t('layers.loadFonts')}</Button></div>

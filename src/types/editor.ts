@@ -303,10 +303,57 @@ export interface DevelopParams {
   lut?: LutRef | null;
 }
 
-export type FrameStyle = 'simple' | 'kawaii' | 'scrapbook' | 'sakura' | 'neon' | 'hud' | 'stage';
+export type FrameCategory = 'camera' | 'glass' | 'portrait' | 'night';
+
+export type FrameStyle =
+  | 'mirrorless'
+  | 'phonePro'
+  | 'phoneVideo'
+  | 'cinema'
+  | 'rangefinder'
+  | 'camcorder'
+  | 'glassCard'
+  | 'frostedPolaroid'
+  | 'simple'
+  | 'kawaii'
+  | 'scrapbook'
+  | 'sakura'
+  | 'neon'
+  | 'hud'
+  | 'stage';
+
+export type FrameMetaField =
+  | 'world'
+  | 'date'
+  | 'time'
+  | 'datetime'
+  | 'author'
+  | 'camera'
+  | 'lens'
+  | 'shutter'
+  | 'aperture'
+  | 'iso';
+
+export interface FrameFieldState {
+  enabled?: boolean;
+  text?: string;
+}
+
+export interface FrameConfig {
+  /** Per-slot visibility and custom/metadata text overrides. */
+  fields?: Record<string, FrameFieldState>;
+  /** Toggle movable focus box / reticle on supported camera frames. */
+  showFocus?: boolean;
+  /** Focus box center in normalized layer coordinates (0..1). */
+  focusX?: number;
+  focusY?: number;
+  /** Border frost / HUD glass opacity (0..100). */
+  glassOpacity?: number;
+}
 
 export interface OverlayLayer {
   frameStyle?: FrameStyle;
+  frameConfig?: FrameConfig;
   id: string;
   name: string;
   kind: 'image' | 'text' | 'bubble' | 'burst' | 'surprise' | 'anger' | 'frame';

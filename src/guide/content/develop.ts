@@ -817,7 +817,7 @@ export const guideDevelop: GuideCategory = {
             },
             frames: {
               title: '边框预设',
-              body: '一键套用日系写真、夜景与舞台等装饰边框。',
+              body: '一键套用相机取景、手机摄像、通透玻璃、日系写真与夜景舞台边框。',
             },
             list: {
               title: '图层列表与顺序',
@@ -852,7 +852,7 @@ export const guideDevelop: GuideCategory = {
             },
             frames: {
               title: 'フレームプリセット',
-              body: 'ポートレートや夜景向けの装飾フレームをワンクリックで適用できます。',
+              body: 'カメラ・スマホ撮影風、透明ガラス、ポートレート、夜景向けフレームをワンクリックで適用できます。',
             },
             list: {
               title: 'レイヤーの重なり順',
@@ -887,7 +887,7 @@ export const guideDevelop: GuideCategory = {
             },
             frames: {
               title: 'Frame presets',
-              body: 'Click a frame style to apply portrait, journal, or stage-themed borders.',
+              body: 'Click a frame style to apply translucent camera, mobile viewfinder, liquid glass, portrait, or stage borders.',
             },
             list: {
               title: 'Layer stack',

@@ -1,6 +1,12 @@
 import { rotationFromPointer } from '../src/engine/overlayTransform';
 import type { OverlayLayer } from '../src/types/editor';
-import { FRAME_STYLES, FRAME_PALETTES } from '../src/engine/frames';
+import {
+  FRAME_DEFINITIONS,
+  FRAME_PALETTES,
+  buildPhotoMetaFields,
+  extractPhotoMeta,
+  getFrameDefinition,
+} from '../src/engine/frames';
 import { buildSidecar, photoFromEntry } from '../src/workspace/workspace';
 import { WebGLPhotoEngine as WebGLEngine } from '../src/engine/WebGLEngine';
 import { createDefaultParams, createMask, createMaskComponent, sanitizeParams } from '../src/constants/defaults';
@@ -81,12 +87,18 @@ try {
       assert(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0), `${kind} artwork renders (${vertical ? 'vertical' : 'horizontal'})`);
     }
   }
-  for (const style of FRAME_STYLES) {
+  for (const def of FRAME_DEFINITIONS) {
+    const style = def.id;
     const frame = { ...createOverlay('frame', style), frameStyle: style, ...FRAME_PALETTES[style] };
-    const art = rasterOverlay(frame, 480, 360, 4096)!;
-    const pixels = art.getContext('2d')!.getImageData(0, 0, 480, 360);
-    assert(pixels.data.some((v, i) => i % 4 === 3 && v > 0), `${style} frame has visible artwork`);
-    assert(pixel(pixels, 240, 180)[3] === 0, `${style} frame leaves avatar area transparent`);
+    for (const [rw, rh] of [[480, 360], [360, 480]] as const) {
+      const art = rasterOverlay(frame, rw, rh, 4096)!;
+      const pixels = art.getContext('2d')!.getImageData(0, 0, rw, rh);
+      assert(pixels.data.some((v, i) => i % 4 === 3 && v > 0), `${style} frame has visible artwork (${rw}x${rh})`);
+      assert(pixel(pixels, Math.floor(rw / 2), Math.floor(rh / 2))[3] === 0, `${style} frame leaves avatar area transparent (${rw}x${rh})`);
+      if (def.category === 'camera' || (def.category === 'glass' && style !== 'simple')) {
+        assert(pixels.data.some((v, i) => i % 4 === 3 && v > 15 && v < 210), `${style} frame renders translucent glass layers (${rw}x${rh})`);
+      }
+    }
     assert(sanitizeParams({ overlays: [frame] }).overlays?.[0].frameStyle === style, `${style} frame survives save sanitation`);
   }
   const themeLayer: OverlayLayer = { ...createOverlay('frame', 'theme'), frameStyle: 'hud' as const };
@@ -95,6 +107,57 @@ try {
   themeLayer.frameStyle = 'neon';
   const neon = engine.renderPreview(themed, 512);
   assert(hud.data.some((v, i) => v !== neon.data[i]), 'Switching frame theme invalidates cached artwork');
+
+  // Interactive focus box, custom HUD fields, glass opacity, and photo metadata binding
+  const focusLayer: OverlayLayer = {
+    ...createOverlay('frame', 'phone'),
+    frameStyle: 'phonePro',
+    ...FRAME_PALETTES.phonePro,
+    frameConfig: { focusX: 0.28, focusY: 0.32, showFocus: true },
+  };
+  const focusParams = { ...createDefaultParams(), overlays: [focusLayer] };
+  const focusA = engine.renderPreview(focusParams, 512);
+  focusLayer.frameConfig = { focusX: 0.72, focusY: 0.68, showFocus: true };
+  const focusB = engine.renderPreview(focusParams, 512);
+  assert(focusA.data.some((v, i) => v !== focusB.data[i]), 'Moving frame focus box invalidates cache and moves reticle');
+  const savedFocus = sanitizeParams(JSON.parse(JSON.stringify(focusParams))).overlays?.[0].frameConfig;
+  assert(savedFocus?.focusX === 0.72 && savedFocus?.focusY === 0.68 && savedFocus?.showFocus === true, 'Focus box coordinates survive save sanitation');
+
+  const mirrorLayer: OverlayLayer = {
+    ...createOverlay('frame', 'mirror'),
+    frameStyle: 'mirrorless',
+    ...FRAME_PALETTES.mirrorless,
+  };
+  const mirrorParams = { ...createDefaultParams(), overlays: [mirrorLayer] };
+  const mirrorDefault = engine.renderPreview(mirrorParams, 512);
+  mirrorLayer.frameConfig = {
+    fields: {
+      shutter: { enabled: false },
+      aperture: { enabled: false },
+      iso: { enabled: true, text: 'CUSTOM 400' },
+      caption: { enabled: true, text: 'Rainy Tokyo' },
+    },
+  };
+  const mirrorCustom = engine.renderPreview(mirrorParams, 512);
+  assert(mirrorDefault.data.some((v, i) => v !== mirrorCustom.data[i]), 'Customizing and toggling frame HUD labels updates render');
+  const savedFields = sanitizeParams(JSON.parse(JSON.stringify(mirrorParams))).overlays?.[0].frameConfig?.fields;
+  assert(savedFields?.shutter?.enabled === false && savedFields?.caption?.text === 'Rainy Tokyo', 'Frame field overrides survive save sanitation');
+
+  const polaroidLow = rasterOverlay({ ...createOverlay('frame', 'p1'), frameStyle: 'frostedPolaroid', ...FRAME_PALETTES.frostedPolaroid, frameConfig: { glassOpacity: 20 } }, 480, 360, 4096)!;
+  const polaroidHigh = rasterOverlay({ ...createOverlay('frame', 'p2'), frameStyle: 'frostedPolaroid', ...FRAME_PALETTES.frostedPolaroid, frameConfig: { glassOpacity: 100 } }, 480, 360, 4096)!;
+  const lowAlpha = pixel(polaroidLow.getContext('2d')!.getImageData(0, 0, 480, 360), 240, 345)[3];
+  const highAlpha = pixel(polaroidHigh.getContext('2d')!.getImageData(0, 0, 480, 360), 240, 345)[3];
+  assert(highAlpha > lowAlpha + 80 && highAlpha >= 240, 'Polaroid glass opacity scales from sheer glass to near-opaque mat');
+
+  const vrcPhoto = {
+    ...photoFromEntry({ rel: 'vrc.png', name: 'vrc.png', size: 1, mtime: 1, sidecar: null }, 'test'),
+    vrc: { world: 'Starry Rooftop', author: 'Rom', takenAt: '2026-11-19T22:15:30', sources: ['vrchat' as const] },
+  };
+  const extracted = extractPhotoMeta(vrcPhoto);
+  assert(extracted.world === 'Starry Rooftop' && extracted.author === 'Rom' && extracted.date === '2026·11·19' && extracted.time === '22:15:30', 'Photo metadata extractor reads VRChat world, author, date, and time');
+  assert(extracted.camera === undefined && extracted.iso === undefined, 'Photo metadata extractor ignores placeholder EXIF defaults');
+  const autoFilled = buildPhotoMetaFields(getFrameDefinition('frostedPolaroid').fields!, vrcPhoto);
+  assert(autoFilled?.bottomLeft?.text === 'Starry Rooftop' && Boolean(autoFilled?.bottomRight?.text?.includes('2026·11·19')), 'Auto-fill maps photo world and timestamp onto frame fields');
   const center = { x: 300, y: 200 };
   assert(rotationFromPointer(0, 0, center, { x:300,y:250 }, false) === 90, 'Rotation handle turns around the layer center');
   assert(rotationFromPointer(0, 0, center, { x:300,y:500 }, false) === 90, 'Rotation is independent of pointer radius and canvas zoom');
@@ -102,18 +165,41 @@ try {
   assert(Math.abs(wrap + 170) < .001, 'Rotation crosses the angle seam without a jump');
   assert(rotationFromPointer(0, 0, {x:0,y:0}, {x:Math.cos(.4),y:Math.sin(.4)}, true) === 30, 'Shift snaps rotation to 15-degree increments');
   assert(gl.getError() === gl.NO_ERROR, 'WebGL reports no errors');
-  const gallery = document.createElement('canvas'); gallery.width=1200; gallery.height=760;
-  const gc=gallery.getContext('2d')!;gc.fillStyle='#f1f1f4';gc.fillRect(0,0,1200,760);
-  const titles=['可爱涂鸦','贴纸手帐','樱花散步','霓虹夜游','赛博 HUD','舞台聚光'];
-  FRAME_STYLES.filter(style=>style!=='simple').forEach((style,i)=>{
-    const x=24+(i%3)*396,y=20+Math.floor(i/3)*375;
-    const grad=gc.createLinearGradient(x,y,x+360,y+300);
-    grad.addColorStop(0,i<3?'#c9bfcf':'#253752');grad.addColorStop(1,i<3?'#8fa9ac':'#482e57');
-    gc.fillStyle=grad;gc.fillRect(x,y,360,300);
-    const art=rasterOverlay({...createOverlay('frame',style),frameStyle:style,...FRAME_PALETTES[style]},720,600,4096)!;
-    gc.drawImage(art,x,y,360,300);gc.fillStyle='#32323a';gc.font='18px sans-serif';gc.fillText(titles[i],x,y+330);
+  const showcase = FRAME_DEFINITIONS.filter(def => def.id !== 'simple');
+  const cols = 4;
+  const rows = Math.ceil(showcase.length / cols);
+  const cellW = 340, cellH = 255, gapX = 24, gapY = 54, pad = 24;
+  const gallery = document.createElement('canvas');
+  gallery.width = pad * 2 + cols * cellW + (cols - 1) * gapX;
+  gallery.height = pad * 2 + rows * (cellH + gapY);
+  const gc = gallery.getContext('2d')!;
+  gc.fillStyle = '#ececef';
+  gc.fillRect(0, 0, gallery.width, gallery.height);
+  showcase.forEach((def, i) => {
+    const x = pad + (i % cols) * (cellW + gapX);
+    const y = pad + Math.floor(i / cols) * (cellH + gapY);
+    const grad = gc.createLinearGradient(x, y, x + cellW, y + cellH);
+    if (def.previewTone === 'dark') {
+      grad.addColorStop(0, '#1e304a');
+      grad.addColorStop(0.55, '#3b4a67');
+      grad.addColorStop(1, '#251e38');
+    } else if (def.previewTone === 'glass') {
+      grad.addColorStop(0, '#6e95b5');
+      grad.addColorStop(0.55, '#c7b5ae');
+      grad.addColorStop(1, '#5d7491');
+    } else {
+      grad.addColorStop(0, '#c9bfcf');
+      grad.addColorStop(1, '#8fa9ac');
+    }
+    gc.fillStyle = grad;
+    gc.fillRect(x, y, cellW, cellH);
+    const art = rasterOverlay({ ...createOverlay('frame', def.id), frameStyle: def.id, ...FRAME_PALETTES[def.id] }, cellW * 2, cellH * 2, 4096)!;
+    gc.drawImage(art, x, y, cellW, cellH);
+    gc.fillStyle = '#25252b';
+    gc.font = '600 15px sans-serif';
+    gc.fillText(`${def.id} (${def.category})`, x, y + cellH + 24);
   });
-  (window as any).__frameGallery=gallery.toDataURL('image/png');
+  (window as any).__frameGallery = gallery.toDataURL('image/png');
   engine.dispose();
   (window as any).__testResult = { ok: true, results };
 } catch (e) { (window as any).__testResult = { ok: false, results, error: String(e), stack: (e as Error).stack }; }
