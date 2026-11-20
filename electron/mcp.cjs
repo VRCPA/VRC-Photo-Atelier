@@ -86,6 +86,8 @@ const TOOLS = [
       'sharpenAmount 0..150, sharpenRadius 0.5..3, sharpenDetail, sharpenMasking, noiseLuminance, noiseLumDetail, noiseColor 0..100;',
       'vignetteAmount -100..100, vignetteMidpoint, vignetteFeather, vignetteHighlights 0..100, vignetteRoundness -100..100; grainAmount, grainSize, grainRoughness 0..100;',
       'bgBlur (background blur behind the AI subject), glowSoft (soft diffuse glow), glowBloom (highlight bloom), glowSize 0..100; presetIntensity 0..150.',
+      'Light effects (all 0 = off): flareAmount, flareRainbow, flareGhosts, flareSize, flareDust, leakAmount, raysAmount, raysLength, raysThreshold, starAmount, starLength, starRainbow, streakAmount, streakLength, glintThreshold, bokehHighlights, rimAmount, rimWidth, rimFeather, rimSat 0..100; leakHue, streakHue, rimHue, rimAngle 0..360 (rimAngle: direction the light comes from, 0 right, 90 top); starAngle 0..180; starPoints 4|6|8; bokehShape "circle"|"hexagon"|"heart" (needs bgBlur > 0); lightX, lightY -0.5..1.5 = light source position in the cropped frame (0..1 is inside).',
+      'Clean-up: antialias (smooth jagged edges), deband (remove banding in skies/fog) 0..100.',
       'hsl: { red|orange|yellow|green|aqua|blue|purple|magenta: { hue, sat, lum -100..100 } }.',
       'colorGrading: { shadows|midtones|highlights|global: { hue 0..360, sat 0..100, lum -100..100 }, blending 0..100, balance -100..100 }.',
       'toneCurve: { parametricHighlights|parametricLights|parametricDarks|parametricShadows -100..100, rgb|r|g|b: [{x,y} 0..1, 2-16 points, x ascending] }.',

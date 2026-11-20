@@ -16,7 +16,7 @@ void main() {
 }
 `;
 
-const COMMON = `
+export const COMMON = `
 precision highp float;
 precision highp int;
 precision highp sampler2DArray;
@@ -374,6 +374,39 @@ export const GLSL_SOURCE_WARP = `
   }
 `;
 
+export const GLSL_MAP_TO_SOURCE = `
+uniform vec4 u_view;           // 本次渲染覆盖的输出 UV 区域 (x0, y0, w, h)
+uniform vec2 u_srcSize;
+uniform vec2 u_outSize;
+uniform vec4 u_crop;
+uniform vec2 u_orientSize;
+uniform float u_theta;
+uniform float u_kStraight;
+uniform int u_rot90;
+uniform vec2 u_flip;
+uniform float u_lensK;
+uniform int u_liqCount;
+uniform vec4 u_liq[${MAX_LIQUIFY}];
+uniform float u_liqR;
+
+vec2 mapToSource(vec2 p) {
+  vec2 o = u_crop.xy + p * u_crop.zw;
+  vec2 P = (o - 0.5) * u_orientSize;
+  float c = cos(u_theta), s = sin(u_theta);
+  vec2 R = vec2(c * P.x - s * P.y, s * P.x + c * P.y) / u_kStraight;
+  o = R / u_orientSize + 0.5;
+  if (u_flip.x > 0.5) o.x = 1.0 - o.x;
+  if (u_flip.y > 0.5) o.y = 1.0 - o.y;
+  vec2 su = o;
+  if (u_rot90 == 90) su = vec2(o.y, 1.0 - o.x);
+  else if (u_rot90 == 180) su = 1.0 - o;
+  else if (u_rot90 == 270) su = vec2(1.0 - o.y, o.x);
+
+  ${GLSL_SOURCE_WARP}
+  return su;
+}
+`;
+
 export const FS_DEVELOP = `#version 300 es
 ${COMMON}
 in vec2 v_uv;
@@ -407,11 +440,9 @@ uniform float u_glowSoft, u_glowBloom;
 uniform int u_fxCount;         // 遮挡蒙版数量
 uniform vec4 u_fx[${MAX_MASKS}]; // (蒙版层, 类型 1 光修正 / 2 马赛克, 亮度 / 格子大小, 不透明度)
 
-uniform vec4 u_view;           // 本次渲染覆盖的输出 UV 区域 (x0, y0, w, h)
 uniform float u_lod;           // 原图采样 mip 级别
-
-uniform vec2 u_srcSize;
-uniform vec2 u_outSize;
+uniform int u_srcSrgb;
+uniform int u_tpdf;
 uniform float u_refScale;      // 当前分辨率 / 参考 (长边 2048)
 uniform int u_hasBases;
 uniform int u_hasSkin;
@@ -422,18 +453,9 @@ uniform int u_useCurve;
 uniform int u_portraitMode;    // 0 启发式皮肤 1 AI 解析
 
 // geometry
-uniform vec4 u_crop;
-uniform vec2 u_orientSize;
-uniform float u_theta;
-uniform float u_kStraight;
-uniform int u_rot90;
-uniform vec2 u_flip;
-uniform float u_lensK;
+${GLSL_MAP_TO_SOURCE}
 uniform float u_lensVig;
 uniform float u_ca;
-uniform int u_liqCount;
-uniform vec4 u_liq[${MAX_LIQUIFY}];
-uniform float u_liqR;
 
 // global
 uniform float u_temp, u_tint, u_exposure, u_contrast, u_highlights, u_shadows, u_whites, u_blacks;
@@ -460,23 +482,6 @@ uniform float u_split;
 uniform int u_showClip;
 uniform int u_overlayMask;
 uniform vec3 u_overlayColor;
-
-vec2 mapToSource(vec2 p) {
-  vec2 o = u_crop.xy + p * u_crop.zw;
-  vec2 P = (o - 0.5) * u_orientSize;
-  float c = cos(u_theta), s = sin(u_theta);
-  vec2 R = vec2(c * P.x - s * P.y, s * P.x + c * P.y) / u_kStraight;
-  o = R / u_orientSize + 0.5;
-  if (u_flip.x > 0.5) o.x = 1.0 - o.x;
-  if (u_flip.y > 0.5) o.y = 1.0 - o.y;
-  vec2 su = o;
-  if (u_rot90 == 90) su = vec2(o.y, 1.0 - o.x);
-  else if (u_rot90 == 180) su = 1.0 - o;
-  else if (u_rot90 == 270) su = vec2(1.0 - o.y, o.x);
-
-  ${GLSL_SOURCE_WARP}
-  return su;
-}
 
 // Catmull-Rom 双三次采样（9 次双线性），比双线性更锐利，接近看图软件的 Lanczos 观感
 vec3 sampleBicubic(sampler2D tex, vec2 uv, float lod) {
@@ -593,6 +598,7 @@ void main() {
       }
     }
     lin0 = mosaicLod >= 0.0 ? max(textureLod(u_src, suv, mosaicLod).rgb, vec3(0.0)) : sampleSrc(suv);
+    if (u_srcSrgb == 1) lin0 = toLin(lin0);
     origPer = toSrgb(lin0);
   }
   float Yg = lumaW(origPer);          // 导向图（感知亮度）
@@ -1040,7 +1046,12 @@ void main() {
   }
   if (outside) per = vec3(0.0);
   // 抖动，避免 8bit 输出断层
-  per += (hash12(gl_FragCoord.xy + u_grain.w * 13.0) - 0.5) / 255.0;
+  if (u_tpdf == 1) {
+    vec2 q = gl_FragCoord.xy + u_grain.w * 13.0;
+    per += (hash12(q) + hash12(q + 71.3) - 1.0) / 255.0;   // 三角分布 ±1 LSB
+  } else {
+    per += (hash12(gl_FragCoord.xy + u_grain.w * 13.0) - 0.5) / 255.0;  // 原样保留
+  }
   outColor = vec4(per, 1.0);
 }
 `;

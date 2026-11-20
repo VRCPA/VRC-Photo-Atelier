@@ -3,6 +3,12 @@ import { componentsAvailable, modelInstalled } from '../ai/optionalModels';
 import { FS_OVERLAY, rasterOverlay, loadOverlayAssets, assertOverlayAssets } from './overlays';
 import { frameConfigCacheKey } from './frames';
 import { FS_MASK_BLUR_COMPOSITE, localBlurValue } from './maskBlur';
+import { applyShapedBokeh } from './light/bokehShape';
+import { createGpuKit, LightFxRenderer } from './light/LightFxRenderer';
+import { locateLightSource } from './light/locate';
+import { computeLightOrient, planLight, qualityPlan } from './light/plan';
+import type { GpuKit, GpuTex } from './light/types';
+import { SourceFilter } from './quality/sourceFilter';
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
 import { createDefaultParams, HSL_BANDS } from '../constants/defaults';
 import type { LutData } from '../lut/types';
@@ -92,9 +98,11 @@ interface GfCoef {
 }
 
 class Prog {
+  readonly name: string;
   program: WebGLProgram;
   private locs = new Map<string, WebGLUniformLocation | null>();
   constructor(private gl: WebGL2RenderingContext, vs: WebGLShader, fsSrc: string, name: string) {
+    this.name = name;
     const fs = compile(gl, gl.FRAGMENT_SHADER, fsSrc, name);
     const p = gl.createProgram()!;
     gl.attachShader(p, vs);
@@ -238,6 +246,10 @@ export class WebGLPhotoEngine {
   private bokehLayerKey = '';
   private glowTex: Tex | null = null;
   private glowKey = '';
+  private light = new LightFxRenderer();
+  private sourceFilter = new SourceFilter();
+  private lightBaseTex: Tex | null = null;
+  private gpuKit: GpuKit | null = null;
 
   private viewTex: Tex | null = null;
   private halfTex: Tex | null = null;
@@ -536,6 +548,23 @@ export class WebGLPhotoEngine {
     if (opts.colorMask) gl.colorMask(true, true, true, true);
   }
 
+  private kit(): GpuKit {
+    return (this.gpuKit ??= createGpuKit({
+      gl: this.gl,
+      program: (name, fs) => (this.progs[name] ??= new Prog(this.gl, this.vs, fs, name)),
+      makeTex: (w, h, ifmt, fmt, type, filter) => this.makeTex(w, h, ifmt, fmt, type, filter),
+      freeTex: (t) => this.freeTex(t),
+      pass: (p, targets, w, h, setup) => this.pass(p as Prog, targets, w, h, setup),
+      bindTex: (p, name, tex, unit) => this.bindTex(p as Prog, name, tex, unit),
+      blur1: this.progs.blur1,
+      fxdown: this.progs.fxdown,
+      dummy2D: this.dummy2D,
+      source: () => this.srcTex!,
+      aiMask: (kind) => { const tex = this.aiRefined.get(kind); return tex ? { tex, version: this.aiVersion.get(kind) ?? 0 } : null; },
+      size: () => ({ w: this.imageWidth, h: this.imageHeight }),
+    }));
+  }
+
   /* ============================ 图像载入 ============================ */
 
   public setImage(img: HTMLImageElement | HTMLCanvasElement | ImageBitmap): void {
@@ -622,6 +651,12 @@ export class WebGLPhotoEngine {
     this.freeTex(this.glowTex);
     this.glowTex = null;
     this.glowKey = '';
+    if (this.gpuKit) {
+      this.light.reset(this.gpuKit);
+      this.sourceFilter.reset(this.gpuKit);
+    }
+    this.freeTex(this.lightBaseTex);
+    this.lightBaseTex = null;
 
     this.estimateAirlight();
     this.hasImage = true;
@@ -930,13 +965,25 @@ export class WebGLPhotoEngine {
     return a;
   }
 
-  private ensureBokeh(amount: number): boolean {
+  private ensureBokeh(amount: number, shape: DevelopParams['bokehShape'] = 'circle', highlights = 0, crop?: DevelopParams['crop'], ignoreCrop?: boolean): boolean {
     const subject = this.aiRefined.get('subject');
     if (!subject) return false;
-    const key = `${amount.toFixed(3)}|${this.aiVersion.get('subject') ?? 0}`;
+    const shapedOn = highlights > 0.005;
+    const orientKey = shapedOn && shape === 'heart' && crop
+      ? `${crop.rotate90}|${crop.flipH ? 1 : 0}|${crop.flipV ? 1 : 0}|${crop.straighten.toFixed(1)}|${ignoreCrop ? 1 : 0}` : '';
+    const key = `${amount.toFixed(3)}|${this.aiVersion.get('subject') ?? 0}` + (shapedOn ? `|${shape}|${highlights.toFixed(3)}|${orientKey}` : '');
     if (this.bokehTex && this.bokehKey === key) return true;
     this.freeTex(this.bokehTex);
-    this.bokehTex = this.blurredSource(0, 0.004 + amount * 0.045, 1024, subject);
+    const radiusFrac = 0.004 + amount * 0.045;
+    let tex = this.blurredSource(0, radiusFrac, 1024, subject);
+    if (shapedOn) {
+      const shaped = applyShapedBokeh(this.kit(), tex, subject, {
+        shape, highlights, radiusFrac,
+        orient: crop ? computeLightOrient(this.imageWidth, this.imageHeight, crop, ignoreCrop) : undefined,
+      });
+      if (shaped !== tex) { this.freeTex(tex); tex = shaped; }
+    }
+    this.bokehTex = tex;
     this.bokehKey = key;
     return true;
   }
@@ -1354,12 +1401,35 @@ export class WebGLPhotoEngine {
     const k = (P.presetIntensity ?? 100) / 100;
     const enabledMasks = P.masks.slice(0, MAX_MASKS).filter((m) => m && m.enabled && m.components.length > 0 && componentsAvailable(m.components));
     const imageCaches = this.prepareImageCaches(P, enabledMasks, bake);
-    const maskCaches = this.prepareMaskCaches(P, enabledMasks, k, bake);
+    const maskCaches = this.prepareMaskCaches(P, enabledMasks, k, options, bake);
     const colorTextures = this.prepareColorTextures(P, bake);
     const geometry = this.prepareGeometry(P, options, bake);
     const liquify = this.prepareLiquify(P, k, bake);
-    const setup = this.developUniforms(P, options, bake, k, enabledMasks, imageCaches, maskCaches, colorTextures, geometry, liquify);
-    return { setup, out: geometry.out };
+    const quality = bake ? { antialias: 0, deband: 0 } : qualityPlan(P);
+    const condSrc = !bake && (quality.antialias > 0 || quality.deband > 0 || this.gpuKit)
+      ? this.sourceFilter.prepare(this.kit(), quality.antialias, quality.deband)
+      : null;
+    const lightActive = this.prepareLight(P, options, k, bake);
+    const setup = this.developUniforms(
+      P, options, bake, k, enabledMasks, imageCaches, maskCaches, colorTextures, geometry, liquify,
+      condSrc, !bake && quality.deband > 0, lightActive,
+    );
+    return { setup, out: geometry.out, P, geometry, liquify, lightActive };
+  }
+
+  private prepareLight(P: DevelopParams, options: RenderOptions, k: number, bake?: BakeGrid): boolean {
+    if (bake) return false;
+    const plan = planLight(P, k, { hasSubject: modelInstalled('subject') && this.aiRefined.has('subject') });
+    if (!plan.active) {
+      if (this.gpuKit) this.light.prepare(this.gpuKit, plan);
+      if (this.lightBaseTex) { this.freeTex(this.lightBaseTex); this.lightBaseTex = null; }
+      return false;
+    }
+    plan.lightSrc = outputToSource(plan.light, this.imageWidth, this.imageHeight, P.crop, options.ignoreCrop);
+    plan.orient = computeLightOrient(this.imageWidth, this.imageHeight, P.crop, options.ignoreCrop);
+    const active = this.light.prepare(this.kit(), plan);
+    if (!active && this.lightBaseTex) { this.freeTex(this.lightBaseTex); this.lightBaseTex = null; }
+    return active;
   }
 
   private developParams(params: DevelopParams, bake?: BakeGrid): DevelopParams {
@@ -1408,9 +1478,10 @@ export class WebGLPhotoEngine {
     return { needBases, hasPortrait, needSkin, nrAmount, needSharp };
   }
 
-  private prepareMaskCaches(P: DevelopParams, enabledMasks: MaskLayer[], k: number, bake?: BakeGrid) {
+  private prepareMaskCaches(P: DevelopParams, enabledMasks: MaskLayer[], k: number, options: RenderOptions, bake?: BakeGrid) {
     const bgAmt = modelInstalled('subject') ? Math.min(1, ((P.bgBlur ?? 0) / 100) * k) : 0;
-    const useBokeh = bgAmt > 0.005 && this.ensureBokeh(bgAmt);
+    const bokehHi = ((P.bokehHighlights ?? 0) / 100) * k;
+    const useBokeh = bgAmt > 0.005 && this.ensureBokeh(bgAmt, P.bokehShape ?? 'circle', bokehHi, P.crop, options.ignoreCrop);
     const bokehLayer = useBokeh ? enabledMasks.length : -1;
     if (enabledMasks.length || useBokeh) this.updateMasks(enabledMasks, useBokeh ? 1 : 0);
     if (enabledMasks.length) this.updateMaskExtras(enabledMasks, k);
@@ -1482,21 +1553,50 @@ export class WebGLPhotoEngine {
     return { liq, liqR };
   }
 
+  private geometryUniforms(
+    p: Prog,
+    view: { x: number; y: number; w: number; h: number },
+    P: DevelopParams,
+    options: RenderOptions,
+    { srcW, srcH, geo, crop, out }: ReturnType<WebGLPhotoEngine['prepareGeometry']>,
+    { liq, liqR }: ReturnType<WebGLPhotoEngine['prepareLiquify']>,
+  ) {
+    const gl = this.gl;
+    gl.uniform4f(p.loc('u_view'), view.x, view.y, view.w, view.h);
+    gl.uniform2f(p.loc('u_srcSize'), srcW, srcH);
+    gl.uniform2f(p.loc('u_outSize'), out.w, out.h);
+    gl.uniform4f(p.loc('u_crop'), crop.x, crop.y, crop.w, crop.h);
+    gl.uniform2f(p.loc('u_orientSize'), geo.orientedW, geo.orientedH);
+    gl.uniform1f(p.loc('u_theta'), geo.theta);
+    // 裁剪模式：显示完整旋转后的画面（不自动放大），由裁剪框表示最终范围
+    gl.uniform1f(p.loc('u_kStraight'), options.ignoreCrop ? 1 : geo.straightenScale);
+    gl.uniform1i(p.loc('u_rot90'), P.crop.rotate90);
+    gl.uniform2f(p.loc('u_flip'), P.crop.flipH ? 1 : 0, P.crop.flipV ? 1 : 0);
+    gl.uniform1f(p.loc('u_lensK'), (P.lensDistortion / 100) * 0.3);
+    gl.uniform4fv(p.loc('u_liq'), this.fillLiquify(liq));
+    gl.uniform1i(p.loc('u_liqCount'), Math.min(MAX_LIQUIFY, liq.length / 4));
+    gl.uniform1f(p.loc('u_liqR'), liqR);
+  }
+
   private developUniforms(
     P: DevelopParams, options: RenderOptions, bake: BakeGrid | undefined, k: number, enabledMasks: MaskLayer[],
     { needBases, hasPortrait, needSkin, nrAmount, needSharp }: ReturnType<WebGLPhotoEngine['prepareImageCaches']>,
     { useBokeh, bokehLayer, useLocalBokeh, useGlow, glowSoft, glowBloom }: ReturnType<WebGLPhotoEngine['prepareMaskCaches']>,
     { useCurve, lut }: ReturnType<WebGLPhotoEngine['prepareColorTextures']>,
-    { srcW, srcH, geo, crop, out }: ReturnType<WebGLPhotoEngine['prepareGeometry']>,
-    { liq, liqR }: ReturnType<WebGLPhotoEngine['prepareLiquify']>,
+    geometry: ReturnType<WebGLPhotoEngine['prepareGeometry']>,
+    liquify: ReturnType<WebGLPhotoEngine['prepareLiquify']>,
+    condSrc: { tex: GpuTex; srgbEncoded: boolean } | null,
+    tpdf: boolean,
+    lightActive: boolean,
   ) {
     const gl = this.gl;
     const p = this.progs.develop;
+    const { out } = geometry;
     return (view: { x: number; y: number; w: number; h: number }, lod: number, display: boolean) => {
       const u1 = (n: string, v: number) => gl.uniform1f(p.loc(n), v);
       const i1 = (n: string, v: number) => gl.uniform1i(p.loc(n), v);
       const d = this.dummy2D.tex;
-      this.bindTex(p, 'u_src', bake ? d : this.srcTex!.tex, 0);
+      this.bindTex(p, 'u_src', bake ? d : (condSrc?.tex ?? this.srcTex!).tex, 0);
       this.bindTex(p, 'u_packA', needBases && this.packA ? this.packA.tex : d, 1);
       this.bindTex(p, 'u_packB', needBases && this.packB ? this.packB.tex : d, 2);
       this.bindTex(p, 'u_skinA', needSkin && this.skin ? this.skin.A.tex : d, 3);
@@ -1522,10 +1622,9 @@ export class WebGLPhotoEngine {
       u1('u_bakeN', bake?.size ?? 0);
       gl.uniform2f(p.loc('u_bakeGrid'), bake?.cols ?? 0, bake?.rows ?? 0);
 
-      gl.uniform4f(p.loc('u_view'), view.x, view.y, view.w, view.h);
       u1('u_lod', lod);
-      gl.uniform2f(p.loc('u_srcSize'), srcW, srcH);
-      gl.uniform2f(p.loc('u_outSize'), out.w, out.h);
+      i1('u_srcSrgb', condSrc?.srgbEncoded ? 1 : 0);
+      i1('u_tpdf', tpdf ? 1 : 0);
       u1('u_refScale', Math.max(out.w, out.h) / 2048);
       i1('u_hasBases', needBases ? 1 : 0);
       i1('u_hasSkin', needSkin ? 1 : 0);
@@ -1535,19 +1634,9 @@ export class WebGLPhotoEngine {
       i1('u_useCurve', useCurve ? 1 : 0);
       i1('u_portraitMode', hasPortrait ? 1 : 0);
 
-      gl.uniform4f(p.loc('u_crop'), crop.x, crop.y, crop.w, crop.h);
-      gl.uniform2f(p.loc('u_orientSize'), geo.orientedW, geo.orientedH);
-      u1('u_theta', geo.theta);
-      // 裁剪模式：显示完整旋转后的画面（不自动放大），由裁剪框表示最终范围
-      u1('u_kStraight', options.ignoreCrop ? 1 : geo.straightenScale);
-      i1('u_rot90', P.crop.rotate90);
-      gl.uniform2f(p.loc('u_flip'), P.crop.flipH ? 1 : 0, P.crop.flipV ? 1 : 0);
-      u1('u_lensK', (P.lensDistortion / 100) * 0.3);
+      this.geometryUniforms(p, view, P, options, geometry, liquify);
       u1('u_lensVig', (P.lensVignette ?? 0) / 100);
       u1('u_ca', ((P.chromaticAberration ?? 0) / 100) * 0.004);
-      gl.uniform4fv(p.loc('u_liq'), this.fillLiquify(liq));
-      i1('u_liqCount', Math.min(MAX_LIQUIFY, liq.length / 4));
-      u1('u_liqR', liqR);
 
       u1('u_temp', (P.temp / 100) * k);
       u1('u_tint', (P.tint / 100) * k);
@@ -1644,8 +1733,31 @@ export class WebGLPhotoEngine {
 
       i1('u_bypass', display && options.bypass ? 1 : 0);
       u1('u_split', display ? options.splitPos ?? -1 : -1);
-      i1('u_showClip', display && options.showClipping ? 1 : 0);
+      i1('u_showClip', display && options.showClipping && !lightActive ? 1 : 0);
     };
+  }
+
+  /** 光效开启时：develop 先画到 base，再由合成 pass 写入 target；关闭时直接画到 target（与现在相同） */
+  private developInto(
+    target: Tex, w: number, h: number, prep: ReturnType<WebGLPhotoEngine['prepare']>,
+    region: { x: number; y: number; w: number; h: number }, lod: number, display: boolean, options: RenderOptions,
+  ): void {
+    if (!prep.lightActive) {
+      this.pass(this.progs.develop, [target], w, h, () => prep.setup(region, lod, display));
+      return;
+    }
+    const gl = this.gl;
+    if (!this.lightBaseTex || this.lightBaseTex.w !== w || this.lightBaseTex.h !== h) {
+      this.freeTex(this.lightBaseTex);
+      this.lightBaseTex = this.makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    }
+    this.pass(this.progs.develop, [this.lightBaseTex], w, h, () => prep.setup(region, lod, display));
+    this.light.composite(
+      this.kit(), this.lightBaseTex, target,
+      { outW: prep.out.w, outH: prep.out.h, srcW: prep.geometry.srcW, srcH: prep.geometry.srcH },
+      { bypass: !!(display && options.bypass), split: display ? (options.splitPos ?? -1) : -1, showClip: !!(display && options.showClipping), seed: 17.0 },
+      (prog) => this.geometryUniforms(prog as Prog, region, prep.P, options, prep.geometry, prep.liquify),
+    );
   }
 
   /**
@@ -1657,7 +1769,8 @@ export class WebGLPhotoEngine {
     const gl = this.gl;
     this.lastParams = params;
     this.lastOptions = options;
-    const { setup, out } = this.prepare(params, options);
+    const prep = this.prepare(params, options);
+    const { out } = prep;
     const view: ViewInfo = options.view ?? { x: 0, y: 0, w: 1, h: 1, canvasW: Math.min(out.w, 1600), canvasH: Math.round((Math.min(out.w, 1600) * out.h) / out.w) };
     this.lastView = view;
     const cw = Math.max(1, Math.round(view.canvasW));
@@ -1675,7 +1788,7 @@ export class WebGLPhotoEngine {
       this.freeTex(this.viewTex);
       this.viewTex = this.makeTex(vw, vh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     }
-    this.pass(this.progs.develop, [this.viewTex], vw, vh, () => setup(view, lod, true));
+    this.developInto(this.viewTex, vw, vh, prep, view, lod, true, options);
     const overlayCap = Math.min(
       this.maxTex,
       8192,
@@ -1827,7 +1940,8 @@ export class WebGLPhotoEngine {
   public renderFull(params: DevelopParams): ImageData {
     assertOverlayAssets(params.overlays);
     const gl = this.gl;
-    const { setup, out } = this.prepare(params, {});
+    const prep = this.prepare(params, {});
+    const { out } = prep;
     const W = out.w;
     const H = out.h;
     const data = new Uint8ClampedArray(W * H * 4);
@@ -1842,8 +1956,9 @@ export class WebGLPhotoEngine {
           this.freeTex(tile);
           tile = this.makeTex(tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
         }
-        this.pass(this.progs.develop, [tile], tw, th, () => setup({ x: tx / W, y: ty / H, w: tw / W, h: th / H }, 0, false));
-        this.drawOverlays(params, tile, { x: tx / W, y: ty / H, w: tw / W, h: th / H });
+        const region = { x: tx / W, y: ty / H, w: tw / W, h: th / H };
+        this.developInto(tile, tw, th, prep, region, 0, false, {});
+        this.drawOverlays(params, tile, region);
         const buf = tileBuf.subarray(0, tw * th * 4);
         gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (let r = 0; r < th; r++) {
@@ -1867,14 +1982,15 @@ export class WebGLPhotoEngine {
     region: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: 1, h: 1 }
   ): ImageData {
     const gl = this.gl;
-    const { setup, out } = this.prepare(params, {});
+    const prep = this.prepare(params, {});
+    const { out } = prep;
     const rw = out.w * region.w;
     const rh = out.h * region.h;
     const s = Math.min(1, maxDim / Math.max(rw, rh));
     const W = Math.max(1, Math.round(rw * s));
     const H = Math.max(1, Math.round(rh * s));
     const tile = this.makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
-    this.pass(this.progs.develop, [tile], W, H, () => setup(region, Math.max(0, Math.log2(1 / s)), false));
+    this.developInto(tile, W, H, prep, region, Math.max(0, Math.log2(1 / s)), false, {});
     this.drawOverlays(params, tile, region);
     const buf = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
@@ -1897,7 +2013,9 @@ export class WebGLPhotoEngine {
     const lum = new Uint32Array(256);
     if (!this.lastParams || !this.hasImage) return { r, g, b, lum, highlightClipped: false, shadowClipped: false };
     const gl = this.gl;
-    const { setup, out } = this.prepare(this.lastParams, { ignoreCrop: this.lastOptions.ignoreCrop });
+    const histOpts = { ignoreCrop: this.lastOptions.ignoreCrop };
+    const prep = this.prepare(this.lastParams, histOpts);
+    const { out } = prep;
     const sc = Math.min(1, 360 / Math.max(out.w, out.h));
     const w = Math.max(1, Math.round(out.w * sc));
     const h = Math.max(1, Math.round(out.h * sc));
@@ -1906,7 +2024,7 @@ export class WebGLPhotoEngine {
       this.histTex = this.makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
     }
     const lod = Math.max(0, Math.log2(1 / sc));
-    this.pass(this.progs.develop, [this.histTex], w, h, () => setup({ x: 0, y: 0, w: 1, h: 1 }, lod, false));
+    this.developInto(this.histTex, w, h, prep, { x: 0, y: 0, w: 1, h: 1 }, lod, false, histOpts);
     const px = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     let hi = 0;
@@ -1961,6 +2079,14 @@ export class WebGLPhotoEngine {
     return { r: r / n / 255, g: g / n / 255, b: b / n / 255 };
   }
 
+  /** 在当前图像（已应用参数）中找最亮的光源，返回输出 UV；找不到明显光源返回 null */
+  public findLightSource(params: DevelopParams): { x: number; y: number } | null {
+    if (!this.hasImage || !this.srcTex) return null;
+    const pt = locateLightSource(this.kit(), params, this.lastOptions.ignoreCrop);
+    if (this.lastParams) this.render(this.lastParams, this.lastOptions);
+    return pt;
+  }
+
   public dispose() {
     if (this.disposed) return;
     this.disposed = true;
@@ -1968,11 +2094,15 @@ export class WebGLPhotoEngine {
     // Free GPU objects explicitly: WEBGL_lose_context is optional, and even when present
     // the JS-side caches below would keep large textures/canvases reachable.
     if (!gl.isContextLost()) {
+      if (this.gpuKit) {
+        this.light.reset(this.gpuKit);
+        this.sourceFilter.reset(this.gpuKit);
+      }
       const texs: (Tex | null | undefined)[] = [
         this.srcTex, this.dummy2D, this.maskParamTex, this.packA, this.packB,
         this.skin?.A, this.skin?.B, this.nr?.A, this.nr?.B, this.chromaAB, this.sharpTex, this.sharpTmp,
         ...(this.maskHaloScratch ?? []), this.ping, this.pong, this.portraitTex,
-        this.bokehTex, this.localBokehTex, this.glowTex, this.viewTex, this.halfTex, this.histTex,
+        this.bokehTex, this.localBokehTex, this.glowTex, this.lightBaseTex, this.viewTex, this.halfTex, this.histTex,
         ...[...this.gfScratch.values()].flat(), ...[...this.compTex.values()].map(e => e.tex),
         ...this.aiRefined.values(), ...[...this.overlayTextures.values()].map(e => e.tex),
       ];
@@ -1995,8 +2125,9 @@ export class WebGLPhotoEngine {
     this.aiRefined.clear(); this.aiVersion.clear(); this.overlayTextures.clear(); this.overlayLoading.clear();
     this.lutTextures.clear();
     this.srcTex = this.packA = this.packB = this.chromaAB = this.sharpTex = this.sharpTmp = null;
-    this.ping = this.pong = this.portraitTex = this.bokehTex = this.localBokehTex = this.glowTex = null;
+    this.ping = this.pong = this.portraitTex = this.bokehTex = this.localBokehTex = this.glowTex = this.lightBaseTex = null;
     this.viewTex = this.halfTex = this.histTex = null;
+    this.gpuKit = null;
     this.skin = this.nr = null; this.maskHaloScratch = null; this.maskArr = null;
     this.darkRaw = null; this.faces = []; this.lastParams = null; this.lastView = null; this.hasImage = false;
     this.overlayLiquify = { values: [], radius: 1 };

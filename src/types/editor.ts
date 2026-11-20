@@ -95,6 +95,11 @@ export interface BrushStroke {
   erase?: boolean;
 }
 
+export type BokehShape = 'circle' | 'hexagon' | 'heart';
+export type StarPoints = 4 | 6 | 8;
+export const BOKEH_SHAPES: readonly BokehShape[] = ['circle', 'hexagon', 'heart'];
+export const STAR_POINTS: readonly StarPoints[] = [4, 6, 8];
+
 export type AiMaskKind =
   | 'subject'
   | 'background'
@@ -290,6 +295,41 @@ export interface DevelopParams {
   glowSoft: number; // 0..100 柔光（整体漫射）
   glowBloom: number; // 0..100 光晕（高光溢出）
   glowSize: number; // 0..100 光晕半径
+
+  // 光影特效（todo-58 §3）
+  lightX: number; // -0.5..1.5 光源位置（输出画面 UV，可在画外）
+  lightY: number; // -0.5..1.5
+  flareAmount: number; // 0..100 彩色眩光
+  flareRainbow: number; // 0..100
+  flareGhosts: number; // 0..100
+  flareSize: number; // 0..100
+  flareDust: number; // 0..100
+  leakAmount: number; // 0..100 漏光
+  leakHue: number; // 0..360
+  raysAmount: number; // 0..100 体积光
+  raysLength: number; // 0..100
+  raysThreshold: number; // 0..100
+  starAmount: number; // 0..100 星芒
+  starPoints: StarPoints; // 4 | 6 | 8
+  starLength: number; // 0..100
+  starAngle: number; // 0..180 度
+  starRainbow: number; // 0..100
+  streakAmount: number; // 0..100 横向拉丝
+  streakLength: number; // 0..100
+  streakHue: number; // 0..360
+  glintThreshold: number; // 0..100 星芒与拉丝共用
+  bokehShape: BokehShape; // 背景虚化的高光光斑形状
+  bokehHighlights: number; // 0..100
+  rimAmount: number; // 0..100 轮廓光
+  rimAngle: number; // 0..360 度，0 = 右，90 = 上
+  rimWidth: number; // 0..100
+  rimFeather: number; // 0..100
+  rimHue: number; // 0..360
+  rimSat: number; // 0..100
+
+  // 画质修复
+  antialias: number; // 0..100 边缘抗锯齿
+  deband: number; // 0..100 色带消除
 
   // Crop & Transform
   crop: CropSettings;

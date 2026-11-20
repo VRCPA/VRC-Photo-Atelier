@@ -6,14 +6,17 @@ import { modelCapabilities, componentsAvailable, requireMask, ensureModels, mode
  * 发给 AI 的数据只包含完成调色所需的内容：不发送完整路径、拍摄者与同实例玩家的名字。
  */
 import type { McpContent, McpToolResult } from '../workspace/bridge';
+import { BOKEH_SHAPES, STAR_POINTS } from '../types/editor';
 import type {
   AiMaskKind,
+  BokehShape,
   DevelopParams,
   LocalAdjustments,
   MaskLayer,
   ModuleMode,
   PhotoItem,
   PresetItem,
+  StarPoints,
   TagDef,
 } from '../types/editor';
 import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
@@ -132,6 +135,35 @@ const GLOBAL_RANGES: Record<string, [number, number]> = {
   glowSoft: [0, 100],
   glowBloom: [0, 100],
   glowSize: [0, 100],
+  lightX: [-0.5, 1.5],
+  lightY: [-0.5, 1.5],
+  flareAmount: [0, 100],
+  flareRainbow: [0, 100],
+  flareGhosts: [0, 100],
+  flareSize: [0, 100],
+  flareDust: [0, 100],
+  leakAmount: [0, 100],
+  leakHue: [0, 360],
+  raysAmount: [0, 100],
+  raysLength: [0, 100],
+  raysThreshold: [0, 100],
+  starAmount: [0, 100],
+  starLength: [0, 100],
+  starAngle: [0, 180],
+  starRainbow: [0, 100],
+  streakAmount: [0, 100],
+  streakLength: [0, 100],
+  streakHue: [0, 360],
+  glintThreshold: [0, 100],
+  bokehHighlights: [0, 100],
+  rimAmount: [0, 100],
+  rimAngle: [0, 360],
+  rimWidth: [0, 100],
+  rimFeather: [0, 100],
+  rimHue: [0, 360],
+  rimSat: [0, 100],
+  antialias: [0, 100],
+  deband: [0, 100],
   presetIntensity: [0, 150],
 };
 
@@ -185,6 +217,12 @@ function applyGlobalPatch(base: DevelopParams, patch: Record<string, any>, notes
   for (const [key, val] of Object.entries(patch)) {
     if (key in GLOBAL_RANGES) {
       (next as any)[key] = clampNum(key, val, GLOBAL_RANGES[key], notes);
+    } else if (key === 'bokehShape') {
+      if (!(BOKEH_SHAPES as readonly unknown[]).includes(val)) throw new Error(`bokehShape must be one of ${BOKEH_SHAPES.join(', ')}`);
+      next.bokehShape = val as BokehShape;
+    } else if (key === 'starPoints') {
+      if (!(STAR_POINTS as readonly unknown[]).includes(val)) throw new Error(`starPoints must be one of ${STAR_POINTS.join(', ')}`);
+      next.starPoints = val as StarPoints;
     } else if (key === 'hsl') {
       if (!isObj(val)) throw new Error('hsl must be an object');
       for (const [band, ch] of Object.entries(val)) {
@@ -279,6 +317,8 @@ function diffFromDefault(p: DevelopParams): Record<string, unknown> {
     if (!identity) tcOut[k] = pts;
   });
   if (Object.keys(tcOut).length) out.toneCurve = tcOut;
+  if (p.bokehShape !== d.bokehShape) out.bokehShape = p.bokehShape;
+  if (p.starPoints !== d.starPoints) out.starPoints = p.starPoints;
   return out;
 }
 

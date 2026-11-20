@@ -18,6 +18,8 @@ export function developMaskKinds(params: DevelopParams): AiMaskKind[] {
     for (const kind of PORTRAIT_KINDS) kinds.add(kind);
   }
   if (params.bgBlur > 0) kinds.add('subject');
+  if (params.raysAmount > 0) { kinds.add('subject'); kinds.add('sky'); }
+  if (params.rimAmount > 0) kinds.add('subject');
   return [...kinds].filter(maskAvailable);
 }
 

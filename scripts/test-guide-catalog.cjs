@@ -32,6 +32,7 @@ const expectedCatalog = {
     ['develop-mask', 'photo'],
     ['develop-layers', 'photo'],
     ['develop-snapshots', 'photo'],
+    ['develop-light', 'photo'],
     ['develop-copy-paste', 'photo'],
   ],
   export: [
@@ -64,7 +65,7 @@ const lengths = {
 
 const sections = {
   left: ['presets', 'snapshots', 'history'],
-  right: ['basic', 'portrait', 'curve', 'hsl', 'grading', 'fx', 'detail', 'effects'],
+  right: ['basic', 'portrait', 'curve', 'hsl', 'grading', 'fx', 'light', 'detail', 'effects'],
 };
 
 const interfaceKeys = [

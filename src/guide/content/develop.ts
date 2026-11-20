@@ -423,7 +423,7 @@ export const guideDevelop: GuideCategory = {
             },
             more: {
               title: '更多调色面板',
-              body: '下方还有「色调曲线」「混色器」「颜色分级」「虚化与光晕」「细节」「效果与镜头校正」，点标题展开、右侧可复位。',
+              body: '下方还有「色调曲线」「混色器」「颜色分级」「虚化与光晕」「光影特效」「细节」「效果与镜头校正」，点标题展开、右侧可复位。',
             },
           },
         },
@@ -462,7 +462,7 @@ export const guideDevelop: GuideCategory = {
             },
             more: {
               title: 'その他のパネル',
-              body: '「トーンカーブ」「カラーミキサー」「カラーグレーディング」「ぼかしとグロー」「ディテール」「効果とレンズ補正」をタイトルで開閉できます。',
+              body: '「トーンカーブ」「カラーミキサー」「カラーグレーディング」「ぼかしとグロー」「光のエフェクト」「ディテール」「効果とレンズ補正」をタイトルで開閉できます。',
             },
           },
         },
@@ -501,7 +501,7 @@ export const guideDevelop: GuideCategory = {
             },
             more: {
               title: 'Additional panels',
-              body: 'Expand "Tone Curve", "Color Mixer", "Color Grading", "Blur & Glow", "Detail", and "Effects & Optics"; each has a header reset button.',
+              body: 'Expand "Tone Curve", "Color Mixer", "Color Grading", "Blur & Glow", "Light Effects", "Detail", and "Effects & Optics"; each has a header reset button.',
             },
           },
         },
@@ -970,6 +970,84 @@ export const guideDevelop: GuideCategory = {
             history: {
               title: 'History & reset all',
               body: 'Lists each edit step; click any entry to jump back, or click the header icon to "Reset all settings".',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：RightDevelopDock.tsx、LightSourceHandle.tsx、panel.light / light.* / fx.bokeh* / detail.quality*
+      id: 'develop-light',
+      icon: Sparkles,
+      requires: ['photo'],
+      steps: [
+        {
+          id: 'section',
+          target: 'dock-sec-light',
+          prepare: [{ type: 'tool', tool: 'develop' }, { type: 'section', side: 'right', key: 'light' }],
+        },
+      ],
+      text: {
+        zh: {
+          title: '光影特效与画质修复',
+          summary: '一键加入彩虹眩光、穿过人物身后的体积光、夜景星芒和逆光轮廓，并修复锯齿与色带。',
+          howTo: [
+            '展开右侧「光影特效」，拉开「彩色眩光」或「体积光」强度，光源会自动定位最亮处。',
+            '拖动画面上的光源标记移动位置；拖到画外可做出画外阳光射入效果。',
+            '「星芒与拉丝」适合夜景与舞台，只有灯点出芒，白墙和天空不会。',
+            '开启「背景虚化」后，可在「散景光斑」将背景灯点变为圆形、六边形或爱心。',
+            '在「细节 → 画质修复 → 一键修复」可平滑锯齿边缘、消除天空和雾气色带。',
+          ],
+          tips: [
+            '「轮廓光」需要「主体识别」扩展功能：选好光线方向，人物朝光一侧的边缘和发丝会发光。',
+            '也可点击「自动找光源」重新定位光源，或拖到画面边缘外侧制造侧逆光。',
+          ],
+          steps: {
+            section: {
+              title: '光影特效分区',
+              body: '在此调节彩色眩光、漏光、体积光、星芒与拉丝及轮廓光；散景光斑在「虚化与光晕」，一键修复在「细节」。',
+            },
+          },
+        },
+        ja: {
+          title: '光のエフェクトと画質補正',
+          summary: '虹色のフレア、人物の後ろを通る光芒、夜景の光条、逆光の輪郭光をワンタッチで追加し、ギザギザやバンディングも補正できます。',
+          howTo: [
+            '「光のエフェクト」で「レンズフレア」や「光芒」を上げると、光源が最も明るい位置に自動で置かれます。',
+            '写真上の光源マーカーをドラッグして移動できます。画面外に置くと外から差し込む光になります。',
+            '「光条とストリーク」は夜景やステージ向けです。光の点だけに光条が出て、壁や空には出ません。',
+            '「背景ぼかし」をオンにすると、「玉ボケ」で背景の光を円・六角形・ハートにできます。',
+            '「ディテール → 画質補正 → ワンクリック補正」でギザギザと空や霧のバンディングを補正できます。',
+          ],
+          tips: [
+            '「リムライト」には被写体検出（追加機能）が必要です。光の方向を選ぶと、人物の光側の輪郭と髪が光ります。',
+            '「光源を自動検出」で再配置でき、画面外へドラッグすれば斜めからの逆光も表現できます。',
+          ],
+          steps: {
+            section: {
+              title: '光のエフェクトパネル',
+              body: 'レンズフレア・光漏れ・光芒・光条とストリーク・リムライトを調整します。玉ボケは「ぼかしとグロー」、ワンクリック補正は「ディテール」にあります。',
+            },
+          },
+        },
+        en: {
+          title: 'Light effects & clean-up',
+          summary: 'Add rainbow lens flare, rays passing behind the subject, starbursts for night shots and backlit rim light in one move — and clean up jagged edges and banding.',
+          howTo: [
+            'Open "Light Effects" on the right and raise "Lens flare" or "God rays" — the light jumps to the brightest spot.',
+            'Drag the light marker on the photo to move it, or drag outside the frame for sunlight coming in from off-screen.',
+            '"Stars & streaks" suit night scenes and stages: only point lights get stars, not white walls or sky.',
+            'With "Background Blur" on, use "Bokeh highlights" to turn background lights into circles, hexagons or hearts.',
+            'Use "Detail → Clean-up → Auto fix" to smooth jagged edges and remove banding in skies and fog.',
+          ],
+          tips: [
+            '"Rim light" needs the subject detection add-on. Pick a direction and the lit side of the subject’s outline and hair will glow.',
+            'Click "Find light source" anytime to re-detect the brightest light spot.',
+          ],
+          steps: {
+            section: {
+              title: 'Light Effects panel',
+              body: 'Adjust Lens flare, Light leak, God rays, Stars & streaks, and Rim light here. Bokeh highlights live in "Blur & Glow" and Auto fix in "Detail".',
             },
           },
         },

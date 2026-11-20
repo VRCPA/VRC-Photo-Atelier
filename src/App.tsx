@@ -1,6 +1,7 @@
 import { useModels } from './ai/optionalModels';
 import { MoreFeaturesView } from './components/more/MoreFeaturesView';
 import { OverlayHandles } from './components/OverlayHandles';
+import { LightSourceHandle } from './components/LightSourceHandle';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { Button, toast } from '@heroui/react';
@@ -20,6 +21,7 @@ import type {
 } from './types/editor';
 import {
   BUILTIN_PRESETS,
+  DEFAULT_LIGHT_POS,
   presetName,
   cloneParams,
   createDefaultParams,
@@ -258,12 +260,25 @@ export const App: React.FC = () => {
 
   /* ------------------------------ 参数 / 历史 ------------------------------ */
 
+  const autoLocateRef = useRef<((p: DevelopParams) => { x: number; y: number } | null) | null>(null);
+
   const handleUpdateParams = useCallback(
     (patch: Partial<DevelopParams> | ((params: DevelopParams) => Partial<DevelopParams> | null)) => {
       if (currentPhoto.sidecarState === 'summary') return;
       photoStore.update(currentPhoto.id, (p) => {
         const next = typeof patch === 'function' ? patch(p.params) : patch;
-        return next ? { ...p, params: { ...p.params, ...next }, pendingEdit: true } : p;
+        if (!next) return p;
+        let merged: DevelopParams = { ...p.params, ...next };
+        const prevLightSum = (p.params.flareAmount ?? 0) + (p.params.leakAmount ?? 0) + (p.params.raysAmount ?? 0);
+        const nextLightSum = (merged.flareAmount ?? 0) + (merged.leakAmount ?? 0) + (merged.raysAmount ?? 0);
+        const atDefaultLight =
+          Math.abs((p.params.lightX ?? DEFAULT_LIGHT_POS.x) - DEFAULT_LIGHT_POS.x) < 1e-4 &&
+          Math.abs((p.params.lightY ?? DEFAULT_LIGHT_POS.y) - DEFAULT_LIGHT_POS.y) < 1e-4;
+        if (prevLightSum <= 0 && nextLightSum > 0 && atDefaultLight && next.lightX === undefined && next.lightY === undefined) {
+          const found = autoLocateRef.current?.(merged);
+          if (found) merged = { ...merged, lightX: found.x, lightY: found.y };
+        }
+        return { ...p, params: merged, pendingEdit: true };
       });
     },
     [currentPhoto.id, currentPhoto.sidecarState]
@@ -287,6 +302,24 @@ export const App: React.FC = () => {
     zoom, pan, cssW, cssH, viewportSize, lutPresets, bypassPreview, splitCompare, splitPos, showClipping,
     showMaskOverlay, activeTool, activeMaskId, cropMode, settings, agentCtxRef, handleUpdateParams, handleCommitHistory,
   });
+
+  autoLocateRef.current = (nextParams: DevelopParams) => {
+    const engine = engineRef.current;
+    if (!engine || loadedPhotoIdRef.current !== currentPhoto.id) return null;
+    return engine.findLightSource(nextParams);
+  };
+
+  const handleLocateLight = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine || loadedPhotoIdRef.current !== currentPhoto.id) return;
+    const found = engine.findLightSource(params);
+    if (!found) {
+      showToast(t('light.locateNone'));
+      return;
+    }
+    handleUpdateParams({ lightX: found.x, lightY: found.y });
+    handleCommitHistory(t('history.lightSource'));
+  }, [currentPhoto.id, engineRef, loadedPhotoIdRef, params, handleUpdateParams, handleCommitHistory, showToast]);
 
   const handleJumpHistory = useCallback(
     (targetIdx: number) => {
@@ -1049,6 +1082,24 @@ export const App: React.FC = () => {
               <canvas ref={glCanvasRef} className="webgl-main-canvas" />
               <div ref={stageRef} className="canvas-stage-inner" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, width: cssW, height: cssH }}>
 
+                {activeTool === 'develop' &&
+                  !bypassPreview &&
+                  !splitCompare &&
+                  !cropMode &&
+                  ((params.flareAmount ?? 0) > 0 || (params.leakAmount ?? 0) > 0 || (params.raysAmount ?? 0) > 0) && (
+                    <LightSourceHandle
+                      key={currentPhoto.id}
+                      x={params.lightX ?? DEFAULT_LIGHT_POS.x}
+                      y={params.lightY ?? DEFAULT_LIGHT_POS.y}
+                      width={cssW}
+                      height={cssH}
+                      zoom={zoom}
+                      panning={spaceDown}
+                      onChange={(pos) => handleUpdateParams(pos)}
+                      onCommit={() => handleCommitHistory(t('history.lightSource'))}
+                    />
+                  )}
+
                 {activeTool === 'layers' && !bypassPreview && !splitCompare && (
                   <OverlayHandles layers={params.overlays ?? []} selectedId={activeOverlayId} onSelect={setActiveOverlayId}
                     width={cssW} height={cssH} zoom={zoom} panning={spaceDown} onChange={overlays => handleUpdateParams({ overlays })}
@@ -1198,6 +1249,7 @@ export const App: React.FC = () => {
           onApplyXSplit={handleApplyXSplit}
           outSize={cropDims}
           subjectAiStatus={photoAiStatus.subject ?? 'idle'}
+          onLocateLight={handleLocateLight}
           activeOverlayId={activeOverlayId}
           onSelectOverlay={setActiveOverlayId}
           maskPanel={{

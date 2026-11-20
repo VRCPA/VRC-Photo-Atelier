@@ -51,9 +51,11 @@ async function run() {
     };
     const fx = { ...base, glowSoft: 50, glowBloom: 50, noiseLuminance: 50, noiseColor: 50, sharpenAmount: 50 };
     const bokeh = createMask(components[1], 1, 'Bokeh');
+    // New todo-69 light/quality presets are smoke-tested separately so the legacy pre-todo-58 pixel fingerprint stays locked.
+    const lightPresetIds = new Set(['vrc-dreamy-backlight', 'vrc-stage-starburst', 'vrc-night-clean']);
     const cases: [string, DevelopParams][] = [
       ['default', base],
-      ...BUILTIN_PRESETS.map((preset): [string, DevelopParams] => [preset.id, sanitizeParams({ ...base, ...preset.params })]),
+      ...BUILTIN_PRESETS.filter(preset => !lightPresetIds.has(preset.id)).map((preset): [string, DevelopParams] => [preset.id, sanitizeParams({ ...base, ...preset.params })]),
       ...components.map((component): [string, DevelopParams] => [component.type, local(component)]),
       ['brush-extend', local({ ...brush, strokes: [stroke, { ...erase, points: [...erase.points, { x: 0.6, y: 0.6 }] }] })],
       ['brush-replace-prefix', local({ ...brush, strokes: [{ ...stroke, flow: 0.4 }, erase] })],
@@ -64,6 +66,12 @@ async function run() {
     for (const [name, params] of cases) {
       const { data, width, height } = engine.renderFull(params);
       hashes.push([name, width, height, await sha256(data)]);
+    }
+    for (const preset of BUILTIN_PRESETS.filter(p => lightPresetIds.has(p.id))) {
+      const out = engine.renderFull(sanitizeParams({ ...base, ...preset.params }));
+      if (out.width !== width || out.height !== height || out.data.length !== width * height * 4) {
+        throw new Error(`Unexpected render output for preset ${preset.id}`);
+      }
     }
 
     const samples = [];

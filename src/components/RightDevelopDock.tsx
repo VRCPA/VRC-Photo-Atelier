@@ -4,22 +4,27 @@ import React, { useState } from 'react';
 import { Button, Chip } from '@heroui/react';
 import {
   Aperture,
+  Circle,
   Crop,
   Droplet,
   Minus,
   Plus,
   FlipHorizontal,
   FlipVertical,
+  Heart,
+  Hexagon,
   Layers,
+  LocateFixed,
   RotateCcw,
   RotateCw,
   Sliders,
   Sparkles,
+  Sun,
   UserCheck,
   Wand2,
 } from 'lucide-react';
 import { CropSettings, DevelopParams, PhotoItem, XPanelRatio, XSplitSettings } from '../types/editor';
-import { createDefaultHSL } from '../constants/defaults';
+import { createDefaultHSL, QUALITY_FIX_PRESET } from '../constants/defaults';
 import { Histogram } from './Histogram';
 import { ProSlider } from './ProSlider';
 import { ToneCurveEditor } from './ToneCurveEditor';
@@ -66,6 +71,8 @@ interface RightDevelopDockProps {
   portraitAiStatus: AiStatus;
   /** AI 主体识别状态（背景虚化用） */
   subjectAiStatus: AiStatus;
+  /** 自动找光源（67 接线；未传时不显示按钮） */
+  onLocateLight?: () => void;
   /** 设置 / 取消 X 分割 */
   onApplyXSplit: (xs: XSplitSettings | null) => void;
   /** 当前输出尺寸（像素，裁剪后） */
@@ -78,10 +85,12 @@ const ASPECTS: Array<CropSettings['aspectRatio']> = ['original', 'free', '1:1', 
 
 const WB_TEMP = 'linear-gradient(to right, #3b6fd8, #8b95a5, #e0a030)';
 const WB_TINT = 'linear-gradient(to right, #2fb36e, #8b95a5, #d84a9a)';
+const HUE_TRACK =
+  'linear-gradient(to right, hsl(0 85% 60%), hsl(60 85% 60%), hsl(120 85% 60%), hsl(180 85% 60%), hsl(240 85% 60%), hsl(300 85% 60%), hsl(360 85% 60%))';
 
 export const DEFAULT_RIGHT_SECTIONS: Record<string, boolean> = {
   basic: true, portrait: true, curve: true, hsl: true,
-  grading: false, fx: true, detail: false, effects: false,
+  grading: false, fx: true, light: false, detail: false, effects: false,
 };
 
 export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
@@ -107,6 +116,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   maskPanel,
   portraitAiStatus,
   subjectAiStatus,
+  onLocateLight,
   onApplyXSplit,
   outSize,
 }) => {
@@ -146,6 +156,9 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
       {...extra}
     />
   );
+
+  const on = (key: keyof DevelopParams) => ((params[key] as number | undefined) ?? 0) > 0;
+  const needSubject = !modelInstalled('subject');
 
   const crop = params.crop;
   const xs = crop.aspectRatio === 'x' ? crop.xSplit ?? null : null;
@@ -515,13 +528,160 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               open={open.fx}
               onToggle={() => toggle('fx')}
               resetLabel={t('common.resetPanel', { panel: t('panel.fx') })}
-              onReset={() => resetPanel('panel.fx', { bgBlur: 0, glowSoft: 0, glowBloom: 0, glowSize: 50 })}
+              onReset={() => resetPanel('panel.fx', { bgBlur: 0, glowSoft: 0, glowBloom: 0, glowSize: 50, bokehShape: 'circle', bokehHighlights: 0 })}
             >
               {modelInstalled('subject') ? S('bgBlur', 'fx.bgBlur', 0, 100) : <p className="hint-text">{t('fx.bgBlur')}: {t('extra.unavailable')}</p>}
               {(params.bgBlur ?? 0) > 0 && <p className="hint-text">{t('fx.bgHint')}</p>}
+              {modelInstalled('subject') && (params.bgBlur ?? 0) > 0 && (
+                <>
+                  <SubTitle>{t('fx.bokeh')}</SubTitle>
+                  <Segmented<DevelopParams['bokehShape']>
+                    ariaLabel={t('fx.bokehShape')}
+                    value={params.bokehShape ?? 'circle'}
+                    onChange={(v) => {
+                      onUpdateParams({ bokehShape: v });
+                      onCommit(t('fx.bokehShape'));
+                    }}
+                    size="sm"
+                    className="light-seg"
+                    options={[
+                      { id: 'circle', icon: <Circle size={13} />, label: t('fx.bokehCircle') },
+                      { id: 'hexagon', icon: <Hexagon size={13} />, label: t('fx.bokehHexagon') },
+                      { id: 'heart', icon: <Heart size={13} />, label: t('fx.bokehHeart') },
+                    ]}
+                  />
+                  {S('bokehHighlights', 'fx.bokehHighlights', 0, 100)}
+                </>
+              )}
               {S('glowSoft', 'fx.glowSoft', 0, 100)}
               {S('glowBloom', 'fx.glowBloom', 0, 100)}
               {S('glowSize', 'fx.glowSize', 0, 100, { defaultValue: 50 })}
+            </PanelSection>
+
+            <PanelSection
+              guideId="dock-sec-light"
+              title={t('panel.light')}
+              icon={<Sun size={14} />}
+              badge={
+                (on('raysAmount') || on('rimAmount')) && subjectAiStatus === 'loading' ? (
+                  <Chip size="sm" variant="soft" color="accent">
+                    {t('fx.detecting')}
+                  </Chip>
+                ) : null
+              }
+              open={open.light}
+              onToggle={() => toggle('light')}
+              resetLabel={t('common.resetPanel', { panel: t('panel.light') })}
+              onReset={() =>
+                resetPanel('panel.light', {
+                  flareAmount: 0, flareRainbow: 50, flareGhosts: 50, flareSize: 50, flareDust: 0,
+                  leakAmount: 0, leakHue: 30,
+                  raysAmount: 0, raysLength: 50, raysThreshold: 50,
+                  starAmount: 0, starPoints: 4, starLength: 50, starAngle: 0, starRainbow: 30,
+                  streakAmount: 0, streakLength: 50, streakHue: 210, glintThreshold: 60,
+                  rimAmount: 0, rimAngle: 90, rimWidth: 30, rimFeather: 40, rimHue: 40, rimSat: 35,
+                })
+              }
+            >
+              {/* 光源（眩光 / 漏光 / 体积光共用） */}
+              <SubTitle
+                action={
+                  onLocateLight ? (
+                    <Tip tip={t('light.locateTip')}>
+                      <Button size="sm" variant="ghost" className="panel-subtitle-action" onPress={onLocateLight}>
+                        <LocateFixed size={13} />
+                        {t('light.locate')}
+                      </Button>
+                    </Tip>
+                  ) : undefined
+                }
+              >
+                {t('light.source')}
+              </SubTitle>
+              {(on('flareAmount') || on('leakAmount') || on('raysAmount')) && (
+                <p className="hint-text">{t('light.dragHint')}</p>
+              )}
+
+              {/* 彩色眩光 */}
+              <SubTitle>{t('light.flare')}</SubTitle>
+              {S('flareAmount', 'light.flareAmount', 0, 100)}
+              {on('flareAmount') && (
+                <>
+                  {S('flareRainbow', 'light.flareRainbow', 0, 100, { defaultValue: 50 })}
+                  {S('flareGhosts', 'light.flareGhosts', 0, 100, { defaultValue: 50 })}
+                  {S('flareSize', 'light.flareSize', 0, 100, { defaultValue: 50 })}
+                </>
+              )}
+              {S('flareDust', 'light.flareDust', 0, 100)}
+
+              {/* 漏光 */}
+              <SubTitle>{t('light.leak')}</SubTitle>
+              {S('leakAmount', 'light.leakAmount', 0, 100)}
+              {on('leakAmount') && S('leakHue', 'light.leakHue', 0, 360, { defaultValue: 30, unit: '°', trackGradient: HUE_TRACK })}
+
+              {/* 体积光 */}
+              <SubTitle>{t('light.rays')}</SubTitle>
+              {S('raysAmount', 'light.raysAmount', 0, 100)}
+              {on('raysAmount') && (
+                <>
+                  {S('raysLength', 'light.raysLength', 0, 100, { defaultValue: 50 })}
+                  {S('raysThreshold', 'light.raysThreshold', 0, 100, { defaultValue: 50 })}
+                  {needSubject && <p className="hint-text">{t('light.raysHint')}</p>}
+                </>
+              )}
+
+              {/* 星芒与拉丝 */}
+              <SubTitle>{t('light.star')}</SubTitle>
+              {S('starAmount', 'light.starAmount', 0, 100)}
+              {on('starAmount') && (
+                <>
+                  <Segmented<'4' | '6' | '8'>
+                    ariaLabel={t('light.starPoints')}
+                    value={String(params.starPoints ?? 4) as '4' | '6' | '8'}
+                    onChange={(v) => {
+                      onUpdateParams({ starPoints: Number(v) as 4 | 6 | 8 });
+                      onCommit(t('light.starPoints'));
+                    }}
+                    size="sm"
+                    className="light-seg"
+                    options={[
+                      { id: '4', label: '4' },
+                      { id: '6', label: '6' },
+                      { id: '8', label: '8' },
+                    ]}
+                  />
+                  {S('starLength', 'light.starLength', 0, 100, { defaultValue: 50 })}
+                  {S('starAngle', 'light.starAngle', 0, 180, { unit: '°' })}
+                  {S('starRainbow', 'light.starRainbow', 0, 100, { defaultValue: 30 })}
+                </>
+              )}
+              {S('streakAmount', 'light.streakAmount', 0, 100)}
+              {on('streakAmount') && (
+                <>
+                  {S('streakLength', 'light.streakLength', 0, 100, { defaultValue: 50 })}
+                  {S('streakHue', 'light.streakHue', 0, 360, { defaultValue: 210, unit: '°', trackGradient: HUE_TRACK })}
+                </>
+              )}
+              {(on('starAmount') || on('streakAmount')) && S('glintThreshold', 'light.glintThreshold', 0, 100, { defaultValue: 60 })}
+
+              {/* 轮廓光 */}
+              <SubTitle>{t('light.rim')}</SubTitle>
+              {needSubject ? (
+                <p className="hint-text">{t('light.rim')}: {t('light.needSubject')}</p>
+              ) : (
+                <>
+                  {S('rimAmount', 'light.rimAmount', 0, 100)}
+                  {on('rimAmount') && (
+                    <>
+                      {S('rimAngle', 'light.rimAngle', 0, 360, { defaultValue: 90, unit: '°' })}
+                      {S('rimWidth', 'light.rimWidth', 0, 100, { defaultValue: 30 })}
+                      {S('rimFeather', 'light.rimFeather', 0, 100, { defaultValue: 40 })}
+                      {S('rimHue', 'light.rimHue', 0, 360, { defaultValue: 40, unit: '°', trackGradient: HUE_TRACK })}
+                      {S('rimSat', 'light.rimSat', 0, 100, { defaultValue: 35 })}
+                    </>
+                  )}
+                </>
+              )}
             </PanelSection>
 
             <PanelSection
@@ -539,6 +699,8 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                   noiseLuminance: 0,
                   noiseLumDetail: 50,
                   noiseColor: 0,
+                  antialias: 0,
+                  deband: 0,
                 })
               }
             >
@@ -551,6 +713,28 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               {S('noiseLuminance', 'detail.luminance', 0, 100)}
               {S('noiseLumDetail', 'detail.detail', 0, 100, { defaultValue: 50 })}
               {S('noiseColor', 'detail.color', 0, 100)}
+              <SubTitle
+                action={
+                  <Tip tip={t('detail.qualityFixTip')}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="panel-subtitle-action"
+                      onPress={() => {
+                        onUpdateParams({ ...QUALITY_FIX_PRESET });
+                        onCommit(t('history.qualityFix'));
+                      }}
+                    >
+                      <Wand2 size={13} />
+                      {t('detail.qualityFix')}
+                    </Button>
+                  </Tip>
+                }
+              >
+                {t('detail.quality')}
+              </SubTitle>
+              {S('antialias', 'detail.antialias', 0, 100)}
+              {S('deband', 'detail.deband', 0, 100)}
             </PanelSection>
 
             <PanelSection

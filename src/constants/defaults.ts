@@ -2,6 +2,7 @@ import { localBlurValue } from '../engine/maskBlur';
 import { sanitizeOverlays } from '../engine/overlays';
 import {
   AiMaskKind,
+  BOKEH_SHAPES,
   DevelopParams,
   LocalAdjustments,
   MaskComponent,
@@ -9,6 +10,7 @@ import {
   MaskLayer,
   MaskSettingsClip,
   PresetItem,
+  STAR_POINTS,
   XPanelRatio,
   XSplitSettings,
 } from '../types/editor';
@@ -92,6 +94,37 @@ export function createDefaultParams(): DevelopParams {
     glowSoft: 0,
     glowBloom: 0,
     glowSize: 50,
+    lightX: DEFAULT_LIGHT_POS.x,
+    lightY: DEFAULT_LIGHT_POS.y,
+    flareAmount: 0,
+    flareRainbow: 50,
+    flareGhosts: 50,
+    flareSize: 50,
+    flareDust: 0,
+    leakAmount: 0,
+    leakHue: 30,
+    raysAmount: 0,
+    raysLength: 50,
+    raysThreshold: 50,
+    starAmount: 0,
+    starPoints: 4,
+    starLength: 50,
+    starAngle: 0,
+    starRainbow: 30,
+    streakAmount: 0,
+    streakLength: 50,
+    streakHue: 210,
+    glintThreshold: 60,
+    bokehShape: 'circle',
+    bokehHighlights: 0,
+    rimAmount: 0,
+    rimAngle: 90,
+    rimWidth: 30,
+    rimFeather: 40,
+    rimHue: 40,
+    rimSat: 35,
+    antialias: 0,
+    deband: 0,
     crop: {
       aspectRatio: 'original',
       rotate90: 0,
@@ -110,6 +143,12 @@ export function createDefaultParams(): DevelopParams {
     lut: null,
   };
 }
+
+/** 「画质修复 → 一键修复」写入的值（todo-58 §3） */
+export const QUALITY_FIX_PRESET = { antialias: 60, deband: 50 } as const;
+
+/** 光影特效默认光源位置；67 用它判断「用户还没动过光源」 */
+export const DEFAULT_LIGHT_POS = { x: 0.8, y: 0.15 } as const;
 
 export function cloneParams<T = DevelopParams>(params: T): T {
   return JSON.parse(JSON.stringify(params));
@@ -225,6 +264,11 @@ export function sanitizeParams(input: any): DevelopParams {
   p.hsl = { ...base.hsl, ...(input?.hsl || {}) };
   p.colorGrading = { ...base.colorGrading, ...(input?.colorGrading || {}) };
   if (!p.colorGrading.global) p.colorGrading.global = { hue: 0, sat: 0, lum: 0 };
+  p.bokehShape = (BOKEH_SHAPES as readonly unknown[]).includes(p.bokehShape) ? p.bokehShape : base.bokehShape;
+  p.starPoints = (STAR_POINTS as readonly unknown[]).includes(p.starPoints) ? p.starPoints : base.starPoints;
+  const coord = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-0.5, Math.min(1.5, v)) : d);
+  p.lightX = coord(p.lightX, base.lightX);
+  p.lightY = coord(p.lightY, base.lightY);
   p.crop = { ...base.crop, ...(input?.crop || {}) };
   p.crop.xSplit = sanitizeXSplit(p.crop.xSplit);
   if (!p.crop.xSplit && p.crop.aspectRatio === 'x') p.crop.aspectRatio = 'free';

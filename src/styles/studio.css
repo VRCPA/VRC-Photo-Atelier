@@ -4237,3 +4237,60 @@ html.light .library-card-tag {
 .aiv-footer .footer-right {
   margin-left: auto;
 }
+
+/* ===== todo-66 光影特效面板 ===== */
+.panel-subtitle-action {
+  height: 22px;
+  min-width: 0;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg-2);
+}
+.panel-subtitle-action:hover {
+  color: var(--fg);
+}
+.light-seg {
+  margin: 2px 0 8px;
+}
+
+/* ===== todo-67 光源手柄 ===== */
+.light-handle-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.light-handle {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-foreground);
+  background: color-mix(in oklab, var(--accent) 55%, transparent);
+  color: var(--accent-foreground);
+  transform: translate(-50%, -50%) scale(var(--handle-scale, 1));
+  cursor: grab;
+  touch-action: none;
+}
+.light-handle:active {
+  cursor: grabbing;
+}
+.light-handle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.light-handle.is-outside {
+  opacity: 0.6;
+}
+.light-handle-arrow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 0;
+  border-top: 1.5px solid var(--accent-foreground);
+  transform-origin: 0 50%;
+}

@@ -35,6 +35,7 @@ export const GUIDE_ANCHORS = [
   'dock-sec-hsl',
   'dock-sec-grading',
   'dock-sec-fx',
+  'dock-sec-light',
   'dock-sec-detail',
   'dock-sec-effects',
   'dock-crop',

@@ -16,6 +16,8 @@ const NODE_TESTS = [
   'indexer-queue',
   'indexer-read',
   'ipc-channels',
+  'light-params',
+  'light-plan',
   'lut-codec',
   'lut-store',
   'mcp-tool-settings',
