@@ -147,6 +147,7 @@ function registerAppIpc(ipcMain, ctx) {
   });
 
   ipcMain.handle('app:openXCompose', () => shell.openExternal('https://x.com/compose/post'));
+  ipcMain.handle('app:checkUpdate', () => ctx.getUpdateChecker().check());
 
   ipcMain.handle('app:cancelClose', (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);

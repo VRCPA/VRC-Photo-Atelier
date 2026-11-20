@@ -38,6 +38,11 @@ const optionalModels = require('./optional-models.cjs').createModelStore(
   path.join(app.getPath('userData'), 'optional-models'),
   (url, options) => net.fetch(url, options)
 );
+const updateChecker = require('./updater.cjs').createUpdateChecker({
+  currentVersion: require('../package.json').version,
+  meta: require('./about-meta.json'),
+  fetcher: (url, options) => net.fetch(url, options),
+});
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -405,6 +410,7 @@ function sendVrcImport(root, channel, value) {
  * @property {() => Promise<object[]> | null} getCacheCleanup
  * @property {(event: import('electron').IpcMainInvokeEvent) => void} storageCaller
  * @property {() => typeof optionalModels} getOptionalModels
+ * @property {() => typeof updateChecker} getUpdateChecker
  * @property {() => ReturnType<typeof mcp.status>} getMcpStatus
  * @property {() => number} getMcpTermsVersion
  * @property {() => number} getMcpDefaultPort
@@ -457,6 +463,7 @@ function registerIpc() {
       }
     },
     getOptionalModels: () => optionalModels,
+    getUpdateChecker: () => updateChecker,
     getMcpStatus: () => mcp.status(),
     getMcpTermsVersion: () => MCP_TERMS_VERSION,
     getMcpDefaultPort: () => MCP_DEFAULT_PORT,

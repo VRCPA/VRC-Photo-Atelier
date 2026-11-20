@@ -1,7 +1,8 @@
 import { ExtraFeaturesPanel } from './ExtraFeaturesPanel';
 import React, { useEffect, useState } from 'react';
 import { Button, Kbd, Modal, Tabs } from '@heroui/react';
-import { Bot, HardDrive, Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Bot, HardDrive, Info, Keyboard, Plus, Save, Settings2, Share, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { McpSettingsPanel } from './McpSettingsPanel';
 import { VrcImportSettings } from './VrcImportSettings';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
@@ -167,6 +168,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                   </Tabs.Tab>
                   <Tabs.Tab id="shortcuts">
                     <Keyboard size={14} /> {t('settings.shortcuts')}
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab id="about">
+                    <Info size={14} /> {t('settings.about')}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 </Tabs.List>
@@ -397,6 +402,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     </div>
                   </React.Fragment>
                 ))}
+              </Tabs.Panel>
+
+              <Tabs.Panel id="about" className="settings-panel">
+                <AboutSettingsPanel />
               </Tabs.Panel>
             </Tabs>
           </Modal.Body>

@@ -12,12 +12,13 @@
     "test:desktop": "node scripts/run-tests.mjs --desktop",
     "fetch-assets": "node scripts/fetch-assets.mjs",
     "check-assets": "node scripts/fetch-assets.mjs --check",
+    "sync-contributors": "node scripts/sync-contributors.mjs",
     "app": "vite build && electron .",
     "app:dev": "electron . --dev",
     "sandbox": "node scripts/sandbox.mjs",
     "sandbox:fresh": "node scripts/sandbox.mjs --fresh",
-    "pack": "node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win dir",
-    "dist": "node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win nsis"
+    "pack": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win dir",
+    "dist": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win nsis"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.0",

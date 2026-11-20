@@ -28,6 +28,7 @@ const SETTINGS_TAB_LABEL: Record<SettingsTabKey, DictKey> = {
   extra: 'extra.title',
   mcp: 'mcp.tab',
   shortcuts: 'settings.shortcuts',
+  about: 'settings.about',
 };
 
 const REQ_ORDER: GuideRequirement[] = ['desktop', 'photo', 'vrcPhoto'];

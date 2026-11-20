@@ -163,6 +163,21 @@ export type ShadowbanResponse =
   | { ok: true; result: ShadowbanResult }
   | { ok: false; error: string; message?: string };
 
+export type UpdateCheckResult =
+  | { status: 'private-repo'; currentVersion: string; releasesUrl: string }
+  | { status: 'no-release'; currentVersion: string; releasesUrl: string }
+  | { status: 'rate-limited'; currentVersion: string; releasesUrl: string }
+  | { status: 'up-to-date'; currentVersion: string; latestVersion: string; releaseUrl: string; publishedAt: string | null }
+  | {
+      status: 'update-available';
+      currentVersion: string;
+      latestVersion: string;
+      releaseUrl: string;
+      publishedAt: string | null;
+      releaseName: string;
+    }
+  | { status: 'error'; currentVersion: string; releasesUrl: string; message: string };
+
 export interface RpsBridge {
   vrcImport?: VrcImportBridge;
   lutList?: () => Promise<Array<{ id: string; name: string; size: number; importedAt: number }>>;
@@ -221,6 +236,7 @@ export interface RpsBridge {
   writeExport(req: ExportWriteRequest): Promise<ExportWriteResult>;
   copyImage(data: ArrayBuffer): Promise<boolean>;
   openXCompose(): Promise<void>;
+  checkUpdate?: () => Promise<UpdateCheckResult>;
 }
 
 export const rps: RpsBridge | null = (window as any).rps ?? null;

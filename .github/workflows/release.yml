@@ -55,6 +55,10 @@ jobs:
             public/mediapipe
             public/ort
           key: runtime-${{ matrix.platform }}-${{ hashFiles('scripts/assets.manifest.json', 'package-lock.json') }}
+      - name: Sync GitHub contributors
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/sync-contributors.mjs
       - name: Restore assets, type check and build
         run: npm run build
       - name: Verify runtime assets

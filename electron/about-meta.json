@@ -1,0 +1,20 @@
+{
+  "repository": {
+    "owner": "sukiromu52",
+    "name": "Rom-Photo-Studio",
+    "url": "https://github.com/sukiromu52/Rom-Photo-Studio",
+    "releasesUrl": "https://github.com/sukiromu52/Rom-Photo-Studio/releases",
+    "visibility": "private"
+  },
+  "community": {
+    "discordUrl": "https://discord.gg/zJNsnX5q7Q"
+  },
+  "contributors": [
+    {
+      "login": "sukiromu52",
+      "githubId": 155564655,
+      "profileUrl": "https://github.com/sukiromu52",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/155564655?v=4&s=96"
+    }
+  ]
+}

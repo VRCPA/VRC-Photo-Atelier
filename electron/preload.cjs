@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('rps', {
   lutRemove: (id) => ipcRenderer.invoke('luts:remove', id),
   copyImage: (data) => ipcRenderer.invoke('clipboard:writeImage', data),
   openXCompose: () => ipcRenderer.invoke('app:openXCompose'),
+  checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
   setWindowTheme: (theme) => ipcRenderer.invoke('win:setTheme', theme),
   mcpInfo: () => ipcRenderer.invoke('mcp:info'),
   mcpRegenToken: () => ipcRenderer.invoke('mcp:regenToken'),

@@ -6,7 +6,7 @@ import type { GuideAnchorId } from './anchors';
 export type GuideCategoryId = 'start' | 'library' | 'develop' | 'export' | 'more' | 'settings';
 export type GuideRequirement = 'photo' | 'desktop' | 'vrcPhoto';
 export type GuidePlacement = 'auto' | 'top' | 'bottom' | 'left' | 'right';
-export type SettingsTabKey = 'general' | 'saving' | 'storage' | 'export' | 'extra' | 'mcp' | 'shortcuts';
+export type SettingsTabKey = 'general' | 'saving' | 'storage' | 'export' | 'extra' | 'mcp' | 'shortcuts' | 'about';
 
 /** 引导只允许这几种“界面切换”动作，绝不修改照片数据 */
 export type GuideAction =

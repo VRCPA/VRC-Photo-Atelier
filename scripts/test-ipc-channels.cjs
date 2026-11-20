@@ -10,6 +10,7 @@ const EXPECTED_HANDLED = [
   'ai:setKey',
   'ai:shadowban',
   'app:cancelClose',
+  'app:checkUpdate',
   'app:confirmClose',
   'app:openXCompose',
   'clipboard:writeImage',

@@ -25,6 +25,7 @@ const NODE_TESTS = [
   'sidecar-summary',
   'thumbnail-scheduler',
   'ts-loader',
+  'updater',
   'vrc-import',
   'workspace-scan',
 ];
