@@ -46,6 +46,7 @@ export async function modelCapabilities() {
     optional_models: models.map(m => ({ id: m.id, installed: m.installed, downloading: m.downloading })),
     subject_background_masks: modelInstalled('subject'), background_blur: modelInstalled('subject'),
     sky_landscape_masks: modelInstalled('scene'), enhanced_face_parsing: modelInstalled('faceparse'),
+    ai_privacy_models: modelInstalled('aicheck'),
     basic_people_masks: true,
     instruction: 'Missing optional models are unavailable. Ask the user to review terms and download in Settings > Extra features. Do not attempt downloads or accept terms for the user. Basic MediaPipe people masks remain available; face parsing is an optional enhancement.',
   };

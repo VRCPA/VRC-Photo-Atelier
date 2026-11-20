@@ -61,7 +61,7 @@ const TOOLS = [
     name: 'get_preview',
     title: 'Render preview',
     description:
-      'Renders the current photo with all adjustments and returns it as a JPEG, exactly as the user sees it. Use view "before" to see the unedited photo, or "both" for before and after. Use region to inspect a detail (normalized 0..1 rectangle of the output frame).',
+      'Renders a JPEG preview of the current photo with all adjustments. Use view "before" to see the unedited photo, or "both" for before and after. Use region to inspect a detail (normalized 0..1 rectangle of the output frame). Depending on the user’s privacy settings, areas may be blurred or covered, or the image may be replaced by colour statistics. Edit from what is visible and keep the user’s privacy settings.',
     inputSchema: {
       type: 'object',
       properties: {

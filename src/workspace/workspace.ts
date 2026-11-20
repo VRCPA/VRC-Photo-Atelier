@@ -1,4 +1,4 @@
-import { DevelopParams, HistoryEntry, PhotoItem, PhotoMetaPatch, SidecarFile, WorkspaceEntry } from '../types/editor';
+import { AiPrivacyRect, DevelopParams, HistoryEntry, PhotoAiPrivacy, PhotoItem, PhotoMetaPatch, SidecarFile, WorkspaceEntry } from '../types/editor';
 import { t } from '../i18n';
 import { getSettings } from '../settings/settings';
 import { parseVrcMeta } from '../vrchat/metadata';
@@ -48,6 +48,47 @@ function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof create
     }));
 }
 
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const round4 = (v: number) => Math.round(v * 10000) / 10000;
+
+/** 读入 / 保存前统一规范化；没有有效内容时返回 undefined（不写入 .rps） */
+export function sanitizeAiPrivacy(raw: unknown): PhotoAiPrivacy | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as { rects?: unknown; block?: unknown; mode?: unknown };
+  const rects: AiPrivacyRect[] = [];
+  if (Array.isArray(obj.rects)) {
+    for (const item of obj.rects) {
+      if (rects.length >= 32) break;
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const r = item as Record<string, unknown>;
+      if (
+        typeof r.x !== 'number' || !Number.isFinite(r.x) ||
+        typeof r.y !== 'number' || !Number.isFinite(r.y) ||
+        typeof r.w !== 'number' || !Number.isFinite(r.w) ||
+        typeof r.h !== 'number' || !Number.isFinite(r.h)
+      ) continue;
+      const x = clamp01(r.x);
+      const y = clamp01(r.y);
+      const w = Math.max(0, Math.min(1 - x, r.w));
+      const h = Math.max(0, Math.min(1 - y, r.h));
+      if (w < 0.005 || h < 0.005) continue;
+      const rx = round4(x);
+      const ry = round4(y);
+      const rw = Math.min(round4(1 - rx), round4(w));
+      const rh = Math.min(round4(1 - ry), round4(h));
+      rects.push({ x: rx, y: ry, w: rw, h: rh });
+    }
+  }
+  const block = obj.block === true;
+  if (!block && (obj.mode === 'auto' || obj.mode === 'manual')) return { rects, block, mode: obj.mode };
+  if (rects.length === 0 && !block) return undefined;
+  return { rects, block };
+}
+
+export function sameAiPrivacy(a: PhotoAiPrivacy | undefined, b: PhotoAiPrivacy | undefined): boolean {
+  return JSON.stringify(sanitizeAiPrivacy(a) ?? null) === JSON.stringify(sanitizeAiPrivacy(b) ?? null);
+}
+
 /** Shared full restore for legacy entries and deferred hydration. */
 function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
   registerLutAssets(sc?.lutAssets);
@@ -74,6 +115,7 @@ function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
     tagDefs: Array.isArray(sc?.tagDefs)
       ? sc!.tagDefs!.filter((t): t is any => !!t && typeof t.id === 'string' && typeof t.name === 'string')
       : [],
+    aiPrivacy: sanitizeAiPrivacy(sc?.aiPrivacy),
     params,
     history,
     historyIndex,
@@ -148,7 +190,11 @@ export function photoFromCached(e: WorkspaceEntry & { meta: PhotoMetaPatch }, ro
   return catalogPhoto(e, root, e.meta);
 }
 
-/** Metadata edits made in the library win over the saved summary, even during I/O. */
+/**
+ * Metadata edits made in the library win over the saved summary, even during I/O.
+ * 注：`aiPrivacy` 不在摘要中，且 `updateAiPrivacy` 会先等照片 hydrate 完成再写入，
+ * 因此这里不需要额外保留 `photo.aiPrivacy`，不会出现「改完才读入、被覆盖」的情况。
+ */
 export function hydratePhoto(photo: PhotoItem, sidecar: unknown,
   metaOverrides?: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>,
 ): PhotoItem {
@@ -235,6 +281,7 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
     if (!id) { id = `png-${assetIds.size + 1}`; assetIds.set(layer.src, id); overlayAssets[id] = layer.src; }
     return { ...layer, src: `asset:${id}` };
   }) });
+  const ap = sanitizeAiPrivacy(p.aiPrivacy);
   return {
     overlayAssets,
     ...(Object.keys(lutAssets).length ? { lutAssets } : {}),
@@ -251,6 +298,7 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
     tagDefs: (p.tags ?? [])
       .map((id) => getSettings().tags.find((x) => x.id === id) ?? p.tagDefs?.find((x) => x.id === id))
       .filter((x): x is NonNullable<typeof x> => !!x),
+    ...(ap ? { aiPrivacy: ap } : {}),
     params: pack(p.params),
     history: history.map(h => ({ ...h, params: pack(h.params) })),
     historyIndex,

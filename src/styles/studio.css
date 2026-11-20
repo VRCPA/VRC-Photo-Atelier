@@ -1676,8 +1676,13 @@ input[type="range"].pro-range-input:focus-visible {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px 16px;
   margin-bottom: 20px;
+}
+.library-heading {
+  flex: 1 1 180px;
+  min-width: 0;
 }
 .library-heading h2 {
   display: flex;
@@ -1717,8 +1722,38 @@ input[type="range"].pro-range-input:focus-visible {
 }
 .library-actions {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
   gap: 6px;
-  flex: none;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.library-search {
+  width: 224px;
+  max-width: 100%;
+  min-width: min(196px, 100%);
+}
+.library-search .search-field__group {
+  height: 30px;
+  border-radius: 999px;
+}
+.library-search .search-field__input {
+  min-width: 0;
+  height: 100%;
+  padding-block: 0;
+  font-size: 12.5px;
+}
+.library-search-summary {
+  margin: 0 0 12px;
+}
+
+@media (max-width: 760px) {
+  .library-actions,
+  .library-search {
+    width: 100%;
+  }
 }
 
 .library-empty {
@@ -2316,26 +2351,49 @@ input[type="range"].pro-range-input:focus-visible {
   height: 22px;
   flex: none;
 }
-.vrc-players {
+.vrc-players,
+.vrc-rows ~ .vrc-card-actions {
   margin-top: 8px;
-  padding-top: 8px;
+  padding-top: 4px;
   border-top: 1px solid var(--hairline);
 }
-.vrc-players-toggle {
-  display: flex;
+.vrc-card .vrc-card-row.button {
+  --button-bg-hover: transparent;
+  --button-bg-pressed: transparent;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 12px;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: var(--fg-2);
-  font: inherit;
+  height: 24px;
+  padding: 0;
+  border-radius: 4px;
   font-size: 12px;
-  cursor: pointer;
+  text-align: start;
+  transition: none;
+  transform: none;
+  will-change: auto;
 }
-.vrc-players-toggle .vrc-chevron {
-  margin-left: auto;
+.vrc-card-row.button:is(:active, [data-pressed="true"]) {
+  color: var(--accent);
+}
+.vrc-card-row.button:is(:focus-visible, [data-focus-visible="true"]) {
+  outline: none;
+  box-shadow: none;
+}
+.vrc-card-row.button:is(:focus-visible, [data-focus-visible="true"]) > .vrc-card-row-label {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vrc-card .vrc-card-row.button > svg {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+}
+.vrc-card-row-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .vrc-player-list {
   display: flex;
@@ -2938,15 +2996,27 @@ html.light .library-card-tag {
   padding: 2px;
 }
 .mcp-section {
-  border: 1px solid var(--hairline);
+  isolation: isolate;
+  padding: 1px;
   border-radius: 14px;
   background: var(--group);
-  overflow: hidden;
+  overflow: clip;
+}
+.mcp-section::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 1px solid var(--hairline);
+  border-radius: inherit;
+  pointer-events: none;
 }
 .mcp-section-trigger.accordion__trigger {
   min-width: 0;
   gap: 10px;
-  padding: 14px;
+  padding: 13px;
+  border: 1px solid transparent;
+  background-clip: padding-box;
   color: var(--fg);
 }
 .mcp-section-icon {
@@ -3591,10 +3661,6 @@ html.light .library-card-tag {
    Library Filter (Regular Mode) & VRChat Folder Organization Mode
    ========================================================================== */
 
-.library-actions {
-  flex-wrap: wrap;
-}
-
 .lib-filter-trigger {
   gap: 6px;
 }
@@ -4028,4 +4094,146 @@ html.light .library-card-tag {
   font-size: 12px;
   line-height: 1.6;
   color: var(--fg-3);
+}
+
+/* ---------- 隐私遮挡（todo-55） ---------- */
+.mcp-section .accordion__panel[data-expanded="true"] {
+  height: auto;
+}
+.aip-strictness .toggle-button {
+  padding-inline: 10px;
+}
+.aip-model-status.is-ready {
+  color: var(--success-text, #30d158);
+}
+.aip-manual-hint {
+  margin: 10px 2px 0;
+}
+
+/* ---------- AI 可见范围（todo-56） ---------- */
+.aiv-modal.modal__dialog {
+  width: min(780px, 94vw);
+  max-width: none;
+}
+.aiv-photo-name {
+  min-width: 0;
+  margin-left: 4px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--fg-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.aiv-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.aiv-tabs {
+  align-self: flex-start;
+}
+.aiv-stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  flex: 1 1 56vh;
+  min-height: 260px;
+  max-height: 56vh;
+  padding: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.aiv-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.aiv-canvas img,
+.aiv-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.aiv-box {
+  position: absolute;
+  border: 1.5px solid color-mix(in oklab, var(--accent) 70%, transparent);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--fg) 12%, transparent);
+}
+.aiv-box.is-draft {
+  border-style: dashed;
+}
+.aiv-box-remove {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  cursor: pointer;
+}
+.aiv-box-remove:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.aiv-withheld {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 360px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fg-2);
+}
+.aiv-withheld p {
+  margin: 0;
+}
+.aiv-loading {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.aiv-hint {
+  min-height: 1.6em;
+  margin: 0;
+}
+.aiv-options {
+  padding: 0;
+  background: transparent;
+}
+.aiv-options .setting-row,
+.mcp-section:has(.aip-strictness) .setting-row {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.aiv-options .setting-row-text,
+.mcp-section:has(.aip-strictness) .setting-row-text {
+  flex: 1 1 180px;
+}
+.aiv-options .setting-row-control,
+.mcp-section:has(.aip-strictness) .setting-row-control {
+  margin-inline-start: auto;
+}
+.aiv-footer {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.aiv-footer .footer-right {
+  margin-left: auto;
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Button, Tooltip } from '@heroui/react';
-import { ChevronDown, Clock, ExternalLink, EyeOff, Globe2, Info, Loader2, MapPin, RefreshCw, User, Users } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock, ExternalLink, EyeOff, Globe2, Info, Loader2, MapPin, RefreshCw, ScanEye, User, Users } from 'lucide-react';
 import type { VrcMeta } from '../types/editor';
 import type { ShadowbanResult } from '../workspace/bridge';
 import { vrchatWorldUrl } from '../vrchat/metadata';
@@ -91,6 +91,7 @@ interface Props {
   meta?: VrcMeta;
   /** 开启 Shadowban 检测时传入 */
   shadowban?: { state: ShadowbanState; onRecheck: () => void; onOpenSettings: () => void };
+  onOpenAiVisibility?: () => void;
   collapsed: boolean;
   onToggle: () => void;
   onCopy: (text: string) => void;
@@ -110,8 +111,8 @@ const fmtDate = (iso?: string) => {
   });
 };
 
-/** 画布右上角：VRChat 截图的世界 / 拍摄者 / 时间 / 同房玩家（可折叠） */
-export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, collapsed, onToggle, onCopy }) => {
+/** 画布右上角的可折叠图片信息卡 */
+export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, onOpenAiVisibility, collapsed, onToggle, onCopy }) => {
   const t = useT();
   const [showPlayers, setShowPlayers] = useState(false);
   const worldUrl = meta?.worldId ? vrchatWorldUrl(meta.worldId) : null;
@@ -201,11 +202,11 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, collapsed, onTog
 
           {players.length > 0 && (
             <div className="vrc-players">
-              <button type="button" className="vrc-players-toggle" aria-expanded={showPlayers} onClick={() => setShowPlayers((v) => !v)}>
-                <Users size={12} />
-                {t('vrc.players', { n: players.length })}
-                <ChevronDown size={12} className={`vrc-chevron ${showPlayers ? 'is-open' : ''}`} />
-              </button>
+              <Button size="sm" variant="ghost" className="vrc-card-row" aria-expanded={showPlayers} onPress={() => setShowPlayers((v) => !v)}>
+                <Users size={12} aria-hidden="true" />
+                <span className="vrc-card-row-label">{t('vrc.players', { n: players.length })}</span>
+                <ChevronDown size={12} className={`vrc-chevron ${showPlayers ? 'is-open' : ''}`} aria-hidden="true" />
+              </Button>
               {showPlayers && (
                 <div className="vrc-player-list">
                   {players.map((name, i) => (
@@ -213,6 +214,16 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, collapsed, onTog
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {onOpenAiVisibility && (
+            <div className="vrc-card-actions">
+              <Button size="sm" variant="ghost" className="vrc-card-row" aria-haspopup="dialog" onPress={onOpenAiVisibility}>
+                <ScanEye size={12} aria-hidden="true" />
+                <span className="vrc-card-row-label">{t('aiv.title')}</span>
+                <ChevronRight size={12} className="vrc-chevron" aria-hidden="true" />
+              </Button>
             </div>
           )}
         </div>

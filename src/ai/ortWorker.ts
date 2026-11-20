@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 /**
- * ONNX Runtime 推理 Worker（主体识别 RMBG-1.4 / 场景解析 SegFormer-ADE20K）
+ * ONNX Runtime 推理 Worker（主体识别 / 场景解析 / 人脸解析 / 隐私遮挡检测）
  * 放在 Worker 中运行，推理期间不会卡住界面。
  */
 import * as ort from 'onnxruntime-web/wasm';
@@ -11,6 +11,9 @@ const MODELS: Record<string, string> = {
   scene: '/models/segformer-b0-ade-quant.onnx',
   // 人脸解析：SegFormer-B5 CelebAMask-HQ，19 类（皮肤/鼻/眼/眼镜/眉/耳/嘴/唇/头发/脖子/衣服…）
   faceparse: '/models/face-parsing-quant.onnx',
+  // 隐私遮挡：deepghs 敏感部位检测 YOLOv8s / 整图分级 MobileNetV3（MIT）
+  censor: '/models/anime-censor-v1.0s.onnx',
+  rating: '/models/anime-rating-mnv3.onnx',
 };
 
 ort.env.wasm.wasmPaths = {

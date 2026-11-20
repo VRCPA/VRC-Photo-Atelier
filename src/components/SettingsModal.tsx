@@ -385,7 +385,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
               </Tabs.Panel>
 
               <Tabs.Panel id="mcp" className="settings-panel">
-                <McpSettingsPanel isDesktop={isDesktop} />
+                <McpSettingsPanel isDesktop={isDesktop} onOpenExtra={() => setTab('extra')} />
               </Tabs.Panel>
 
               <Tabs.Panel id="shortcuts" className="settings-panel">

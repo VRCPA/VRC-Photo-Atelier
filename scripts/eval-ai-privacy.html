@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AI Privacy Eval</title>
+<script>
+  window.rps = {
+    isDesktop: true,
+    modelStatus: async () => [{
+      id: 'aicheck',
+      name: 'Anime Censor Detection + Rating',
+      revision: '1',
+      source: '',
+      licenseUrl: '',
+      size: 0,
+      installed: true,
+      downloading: false,
+      downloaded: 0,
+      error: null,
+    }],
+  };
+</script>
+<pre id="result">Running…</pre>
+<script type="module" src="/scripts/eval-ai-privacy.ts"></script>

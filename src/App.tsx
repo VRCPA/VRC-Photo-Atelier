@@ -13,6 +13,7 @@ import type {
   MaskLayer,
   MaskSettingsClip,
   ModuleMode,
+  PhotoAiPrivacy,
   PhotoItem,
   PresetItem,
   SnapshotItem,
@@ -27,7 +28,7 @@ import {
 import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams,
   type LutImportSummary } from './lut/lutStore';
 import { decodeUserImageFile } from './engine/imageLoader';
-import { isPhotoDirty, rps } from './workspace/workspace';
+import { isPhotoDirty, rps, sameAiPrivacy, sanitizeAiPrivacy } from './workspace/workspace';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { PORTRAIT_KINDS } from './ai/developMasks';
@@ -37,12 +38,13 @@ import { Filmstrip } from './components/Filmstrip';
 import { LibraryView } from './components/LibraryView';
 import { LibraryLoadStatus } from './components/LibraryLoadStatus';
 import { ExportModal } from './components/ExportModal';
+import { AiVisibilityModal } from './components/AiVisibilityModal';
 import { LutExportDialog } from './components/LutExportDialog';
 import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop } from './components/ui';
 import type { BrushSettings } from './components/MaskingPanel';
 import { t, timeString, useT } from './i18n';
-import { TAG_COLORS, createTag, getSettings, updateSettings, useSettings } from './settings/settings';
+import { MCP_TERMS_VERSION, TAG_COLORS, createTag, getSettings, updateSettings, useSettings } from './settings/settings';
 import { VrcInfoCard } from './components/VrcInfoCard';
 import { PhotoContextMenu } from './components/PhotoContextMenu';
 import { createAgent, type AgentContext } from './mcp/agent';
@@ -166,6 +168,7 @@ export const App: React.FC = () => {
   const [aiNow, setAiNow] = useState(0);
   /** 右键标记菜单：照片 id 与弹出位置 */
   const [ctxMenu, setCtxMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [aiVisibilityId, setAiVisibilityId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const presetInputRef = useRef<HTMLInputElement>(null);
   // The loader sets the work size and the viewport uses it to calculate render geometry.
@@ -173,6 +176,7 @@ export const App: React.FC = () => {
 
   const currentPhoto = photos.find((p) => p.id === currentPhotoId) || photos[0] || EMPTY_PHOTO;
   const hasPhoto = currentPhoto !== EMPTY_PHOTO;
+  const showAiVisibility = !!rps && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
   const params = currentPhoto.params;
   const missingLut = params.lut && !getLut(params.lut.id) ? params.lut : null;
   const cropMode = activeTool === 'crop';
@@ -410,6 +414,25 @@ export const App: React.FC = () => {
         const list = p.tags ?? [];
         return { ...p, tags: list.includes(tagId) ? list.filter((x) => x !== tagId) : [...list, tagId], metaDirty: true };
       });
+    },
+    [ensureHydrated]
+  );
+
+  /** 「AI 可见范围」对话框保存：发送模式与手动遮挡框随照片写入 .rps */
+  const updateAiPrivacy = useCallback(
+    async (id: string, next: PhotoAiPrivacy) => {
+      if (!await ensureHydrated(id).catch(() => null)) return false;
+      const value = sanitizeAiPrivacy(next);
+      photoStore.update(id, (p) => (sameAiPrivacy(p.aiPrivacy, value) ? p : { ...p, aiPrivacy: value, metaDirty: true }));
+      return true;
+    },
+    [ensureHydrated]
+  );
+
+  const openAiVisibility = useCallback(
+    async (id: string) => {
+      await ensureHydrated(id).catch(() => null);
+      setAiVisibilityId(id);
     },
     [ensureHydrated]
   );
@@ -947,9 +970,10 @@ export const App: React.FC = () => {
         />
 
         <main className="center-stage" {...guideAnchor('stage')}>
-          {moduleMode === 'develop' && hasPhoto && !cropMode && (currentPhoto.vrc || sbOn) && (
+          {moduleMode === 'develop' && hasPhoto && !cropMode && (currentPhoto.vrc || sbOn || showAiVisibility) && (
             <VrcInfoCard
               meta={currentPhoto.vrc ?? undefined}
+              onOpenAiVisibility={showAiVisibility ? () => openAiVisibility(currentPhoto.id) : undefined}
               shadowban={
                 sbOn
                   ? {
@@ -1290,8 +1314,24 @@ export const App: React.FC = () => {
           setSettingsOpen(true);
           setCtxMenu(null);
         }}
+        onOpenAiVisibility={rps ? openAiVisibility : undefined}
         onDelete={deletePhoto}
       />
+      {(() => {
+        const aiVisibilityPhoto = aiVisibilityId ? photos.find((p) => p.id === aiVisibilityId) ?? null : null;
+        return (
+          <AiVisibilityModal
+            photo={aiVisibilityPhoto}
+            onClose={() => setAiVisibilityId(null)}
+            onSave={async (next) => {
+              if (!aiVisibilityPhoto) return false;
+              const ok = await updateAiPrivacy(aiVisibilityPhoto.id, next);
+              if (!ok) showToast(t('toast.readFailed', { name: aiVisibilityPhoto.name }));
+              return ok;
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };

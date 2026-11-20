@@ -4,7 +4,7 @@ import { COMIC_TEMPLATES, getTemplate } from '../comic/templates';
 import { BUBBLE_PRESETS, SFX_PRESETS, createTextPreset, type TextPreset } from '../comic/text/presets';
 import { moveTextItem } from '../comic/text/transform';
 import { drawTextItem } from '../comic/text/draw';
-import { comicExportSize, exportComicPng, loadComicImages, renderComic, withComicImageSizes } from '../comic/render';
+import { comicExportSize, comicImageKey, exportComicPng, loadComicImages, renderComic, withComicImageSizes } from '../comic/render';
 import { loadComicFonts } from '../comic/text/layout';
 import { writeComicPng } from '../comic/export';
 import { comicPhotoLookup, usesComicLibraryPhoto } from '../comic/photoReferences';
@@ -15,6 +15,10 @@ import { detectSystemFonts } from '../components/comic/systemFonts';
 import { t, type DictKey } from '../i18n';
 import type { ModuleMode, PhotoItem } from '../types/editor';
 import { rps, type McpContent, type McpToolResult } from '../workspace/bridge';
+import { hydratePhoto } from '../workspace/workspace';
+import { getSettings } from '../settings/settings';
+import { aiViewContent, applyManualToImage, averageColorImage, buildAiView } from '../ai/aiPrivacy/redact';
+import { resolveAiPrivacyMode } from '../ai/aiPrivacy/pure';
 import { activateComicFeature, getComicController, type ComicController } from './comicBridge';
 
 type Args = Record<string, unknown>;
@@ -323,15 +327,82 @@ export function createComicTools(setModule: (mode: ModuleMode) => void): Record<
     async comic_get_preview(a) {
       const max = a.max_size === undefined ? 1024 : num(a.max_size, 'max_size', 256, 2048);
       const c = await ready(), p = structuredClone(project(c));
-      const { images, sizes, missingSources } = await loadComicImages(p, c.snapshot().photos, { maxSide: max });
-      await loadComicFonts(p.texts.map(item => item.style));
-      const scale = max / Math.max(p.page.width, p.page.height), canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(p.page.width * scale)); canvas.height = Math.max(1, Math.round(p.page.height * scale));
+      const photos = c.snapshot().photos;
+      const privacy = getSettings().mcp.privacy;
+      const { images, sizes, missingSources } = await loadComicImages(p, photos, { maxSide: max });
+      const findPhoto = comicPhotoLookup(photos);
+      const sourcePhotos = new Map<string, PhotoItem>();
+      const tempCanvases: HTMLCanvasElement[] = [];
       try {
-        const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Cannot allocate comic preview');
-        renderComic(ctx, withComicImageSizes(p, sizes), { images, scale });
-        return { content: [text({ project_id: p.id, width: canvas.width, height: canvas.height, missing_images: missingSources.size }), { type: 'image', mimeType: 'image/png', data: canvas.toDataURL('image/png').split(',')[1] }] };
-      } finally { canvas.width = canvas.height = 1; }
+        for (const panel of Object.values(p.panels)) {
+          const panelImg = panel.image;
+          if (!panelImg || !usesComicLibraryPhoto(panelImg)) continue;
+          const key = comicImageKey(panelImg);
+          if (sourcePhotos.has(key) || !images.has(key)) continue;
+          let photo = findPhoto(panelImg);
+          if (!photo) continue;
+          if (photo.sidecarState === 'summary') {
+            if (!photo.relPath || !rps?.readSidecar) throw new Error('Cannot read photo privacy settings');
+            photo = hydratePhoto(photo, await rps.readSidecar(photo.relPath));
+          }
+          sourcePhotos.set(key, photo);
+        }
+        // 有单张手动覆盖时，逐个检查仍选用自动模式的来源，避免手动照片被整页模型复查。
+        const checkPage = privacy.auto && ![...sourcePhotos.values()].some(photo => photo.aiPrivacy?.mode === 'manual');
+        for (const [key, source] of images) {
+          const photo = sourcePhotos.get(key);
+          const mode = resolveAiPrivacyMode(privacy, photo?.aiPrivacy);
+          const checkSource = mode === 'auto' && (!checkPage || photo?.aiPrivacy?.mode === 'auto');
+          if (!checkSource && mode !== 'blocked' && !photo?.aiPrivacy?.rects.length) continue;
+          const edited = source instanceof HTMLCanvasElement;
+          const srcW = edited ? source.width : source.naturalWidth;
+          const srcH = edited ? source.height : source.naturalHeight;
+          const scale = Math.min(1, max / Math.max(srcW, srcH));
+          const w = Math.max(1, Math.round(srcW * scale));
+          const h = Math.max(1, Math.round(srcH * scale));
+          const panelCanvas = document.createElement('canvas');
+          panelCanvas.width = w;
+          panelCanvas.height = h;
+          tempCanvases.push(panelCanvas);
+          const pctx = panelCanvas.getContext('2d', { willReadFrequently: true });
+          if (!pctx) throw new Error('Cannot allocate comic panel preview');
+          pctx.drawImage(source, 0, 0, w, h);
+          const image = pctx.getImageData(0, 0, w, h);
+          const crop = edited && photo ? photo.params.crop : null;
+          const redacted = checkSource
+            ? (await buildAiView({ image, photo: photo ?? null, crop }, privacy)).image ?? averageColorImage(image)
+            : photo ? applyManualToImage(image, photo, crop) : null;
+          if (redacted) {
+            pctx.putImageData(redacted, 0, 0);
+            images.set(key, panelCanvas);
+          }
+        }
+        await loadComicFonts(p.texts.map(item => item.style));
+        const scale = max / Math.max(p.page.width, p.page.height), canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(p.page.width * scale)); canvas.height = Math.max(1, Math.round(p.page.height * scale));
+        try {
+          const ctx = checkPage ? canvas.getContext('2d', { willReadFrequently: true }) : canvas.getContext('2d');
+          if (!ctx) throw new Error('Cannot allocate comic preview');
+          renderComic(ctx, withComicImageSizes(p, sizes), { images, scale });
+          if (!checkPage) {
+            return {
+              content: [
+                text({ project_id: p.id, width: canvas.width, height: canvas.height, missing_images: missingSources.size }),
+                { type: 'image', mimeType: 'image/png', data: canvas.toDataURL('image/png').split(',')[1] },
+              ],
+            };
+          }
+          const report = await buildAiView({ image: ctx.getImageData(0, 0, canvas.width, canvas.height), photo: null, crop: null }, privacy);
+          return {
+            content: [
+              text({ project_id: p.id, width: canvas.width, height: canvas.height, missing_images: missingSources.size }),
+              ...aiViewContent(report, 'image/png'),
+            ],
+          };
+        } finally { canvas.width = canvas.height = 1; }
+      } finally {
+        for (const cv of tempCanvases) cv.width = cv.height = 1;
+      }
     },
     async comic_export_png(a) {
       const scale = a.scale === undefined ? 2 : num(a.scale, 'scale', .25, 4);

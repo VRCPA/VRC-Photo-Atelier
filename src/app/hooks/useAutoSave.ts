@@ -112,6 +112,7 @@ export async function savePhotoEdits({
               savedHistoryId: saved[p.id].historyId,
               metaDirty: p.rating !== saved[p.id].photo.rating || p.flag !== saved[p.id].photo.flag || p.colorLabel !== saved[p.id].photo.colorLabel ||
                 !sameTags(p.tags, saved[p.id].photo.tags) ||
+                p.aiPrivacy !== saved[p.id].photo.aiPrivacy ||
                 !sameSnapshots(p.snapshots, saved[p.id].photo.snapshots),
               // 保存时已经写入了未提交的参数；若期间又有新的修改则保持未保存状态
               pendingEdit: currentHistoryId(p) === saved[p.id].historyId && p.params === saved[p.id].photo.params ? false : p.pendingEdit,

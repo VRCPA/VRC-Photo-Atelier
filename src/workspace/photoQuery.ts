@@ -1,4 +1,4 @@
-import type { PhotoItem } from '../../types/editor';
+import type { PhotoItem, TagDef } from '../types/editor';
 
 export type PhotoSortBy = 'time' | 'name';
 export type PhotoSortOrder = 'asc' | 'desc';
@@ -20,14 +20,29 @@ function captureTime(photo: PhotoItem): number {
   return typeof photo.mtime === 'number' && Number.isFinite(photo.mtime) ? photo.mtime : 0;
 }
 
-/** Author, people in the instance, and world name. */
-export function photoIdentity(photo: PhotoItem): string {
-  const meta = photo.vrc;
-  return [meta?.author, ...(meta?.players ?? []), meta?.world]
-    .map(value => value?.trim() ?? '')
-    .filter(Boolean)
-    .join('\n')
-    .toLocaleLowerCase();
+function photoNames(photo: PhotoItem): string[] {
+  if (photo.metaStatus !== 'ready' || !photo.vrc) return [];
+  const { author, players = [], world } = photo.vrc;
+  return [author, ...players, world].map(value => value?.trim() ?? '').filter(Boolean);
+}
+
+export function matchesPhotoFilters(photo: PhotoItem, worlds: ReadonlySet<string>, friends: ReadonlySet<string>): boolean {
+  if (photo.metaStatus !== 'ready') return false;
+  const world = photo.vrc?.world?.trim();
+  return (!!world && worlds.has(world)) || !!photo.vrc?.players?.some(name => friends.has(name.trim()));
+}
+
+/** Known filenames, paths and tags are searchable while VRChat metadata loads. */
+export function filterPhotosByKeyword(photos: PhotoItem[], keyword: string, tags: readonly TagDef[]): PhotoItem[] {
+  const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase();
+  const terms = normalize(keyword).trim().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return photos;
+  const tagNames = new Map(tags.map(tag => [tag.id, tag.name]));
+  return photos.filter(photo => {
+    const fields = [photo.name, photo.relPath, ...photoNames(photo), ...(photo.tags ?? []).map(id => tagNames.get(id))];
+    const text = normalize(fields.join('\n'));
+    return terms.every(term => text.includes(term));
+  });
 }
 
 export function photoFilterOptions(photos: readonly PhotoItem[], collator: Intl.Collator): { worlds: FilterOption[]; friends: FilterOption[] } {
@@ -54,15 +69,9 @@ export function queryPhotos(photos: readonly PhotoItem[], query: PhotoQuery, col
   const needle = query.text.trim().toLocaleLowerCase();
   const filtering = query.worlds.size + query.friends.size > 0;
   const matched = photos.filter(photo => {
-    if (filtering) {
-      if (photo.metaStatus !== 'ready') return false;
-      const world = photo.vrc?.world?.trim();
-      const worldHit = !!world && query.worlds.has(world);
-      const friendHit = (photo.vrc?.players ?? []).some(name => query.friends.has(name.trim()));
-      if (!worldHit && !friendHit) return false;
-    }
+    if (filtering && !matchesPhotoFilters(photo, query.worlds, query.friends)) return false;
     return !needle || photo.name.toLocaleLowerCase().includes(needle)
-      || (photo.metaStatus === 'ready' && photoIdentity(photo).includes(needle));
+      || photoNames(photo).join('\n').toLocaleLowerCase().includes(needle);
   });
   matched.sort((a, b) => {
     const diff = query.sortBy === 'time' ? captureTime(a) - captureTime(b) : collator.compare(a.name, b.name);

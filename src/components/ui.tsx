@@ -98,6 +98,7 @@ export function Segmented<T extends string>({
   ariaLabel,
   size = 'sm',
   fullWidth = true,
+  isDisabled,
   className = '',
   guideId,
 }: {
@@ -107,6 +108,7 @@ export function Segmented<T extends string>({
   ariaLabel: string;
   size?: 'sm' | 'md';
   fullWidth?: boolean;
+  isDisabled?: boolean;
   className?: string;
   guideId?: GuideAnchorId;
 }) {
@@ -123,6 +125,7 @@ export function Segmented<T extends string>({
       }}
       size={size}
       fullWidth={fullWidth}
+      isDisabled={isDisabled}
       className={`rps-segmented ${className}`}
     >
       {options.map((o) => {

@@ -81,5 +81,54 @@
         "name": "face-parsing-pre.json"
       }
     ]
+  },
+  {
+    "id": "aicheck",
+    "name": "Anime Censor Detection + Rating",
+    "revision": "1",
+    "source": "https://huggingface.co/deepghs/anime_censor_detection",
+    "licenseUrl": "https://huggingface.co/deepghs/anime_censor_detection",
+    "files": [
+      {
+        "dest": "public/models/anime-censor-v1.0s.onnx",
+        "url": "https://huggingface.co/deepghs/anime_censor_detection/resolve/0cf62fd6b28213b40ae0c0055f92e7ae6a96bdc2/censor_detect_v1.0_s/model.onnx",
+        "size": 44586353,
+        "sha256": "2c2524824d7d320c5619a0a73702a2e2186f619067c823d211e94f7cfe489cba",
+        "note": "deepghs 敏感部位检测 YOLOv8s，隐私遮挡",
+        "name": "anime-censor-v1.0s.onnx"
+      },
+      {
+        "dest": "public/models/anime-censor-labels.json",
+        "url": "https://huggingface.co/deepghs/anime_censor_detection/resolve/0cf62fd6b28213b40ae0c0055f92e7ae6a96bdc2/censor_detect_v1.0_s/labels.json",
+        "size": 44,
+        "sha256": "6e9f1afbfbcc49ab32628b9f0b8650527a85dd774481fade2e523a8403201a00",
+        "note": "检测类别表",
+        "name": "anime-censor-labels.json"
+      },
+      {
+        "dest": "public/models/anime-censor-threshold.json",
+        "url": "https://huggingface.co/deepghs/anime_censor_detection/resolve/0cf62fd6b28213b40ae0c0055f92e7ae6a96bdc2/censor_detect_v1.0_s/threshold.json",
+        "size": 48,
+        "sha256": "15e55650b415a27479f8c1dc7492c1db6f7aebde3b52698b9b001fcd4d57f58d",
+        "note": "官方 F1 最优阈值",
+        "name": "anime-censor-threshold.json"
+      },
+      {
+        "dest": "public/models/anime-rating-mnv3.onnx",
+        "url": "https://huggingface.co/deepghs/anime_rating/resolve/46be80bfe01a415efa5aa7c025528cac82a8b88a/mobilenetv3_v1_pruned_ls0.1/model.onnx",
+        "size": 16827558,
+        "sha256": "76e5c44704421e2b6431a2dbb395f8943e205e59f415a5614b16f0601b55544d",
+        "note": "deepghs 整图分级 safe/r15/r18，遮挡后复查",
+        "name": "anime-rating-mnv3.onnx"
+      },
+      {
+        "dest": "public/models/anime-rating-meta.json",
+        "url": "https://huggingface.co/deepghs/anime_rating/resolve/46be80bfe01a415efa5aa7c025528cac82a8b88a/mobilenetv3_v1_pruned_ls0.1/meta.json",
+        "size": 131,
+        "sha256": "d34fce7516b35c990dd0bfee6a387b8f6d5778a5249c4385edd43ee09b2ef011",
+        "note": "分级类别表",
+        "name": "anime-rating-meta.json"
+      }
+    ]
   }
 ]

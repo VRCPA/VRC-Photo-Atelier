@@ -128,7 +128,7 @@ Start `npx vite --host 127.0.0.1 --port 5174 --strictPort`, then open `http://12
 
 ## Comic MCP automation
 
-The comic editor also supports MCP automation for templates, images, speech bubbles, SFX, previews and export. See [Comic MCP tools](docs/comic-mcp.md) for the tool list and examples.
+The comic editor also supports MCP automation for templates, images, speech bubbles, SFX, previews and export. See [Comic MCP tools](docs/comic-mcp.md) for the tool list and examples. Under **Settings → AI / MCP → Privacy Cover**, **Manual by default** controls the default sharing mode. Light, Standard and Strict are used whenever a photo is shared in Auto mode. Right-click a photo and choose **What AI sees** to set its sharing mode and preview the result.
 
 ## Keyboard shortcuts
 

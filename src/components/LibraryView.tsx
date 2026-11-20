@@ -19,14 +19,16 @@ import {
   ImagePlus,
   RefreshCw,
   RotateCcw,
+  Search,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
-import { Breadcrumbs, Button, Chip, Dropdown, Label, Separator } from '@heroui/react';
+import { Breadcrumbs, Button, Chip, Dropdown, Label, SearchField, Separator } from '@heroui/react';
 import type { PhotoItem, TagDef } from '../types/editor';
 import type { LibraryMode } from '../settings/settings';
 import { isPhotoDirty, rps } from '../workspace/workspace';
+import { filterPhotosByKeyword, matchesPhotoFilters, photoFilterOptions } from '../workspace/photoQuery';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
 import { Segmented, Tip } from './ui';
 import { LibraryLoadStatus, useThrottledText } from './LibraryLoadStatus';
@@ -123,11 +125,6 @@ export interface LibraryViewProps {
   onRefresh: () => void;
   onRevealWorkspace: () => void;
   onImport: () => void;
-}
-
-interface FilterOption {
-  name: string;
-  count: number;
 }
 
 interface FolderCardData {
@@ -279,6 +276,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onImport,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const sortTimes = useStablePhotoTimes(photos, containerRef, workspace, libraryMode === 'vrchat');
   const t = useT();
   const locale = getLocale();
@@ -287,6 +285,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     [locale],
   );
   const loading = loadState?.status === 'loading';
+  const [search, setSearch] = useState('');
+  const keyword = useDeferredValue(search.trim());
+  const searching = keyword.length > 0;
 
   // Regular mode filter state
   const [selectedWorlds, setSelectedWorlds] = useState<Set<string>>(() => new Set());
@@ -299,38 +300,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
 
   // Collect available World & Friend filter options across loaded photos
-  const { worldOptions, friendOptions } = useMemo(() => {
-    const worldCounts = new Map<string, number>();
-    const friendCounts = new Map<string, number>();
-    for (const p of photos) {
-      if (p.metaStatus !== 'ready') continue;
-      const worldName = p.vrc?.world?.trim();
-      if (worldName) {
-        worldCounts.set(worldName, (worldCounts.get(worldName) ?? 0) + 1);
-      }
-      const players = p.vrc?.players;
-      if (players?.length) {
-        const seenInPhoto = new Set<string>();
-        for (const rawPlayer of players) {
-          const playerName = rawPlayer.trim();
-          if (playerName && !seenInPhoto.has(playerName)) {
-            seenInPhoto.add(playerName);
-            friendCounts.set(playerName, (friendCounts.get(playerName) ?? 0) + 1);
-          }
-        }
-      }
-    }
-    const worlds: FilterOption[] = Array.from(worldCounts, ([name, count]) => ({ name, count })).sort((a, b) =>
-      collator.compare(a.name, b.name),
-    );
-    const friends: FilterOption[] = Array.from(friendCounts, ([name, count]) => ({ name, count })).sort((a, b) =>
-      collator.compare(a.name, b.name),
-    );
-    return { worldOptions: worlds, friendOptions: friends };
-  }, [photos, collator]);
+  const { worlds: worldOptions, friends: friendOptions } = useMemo(() => photoFilterOptions(photos, collator), [photos, collator]);
 
   // Reset filters & folder path when workspace changes
   useEffect(() => {
+    setSearch('');
     setSelectedWorlds(new Set());
     setSelectedFriends(new Set());
     setFolderPath([]);
@@ -453,6 +427,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   // Regular mode union/OR filtering
   const activeFilterCount = selectedWorlds.size + selectedFriends.size;
+  const hasStandardFilters = libraryMode === 'standard' && activeFilterCount > 0;
   const derivedMeta = useMemo<MetaProgress>(() => {
     let done = 0;
     let errors = 0;
@@ -464,11 +439,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   }, [photos]);
   const meta = metaProgress && metaProgress.total > 0 ? metaProgress : derivedMeta;
   const derivedPending = useMemo(() => {
-    const folderFiltering = libraryMode === 'vrchat' && folderPath.length > 0;
-    if (activeFilterCount === 0 && !folderFiltering) return 0;
+    const folderFiltering = libraryMode === 'vrchat' && folderPath.length > 0 && !searching;
+    const metadataFiltering = hasStandardFilters || folderFiltering;
+    if (!metadataFiltering && !searching) return 0;
     let count = 0;
     for (const photo of photos) {
-      if (photo.metaStatus === 'ready') continue;
+      if (photo.metaStatus === 'ready' || (searching && photo.metaStatus !== 'pending')) continue;
       if (folderFiltering && vrcGroupBy === 'date') {
         const date = getPhotoVrcDate(photo, sortTimes);
         if (folderPath[0] === UNGROUPED_KEY ? !!date : !date || String(date.getFullYear()) !== folderPath[0] ||
@@ -477,12 +453,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       count += 1;
     }
     return count;
-  }, [photos, activeFilterCount, libraryMode, folderPath, vrcGroupBy, sortTimes]);
+  }, [photos, hasStandardFilters, libraryMode, folderPath, vrcGroupBy, sortTimes, searching]);
   const pendingCount = pendingInFilterProp ?? derivedPending;
   const optionsPending = meta.total > 0 && meta.done < meta.total;
   const formatCount = (count: number) => count.toLocaleString(LOCALE_TAG[locale] ?? undefined);
   const [filterSlot, setFilterSlot] = useState<'off' | 'on' | 'out'>('off');
-  const filterArmed = libraryMode === 'standard' ? activeFilterCount > 0 : folderPath.length > 0;
+  const filterArmed = searching || hasStandardFilters || (libraryMode === 'vrchat' && folderPath.length > 0);
   let nextFilterSlot = filterSlot;
   if (!filterArmed) nextFilterSlot = 'off';
   else if (pendingCount > 0) nextFilterSlot = 'on';
@@ -510,17 +486,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     setSelectedFriends(new Set());
   };
 
-  const standardFilteredPhotos = useMemo(() => {
-    if (activeFilterCount === 0) return photos;
-    return photos.filter((p) => {
-      if (p.metaStatus !== 'ready') return false;
-      const worldName = p.vrc?.world?.trim();
-      if (worldName && selectedWorlds.has(worldName)) return true;
-      const players = p.vrc?.players;
-      if (players?.some((raw) => selectedFriends.has(raw.trim()))) return true;
-      return false;
-    });
-  }, [photos, activeFilterCount, selectedWorlds, selectedFriends]);
+  const keywordMatches = useMemo(() => filterPhotosByKeyword(photos, keyword, tags), [photos, keyword, tags]);
+  const standardFilteredPhotos = useMemo(() => hasStandardFilters
+    ? keywordMatches.filter(photo => matchesPhotoFilters(photo, selectedWorlds, selectedFriends))
+    : keywordMatches, [keywordMatches, hasStandardFilters, selectedWorlds, selectedFriends]);
 
   // VRChat mode view resolution (folder cards vs inside-folder photos)
   const isInsideFolder =
@@ -528,9 +497,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     (vrcGroupBy === 'date'
       ? folderPath.length === 2 || (folderPath.length === 1 && folderPath[0] === UNGROUPED_KEY)
       : folderPath.length === 1);
+  const showFolders = libraryMode === 'vrchat' && !searching && !isInsideFolder;
 
   const currentFolderCards = useMemo<FolderCardData[]>(() => {
-    if (libraryMode !== 'vrchat' || isInsideFolder) return [];
+    if (!showFolders) return [];
 
     if (vrcGroupBy === 'date') {
       if (folderPath.length === 0) {
@@ -623,9 +593,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
     if (ungroupedCard) namedCards.push(ungroupedCard);
     return namedCards;
-  }, [libraryMode, isInsideFolder, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, collator, t, sortTimes]);
+  }, [showFolders, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, collator, t, sortTimes]);
 
-  const activeFolderPhotos = useMemo(() => {
+  const vrcDisplayedPhotos = useMemo(() => {
+    if (libraryMode === 'vrchat' && searching) return sortPhotosList(keywordMatches, sortBy, sortOrder, collator, sortTimes);
     if (!isInsideFolder) return [];
     let raw: PhotoItem[] = [];
     if (vrcGroupBy === 'date') {
@@ -640,22 +611,24 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       raw = friendMap.get(folderPath[0]) ?? [];
     }
     return sortPhotosList(raw, sortBy, sortOrder, collator, sortTimes);
-  }, [isInsideFolder, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, sortBy, sortOrder, collator, sortTimes]);
+  }, [libraryMode, searching, keywordMatches, isInsideFolder, vrcGroupBy, folderPath, dateGrouping, worldMap, friendMap, sortBy, sortOrder, collator, sortTimes]);
 
-  const displayedPhotos = useDeferredValue(libraryMode === 'standard' ? standardFilteredPhotos : activeFolderPhotos);
-  const anchorKeys = useMemo(() => libraryMode === 'vrchat' && !isInsideFolder
+  const displayedPhotos = useDeferredValue(libraryMode === 'standard' ? standardFilteredPhotos : vrcDisplayedPhotos);
+  const anchorKeys = useMemo(() => showFolders
     ? currentFolderCards.map(folder => folder.title) : displayedPhotos.map(photo => photo.relPath ?? photo.name),
-    [libraryMode, isInsideFolder, currentFolderCards, displayedPhotos]);
-  useLibraryAnchor(containerRef, anchorKeys, `${workspace}|${libraryMode}|${vrcGroupBy}|${folderPath.join('/')}|${sortBy}|${sortOrder}|${[...selectedWorlds].join()}|${[...selectedFriends].join()}`);
+    [showFolders, currentFolderCards, displayedPhotos]);
+  useLayoutEffect(() => {
+    if (containerRef.current) containerRef.current.scrollTop = 0;
+  }, [keyword]);
+  useLibraryAnchor(containerRef, anchorKeys, `${workspace}|${libraryMode}|${vrcGroupBy}|${folderPath.join('/')}|${sortBy}|${sortOrder}|${[...selectedWorlds].join()}|${[...selectedFriends].join()}|${keyword}`);
   const [gridRange, setGridRange] = useState<GridRange | null>(null);
   const visibleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastVisibleSent = useRef(-Infinity);
   const latestVisible = useRef<Omit<GalleryVisible, 'generation'>>({ visible: [], prefetch: [] });
   useEffect(() => {
     if (!rps?.setVisible) return;
-    const folderView = libraryMode === 'vrchat' && !isInsideFolder;
     const rels = (first: number, end: number) => {
-      const items = folderView ? currentFolderCards.slice(first, end).flatMap(folder => folder.covers) : displayedPhotos.slice(first, end);
+      const items = showFolders ? currentFolderCards.slice(first, end).flatMap(folder => folder.covers) : displayedPhotos.slice(first, end);
       return [...new Set(items.flatMap(photo => photo.relPath ? [photo.relPath] : []))];
     };
     latestVisible.current = gridRange
@@ -668,7 +641,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         rps?.setVisible?.({ generation: ++visibleGeneration, ...latestVisible.current });
       }, Math.max(0, 100 - (performance.now() - lastVisibleSent.current)));
     }
-  }, [gridRange, displayedPhotos, currentFolderCards, libraryMode, isInsideFolder, workspace]);
+  }, [gridRange, displayedPhotos, currentFolderCards, showFolders, workspace]);
   useEffect(() => () => {
     if (visibleTimer.current !== null) clearTimeout(visibleTimer.current);
     visibleTimer.current = null;
@@ -692,6 +665,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       : sortOrder === 'desc'
         ? t('lib.sortNameDescTip')
         : t('lib.sortNameAscTip');
+  const resultCount = t('lib.filteredCount', { shown: displayedPhotos.length, total: photos.length });
 
   const photoActions = useRef({ onSelectPhoto, onOpenPhoto, onContextMenuPhoto });
   photoActions.current = { onSelectPhoto, onOpenPhoto, onContextMenuPhoto };
@@ -730,6 +704,19 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
 
         <div className="library-actions">
+          <SearchField
+            aria-label={t('lib.search')}
+            variant="secondary"
+            className="library-search"
+            value={search}
+            onChange={setSearch}
+          >
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input ref={searchInputRef} placeholder={t('lib.searchPlaceholder')} />
+              <SearchField.ClearButton aria-label={t('lib.clearSearch')} />
+            </SearchField.Group>
+          </SearchField>
           {libraryMode === 'vrchat' && (
             <Segmented<VrcGroupBy>
               guideId="lib-group-by"
@@ -738,6 +725,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               ariaLabel={t('lib.groupBy')}
               size="sm"
               fullWidth={false}
+              isDisabled={searching}
               options={[
                 { id: 'world', label: t('lib.groupWorld') },
                 { id: 'friend', label: t('lib.groupFriend') },
@@ -886,12 +874,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
       {statusState && photos.length > 0 && <LibraryLoadStatus state={statusState} centered={false} onStop={onStopLoading} onRetry={onRefresh} meta={meta} onRetryMeta={retryFailedMeta} />}
 
-      {/* Regular mode active filter chips */}
-      {libraryMode === 'standard' && activeFilterCount > 0 && (
+      {libraryMode === 'standard' && searching && !hasStandardFilters && (
+        <p className="library-search-summary library-filter-stat" role="status">{resultCount}</p>
+      )}
+      {hasStandardFilters && (
         <div className="library-active-filters">
-          <span className="library-filter-stat">
-            {t('lib.filteredCount', { shown: standardFilteredPhotos.length, total: photos.length })}
-          </span>
+          <span className="library-filter-stat" role="status">{resultCount}</span>
           <div className="library-filter-chips">
             {Array.from(selectedWorlds).map((world) => (
               <Chip key={`w:${world}`} size="sm" variant="soft" color="accent" className="library-filter-chip">
@@ -944,39 +932,42 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       )}
 
-      {/* VRChat mode breadcrumb & in-folder sort toolbar */}
       {libraryMode === 'vrchat' && photos.length > 0 && (
         <div className="library-vrc-toolbar">
-          <div className="library-breadcrumbs-wrap" {...guideAnchor('lib-breadcrumbs')}>
-            {folderPath.length > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                isIconOnly
-                className="library-back-btn"
-                aria-label={folderPath.length === 2 ? formatCrumb1(folderPath[0]) : rootCrumbLabel}
-                onPress={() => setFolderPath((prev) => prev.slice(0, -1))}
-              >
-                <ArrowLeft size={14} />
-              </Button>
-            )}
-            <Breadcrumbs separator={<ChevronRight size={13} />}>
-              <Breadcrumbs.Item onPress={() => setFolderPath([])}>{rootCrumbLabel}</Breadcrumbs.Item>
-              {folderPath.length >= 1 && (
-                <Breadcrumbs.Item onPress={() => setFolderPath([folderPath[0]])}>
-                  {formatCrumb1(folderPath[0])}
-                </Breadcrumbs.Item>
+          {searching ? (
+            <span className="library-filter-stat" role="status">{resultCount}</span>
+          ) : (
+            <div className="library-breadcrumbs-wrap" {...guideAnchor('lib-breadcrumbs')}>
+              {folderPath.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  isIconOnly
+                  className="library-back-btn"
+                  aria-label={folderPath.length === 2 ? formatCrumb1(folderPath[0]) : rootCrumbLabel}
+                  onPress={() => setFolderPath((prev) => prev.slice(0, -1))}
+                >
+                  <ArrowLeft size={14} />
+                </Button>
               )}
-              {folderPath.length >= 2 && (
-                <Breadcrumbs.Item>{t('lib.monthLabel', { month: Number(folderPath[1]) })}</Breadcrumbs.Item>
-              )}
-            </Breadcrumbs>
-          </div>
+              <Breadcrumbs separator={<ChevronRight size={13} />}>
+                <Breadcrumbs.Item onPress={() => setFolderPath([])}>{rootCrumbLabel}</Breadcrumbs.Item>
+                {folderPath.length >= 1 && (
+                  <Breadcrumbs.Item onPress={() => setFolderPath([folderPath[0]])}>
+                    {formatCrumb1(folderPath[0])}
+                  </Breadcrumbs.Item>
+                )}
+                {folderPath.length >= 2 && (
+                  <Breadcrumbs.Item>{t('lib.monthLabel', { month: Number(folderPath[1]) })}</Breadcrumbs.Item>
+                )}
+              </Breadcrumbs>
+            </div>
+          )}
 
           <div className="library-sort-controls" {...guideAnchor('lib-sort')}>
-            {isInsideFolder ? (
+            {!showFolders ? (
               <>
-                <span className="library-folder-photo-count">{t('lib.count', { count: activeFolderPhotos.length })}</span>
+                {!searching && <span className="library-folder-photo-count">{t('lib.count', { count: vrcDisplayedPhotos.length })}</span>}
                 <Segmented<SortBy>
                   value={sortBy}
                   onChange={setSortBy}
@@ -1028,7 +1019,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           <ImagePlus size={36} />
           <p>{rps ? t('lib.emptyDesktop') : t('lib.emptyWeb')}</p>
         </div>
-      ) : libraryMode === 'standard' && standardFilteredPhotos.length === 0 && pendingCount === 0 && filterSlot === 'off' ? (
+      ) : searching && displayedPhotos.length === 0 && !loading && pendingCount === 0 && filterSlot === 'off' ? (
+        <div className="library-empty">
+          <Search size={34} />
+          <p>{t('lib.noSearchMatch')}</p>
+          <Button size="sm" variant="secondary" onPress={() => { setSearch(''); searchInputRef.current?.focus(); }}>
+            {t('lib.clearSearch')}
+          </Button>
+        </div>
+      ) : !searching && hasStandardFilters && standardFilteredPhotos.length === 0 && pendingCount === 0 && filterSlot === 'off' ? (
         <div className="library-empty">
           <Filter size={34} />
           <p>{t('lib.noFilterMatch')}</p>
@@ -1036,7 +1035,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             <RotateCcw size={14} /> {t('lib.clearFilter')}
           </Button>
         </div>
-      ) : libraryMode === 'vrchat' && !isInsideFolder ? (
+      ) : showFolders ? (
         <VirtualGrid items={currentFolderCards} minWidth={220} imageRatio={4 / 3} onRangeChange={setGridRange} renderItem={(folder) => (
             <button
               key={folder.key}

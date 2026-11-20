@@ -8,6 +8,15 @@ import { rps } from '../workspace/bridge';
 import { TagDef } from '../types/editor';
 import { sanitizeDisabledMcpTools } from '../mcp/toolCatalog';
 
+export const AI_PRIVACY_LEVELS = ['light', 'standard', 'strict'] as const;
+export type AiPrivacyStrictness = typeof AI_PRIVACY_LEVELS[number];
+export interface AiPrivacySettings {
+  /** 未单独设置的照片默认使用自动遮挡。 */
+  auto: boolean;
+  strictness: AiPrivacyStrictness;
+}
+const DEFAULT_AI_PRIVACY: AiPrivacySettings = { auto: false, strictness: 'light' };
+
 export interface McpSettings {
   enabled: boolean;
   port: number;
@@ -17,6 +26,7 @@ export interface McpSettings {
   consentVersion: number;
   /** 同意时间（ISO 8601） */
   consentAt: string | null;
+  privacy: AiPrivacySettings;
 }
 /** 与 electron/main.cjs 中的 MCP_TERMS_VERSION 保持一致（2：加入 Shadowban 检测条款） */
 export const MCP_TERMS_VERSION = 2;
@@ -128,7 +138,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   libraryMode: 'standard',
     vrcInfoCollapsed: false,
     tags: [],
-    mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null },
+    mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null, privacy: DEFAULT_AI_PRIVACY },
     shadowban: { enabled: false, provider: 'anthropic', model: '', baseUrl: '' },
   export: DEFAULT_EXPORT,
 };
@@ -148,12 +158,15 @@ const bool = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fa
 function sanitizeMcp(input: any): McpSettings {
   const m = input && typeof input === 'object' ? input : {};
   const port = Math.round(Number(m.port));
+  const auto = m.privacy?.auto === true && m.privacy.strictness !== 'manual';
+  const strictness = pick(m.privacy?.strictness, AI_PRIVACY_LEVELS, auto ? 'standard' : DEFAULT_AI_PRIVACY.strictness);
   return {
     enabled: m.enabled === true,
     disabledTools: sanitizeDisabledMcpTools(m.disabledTools),
     port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : MCP_DEFAULT_PORT,
     consentVersion: Number.isInteger(m.consentVersion) && m.consentVersion > 0 ? m.consentVersion : 0,
     consentAt: typeof m.consentAt === 'string' ? m.consentAt.slice(0, 40) : null,
+    privacy: { auto, strictness },
   };
 }
 

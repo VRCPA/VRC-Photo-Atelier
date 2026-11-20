@@ -33,6 +33,9 @@ import { createComicTools } from './comicAgent';
 import { getComicController } from './comicBridge';
 import { getSettings } from '../settings/settings';
 import { getLut } from '../lut/lutStore';
+import { aiViewContent, buildAiView, toJpeg } from '../ai/aiPrivacy/redact';
+import { resolveAiPrivacyMode } from '../ai/aiPrivacy/pure';
+export { toJpeg };
 
 /** 由 App 每次渲染时更新，工具在 await 之后重新读取，拿到最新状态 */
 export interface AgentContext {
@@ -347,14 +350,6 @@ async function settle(ctx: Ctx, next?: DevelopParams) {
   await sleep(60);
 }
 
-export function toJpeg(img: ImageData, quality = 0.85): string {
-  const cv = document.createElement('canvas');
-  cv.width = img.width;
-  cv.height = img.height;
-  cv.getContext('2d')!.putImageData(img, 0, 0);
-  return cv.toDataURL('image/jpeg', quality).split(',')[1];
-}
-
 async function previewContent(ctx: Ctx, size: number, view: 'after' | 'before' | 'both' = 'after', region?: Args): Promise<McpContent[]> {
   await ensureLoaded(ctx);
   await settle(ctx);
@@ -378,11 +373,27 @@ async function previewContent(ctx: Ctx, size: number, view: 'after' | 'before' |
   const out: McpContent[] = [];
   if (view === 'before' || view === 'both') {
     out.push(text('Before (no adjustments):'));
-    out.push({ type: 'image', data: toJpeg(engine.renderPreview(before, max, r)), mimeType: 'image/jpeg' });
+    const image = engine.renderPreview(before, max, r);
+    const report = await buildAiView({
+      image,
+      photo: c.currentPhoto,
+      crop: c.params.crop,
+      region: r,
+      fullFrame: r ? () => engine.renderPreview(before, 1024) : undefined,
+    });
+    out.push(...aiViewContent(report, 'image/jpeg'));
   }
   if (view === 'after' || view === 'both') {
     if (view === 'both') out.push(text('After (current edit):'));
-    out.push({ type: 'image', data: toJpeg(engine.renderPreview(c.params, max, r)), mimeType: 'image/jpeg' });
+    const image = engine.renderPreview(c.params, max, r);
+    const report = await buildAiView({
+      image,
+      photo: c.currentPhoto,
+      crop: c.params.crop,
+      region: r,
+      fullFrame: r ? () => engine.renderPreview(c.params, 1024) : undefined,
+    });
+    out.push(...aiViewContent(report, 'image/jpeg'));
   }
   return out;
 }
@@ -409,6 +420,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       const capabilities = await modelCapabilities();
       const c = ctx();
       const p = c.currentPhoto;
+      const sharingMode = resolveAiPrivacyMode(getSettings().mcp.privacy, p.aiPrivacy);
       return {
         content: [
           text({
@@ -430,6 +442,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
                   adjustments: diffFromDefault(c.params),
                   masks: c.params.masks.map(maskSummary),
                   crop: c.params.crop.aspectRatio === 'x' ? `X split ×${c.params.crop.xSplit?.count}` : c.params.crop.aspectRatio,
+                  ai_privacy: { auto_cover: sharingMode === 'auto', manual_cover: !!p.aiPrivacy?.rects.length, image_blocked: sharingMode === 'blocked' },
                 }
               : null,
           }),

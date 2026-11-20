@@ -2,7 +2,7 @@ require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
 const { applyMetaPatches, indexPhotosByRel } = require('../src/workspace/metaPatches.ts');
 const { photoFromDiscovery, hydratePhoto } = require('../src/workspace/workspace.ts');
-const { queryPhotos, photoFilterOptions } = require('../src/components/comic/libraryPhotoQuery.ts');
+const { filterPhotosByKeyword, queryPhotos, photoFilterOptions } = require('../src/workspace/photoQuery.ts');
 const base = photoFromDiscovery({ rel: '0.png', name: '0.png', size: 1, mtime: 1, hasSidecar: true }, 'test');
 const photos = Array.from({ length: 10000 }, (_, i) => ({ ...base, id: 'test|' + i, relPath: i + '.png', name: i + '.png' }));
 const summary = { rating: 4, flag: 'picked', colorLabel: 'blue', tags: ['tag'], tagDefs: [], hasEdits: true };
@@ -34,4 +34,15 @@ assert.deepEqual(queryPhotos(mixed, { ...search, worlds: new Set(['World']) }, c
 assert.deepEqual(queryPhotos(mixed, { ...search, text: 'friend' }, collator), [mixed[0]]);
 assert.deepEqual(queryPhotos(mixed, { ...search, text: ' .PN ' }, collator), mixed);
 assert.deepEqual(queryPhotos(mixed, { ...search, text: '1.PNG', worlds: new Set(['World']) }, collator), []);
-console.log(JSON.stringify({ ok: true, photos: 10000, patches: 500, mergeMs: +ms.toFixed(3), checks: ['Reference reuse', 'Expired versions discarded', 'New versions update URLs', 'Dirty/full protection', 'Comic metadata filters and filename search'] }, null, 2));
+const tags = [{ id: 'tag', name: 'Night Shots', color: 'blue' }];
+const gallery = [
+  { ...mixed[0], relPath: 'Events/0.png', vrc: { ...mixed[0].vrc, author: 'Alice' } },
+  ...mixed.slice(1),
+];
+assert.strictEqual(filterPhotosByKeyword(gallery, '   ', tags), gallery);
+assert.deepEqual(filterPhotosByKeyword(gallery, 'ＥＶＥＮＴＳ alice friend NIGHT', tags), [gallery[0]]);
+assert.deepEqual(filterPhotosByKeyword(gallery, '1.PNG', tags), [gallery[1]], 'names are available during metadata loading');
+assert.deepEqual(filterPhotosByKeyword(gallery, 'world 1.png', tags), [], 'pending VRChat metadata is not searchable');
+assert.deepEqual(filterPhotosByKeyword(gallery, '2.png', tags), [gallery[2]], 'metadata errors do not hide filename matches');
+assert.deepEqual(filterPhotosByKeyword(gallery, 'tag', tags), [], 'search uses tag names');
+console.log(JSON.stringify({ ok: true, photos: 10000, patches: 500, mergeMs: +ms.toFixed(3), checks: ['Reference reuse', 'Expired versions discarded', 'New versions update URLs', 'Dirty/full protection', 'Comic picker filters', 'Gallery keyword search'] }, null, 2));

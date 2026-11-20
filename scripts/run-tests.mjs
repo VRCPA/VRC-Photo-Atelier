@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 /** Pure Node tests, in alphabetical order. */
 const NODE_TESTS = [
+  'ai-privacy-data',
+  'ai-privacy-pure',
+  'ai-privacy-redact',
   'develop-pure',
   'discovery',
   'guide-catalog',

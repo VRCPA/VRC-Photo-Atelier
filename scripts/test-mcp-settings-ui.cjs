@@ -40,7 +40,7 @@ app.whenReady().then(async () => {
     const dir = path.resolve('task/screenshots/mcp-settings'); fs.mkdirSync(dir, { recursive: true });
     const screenshot = async name => { await pause(250); fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG()); };
     await win.loadURL(url);
-    await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 5');
+    await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 6');
     await check('document.querySelectorAll(".mcp-section-trigger[aria-expanded=true]").length === 1', 'only connection settings start expanded');
     await screenshot('overview-dark');
     await click('.mcp-section:nth-child(2) .mcp-section-trigger');
@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
     await screenshot('tools-light-ja');
     await check(`Array.from(document.querySelectorAll('.mcp-section-title')).some(el => el.textContent === 'MCP ツール管理')`, 'Japanese labels render with the light theme');
     await win.reload();
-    await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 5');
+    await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 6');
     await check(`window.__mcpSettings.getSettings().mcp.disabledTools.join() === 'set_adjustments'`, 'permissions persist across a page reload');
     await click('.mcp-section:nth-child(2) .mcp-section-trigger');
     const search = '.mcp-tools-search input';
@@ -85,6 +85,45 @@ app.whenReady().then(async () => {
     checks.push('empty search state renders');
     await run(`window.__mcpSettings.updateSettings({language:'en'})`);
     await check(`document.querySelector('.mcp-tools-empty').textContent === 'No matching tools. Try another name.'`, 'English labels render');
+    await run(`window.__mcpSettings.updateSettings({language:'zh'})`);
+    await click('.mcp-section:nth-child(3) .mcp-section-trigger');
+    const manualSwitch = '.mcp-section:nth-child(3) [role=switch]';
+    await until('document.querySelectorAll(".aip-strictness button").length === 3');
+    await check(`document.querySelector(${JSON.stringify(manualSwitch)}).checked`, 'privacy defaults to manual in the settings UI');
+    await click('.aip-strictness button:last-child');
+    await check(`(() => { const {auto, strictness} = window.__mcpSettings.getSettings().mcp.privacy; return !auto && strictness === 'strict'; })()`, 'changing the grade keeps the global mode manual');
+    await click(manualSwitch);
+    await check(`(() => { const {auto, strictness} = window.__mcpSettings.getSettings().mcp.privacy; return auto && strictness === 'strict'; })()`, 'turning off default manual applies the saved grade');
+    await check(`document.querySelector('.mcp-section:nth-child(3) .mcp-section-status').textContent === '缺少模型'`, 'missing models do not silently switch automatic mode off');
+    await click(manualSwitch);
+    await win.reload();
+    await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 6');
+    await check(`(() => { const {auto, strictness} = window.__mcpSettings.getSettings().mcp.privacy; return !auto && strictness === 'strict'; })()`, 'default mode and automatic grade persist independently');
+    await run('window.__mcpSettings.openVisibility()');
+    await until('document.querySelector(".aiv-canvas img")');
+    await check(`Array.from(document.querySelectorAll('.aiv-mode button')).map(el => el.textContent.trim()).join('/') === '自动/手动/不发送'`, 'photo dialog shows all three sharing modes');
+    await check(`document.querySelector('.aiv-options .setting-row-label').textContent === '只模糊手动标记的区域'`, 'manual mode shows its own explanation');
+    await run(`(() => {
+      const canvas = document.querySelector('.aiv-canvas'), box = canvas.getBoundingClientRect();
+      for (const [type, x, y] of [['pointerdown', .25, .25], ['pointermove', .75, .75], ['pointerup', .75, .75]]) {
+        canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1,
+          clientX: box.left + box.width * x, clientY: box.top + box.height * y }));
+      }
+    })()`);
+    await until('document.querySelector(".aiv-box")');
+    await click('.aiv-tabs button:nth-child(2)');
+    await until('document.querySelector(".aiv-preview")');
+    await check(`document.querySelector('.aiv-hint').textContent === '手动 1 处 · 自动 0 处'`, 'manual mode previews the drawn mask');
+    await click('.aiv-mode button:first-child');
+    await until('document.querySelector(".aiv-withheld")?.textContent.includes("检测模型未安装")');
+    await click('.aiv-mode button:nth-child(3)');
+    await until('document.querySelector(".aiv-withheld")?.textContent.includes("设为不发送图像")');
+    await check(`document.querySelector('.aiv-options .setting-row-label').textContent === '不把这张照片的图像发给 AI'`, 'blocked mode shows its explanation and withholds the preview');
+    await click('.aiv-footer .footer-right button:last-child');
+    await until('!document.querySelector(".aiv-mode")');
+    await run('window.__mcpSettings.openVisibility()');
+    await until('document.querySelector(".aiv-box")');
+    await check(`document.querySelector('.aiv-mode [aria-checked=true]').textContent.trim() === '不发送'`, 'saving and reopening preserves the mode and drawn mask');
     assert.deepEqual(errors, [], 'no renderer errors');
     console.log(JSON.stringify({ checks, screenshots: dir }, null, 2));
     win.destroy(); await vite.close(); clearTimeout(timer); app.exit(0);

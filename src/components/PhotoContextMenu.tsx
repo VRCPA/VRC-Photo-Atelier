@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronRight, Minus, Plus, Settings2, Star, Tag, Trash2, X, XCircle } from 'lucide-react';
+import { Check, ChevronRight, Minus, Plus, ScanEye, Settings2, Star, Tag, Trash2, X, XCircle } from 'lucide-react';
 import { ColorLabel, PhotoItem, TagDef } from '../types/editor';
 import { COLOR_LABELS } from './Filmstrip';
 import { useT } from '../i18n';
@@ -20,6 +20,7 @@ interface PhotoContextMenuProps {
   onToggleTag: (id: string, tagId: string) => void;
   onCreateTag: (name: string) => string | null;
   onOpenSettings: () => void;
+  onOpenAiVisibility?: (id: string) => void;
   /** 删除照片（移到回收站）；返回是否成功 */
   onDelete: (id: string) => Promise<boolean> | boolean;
 }
@@ -34,6 +35,7 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
   onToggleTag,
   onCreateTag,
   onOpenSettings,
+  onOpenAiVisibility,
   onDelete,
 }) => {
   const t = useT();
@@ -242,6 +244,19 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
       >
         <Settings2 size={13} /> {t('ctx.manageTags')}
       </button>
+      {onOpenAiVisibility && (
+        <button
+          type="button"
+          role="menuitem"
+          className="ctx-item"
+          onClick={() => {
+            onOpenAiVisibility(photo.id);
+            onClose();
+          }}
+        >
+          <ScanEye size={13} /> {t('aiv.menu')}
+        </button>
+      )}
 
       <div className="ctx-sep" />
       <button

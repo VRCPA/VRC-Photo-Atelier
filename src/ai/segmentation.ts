@@ -111,6 +111,12 @@ function infer(model: string, input: Float32Array, dims: number[]) {
   return send(model, input, dims, 0);
 }
 
+/** 供隐私遮挡使用：模型 id 与可选模型组 id 不同（censor / rating 都属于 aicheck） */
+export function runModel(model: 'censor' | 'rating', group: 'aicheck', input: Float32Array, dims: number[]) {
+  if (!modelInstalled(group)) return Promise.reject(new Error(t('extra.unavailable')));
+  return send(model, input, dims, 0);
+}
+
 /* ----------------------------- 工具函数 ----------------------------- */
 
 function makeCanvas(w: number, h: number) {

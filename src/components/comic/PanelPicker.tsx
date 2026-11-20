@@ -8,9 +8,9 @@ import { loadComicPhoto } from '../../comic/editedPhoto';
 import { isComicFileName } from '../../comic/photoReferences';
 import { beginComicImageAttachment, saveComicImage } from '../../comic/storage';
 import { getLocale, LOCALE_TAG, useT } from '../../i18n';
+import { photoFilterOptions, queryPhotos, type PhotoSortBy, type PhotoSortOrder } from '../../workspace/photoQuery';
 import { Segmented, Tip } from '../ui';
 import { VirtualGrid } from '../VirtualGrid';
-import { photoFilterOptions, queryPhotos, type PhotoSortBy, type PhotoSortOrder } from './libraryPhotoQuery';
 
 export const COMIC_PHOTO_DRAG = 'application/x-rps-comic-photo';
 

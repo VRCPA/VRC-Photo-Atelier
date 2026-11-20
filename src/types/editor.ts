@@ -404,6 +404,15 @@ export interface TagDef {
   color: string;
 }
 
+/** 原图归一化坐标（未裁剪、未旋转、未翻转的原图，0..1） */
+export interface AiPrivacyRect { x: number; y: number; w: number; h: number }
+export type PhotoAiPrivacyMode = 'auto' | 'manual' | 'blocked';
+export interface PhotoAiPrivacy {
+  rects: AiPrivacyRect[];   // 最多 32 个，每个 w、h ≥ 0.005
+  block: boolean;           // true：此照片永远不以图像形式发给 AI
+  mode?: Exclude<PhotoAiPrivacyMode, 'blocked'>; // 缺省时沿用全局设置
+}
+
 export interface PhotoItem {
   id: string;
   name: string;
@@ -448,6 +457,8 @@ export interface PhotoItem {
   sidecarState: 'none' | 'summary' | 'full';
   /** Saved edits reported by the summary, before full history is restored. */
   savedEdits?: boolean;
+  /** 手动 AI 隐私遮挡设置（存在 .rps 中，不进软件设置） */
+  aiPrivacy?: PhotoAiPrivacy;
 }
 
 export type MetaStatus = 'pending' | 'ready' | 'error';
@@ -507,6 +518,8 @@ export interface SidecarFile {
   tags?: string[];
   /** 照片上使用到的标签定义（随照片保存，换电脑也能恢复） */
   tagDefs?: TagDef[];
+  /** 仅在 rects 非空或 block 为 true 时写入 */
+  aiPrivacy?: PhotoAiPrivacy;
   params: DevelopParams;
   history: HistoryEntry[];
   historyIndex: number;

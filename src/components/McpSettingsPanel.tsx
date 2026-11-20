@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Accordion, Button, Checkbox } from '@heroui/react';
-import { Bot, Check, Copy, Eye, EyeOff, KeyRound, Plug, RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from 'lucide-react';
-import { AI_PROVIDERS, AiProvider, MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
+import { Bot, Check, Copy, Download, Eye, EyeOff, KeyRound, Plug, RefreshCw, ScanEye, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from 'lucide-react';
+import { AI_PRIVACY_LEVELS, AI_PROVIDERS, AiProvider, type AiPrivacyStrictness, MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
 import { rps, type AiKeyStatus, type McpInfo } from '../workspace/bridge';
-import { SelectField, SettingRow, Toggle } from './ui';
+import { Segmented, SelectField, SettingRow, Toggle } from './ui';
+import { useModels } from '../ai/optionalModels';
 import { DictKey, useT } from '../i18n';
 import { MCP_TOOL_NAMES } from '../mcp/toolCatalog';
 import { McpToolSettings } from './McpToolSettings';
@@ -155,6 +156,62 @@ const ShadowbanSettingsGroup: React.FC = () => {
   );
 };
 
+/** 隐私遮挡：发给 AI 的图片先在本机遮挡敏感区域（todo-50） */
+const PrivacySettingsGroup: React.FC<{ onOpenExtra?: () => void }> = ({ onOpenExtra }) => {
+  const t = useT();
+  const s = useSettings();
+  const privacy = s.mcp.privacy;
+  const installed = useModels().some((m) => m.id === 'aicheck' && m.installed);
+  const setPrivacy = (patch: Partial<typeof privacy>) =>
+    updateSettings({ mcp: { ...s.mcp, privacy: { ...privacy, ...patch } } });
+
+  return (
+    <>
+      <p className="settings-group-hint">{t('aip.desc')}</p>
+      <div className="settings-group">
+        <SettingRow label={t('aip.defaultManual')} description={t(privacy.auto ? 'aip.defaultAutoDesc' : 'aip.manualDesc')}>
+          <Toggle ariaLabel={t('aip.defaultManual')} isSelected={!privacy.auto} onChange={(manual) => setPrivacy({ auto: !manual })} />
+        </SettingRow>
+        <SettingRow label={t('aip.strictness')} description={t(`aip.${privacy.strictness}Desc`)}>
+          <Segmented<AiPrivacyStrictness>
+            ariaLabel={t('aip.strictness')}
+            value={privacy.strictness}
+            onChange={(strictness) => setPrivacy({ strictness })}
+            options={AI_PRIVACY_LEVELS.map(id => ({ id, label: t(`aip.${id}`) }))}
+            fullWidth={false}
+            className="aip-strictness"
+          />
+        </SettingRow>
+        <SettingRow
+          label={t('aip.model')}
+          description={
+            <span className={installed ? 'aip-model-status is-ready' : 'aip-model-status'}>
+              {t(installed ? 'aip.modelReady' : 'aip.modelMissing')}
+            </span>
+          }
+        >
+          {!installed && onOpenExtra && (
+            <Button size="sm" variant="secondary" onPress={onOpenExtra}>
+              <Download size={12} /> {t('aip.openExtra')}
+            </Button>
+          )}
+        </SettingRow>
+      </div>
+      <p className="form-hint aip-manual-hint">{t('aip.manualHint')}</p>
+    </>
+  );
+};
+
+const PrivacyBadge: React.FC = () => {
+  const t = useT();
+  const s = useSettings();
+  const installed = useModels().some((m) => m.id === 'aicheck' && m.installed);
+  const { auto, strictness } = s.mcp.privacy;
+  const kind = auto ? (installed ? 'on' : 'error') : 'off';
+  const key = !auto ? 'aip.manual' : installed ? `aip.${strictness}` as const : 'aip.badgeMissing';
+  return <span className={`mcp-section-status is-${kind}`}>{t(key)}</span>;
+};
+
 /** 显示时可隐藏令牌（截图分享设置页时不泄露），复制时始终是完整内容 */
 const CopyBlock: React.FC<{ title: string; hint?: string; code: string; secret?: string; reveal?: boolean }> = ({
   title,
@@ -189,7 +246,7 @@ const CopyBlock: React.FC<{ title: string; hint?: string; code: string; secret?:
 };
 
 /** 设置 → AI 接入（MCP）：用户协议、开关、端口、令牌与客户端配置 */
-export const McpSettingsPanel: React.FC<{ isDesktop: boolean }> = ({ isDesktop }) => {
+export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () => void }> = ({ isDesktop, onOpenExtra }) => {
   const t = useT();
   const s = useSettings();
   const consented = s.mcp.consentVersion >= MCP_TERMS_VERSION;
@@ -348,6 +405,11 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean }> = ({ isDesktop }
         <McpSection id="tools" title={t('mcp.tools.title')} description={t('mcp.tools.summary')} icon={<Wrench size={16} />}
           badge={<span className="mcp-tool-count">{t('mcp.tools.count', { enabled: MCP_TOOL_NAMES.length - s.mcp.disabledTools.length, total: MCP_TOOL_NAMES.length })}</span>}>
           <McpToolSettings />
+        </McpSection>
+
+        <McpSection id="privacy" title={t('aip.title')} description={t('aip.summary')} icon={<ScanEye size={16} />}
+          badge={<PrivacyBadge />}>
+          <PrivacySettingsGroup onOpenExtra={onOpenExtra} />
         </McpSection>
 
         <McpSection id="shadowban" title={t('sb.title')} description={t('mcp.shadowbanSummary')} icon={<SlidersHorizontal size={16} />}>
