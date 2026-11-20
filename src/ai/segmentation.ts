@@ -29,6 +29,29 @@ interface PendingReq {
 }
 const pending = new Map<number, PendingReq>();
 
+/**
+ * 闲置回收：onnxruntime 的 WASM 堆只增不减（release() 不会把内存还给系统），
+ * 加载主体模型后会常驻约 700MB。AI 闲置一段时间后直接结束 worker 归还内存，
+ * 下次推理时再懒加载。已算出的蒙版缓存在主线程，不受影响。
+ */
+const WORKER_IDLE_MS = 60 * 1000;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelIdleRelease() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+}
+
+function scheduleIdleRelease() {
+  cancelIdleRelease();
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    if (!worker || pending.size > 0) return;
+    worker.terminate();
+    worker = null;
+  }, WORKER_IDLE_MS);
+}
+
 function describeCrash(e: ErrorEvent | Event): string {
   const ee = e as ErrorEvent;
   if (ee.message) return t('err.aiWorker', { msg: `${ee.message}${ee.filename ? ` (${ee.filename}:${ee.lineno})` : ''}` });
@@ -46,6 +69,7 @@ function getWorker(): Worker {
       pending.delete(id);
       if (error) p.reject(new Error(code === 'model-load' ? t('err.modelLoad', { model: p.model, msg: error }) : error));
       else p.resolve({ data, dims });
+      if (pending.size === 0) scheduleIdleRelease();
     };
     const onCrash = (e: Event) => {
       e.preventDefault?.();
@@ -73,6 +97,7 @@ function getWorker(): Worker {
 
 function send(model: string, input: Float32Array, dims: number[], retries: number) {
   return new Promise<{ data: Float32Array; dims: number[] }>((resolve, reject) => {
+    cancelIdleRelease();
     const id = rpcId++;
     pending.set(id, { resolve, reject, model, input, dims, retries });
     // 传副本给 worker（原数组保留用于崩溃重试）
