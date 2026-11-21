@@ -1,4 +1,4 @@
-import { rps, type ExportWriteResult } from '../workspace/bridge';
+import { writeImageFile } from '../export/writeImage';
 import { cleanFilePart, FORMAT_EXT } from '../export/exportUtils';
 import type { ComicImageFormat } from './render';
 
@@ -9,20 +9,11 @@ export function comicFileName(value = '', date = new Date(), extension = 'png'):
   return `${stem}.${extension}`;
 }
 
-/** Same restricted save flow for the UI and MCP; callers never supply filesystem paths. */
-async function writeComicFile(blob: Blob, filename: string, location: 'ask' | 'workspace'): Promise<ExportWriteResult | { status: 'downloaded'; name: string }> {
-  if (rps) return rps.writeExport({ name: filename, data: await blob.arrayBuffer(), location, customDir: '', useSubfolder: false, subfolder: '', conflict: 'rename', reveal: false });
-  const url = URL.createObjectURL(blob), link = document.createElement('a');
-  link.href = url; link.download = filename; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  return { status: 'downloaded', name: filename };
-}
-
 export const writeComicPng = (blob: Blob, name: string, location: 'ask' | 'workspace' = 'ask') =>
-  writeComicFile(blob, comicFileName(name), location);
+  writeImageFile(blob, comicFileName(name), location);
 
 export const writeComicImage = (blob: Blob, name: string, format: ComicImageFormat) =>
-  writeComicFile(blob, comicFileName(name, new Date(), FORMAT_EXT[format]), 'ask');
+  writeImageFile(blob, comicFileName(name, new Date(), FORMAT_EXT[format]), 'ask');
 
 export const writeComicArchive = (blob: Blob, name: string) =>
-  writeComicFile(blob, comicFileName(name, new Date(), 'rpscomic'), 'ask');
+  writeImageFile(blob, comicFileName(name, new Date(), 'rpscomic'), 'ask');

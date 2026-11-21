@@ -28,6 +28,34 @@ const CHANNEL_META: Array<{ key: ChannelKey; label: DictKey | null; color: strin
   { key: 'b', label: 'curve.blue', color: '#4f9cff' },
 ];
 
+const CANVAS_SIZE = 248;
+const CANVAS_PAD = 8;
+const MIN_POINT_GAP = 0.01;
+const MAX_POINTS = 16;
+
+function isLinearIdentity(pts: CurvePoint[]): boolean {
+  return (
+    pts.length === 2 &&
+    Math.abs(pts[0].x) < 1e-4 &&
+    Math.abs(pts[0].y) < 1e-4 &&
+    Math.abs(pts[1].x - 1) < 1e-4 &&
+    Math.abs(pts[1].y - 1) < 1e-4
+  );
+}
+
+function findHitPoint(pts: CurvePoint[], pos: CurvePoint, radius: number): number {
+  let bestIdx = -1;
+  let bestDist = radius;
+  for (let i = 0; i < pts.length; i++) {
+    const d = Math.hypot(pts[i].x - pos.x, pts[i].y - pos.y);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
 const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
   curve,
   onChange,
@@ -37,6 +65,7 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
   const [activeChannel, setActiveChannel] = useState<ChannelKey>('rgb');
   const chName = activeChannel.toUpperCase();
   const [draggingIdx, setDraggingIdx] = useState<number | null>(null);
+  const dirtyRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const points = curve[activeChannel];
@@ -49,20 +78,28 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
 
     const w = canvas.width;
     const h = canvas.height;
+    const pad = CANVAS_PAD;
+    const plotW = w - pad * 2;
+    const plotH = h - pad * 2;
+    const toX = (x: number) => pad + x * plotW;
+    const toY = (y: number) => pad + (1 - y) * plotH;
+
     ctx.clearRect(0, 0, w, h);
 
-    // Draw 4x4 grid
+    // Draw outer plot frame + 4x4 grid
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
     ctx.lineWidth = 1;
+    ctx.strokeRect(pad + 0.5, pad + 0.5, plotW - 1, plotH - 1);
     for (let i = 1; i < 4; i++) {
-      const p = (w / 4) * i;
+      const gx = pad + (plotW / 4) * i;
+      const gy = pad + (plotH / 4) * i;
       ctx.beginPath();
-      ctx.moveTo(p, 0);
-      ctx.lineTo(p, h);
+      ctx.moveTo(gx, pad);
+      ctx.lineTo(gx, pad + plotH);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(0, p);
-      ctx.lineTo(w, p);
+      ctx.moveTo(pad, gy);
+      ctx.lineTo(pad + plotW, gy);
       ctx.stroke();
     }
 
@@ -70,47 +107,47 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.moveTo(0, h);
-    ctx.lineTo(w, 0);
+    ctx.moveTo(toX(0), toY(0));
+    ctx.lineTo(toX(1), toY(1));
     ctx.stroke();
     ctx.setLineDash([]);
+
+    const strokeSpline = (pts: CurvePoint[], step: number) => {
+      ctx.beginPath();
+      for (let px = 0; px <= plotW; px += step) {
+        const xNorm = px / plotW;
+        const yVal = evaluateCurveSpline(pts, xNorm);
+        const cx = pad + px;
+        const cy = toY(yVal);
+        if (px === 0) ctx.moveTo(cx, cy);
+        else ctx.lineTo(cx, cy);
+      }
+      if (plotW % step !== 0) {
+        ctx.lineTo(toX(1), toY(evaluateCurveSpline(pts, 1)));
+      }
+      ctx.stroke();
+    };
 
     // Draw inactive channels faintly in background
     for (const ch of CHANNEL_META) {
       if (ch.key === activeChannel) continue;
       const pts = curve[ch.key];
-      if (pts.length <= 2 && pts[0].y === 0 && pts[pts.length - 1].y === 1) continue;
+      if (isLinearIdentity(pts)) continue;
       ctx.strokeStyle = `${ch.color}55`;
       ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      for (let px = 0; px <= w; px += 3) {
-        const t = px / w;
-        const yVal = evaluateCurveSpline(pts, t);
-        const py = (1 - yVal) * h;
-        if (px === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
+      strokeSpline(pts, 3);
     }
 
     // Draw active channel spline
     const activeColor = CHANNEL_META.find((c) => c.key === activeChannel)!.color;
     ctx.strokeStyle = activeColor;
     ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    for (let px = 0; px <= w; px += 2) {
-      const t = px / w;
-      const yVal = evaluateCurveSpline(points, t);
-      const py = (1 - yVal) * h;
-      if (px === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
+    strokeSpline(points, 2);
 
     // Draw control points
     points.forEach((pt, idx) => {
-      const cx = pt.x * w;
-      const cy = (1 - pt.y) * h;
+      const cx = toX(pt.x);
+      const cy = toY(pt.y);
       ctx.fillStyle = idx === draggingIdx ? '#ffffff' : '#181a1f';
       ctx.strokeStyle = activeColor;
       ctx.lineWidth = 2.2;
@@ -119,41 +156,85 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
       ctx.fill();
       ctx.stroke();
     });
+
+    // Subtle Input / Output percentage readout while dragging (Lightroom style)
+    if (draggingIdx !== null && points[draggingIdx]) {
+      const pt = points[draggingIdx];
+      const label = `${Math.round(pt.x * 100)}% / ${Math.round(pt.y * 100)}%`;
+      ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      const textW = ctx.measureText(label).width;
+      const boxW = textW + 10;
+      const boxH = 18;
+      const avoidTopLeft = pt.x < 0.45 && pt.y > 0.72;
+      const bx = avoidTopLeft ? pad + plotW - boxW - 4 : pad + 4;
+      const by = avoidTopLeft ? pad + plotH - boxH - 4 : pad + 4;
+      ctx.fillStyle = 'rgba(18, 20, 26, 0.82)';
+      ctx.beginPath();
+      ctx.roundRect(bx, by, boxW, boxH, 4);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(232, 237, 245, 0.92)';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + 5, by + boxH / 2 + 0.5);
+    }
   }, [curve, activeChannel, points, draggingIdx]);
 
-  const getNormalizedCoords = (e: React.PointerEvent<HTMLCanvasElement>): CurvePoint => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+  const getNormalizedCoords = (
+    e: React.PointerEvent<HTMLCanvasElement> | React.MouseEvent<HTMLCanvasElement>
+  ): CurvePoint => {
+    const canvas = e.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / (rect.width || 1);
+    const scaleY = canvas.height / (rect.height || 1);
+    const cx = (e.clientX - rect.left) * scaleX;
+    const cy = (e.clientY - rect.top) * scaleY;
+    const plotW = canvas.width - CANVAS_PAD * 2;
+    const plotH = canvas.height - CANVAS_PAD * 2;
+    const x = Math.max(0, Math.min(1, (cx - CANVAS_PAD) / plotW));
+    const y = Math.max(0, Math.min(1, 1 - (cy - CANVAS_PAD) / plotH));
     return { x, y };
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
     const pos = getNormalizedCoords(e);
+    const hitIdx = findHitPoint(points, pos, 0.065);
 
-    // Check if near existing point
-    const hitIdx = points.findIndex(
-      (pt) => Math.hypot(pt.x - pos.x, pt.y - pos.y) < 0.065
-    );
-
-    if (e.button === 2 && hitIdx > 0 && hitIdx < points.length - 1) {
-      // Right-click deletes interior point
-      const nextPts = points.filter((_, i) => i !== hitIdx);
-      onChange({ ...curve, [activeChannel]: nextPts });
-      onCommit(t('curve.histDelete', { ch: chName }));
+    if (e.button === 2) {
+      if (hitIdx > 0 && hitIdx < points.length - 1) {
+        // Right-click deletes interior point
+        const nextPts = points.filter((_, i) => i !== hitIdx);
+        onChange({ ...curve, [activeChannel]: nextPts });
+        onCommit(t('curve.histDelete', { ch: chName }));
+      }
       return;
     }
 
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+
     if (hitIdx !== -1) {
+      dirtyRef.current = false;
       setDraggingIdx(hitIdx);
-    } else {
-      // Insert new point and sort
-      const nextPts = [...points, pos].sort((a, b) => a.x - b.x);
-      const newIdx = nextPts.findIndex((p) => p === pos);
-      onChange({ ...curve, [activeChannel]: nextPts });
-      setDraggingIdx(newIdx);
+      return;
     }
+
+    // Avoid creating two points at the same X coordinate: adjust that point's Y instead
+    const sameXIdx = points.findIndex((pt) => Math.abs(pt.x - pos.x) < MIN_POINT_GAP);
+    if (sameXIdx !== -1) {
+      const nextPts = points.map((pt, i) => (i === sameXIdx ? { x: pt.x, y: pos.y } : pt));
+      dirtyRef.current = true;
+      onChange({ ...curve, [activeChannel]: nextPts });
+      setDraggingIdx(sameXIdx);
+      return;
+    }
+
+    if (points.length >= MAX_POINTS) return;
+
+    // Insert new point and sort
+    const nextPts = [...points, pos].sort((a, b) => a.x - b.x);
+    const newIdx = nextPts.findIndex((p) => p === pos);
+    dirtyRef.current = true;
+    onChange({ ...curve, [activeChannel]: nextPts });
+    setDraggingIdx(newIdx);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -161,35 +242,51 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
     const pos = getNormalizedCoords(e);
     const nextPts = points.map((pt, idx) => {
       if (idx !== draggingIdx) return pt;
-      // Lock endpoints horizontally or constrain between neighbors
-      if (idx === 0) return { x: 0, y: pos.y };
-      if (idx === points.length - 1) return { x: 1, y: pos.y };
-      const minX = points[idx - 1].x + 0.02;
-      const maxX = points[idx + 1].x - 0.02;
+      const minX = idx === 0 ? 0 : points[idx - 1].x + MIN_POINT_GAP;
+      const maxX = idx === points.length - 1 ? 1 : points[idx + 1].x - MIN_POINT_GAP;
+      const clampedX = minX <= maxX ? Math.max(minX, Math.min(maxX, pos.x)) : pt.x;
       return {
-        x: Math.max(minX, Math.min(maxX, pos.x)),
+        x: clampedX,
         y: pos.y,
       };
     });
+    dirtyRef.current = true;
     onChange({ ...curve, [activeChannel]: nextPts });
   };
 
   const handlePointerUp = () => {
     if (draggingIdx !== null) {
       setDraggingIdx(null);
-      onCommit(t('curve.histAdjust', { ch: chName }));
+      if (dirtyRef.current) {
+        dirtyRef.current = false;
+        onCommit(t('curve.histAdjust', { ch: chName }));
+      }
     }
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = 1 - (e.clientY - rect.top) / rect.height;
-    const hitIdx = points.findIndex((pt) => Math.hypot(pt.x - x, pt.y - y) < 0.075);
+    const pos = getNormalizedCoords(e);
+    const hitIdx = findHitPoint(points, pos, 0.075);
+    if (hitIdx === -1) return;
+
     if (hitIdx > 0 && hitIdx < points.length - 1) {
       const nextPts = points.filter((_, i) => i !== hitIdx);
       onChange({ ...curve, [activeChannel]: nextPts });
       onCommit(t('curve.histDelete', { ch: chName }));
+      return;
+    }
+
+    // Double-clicking a moved endpoint resets it to its default corner (0,0) or (1,1)
+    const def = hitIdx === 0 ? { x: 0, y: 0 } : { x: 1, y: 1 };
+    const pt = points[hitIdx];
+    const canReset =
+      hitIdx === 0
+        ? points.length < 2 || points[1].x >= MIN_POINT_GAP
+        : points.length < 2 || points[points.length - 2].x <= 1 - MIN_POINT_GAP;
+    if (canReset && (Math.abs(pt.x - def.x) > 1e-4 || Math.abs(pt.y - def.y) > 1e-4)) {
+      const nextPts = points.map((p, i) => (i === hitIdx ? def : p));
+      onChange({ ...curve, [activeChannel]: nextPts });
+      onCommit(t('curve.histAdjust', { ch: chName }));
     }
   };
 
@@ -231,7 +328,11 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
       <Segmented<ChannelKey>
         ariaLabel={t('panel.curve')}
         value={activeChannel}
-        onChange={setActiveChannel}
+        onChange={(ch) => {
+          setDraggingIdx(null);
+          dirtyRef.current = false;
+          setActiveChannel(ch);
+        }}
         className="panel-segmented"
         options={CHANNEL_META.map((ch) => ({
           id: ch.key,
@@ -243,13 +344,14 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
       <div className="curve-canvas-container">
         <canvas
           ref={canvasRef}
-          width={248}
-          height={220}
+          width={CANVAS_SIZE}
+          height={CANVAS_SIZE}
           className="curve-canvas"
           onContextMenu={(e) => e.preventDefault()}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           onDoubleClick={handleDoubleClick}
         />
         <div className="curve-hint">{t('curve.hint')}</div>

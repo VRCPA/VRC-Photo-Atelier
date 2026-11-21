@@ -66,6 +66,7 @@ export const GUIDE_ANCHORS = [
   'more-nav',
   'more-tab-comic',
   'more-tab-card',
+  'more-tab-border',
   'comic-template',
   'comic-layout-mode',
   'comic-bubble',
@@ -82,6 +83,13 @@ export const GUIDE_ANCHORS = [
   'card-fields',
   'card-preview',
   'card-export',
+  'border-gallery',
+  'border-stage',
+  'border-inspector-photo',
+  'border-inspector-text',
+  'border-autofill',
+  'border-stamp',
+  'border-export',
   'comic-template-start',
 ] as const;
 

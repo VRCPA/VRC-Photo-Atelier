@@ -7,7 +7,9 @@ import {
   Description,
   Label,
   ListBox,
+  NumberField,
   Select,
+  Slider,
   Switch,
   ToggleButton,
   ToggleButtonGroup,
@@ -299,5 +301,66 @@ export function SelectField<T extends string | number>({
         </ListBox>
       </Select.Popover>
     </Select>
+  );
+}
+
+/** 带数值输入框的紧凑型 HeroUI 滑块（漫画、纪念边框等共用） */
+export function NumberSlider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  unit = 'px',
+  onChange,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  onChange: (value: number) => void;
+  onCommit?: () => void;
+}) {
+  const commit = onCommit ?? (() => {});
+  return (
+    <div className="comic-number-slider">
+      <NumberField
+        className="comic-number-field"
+        aria-label={label}
+        value={value}
+        minValue={min}
+        maxValue={max}
+        step={step}
+        formatOptions={{ maximumFractionDigits: step < 1 ? 1 : 0 }}
+        onChange={next => { if (Number.isFinite(next)) { onChange(next); commit(); } }}
+        onKeyDown={event => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            (event.target as HTMLInputElement).blur();
+          }
+        }}
+      >
+        <Label>{label}</Label>
+        <NumberField.Group>
+          <NumberField.Input />
+          <span className="comic-number-unit" aria-hidden>{unit}</span>
+        </NumberField.Group>
+      </NumberField>
+      <Slider
+        className="comic-property-slider"
+        aria-label={label}
+        value={value}
+        minValue={min}
+        maxValue={max}
+        step={step}
+        onChange={next => onChange(typeof next === 'number' ? next : next[0])}
+        onChangeEnd={commit}
+      >
+        <Slider.Track><Slider.Fill /><Slider.Thumb /></Slider.Track>
+      </Slider>
+    </div>
   );
 }

@@ -9,7 +9,7 @@ import { loadComicPhoto, renderComicPhoto } from './editedPhoto';
 import { comicPhotoLookup, usesComicLibraryPhoto } from './photoReferences';
 import { drawTextItem } from './text/draw';
 import { loadComicFonts } from './text/layout';
-import { FORMAT_MIME } from '../export/exportUtils';
+import { encodeImageBlob, type ImageFormat } from '../export/canvasEncode';
 
 /** Injection point for the text module. Both preview and export use the same registered drawer. */
 export type ComicTextDrawer = (ctx: CanvasRenderingContext2D, item: ComicTextItem) => unknown;
@@ -107,14 +107,10 @@ export function comicExportSize(project: ComicProject, scale = 1): { width: numb
   return { width: Math.max(1, Math.floor(width * safe + 1e-8)), height: Math.max(1, Math.floor(height * safe + 1e-8)), scale: safe };
 }
 
-export type ComicImageFormat = keyof typeof FORMAT_MIME;
+export type ComicImageFormat = ImageFormat;
 
 export function encodeComicCanvas(canvas: HTMLCanvasElement, format: ComicImageFormat = 'png', quality = 92): Promise<Blob> {
-  const mime = FORMAT_MIME[format];
-  return new Promise((resolve, reject) => canvas.toBlob(blob => {
-    if (!blob || blob.type !== mime) reject(new Error('Cannot encode comic image'));
-    else resolve(blob);
-  }, mime, format === 'png' ? undefined : Math.max(1, Math.min(100, quality)) / 100));
+  return encodeImageBlob(canvas, format, quality);
 }
 
 /** Export through the same renderer with all selection and guides disabled. */

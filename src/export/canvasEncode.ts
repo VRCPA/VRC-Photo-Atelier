@@ -2,6 +2,27 @@ import { t } from '../i18n';
 import type { ExportSettings } from '../settings/settings';
 import { exportScale, FORMAT_MIME } from './exportUtils';
 
+export type ImageFormat = keyof typeof FORMAT_MIME;
+
+/** 按给定格式与品质（1..100，PNG 忽略）将画布编码为 Blob（漫画、边框等通用） */
+export function encodeImageBlob(
+  canvas: HTMLCanvasElement,
+  format: ImageFormat = 'png',
+  quality = 92,
+): Promise<Blob> {
+  const mime = FORMAT_MIME[format];
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      blob => {
+        if (!blob || blob.type !== mime) reject(new Error(t('err.encode')));
+        else resolve(blob);
+      },
+      mime,
+      format === 'png' ? undefined : Math.max(1, Math.min(100, quality)) / 100,
+    );
+  });
+}
+
 /** 编码；设置了大小上限时逐步降低品质，仍超出则缩小尺寸 */
 export async function encodeCanvas(src: HTMLCanvasElement, opts: ExportSettings): Promise<{ blob: Blob; w: number; h: number }> {
   const mime = FORMAT_MIME[opts.format];

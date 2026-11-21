@@ -49,6 +49,7 @@ import { t, timeString, useT } from './i18n';
 import { MCP_TERMS_VERSION, TAG_COLORS, createTag, getSettings, updateSettings, useSettings } from './settings/settings';
 import { VrcInfoCard } from './components/VrcInfoCard';
 import { PhotoContextMenu } from './components/PhotoContextMenu';
+import { openBorderEditor } from './borders/bridge';
 import { createAgent, type AgentContext } from './mcp/agent';
 import { parseVrcMeta, readPngTextChunks } from './vrchat/metadata';
 import { guideAnchor } from './guide/anchors';
@@ -1367,6 +1368,7 @@ export const App: React.FC = () => {
           setCtxMenu(null);
         }}
         onOpenAiVisibility={rps ? openAiVisibility : undefined}
+        onMakeBorder={(id) => { setModuleMode('more'); openBorderEditor(id); }}
         onDelete={deletePhoto}
       />
       {(() => {

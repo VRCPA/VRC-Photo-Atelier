@@ -144,7 +144,10 @@ export function buildCurveLUT(tc: ToneCurveSettings): Float32Array {
 export function isIdentityCurve(tc: ToneCurveSettings): boolean {
   const idt = (pts: Array<{ x: number; y: number }>) =>
     pts.length === 2 &&
-    pts.every((p) => Math.abs(p.x - p.y) < 1e-4 && (p.x === 0 || p.x === 1));
+    Math.abs(pts[0].x) < 1e-4 &&
+    Math.abs(pts[0].y) < 1e-4 &&
+    Math.abs(pts[1].x - 1) < 1e-4 &&
+    Math.abs(pts[1].y - 1) < 1e-4;
   return (
     tc.parametricHighlights === 0 &&
     tc.parametricLights === 0 &&

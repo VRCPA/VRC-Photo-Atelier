@@ -8,6 +8,7 @@ const NODE_TESTS = [
   'ai-privacy-data',
   'ai-privacy-pure',
   'ai-privacy-redact',
+  'border-pure',
   'develop-pure',
   'discovery',
   'guide-catalog',

@@ -21,10 +21,9 @@ import {
   RotateCcw,
   Search,
   Users,
-  X,
   XCircle,
 } from 'lucide-react';
-import { Breadcrumbs, Button, Chip, Dropdown, Label, SearchField, Separator } from '@heroui/react';
+import { Breadcrumbs, Button, SearchField } from '@heroui/react';
 import type { PhotoItem, TagDef } from '../types/editor';
 import type { LibraryMode } from '../settings/settings';
 import { isPhotoDirty, rps } from '../workspace/workspace';
@@ -32,6 +31,7 @@ import { filterPhotosByKeyword, matchesPhotoFilters, photoFilterOptions } from '
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
 import { Segmented, Tip } from './ui';
 import { LibraryLoadStatus, useThrottledText } from './LibraryLoadStatus';
+import { ActivePhotoFilterChips, PhotoFilterDropdown } from './PhotoFilterControls';
 import type { GalleryVisible, MetaProgress, WorkspaceLoadState } from '../workspace/bridge';
 import { guideAnchor } from '../guide/anchors';
 
@@ -735,123 +735,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           )}
 
           {libraryMode === 'standard' && (
-            <Dropdown>
-              <Button
-                {...guideAnchor('lib-filter')}
-                size="sm"
-                variant={activeFilterCount > 0 ? 'primary' : 'secondary'}
-                className="lib-filter-trigger"
-                aria-label={t('lib.filterTip')}
-              >
-                <Filter size={14} />
-                <span>{t('lib.filter')}</span>
-                {activeFilterCount > 0 && <span className="lib-filter-count">{activeFilterCount}</span>}
-              </Button>
-              <Dropdown.Popover placement="bottom end" className="lib-filter-popover">
-                <Dropdown.Menu
-                  aria-label={t('lib.filter')}
-                  onAction={(key) => {
-                    if (key === 'clear') clearFilters();
-                  }}
-                >
-                  <Dropdown.SubmenuTrigger>
-                    <Dropdown.Item id="submenu-world" textValue={t('lib.filterWorld')}>
-                      <Globe size={14} className="lib-menu-icon" />
-                      <Label className="lib-submenu-item-label">
-                        <span className="lib-submenu-title">
-                          <span>{t('lib.filterWorld')}</span>
-                          {optionsPending && <span className="lib-meta-options-pending">{t('lib.meta.optionsPending')}</span>}
-                        </span>
-                        {selectedWorlds.size > 0 && (
-                          <span className="lib-submenu-selected-count">{selectedWorlds.size}</span>
-                        )}
-                      </Label>
-                      <Dropdown.SubmenuIndicator />
-                    </Dropdown.Item>
-                    <Dropdown.Popover placement="left top" className="lib-filter-submenu-popover">
-                      <Dropdown.Menu
-                        aria-label={t('lib.filterWorld')}
-                        selectionMode={worldOptions.length > 0 ? 'multiple' : 'none'}
-                        shouldCloseOnSelect={false}
-                        selectedKeys={selectedWorlds}
-                        onSelectionChange={(keys) => {
-                          if (keys === 'all') return;
-                          setSelectedWorlds(new Set(Array.from(keys, String)));
-                        }}
-                      >
-                        {worldOptions.length === 0 ? (
-                          <Dropdown.Item id="empty-world" isDisabled textValue={t('lib.noWorldMeta')}>
-                            <Label>{t('lib.noWorldMeta')}</Label>
-                          </Dropdown.Item>
-                        ) : (
-                          worldOptions.map((opt) => (
-                            <Dropdown.Item key={opt.name} id={opt.name} textValue={opt.name}>
-                              <Dropdown.ItemIndicator type="checkmark" />
-                              <Label className="lib-menu-option-label" title={opt.name}>
-                                <span className="lib-menu-option-name">{opt.name}</span>
-                                <span className="lib-menu-option-count">{opt.count}</span>
-                              </Label>
-                            </Dropdown.Item>
-                          ))
-                        )}
-                      </Dropdown.Menu>
-                    </Dropdown.Popover>
-                  </Dropdown.SubmenuTrigger>
-
-                  <Dropdown.SubmenuTrigger>
-                    <Dropdown.Item id="submenu-friend" textValue={t('lib.filterFriend')}>
-                      <Users size={14} className="lib-menu-icon" />
-                      <Label className="lib-submenu-item-label">
-                        <span className="lib-submenu-title">
-                          <span>{t('lib.filterFriend')}</span>
-                          {optionsPending && <span className="lib-meta-options-pending">{t('lib.meta.optionsPending')}</span>}
-                        </span>
-                        {selectedFriends.size > 0 && (
-                          <span className="lib-submenu-selected-count">{selectedFriends.size}</span>
-                        )}
-                      </Label>
-                      <Dropdown.SubmenuIndicator />
-                    </Dropdown.Item>
-                    <Dropdown.Popover placement="left top" className="lib-filter-submenu-popover">
-                      <Dropdown.Menu
-                        aria-label={t('lib.filterFriend')}
-                        selectionMode={friendOptions.length > 0 ? 'multiple' : 'none'}
-                        shouldCloseOnSelect={false}
-                        selectedKeys={selectedFriends}
-                        onSelectionChange={(keys) => {
-                          if (keys === 'all') return;
-                          setSelectedFriends(new Set(Array.from(keys, String)));
-                        }}
-                      >
-                        {friendOptions.length === 0 ? (
-                          <Dropdown.Item id="empty-friend" isDisabled textValue={t('lib.noFriendMeta')}>
-                            <Label>{t('lib.noFriendMeta')}</Label>
-                          </Dropdown.Item>
-                        ) : (
-                          friendOptions.map((opt) => (
-                            <Dropdown.Item key={opt.name} id={opt.name} textValue={opt.name}>
-                              <Dropdown.ItemIndicator type="checkmark" />
-                              <Label className="lib-menu-option-label" title={opt.name}>
-                                <span className="lib-menu-option-name">{opt.name}</span>
-                                <span className="lib-menu-option-count">{opt.count}</span>
-                              </Label>
-                            </Dropdown.Item>
-                          ))
-                        )}
-                      </Dropdown.Menu>
-                    </Dropdown.Popover>
-                  </Dropdown.SubmenuTrigger>
-
-                  {activeFilterCount > 0 && <Separator />}
-                  {activeFilterCount > 0 && (
-                    <Dropdown.Item id="clear" textValue={t('lib.clearFilter')} className="lib-menu-clear">
-                      <RotateCcw size={14} className="lib-menu-icon" />
-                      <Label>{t('lib.clearFilter')}</Label>
-                    </Dropdown.Item>
-                  )}
-                </Dropdown.Menu>
-              </Dropdown.Popover>
-            </Dropdown>
+            <PhotoFilterDropdown
+              guideId="lib-filter"
+              worldOptions={worldOptions}
+              friendOptions={friendOptions}
+              selectedWorlds={selectedWorlds}
+              selectedFriends={selectedFriends}
+              onWorldsChange={setSelectedWorlds}
+              onFriendsChange={setSelectedFriends}
+              onClear={clearFilters}
+              optionsPending={optionsPending}
+            />
           )}
 
           {rps && workspace && (
@@ -878,58 +772,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         <p className="library-search-summary library-filter-stat" role="status">{resultCount}</p>
       )}
       {hasStandardFilters && (
-        <div className="library-active-filters">
-          <span className="library-filter-stat" role="status">{resultCount}</span>
-          <div className="library-filter-chips">
-            {Array.from(selectedWorlds).map((world) => (
-              <Chip key={`w:${world}`} size="sm" variant="soft" color="accent" className="library-filter-chip">
-                <Globe size={11} />
-                <span className="library-filter-chip-label" title={world}>
-                  {world}
-                </span>
-                <button
-                  type="button"
-                  className="library-filter-chip-remove"
-                  aria-label={`${t('lib.clearFilter')}: ${world}`}
-                  onClick={() =>
-                    setSelectedWorlds((prev) => {
-                      const next = new Set(prev);
-                      next.delete(world);
-                      return next;
-                    })
-                  }
-                >
-                  <X size={11} />
-                </button>
-              </Chip>
-            ))}
-            {Array.from(selectedFriends).map((friend) => (
-              <Chip key={`f:${friend}`} size="sm" variant="soft" color="accent" className="library-filter-chip">
-                <Users size={11} />
-                <span className="library-filter-chip-label" title={friend}>
-                  {friend}
-                </span>
-                <button
-                  type="button"
-                  className="library-filter-chip-remove"
-                  aria-label={`${t('lib.clearFilter')}: ${friend}`}
-                  onClick={() =>
-                    setSelectedFriends((prev) => {
-                      const next = new Set(prev);
-                      next.delete(friend);
-                      return next;
-                    })
-                  }
-                >
-                  <X size={11} />
-                </button>
-              </Chip>
-            ))}
-          </div>
-          <Button size="sm" variant="ghost" className="library-filter-clear-btn" onPress={clearFilters}>
-            <RotateCcw size={12} /> {t('lib.clearFilter')}
-          </Button>
-        </div>
+        <ActivePhotoFilterChips
+          stat={resultCount}
+          selectedWorlds={selectedWorlds}
+          selectedFriends={selectedFriends}
+          onRemoveWorld={world => setSelectedWorlds(prev => { const next = new Set(prev); next.delete(world); return next; })}
+          onRemoveFriend={friend => setSelectedFriends(prev => { const next = new Set(prev); next.delete(friend); return next; })}
+          onClearAll={clearFilters}
+        />
       )}
 
       {libraryMode === 'vrchat' && photos.length > 0 && (

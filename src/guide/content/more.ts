@@ -1,4 +1,4 @@
-import { Columns2, FolderArchive, IdCard, LayoutGrid, MessageSquare } from 'lucide-react';
+import { Columns2, FolderArchive, Frame, IdCard, LayoutGrid, MessageSquare } from 'lucide-react';
 import type { GuideCategory } from '../types';
 
 const comicGalleryFallback = { target: 'comic-template-start', hintKey: 'guide.comicChooseTemplate' } as const;
@@ -461,6 +461,151 @@ export const guideMore: GuideCategory = {
             export: {
               title: 'Export PNG',
               body: 'Click "Export PNG" to save a 1500 px wide PNG; your draft auto-saves on this device.',
+            },
+          },
+        },
+      },
+    },
+    {
+      // 依据：BorderPanel.tsx、BorderStyleGallery.tsx、BorderInspector.tsx、BorderExportDialog.tsx
+      id: 'more-border',
+      icon: Frame,
+      steps: [
+        { id: 'nav', target: 'more-tab-border', prepare: [{ type: 'more', feature: 'border' }] },
+        { id: 'gallery', target: 'border-gallery', prepare: [{ type: 'more', feature: 'border' }] },
+        { id: 'photo', target: 'border-inspector-photo', prepare: [{ type: 'more', feature: 'border' }] },
+        { id: 'text', target: 'border-inspector-text', prepare: [{ type: 'more', feature: 'border' }] },
+        { id: 'autofill', target: 'border-autofill', prepare: [{ type: 'more', feature: 'border' }] },
+        { id: 'stamp', target: 'border-stamp', prepare: [{ type: 'more', feature: 'border' }] },
+        { id: 'export', target: 'border-export', prepare: [{ type: 'more', feature: 'border' }] },
+      ],
+      text: {
+        zh: {
+          title: '纪念边框',
+          summary: '给照片加上带拍摄信息的边框，整张照片完整保留，可直接导出或复制分享。',
+          howTo: [
+            '在「更多功能」切到「纪念边框」，或右键图库照片选择「制作纪念边框」。',
+            '在左侧挑一个样式，缩略图会直接展示当前照片的效果。',
+            '在右侧调整文字模板、插入拍摄信息，或打开世界纪念章。',
+            '确认画布预览后，点右上角「复制」或「导出」保存成品图。',
+          ],
+          tips: [
+            '文字支持自动读取世界名、拍摄者、时间与相机参数，编辑草稿会自动保存在本机。',
+          ],
+          steps: {
+            nav: {
+              title: '纪念边框入口',
+              body: '纪念边框在这里。给照片加上世界名、拍摄者和时间，整张照片完整保留。',
+            },
+            gallery: {
+              title: '选择边框样式',
+              body: '先挑一个样式，缩略图就是你这张照片的实际效果。',
+            },
+            photo: {
+              title: '选择图库照片',
+              body: '从图库里选照片，修图效果会一起带过来。',
+            },
+            text: {
+              title: '编辑文字信息',
+              body: '每一行文字都会自动读取照片信息，也可以直接改，或点下面的小标签插入。',
+            },
+            autofill: {
+              title: '一键自动填写',
+              body: '改乱了？点这里按照片信息重新填写。',
+            },
+            stamp: {
+              title: '世界纪念章',
+              body: '打开世界纪念章，像在护照上盖章一样留个纪念。',
+            },
+            export: {
+              title: '复制与导出',
+              body: '导出图片，或者直接复制到剪贴板去发帖。',
+            },
+          },
+        },
+        ja: {
+          title: '記念フレーム',
+          summary: '写真の外側に撮影情報入りのフレームを追加します。元の写真を切り抜かずにそのまま書き出しやコピーができます。',
+          howTo: [
+            '「その他の機能」から「記念フレーム」を開くか、写真を右クリックして開きます。',
+            '左のスタイル一覧から好みのデザインを選びます。',
+            '右のパネルで文字の編集、撮影情報の挿入、ワールドスタンプの設定を行います。',
+            'プレビューを確認し、右上の「コピー」または「書き出す」で仕上げます。',
+          ],
+          tips: [
+            'テキストはワールド名・撮影者・日時・カメラ情報を自動入力でき、下書きは端末に自動保存されます。',
+          ],
+          steps: {
+            nav: {
+              title: '記念フレーム入口',
+              body: '記念フレームはここから開きます。ワールド名や撮影者、日時を添えて写真を切り抜かずに残せます。',
+            },
+            gallery: {
+              title: 'スタイルを選ぶ',
+              body: 'まずスタイルを選びます。サムネイルには現在の写真を使った仕上がりが表示されます。',
+            },
+            photo: {
+              title: '写真を選ぶ',
+              body: 'ライブラリから写真を選びます。現像で加えた調整もそのまま反映されます。',
+            },
+            text: {
+              title: 'テキストを編集',
+              body: '各行は写真の情報から自動で入ります。直接書き換えたり、下のタグから項目を挿入できます。',
+            },
+            autofill: {
+              title: '一括自動入力',
+              body: '内容をやり直したいときは、ここを押して写真の情報から入れ直せます。',
+            },
+            stamp: {
+              title: 'ワールドスタンプ',
+              body: 'ワールドスタンプをオンにすると、パスポートの印のように記念のスタンプを押せます。',
+            },
+            export: {
+              title: 'コピーと書き出し',
+              body: '画像を書き出すか、クリップボードにコピーしてそのまま投稿できます。',
+            },
+          },
+        },
+        en: {
+          title: 'Memory borders',
+          summary: 'Add a metadata border around your photo without cropping it, then export or copy to the clipboard.',
+          howTo: [
+            'Open "More → Memory borders" or right-click a photo and choose "Make memory border".',
+            'Pick a style on the left; thumbnails preview how each style looks on your photo.',
+            'Edit text templates, insert metadata tokens, or enable the world stamp on the right.',
+            'Check the preview and click "Copy" or "Export" in the top bar.',
+          ],
+          tips: [
+            'Templates fill in world name, photographer, date, and camera data automatically; drafts auto-save locally.',
+          ],
+          steps: {
+            nav: {
+              title: 'Memory borders tab',
+              body: 'Find Memory borders here. Add world name, photographer, and date around your photo while keeping the full image intact.',
+            },
+            gallery: {
+              title: 'Pick a style',
+              body: 'Choose a border style first. Each thumbnail shows a live preview using your selected photo.',
+            },
+            photo: {
+              title: 'Choose a photo',
+              body: 'Pick any photo from your library; its develop edits come along automatically.',
+            },
+            text: {
+              title: 'Edit text fields',
+              body: 'Each line reads photo metadata automatically. You can also type custom text or click the chips below to insert fields.',
+            },
+            autofill: {
+              title: 'Auto-fill all',
+              body: 'Need a fresh start? Click here to refill all lines from the photo metadata.',
+            },
+            stamp: {
+              title: 'World stamp',
+              body: 'Turn on the world stamp to mark your border like a travel passport stamp.',
+            },
+            export: {
+              title: 'Copy & export',
+              body: 'Export the framed image to a file, or copy it straight to your clipboard for sharing.',
             },
           },
         },

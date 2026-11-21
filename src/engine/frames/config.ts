@@ -171,7 +171,7 @@ export function frameConfigCacheKey(config: FrameConfig | undefined): string {
   return `${config.showFocus ?? ''};${config.focusX ?? ''};${config.focusY ?? ''};${config.glassOpacity ?? ''};${fieldPart}`;
 }
 
-function cleanMetaString(v: string | undefined): string | undefined {
+export function cleanMetaString(v: string | undefined): string | undefined {
   if (typeof v !== 'string') return undefined;
   const trimmed = v.trim();
   if (!trimmed || trimmed === '-' || trimmed === '—' || trimmed === 'N/A') return undefined;
@@ -182,7 +182,7 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function parseTimestamp(photo: PhotoItem): Date | null {
+export function parseTimestamp(photo: PhotoItem): Date | null {
   const iso = photo.vrc?.takenAt?.trim();
   if (iso) {
     const d = new Date(iso);

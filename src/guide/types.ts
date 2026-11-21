@@ -14,7 +14,7 @@ export type GuideAction =
   | { type: 'tool'; tool: 'develop' | 'crop' | 'mask' | 'layers' }  // 隐含切到 develop
   | { type: 'section'; side: 'left' | 'right'; key: string }        // 展开指定面板（只展开，不折叠）
   | { type: 'showLutPresets' }                                     // 展开左侧预设并选中 LUT 分类
-  | { type: 'more'; feature: 'comic' | 'card' }                     // 隐含切到 more
+  | { type: 'more'; feature: 'comic' | 'card' | 'border' }          // 隐含切到 more
   | { type: 'closeOverlays' };                                       // 关闭右键菜单 / 导出 / 设置等对话框
 
 export interface GuideStep {

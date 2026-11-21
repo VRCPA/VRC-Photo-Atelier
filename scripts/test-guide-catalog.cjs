@@ -47,6 +47,7 @@ const expectedCatalog = {
     ['more-comic-content'],
     ['more-comic-project'],
     ['more-card'],
+    ['more-border'],
   ],
   settings: [
     ['settings-general', undefined, 'general'],
@@ -118,7 +119,7 @@ function acceptsAction(action) {
       return keys === 'key,side,type' && Object.hasOwn(sections, action.side)
         && sections[action.side].includes(action.key);
     case 'more':
-      return keys === 'feature,type' && ['comic', 'card'].includes(action.feature);
+      return keys === 'feature,type' && ['comic', 'card', 'border'].includes(action.feature);
     case 'showLutPresets':
     case 'closeOverlays':
       return keys === 'type';

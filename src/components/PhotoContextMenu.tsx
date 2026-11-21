@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronRight, Minus, Plus, ScanEye, Settings2, Star, Tag, Trash2, X, XCircle } from 'lucide-react';
+import { Check, ChevronRight, Frame, Minus, Plus, ScanEye, Settings2, Star, Tag, Trash2, X, XCircle } from 'lucide-react';
 import { ColorLabel, PhotoItem, TagDef } from '../types/editor';
 import { COLOR_LABELS } from './Filmstrip';
 import { useT } from '../i18n';
@@ -21,6 +21,7 @@ interface PhotoContextMenuProps {
   onCreateTag: (name: string) => string | null;
   onOpenSettings: () => void;
   onOpenAiVisibility?: (id: string) => void;
+  onMakeBorder?: (photoId: string) => void;
   /** 删除照片（移到回收站）；返回是否成功 */
   onDelete: (id: string) => Promise<boolean> | boolean;
 }
@@ -36,6 +37,7 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
   onCreateTag,
   onOpenSettings,
   onOpenAiVisibility,
+  onMakeBorder,
   onDelete,
 }) => {
   const t = useT();
@@ -256,6 +258,23 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
         >
           <ScanEye size={13} /> {t('aiv.menu')}
         </button>
+      )}
+
+      {onMakeBorder && (
+        <>
+          <div className="ctx-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="ctx-item"
+            onClick={() => {
+              onMakeBorder(photo.id);
+              onClose();
+            }}
+          >
+            <Frame size={14} /> {t('ctx.makeBorder')}
+          </button>
+        </>
       )}
 
       <div className="ctx-sep" />

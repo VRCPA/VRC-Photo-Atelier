@@ -13,18 +13,39 @@
 .comic-error { color: var(--danger-text); font-size: 12px; }
 .comic-empty { padding: 32px 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; color: var(--fg-3); font-size: 12px; }
 .comic-picker .modal__body { min-height: 0; }
-.comic-picker-scroll { height: min(55vh, 520px); min-height: 180px; overflow: auto; margin-top: 14px; }
-.comic-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-.comic-picker-photo.button { display: flex; flex-direction: column; width: 100%; height: auto; min-height: 100px; gap: 8px; padding: 8px; border-radius: var(--field-radius); border: 1px solid var(--hairline); white-space: normal; overflow: hidden; }
-.comic-picker-photo img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--field-radius); background: var(--fill); }
+.comic-picker-scroll { height: min(55vh, 520px); min-height: 180px; overflow: auto; margin-top: 14px; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.comic-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-content: start; gap: 12px; }
+.comic-picker-photo.button { position: relative; display: flex; flex-direction: column; width: 100%; height: auto; min-height: 100px; gap: 8px; padding: 8px; border-radius: var(--field-radius); border: 1px solid var(--hairline); white-space: normal; overflow: hidden; }
+.comic-picker-photo.button[data-current], .comic-picker-photo.button[data-checked] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--fill)); }
+.comic-picker-thumb { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: calc(var(--field-radius) - 2px); overflow: hidden; background: var(--fill); flex: none; }
+.comic-picker-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.comic-picker-check {
+  position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; padding: 0; border-radius: 999px;
+  display: grid; place-items: center; line-height: 0; pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--accent-foreground) 80%, transparent);
+  background: color-mix(in srgb, var(--well) 44%, transparent);
+  color: var(--accent-foreground);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--well) 36%, transparent);
+  opacity: .78;
+  transition: background-color .12s, border-color .12s, opacity .12s;
+}
+.comic-picker-check svg { display: block; width: 12px; height: 12px; flex: none; }
+.comic-picker-photo.button:hover .comic-picker-check { opacity: 1; }
+.comic-picker-photo.button[data-checked] .comic-picker-check {
+  background: var(--accent); border-color: var(--accent-foreground); opacity: 1;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--well) 44%, transparent);
+}
+.comic-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.comic-picker-footer-count { font-size: 12px; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.comic-picker-footer-actions { display: flex; align-items: center; gap: 8px; }
 .comic-picker-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .comic-picker-search { flex: 1 1 180px; min-width: 140px; }
 .comic-picker-filters { margin-top: 8px; }
-.comic-picker-photo span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.comic-picker-name, .comic-picker-meta { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .comic-picker-meta { color: var(--fg-3); }
 .comic-picker-photo.button:hover { background: var(--fill); }
 .comic-picker-photo.button:active { background: var(--fill-2); }
-.comic-picker-photo.button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.comic-picker-photo.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
 .comic-text-transform { position: absolute; inset: 0; pointer-events: none; }
 .comic-text-outline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .comic-text-outline polygon { fill: transparent; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 5 4; pointer-events: all; cursor: move; }
