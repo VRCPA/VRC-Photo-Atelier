@@ -36,11 +36,18 @@ test('verified install activates, persists across restart, and does not redownlo
   assert.equal(calls, 1);
   const reopened = createModelStore(root, fetcher, catalog);
   assert.equal((await reopened.status())[0].installed, true);
+  assert.deepEqual(await reopened.verify(), { checked: 1, failed: [] });
   const receipt = JSON.parse(await fs.readFile(path.join(root, 'subject', 'receipt.json')));
   assert.equal(receipt.accepted, true);
   assert.ok(receipt.acceptedAt);
+  // Startup status uses fast receipt + size check; manual verify() runs SHA-256 and disables corrupted files.
   await fs.writeFile(path.join(root, 'subject', 'test.onnx'), Buffer.alloc(bytes.length));
-  assert.equal((await createModelStore(root, fetcher, catalog).status())[0].installed, false);
+  const afterCorrupt = createModelStore(root, fetcher, catalog);
+  assert.equal((await afterCorrupt.status())[0].installed, true);
+  assert.deepEqual(await afterCorrupt.verify(), { checked: 1, failed: ['subject'] });
+  const corruptStatus = (await afterCorrupt.status())[0];
+  assert.equal(corruptStatus.installed, false);
+  assert.match(corruptStatus.error, /checksum/);
 });
 test('corrupt and failed downloads stay disabled, partial files removed, retry works', async t => {
   let mode = 'corrupt';

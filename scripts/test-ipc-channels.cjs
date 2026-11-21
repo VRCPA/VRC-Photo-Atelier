@@ -28,6 +28,7 @@ const EXPECTED_HANDLED = [
   'models:license',
   'models:remove',
   'models:status',
+  'models:verify',
   'settings:get',
   'settings:set',
   'storage:clear',

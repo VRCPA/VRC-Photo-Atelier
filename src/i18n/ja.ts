@@ -266,6 +266,10 @@ export const ja: Dict = {
   "extra.skip": "スキップして今は有効にしない",
   "extra.laterHint": "あとから「環境設定 → 追加機能」でいつでも管理できます。",
   "extra.unavailable": "この機能には追加モデルが必要です。設定 → 追加機能で利用条件を確認し、ダウンロードしてください。",
+  "extra.verify": "整合性を検証",
+  "extra.verifying": "検証中…",
+  "extra.verifyOk": "{count} 件のモデルを検証しました。ファイルは正常です",
+  "extra.verifyFailed": "{count} 件のモデルが検証に失敗し無効化されました。再ダウンロードしてください",
 
 "mask.blurSec": "被写界深度ぼかし",
 "mask.blur": "ぼかし量",

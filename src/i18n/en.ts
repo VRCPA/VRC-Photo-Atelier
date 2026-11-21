@@ -267,6 +267,10 @@ export const en = {
   "extra.skip": "Skip for now",
   "extra.laterHint": "You can download or remove models anytime in Settings → Extra features.",
   "extra.unavailable": "This feature requires an optional model. Open Settings → Extra features to review the terms and download it.",
+  "extra.verify": "Verify integrity",
+  "extra.verifying": "Verifying…",
+  "extra.verifyOk": "Verified {count} model(s). All files are intact.",
+  "extra.verifyFailed": "{count} model(s) failed verification and were disabled. Please re-download.",
 
 "mask.blurSec": "Depth blur",
 "mask.blur": "Blur amount",

@@ -31,7 +31,10 @@ export function refreshModels() {
   loading = tracked;
   return tracked;
 }
-export async function ensureModels() { if (!initialized) await refreshModels(); }
+export async function ensureModels() {
+  if (initialized) return;
+  await (loading ?? refreshModels());
+}
 export async function requireMask(kind: string) {
   await ensureModels();
   if (!maskAvailable(kind)) throw new Error(t('extra.unavailable'));

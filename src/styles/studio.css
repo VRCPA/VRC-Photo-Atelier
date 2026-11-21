@@ -3534,8 +3534,19 @@ html.light .library-card-tag {
   flex-direction: column;
   gap: 10px;
 }
+.extra-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
 .extra-intro {
   margin: 0 2px;
+  min-width: 0;
+  flex: 1;
+}
+.extra-verify-btn {
+  flex-shrink: 0;
 }
 .extra-model-list {
   display: flex;

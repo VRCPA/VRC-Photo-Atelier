@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Button, Checkbox, Chip, Label, ProgressBar } from '@heroui/react';
-import { Check, Download, ExternalLink, Trash2 } from 'lucide-react';
+import { Button, Checkbox, Chip, Label, ProgressBar, toast } from '@heroui/react';
+import { Check, Download, ExternalLink, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import { rps, OptionalModelStatus } from '../workspace/bridge';
 import { refreshModels, useModels } from '../ai/optionalModels';
 import { useT, DictKey } from '../i18n';
@@ -9,6 +9,10 @@ export function ExtraFeaturesPanel() {
   const t = useT();
   const models = useModels();
   const [error, setError] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const hasInstalled = models.some((m) => m.installed);
+  const anyDownloading = models.some((m) => m.downloading);
+
   useEffect(() => {
     void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
     const timer = window.setInterval(() => {
@@ -16,9 +20,43 @@ export function ExtraFeaturesPanel() {
     }, 300);
     return () => window.clearInterval(timer);
   }, []);
+
+  const verifyAll = async () => {
+    if (verifying || !rps?.modelVerify) return;
+    setError('');
+    setVerifying(true);
+    try {
+      const res = await rps.modelVerify();
+      await refreshModels();
+      if (res.failed.length > 0) {
+        toast(t('extra.verifyFailed', { count: res.failed.length }), { timeout: 4500 });
+      } else if (res.checked > 0) {
+        toast(t('extra.verifyOk', { count: res.checked }), { timeout: 3000 });
+      }
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   return (
     <div className="extra-panel">
-      <p className="settings-group-hint extra-intro">{t('extra.intro')}</p>
+      <div className="extra-header">
+        <p className="settings-group-hint extra-intro">{t('extra.intro')}</p>
+        {rps?.modelVerify && hasInstalled && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="extra-verify-btn"
+            isDisabled={verifying || anyDownloading}
+            onPress={() => void verifyAll()}
+          >
+            {verifying ? <Loader2 size={14} className="spin" /> : <ShieldCheck size={14} />}
+            {verifying ? t('extra.verifying') : t('extra.verify')}
+          </Button>
+        )}
+      </div>
       {!rps?.modelDownload && <p className="settings-group-hint extra-intro">{t('extra.desktop')}</p>}
       <div className="extra-model-list">
         {models.map((m) => (

@@ -4,7 +4,8 @@ import { aiGroupOf, getAiMask, getPeople } from './segmentation';
 
 export const PORTRAIT_KINDS: AiMaskKind[] = ['faceSkin', 'bodySkin', 'sclera', 'iris', 'teeth'];
 
-export function developMaskKinds(params: DevelopParams): AiMaskKind[] {
+/** Pure param inspection: AI mask kinds referenced by params before checking optional model availability. */
+export function rawDevelopMaskKinds(params: DevelopParams): AiMaskKind[] {
   const kinds = new Set<AiMaskKind>();
   const walk = (components: MaskComponent[]) => {
     for (const component of components) {
@@ -20,7 +21,11 @@ export function developMaskKinds(params: DevelopParams): AiMaskKind[] {
   if (params.bgBlur > 0) kinds.add('subject');
   if (params.raysAmount > 0) { kinds.add('subject'); kinds.add('sky'); }
   if (params.rimAmount > 0) kinds.add('subject');
-  return [...kinds].filter(maskAvailable);
+  return [...kinds];
+}
+
+export function developMaskKinds(params: DevelopParams): AiMaskKind[] {
+  return rawDevelopMaskKinds(params).filter(maskAvailable);
 }
 
 export async function loadDevelopMask(photoId: string, source: HTMLCanvasElement, kind: AiMaskKind) {

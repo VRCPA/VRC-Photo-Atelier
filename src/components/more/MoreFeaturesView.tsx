@@ -27,6 +27,16 @@ function initialFeature(): Feature {
   } catch { return 'comic'; }
 }
 
+const MemoComicEditor = memo(ComicEditor, (prev, next) =>
+  prev.active === next.active && prev.onEditPhoto === next.onEditPhoto && prev.getPhotos === next.getPhotos
+  && (!next.active || prev.photos === next.photos));
+
+const MemoPersonalCardPanel = memo(PersonalCardPanel, (prev, next) =>
+  prev.active === next.active && (!next.active || prev.photos === next.photos));
+
+const MemoBorderPanel = memo(BorderPanel, (prev, next) =>
+  prev.active === next.active && (!next.active || prev.photos === next.photos));
+
 /** Persistent feature shell; individual editors keep their own state when inactive. */
 function MoreFeaturesViewImpl({ photos, active, onEditPhoto, getPhotos }: MoreFeaturesViewProps) {
   const t = useT();
@@ -58,13 +68,13 @@ function MoreFeaturesViewImpl({ photos, active, onEditPhoto, getPhotos }: MoreFe
       </nav>
       <div className="more-content">
         <Tabs.Panel id="comic" shouldForceMount className="more-feature-panel">
-          <ComicEditor photos={photos} active={active && feature === 'comic'} onEditPhoto={onEditPhoto} getPhotos={getPhotos} />
+          <MemoComicEditor photos={photos} active={active && feature === 'comic'} onEditPhoto={onEditPhoto} getPhotos={getPhotos} />
         </Tabs.Panel>
         <Tabs.Panel id="card" shouldForceMount className="more-feature-panel">
-          <PersonalCardPanel photos={photos} active={active && feature === 'card'} />
+          <MemoPersonalCardPanel photos={photos} active={active && feature === 'card'} />
         </Tabs.Panel>
         <Tabs.Panel id="border" shouldForceMount className="more-feature-panel">
-          <BorderPanel photos={photos} active={active && feature === 'border'} />
+          <MemoBorderPanel photos={photos} active={active && feature === 'border'} />
         </Tabs.Panel>
       </div>
     </Tabs>

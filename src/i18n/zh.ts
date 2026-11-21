@@ -266,6 +266,10 @@ export const zh: Dict = {
   "extra.skip": "跳过，暂不开启",
   "extra.laterHint": "之后可随时在「设置 → 额外功能」中下载或移除模型。",
   "extra.unavailable": "此功能需要可选模型。请前往 设置 → 额外功能，查看许可说明并下载。",
+  "extra.verify": "校验完整性",
+  "extra.verifying": "正在校验…",
+  "extra.verifyOk": "已校验 {count} 组模型，文件完整无误",
+  "extra.verifyFailed": "{count} 组模型校验失败，已停用，请重新下载",
 
 "mask.blurSec": "景深虚化",
 "mask.blur": "虚化强度",

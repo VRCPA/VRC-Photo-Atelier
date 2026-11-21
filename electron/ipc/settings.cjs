@@ -101,6 +101,7 @@ function registerSettingsIpc(ipcMain, ctx) {
   ipcMain.handle('models:download', (_e, id, revision, accepted) => ctx.getOptionalModels().download(id, revision, accepted));
   ipcMain.handle('models:remove', (_e, id) => ctx.getOptionalModels().remove(id));
   ipcMain.handle('models:license', (_e, id) => shell.openExternal(ctx.getOptionalModels().group(id).licenseUrl));
+  ipcMain.handle('models:verify', (_e, id) => ctx.getOptionalModels().verify(id));
 }
 
 module.exports = { registerSettingsIpc };

@@ -6,7 +6,7 @@ const catalog = require('./optional-models.json');
 
 function createModelStore(root, fetcher = fetch, models = catalog) {
   const jobs = new Map();
-  const verified = new Set();
+  let verifying = null;
   const group = id => {
     const g = models.find(x => x.id === id);
     if (!g) throw new Error('Unknown optional model');
@@ -24,13 +24,43 @@ function createModelStore(root, fetcher = fetch, models = catalog) {
       for (const f of g.files) {
         const file = path.join(root, g.id, f.name);
         if ((await fs.stat(file)).size !== f.size) return false;
-        if (!verified.has(file)) {
-          if (await hash(file) !== f.sha256) return false;
-          verified.add(file);
-        }
       }
       return true;
     } catch { return false; }
+  }
+  async function verify(id) {
+    if (verifying) return verifying;
+    const targets = id != null ? [group(id)] : models;
+    verifying = (async () => {
+      let checked = 0;
+      const failed = [];
+      for (const g of targets) {
+        if (jobs.get(g.id)?.downloading) continue;
+        if (!(await ready(g))) continue;
+        checked++;
+        let ok = true;
+        try {
+          for (const f of g.files) {
+            const file = path.join(root, g.id, f.name);
+            if ((await fs.stat(file)).size !== f.size || await hash(file) !== f.sha256) {
+              ok = false;
+              break;
+            }
+          }
+        } catch {
+          ok = false;
+        }
+        if (!ok) {
+          failed.push(g.id);
+          await fs.rm(path.join(root, g.id, 'receipt.json'), { force: true });
+          jobs.set(g.id, { downloading: false, downloaded: 0, error: 'Model checksum mismatch' });
+        } else if (!jobs.get(g.id)?.downloading) {
+          jobs.delete(g.id);
+        }
+      }
+      return { checked, failed };
+    })().finally(() => { verifying = null; });
+    return verifying;
   }
   async function status() {
     return Promise.all(models.map(async g => ({
@@ -53,7 +83,6 @@ function createModelStore(root, fetcher = fetch, models = catalog) {
       await fs.mkdir(dir, { recursive: true });
       for (const f of g.files) {
         const target = path.join(dir, f.name), temp = target + '.part';
-        verified.delete(target);
         try {
           const response = await fetcher(f.url, { signal: AbortSignal.timeout(15 * 60 * 1000) });
           if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
@@ -70,7 +99,6 @@ function createModelStore(root, fetcher = fetch, models = catalog) {
           } finally { await out.close(); }
           if (size !== f.size || h.digest('hex') !== f.sha256) throw new Error('Model checksum mismatch');
           await fs.rename(temp, target);
-          verified.add(target);
         } finally { await fs.rm(temp, { force: true }); }
       }
       const receipt = { revision, accepted: true, acceptedAt, licenseUrl: g.licenseUrl };
@@ -85,7 +113,6 @@ function createModelStore(root, fetcher = fetch, models = catalog) {
   async function remove(id) {
     const g = group(id);
     if (jobs.get(id)?.downloading) throw new Error('Download already running');
-    for (const f of g.files) verified.delete(path.join(root, g.id, f.name));
     jobs.delete(id);
     const dir = path.join(root, g.id);
     await fs.rm(path.join(dir, 'receipt.json'), { force: true });
@@ -96,6 +123,6 @@ function createModelStore(root, fetcher = fetch, models = catalog) {
     if (!g) return undefined; // Not an optional asset.
     return await ready(g) ? path.join(root, g.id, name) : null;
   }
-  return { status, download, remove, resolve, group };
+  return { status, download, remove, resolve, verify, group };
 }
 module.exports = { createModelStore };

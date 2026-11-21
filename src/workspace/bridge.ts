@@ -188,6 +188,7 @@ export interface RpsBridge {
   modelDownload?: (id: string, revision: string, accepted: boolean) => Promise<void>;
   modelRemove?: (id: string) => Promise<void>;
   modelLicense?: (id: string) => Promise<void>;
+  modelVerify?: (id?: string) => Promise<{ checked: number; failed: string[] }>;
   isDesktop: true;
   storageUsage?: () => Promise<DiskStorageUsage>;
   clearStorageCaches?: (targets: DiskCacheKind[], workspace: string | null) => Promise<DiskCacheCleanup>;

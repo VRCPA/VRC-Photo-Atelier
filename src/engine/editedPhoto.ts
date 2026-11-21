@@ -1,5 +1,5 @@
-import { developMaskKinds, loadDevelopMask } from '../ai/developMasks';
-import { ensureModels } from '../ai/optionalModels';
+import { loadDevelopMask, rawDevelopMaskKinds } from '../ai/developMasks';
+import { ensureModels, maskAvailable } from '../ai/optionalModels';
 import { createDefaultParams } from '../constants/defaults';
 import { outputSize } from './geometry';
 import { loadPhotoSource } from './imageLoader';
@@ -7,24 +7,33 @@ import { assertOverlayAssets, loadOverlayAssets } from './overlays';
 import type { WebGLPhotoEngine } from './WebGLEngine';
 import { ensureLutAssets } from '../lut/lutStore';
 import type { PhotoItem } from '../types/editor';
-import { hydratePhoto, rps } from '../workspace/workspace';
+import { restoreSidecarParams, rps } from '../workspace/workspace';
 
 const defaultParams = JSON.stringify(createDefaultParams());
 
-/** Load the photo's original image and hydrate saved Develop edits if needed. */
+/** Load the photo's original image and resolve saved Develop params without parsing full history. */
 export async function loadEditedPhoto(photo: PhotoItem) {
   const [original, resolved] = await Promise.all([
     loadPhotoSource(photo.url, photo.name),
     photo.sidecarState === 'summary'
-      ? rps?.readSidecar?.(photo.relPath!).then(sidecar => hydratePhoto(photo, sidecar))
+      ? rps?.readSidecar?.(photo.relPath!).then(sidecar => {
+          const params = restoreSidecarParams(sidecar);
+          return params ? { ...photo, params } : null;
+        })
       : photo,
   ]);
   if (!resolved) throw new Error('Saved photo adjustments could not be read');
-  const edited = JSON.stringify(resolved.params) !== defaultParams;
+  const paramsJson = JSON.stringify(resolved.params);
+  const edited = paramsJson !== defaultParams;
   const size = edited
     ? outputSize(original.naturalWidth, original.naturalHeight, resolved.params.crop)
     : { w: original.naturalWidth, h: original.naturalHeight };
-  return { original, photo: resolved, edited, size };
+  return { original, photo: resolved, edited, paramsJson, size };
+}
+
+export interface RenderEditedPhotoOptions {
+  /** Skip AI mask inference (for fast first-pass previews that upgrade asynchronously). */
+  skipAiMasks?: boolean;
 }
 
 /** Render the photo with the same Develop adjustments, AI masks, LUTs, and overlays. */
@@ -33,24 +42,31 @@ export async function renderEditedPhoto(
   input: Awaited<ReturnType<typeof loadEditedPhoto>>,
   maxSide?: number,
   signal?: AbortSignal,
+  opts?: RenderEditedPhotoOptions,
 ) {
   const { original, photo } = input;
   const { params } = photo;
   engine.setImage(original);
-  await Promise.all([ensureModels(), loadOverlayAssets(params.overlays)]);
+  const rawKinds = opts?.skipAiMasks ? [] : rawDevelopMaskKinds(params);
+  await Promise.all([
+    rawKinds.length > 0 ? ensureModels() : Promise.resolve(),
+    loadOverlayAssets(params.overlays),
+  ]);
   signal?.throwIfAborted();
   assertOverlayAssets(params.overlays);
-  const source = engine.getSourceCanvas();
-  const masks = await Promise.all(developMaskKinds(params).map(async kind => ({
-    kind, ...await loadDevelopMask(photo.id, source, kind),
-  })));
-  signal?.throwIfAborted();
-  for (const { kind, raw, faces } of masks) {
-    if (raw) engine.setAiMask(kind, raw);
-    if (faces) engine.setFaces(faces);
+  const neededKinds = rawKinds.length > 0 ? rawKinds.filter(maskAvailable) : [];
+  if (neededKinds.length > 0) {
+    const source = engine.getSourceCanvas();
+    const masks = await Promise.all(neededKinds.map(async kind => ({
+      kind, ...await loadDevelopMask(photo.id, source, kind),
+    })));
+    signal?.throwIfAborted();
+    for (const { kind, raw, faces } of masks) {
+      if (raw) engine.setAiMask(kind, raw);
+      if (faces) engine.setFaces(faces);
+    }
   }
   ensureLutAssets(params, engine);
-  const size = engine.getOutputSize(params);
   const data = maxSide ? engine.renderPreview(params, maxSide) : engine.renderFull(params);
   const canvas = document.createElement('canvas');
   canvas.width = data.width;
@@ -58,5 +74,6 @@ export async function renderEditedPhoto(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Cannot allocate the edited photo canvas');
   ctx.putImageData(data, 0, 0);
-  return { canvas, size };
+  // Always return true full-res cropped output dimensions even when the preview engine caps maxWorkDim.
+  return { canvas, size: input.size };
 }

@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('rps', {
   modelDownload: (id, revision, accepted) => ipcRenderer.invoke('models:download', id, revision, accepted),
   modelRemove: (id) => ipcRenderer.invoke('models:remove', id),
   modelLicense: (id) => ipcRenderer.invoke('models:license', id),
+  modelVerify: (id) => ipcRenderer.invoke('models:verify', id),
   listFonts: () => ipcRenderer.invoke('fonts:list'),
   getState: () => ipcRenderer.invoke('ws:getState'),
   chooseWorkspace: () => ipcRenderer.invoke('ws:choose'),

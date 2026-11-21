@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { loadBorderPreview, type BorderPhotoHandle } from '../../../borders/photoSource';
 import { listBorderStyles } from '../../../borders/registry';
 import { renderBorder } from '../../../borders/render';
@@ -44,10 +44,17 @@ export function useBorderRender({
   const t = useT();
   const locale = getLocale();
   const [handle, setHandle] = useState<BorderPhotoHandle | null>(null);
-  const [rendering, setRendering] = useState(false);
+  const [loadingPhoto, setLoadingPhoto] = useState(false);
+  const [renderingCanvas, setRenderingCanvas] = useState(false);
+  const [upgradingAi, setUpgradingAi] = useState(false);
   const [error, setError] = useState('');
   const [thumbs, setThumbs] = useState<Partial<Record<BorderStyleId, string>>>({});
+  const [modelRevision, setModelRevision] = useState(0);
 
+  const photoRef = useRef(photo);
+  photoRef.current = photo;
+  const paramRevisionsRef = useRef(new WeakMap<PhotoItem['params'], number>());
+  const nextParamRevRef = useRef(0);
   const renderIdRef = useRef(0);
   const thumbGenRef = useRef(0);
   const liveThumbUrlsRef = useRef(new Map<BorderStyleId, string>());
@@ -57,40 +64,78 @@ export function useBorderRender({
     liveThumbUrlsRef.current.clear();
   }, []);
 
-  useEffect(() => () => {
-    clearThumbUrls();
+  useEffect(() => {
+    const onModelsChanged = () => setModelRevision(rev => rev + 1);
+    window.addEventListener('rps-models-changed', onModelsChanged);
+    return () => {
+      window.removeEventListener('rps-models-changed', onModelsChanged);
+      clearThumbUrls();
+    };
   }, [clearThumbUrls]);
 
-  // Load preview + thumb handle whenever active photo or its edits change
+  // Stable visual load key: ignores metadata-only churn (vrc, metaStatus, width, height, rating, tags)
+  const photoLoadKey = useMemo(() => {
+    if (!photo) return '';
+    if (photo.sidecarState === 'summary') {
+      return `${photo.id}|${photo.url}|${photo.mtime ?? 0}|summary|m:${modelRevision}`;
+    }
+    let rev = paramRevisionsRef.current.get(photo.params);
+    if (rev === undefined) {
+      rev = ++nextParamRevRef.current;
+      paramRevisionsRef.current.set(photo.params, rev);
+    }
+    return `${photo.id}|${photo.url}|${photo.mtime ?? 0}|rev:${rev}|m:${modelRevision}`;
+  }, [photo, modelRevision]);
+
+  // Load preview + thumb handle whenever visual source or Develop edits change
   useEffect(() => {
-    if (!photo) {
+    const current = photoRef.current;
+    if (!photoLoadKey || !current) {
       setHandle(null);
       setError('');
-      setRendering(false);
+      setLoadingPhoto(false);
+      setUpgradingAi(false);
       return;
     }
-    if (!active) return;
+    if (!active) {
+      setLoadingPhoto(false);
+      setUpgradingAi(false);
+      return;
+    }
 
     const controller = new AbortController();
     setError('');
-    setRendering(true);
+    setLoadingPhoto(true);
+    setUpgradingAi(false);
 
-    loadBorderPreview(photo, controller.signal)
+    loadBorderPreview(current, controller.signal, {
+      onUpgradeStart: () => {
+        if (!controller.signal.aborted) setUpgradingAi(true);
+      },
+      onUpgrade: upgraded => {
+        if (controller.signal.aborted) return;
+        setUpgradingAi(false);
+        if (upgraded) setHandle(upgraded);
+      },
+    })
       .then(next => {
         if (controller.signal.aborted) return;
-        setHandle(next);
+        setLoadingPhoto(false);
+        setHandle(prev => (prev === next ? prev : next));
       })
       .catch(err => {
         if (controller.signal.aborted || isAbortError(err)) return;
         setHandle(null);
-        setRendering(false);
+        setLoadingPhoto(false);
+        setUpgradingAi(false);
         setError(t('border.photoError'));
       });
 
     return () => {
       controller.abort();
+      setUpgradingAi(false);
     };
-  }, [active, photo, t]);
+  }, [active, photoLoadKey, t]);
 
   const activeHandle = photo && handle && handle.photoId === photo.id ? handle : null;
 
@@ -98,11 +143,11 @@ export function useBorderRender({
   useEffect(() => {
     if (!active || !activeHandle) {
       renderIdRef.current++;
-      if (!active) setRendering(false);
+      if (!active) setRenderingCanvas(false);
       return;
     }
     const myId = ++renderIdRef.current;
-    setRendering(true);
+    setRenderingCanvas(true);
 
     const rafId = requestAnimationFrame(() => {
       void (async () => {
@@ -136,7 +181,7 @@ export function useBorderRender({
         } catch {
           if (myId === renderIdRef.current) setError(t('border.photoError'));
         } finally {
-          if (myId === renderIdRef.current) setRendering(false);
+          if (myId === renderIdRef.current) setRenderingCanvas(false);
         }
       })();
     });
@@ -205,5 +250,5 @@ export function useBorderRender({
     };
   }, [active, photo, activeHandle, meta, draft.perStyle, draft.stamp, clearThumbUrls, locale]);
 
-  return { activeHandle, rendering, error, thumbs };
+  return { activeHandle, rendering: loadingPhoto || renderingCanvas || upgradingAi, error, thumbs };
 }

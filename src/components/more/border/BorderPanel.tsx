@@ -4,7 +4,7 @@ import { Copy, Download, Images } from 'lucide-react';
 import { subscribeBorderPendingPhoto, takePendingBorderPhoto } from '../../../borders/bridge';
 import { flushBorderDraft, loadBorderDraft, saveBorderDraft } from '../../../borders/draft';
 import { extractBorderMeta } from '../../../borders/meta';
-import { exportBorderBatch, loadBorderFull } from '../../../borders/photoSource';
+import { exportBorderBatch, loadBorderFull, releaseBorderPreviewEngine } from '../../../borders/photoSource';
 import { getBorderStyle } from '../../../borders/registry';
 import { composeBorder, naturalBorderSize, registerStampDrawer, renderBorder } from '../../../borders/render';
 import { drawStamp } from '../../../borders/stamp';
@@ -67,10 +67,15 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
       window.removeEventListener('beforeunload', onUnload);
       flushBorderDraft();
       batchAbortRef.current?.abort();
+      releaseBorderPreviewEngine();
     };
   }, []);
 
-  // Consume pending photo from openBorderEditor(photoId)
+  useEffect(() => {
+    if (!active) releaseBorderPreviewEngine();
+  }, [active]);
+
+  // Consume pending photo immediately on openBorderEditor(photoId) so activation renders the target photo on frame 1
   const consumePendingPhoto = useCallback(() => {
     const pendingId = takePendingBorderPhoto();
     if (pendingId) {
@@ -80,10 +85,9 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
 
   useEffect(() => {
     if (active) consumePendingPhoto();
-    return subscribeBorderPendingPhoto(() => {
-      if (active) consumePendingPhoto();
-    });
   }, [active, consumePendingPhoto]);
+
+  useEffect(() => subscribeBorderPendingPhoto(consumePendingPhoto), [consumePendingPhoto]);
 
   const photo = useMemo(
     () => (draft.photoId ? photos.find(p => p.id === draft.photoId) ?? null : null),

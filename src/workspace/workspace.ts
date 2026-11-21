@@ -89,6 +89,14 @@ export function sameAiPrivacy(a: PhotoAiPrivacy | undefined, b: PhotoAiPrivacy |
   return JSON.stringify(sanitizeAiPrivacy(a) ?? null) === JSON.stringify(sanitizeAiPrivacy(b) ?? null);
 }
 
+/** Lightweight sidecar restore when only current DevelopParams are needed (e.g. Border/Comic rendering). */
+export function restoreSidecarParams(sc: unknown): DevelopParams | null {
+  if (!sc || typeof sc !== 'object' || Array.isArray(sc)) return null;
+  const file = sc as Partial<SidecarFile>;
+  registerLutAssets(file.lutAssets);
+  return file.params ? sanitizeParams(resolveOverlayAssets(file.params, file.overlayAssets)) : createDefaultParams();
+}
+
 /** Shared full restore for legacy entries and deferred hydration. */
 function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
   registerLutAssets(sc?.lutAssets);
