@@ -403,9 +403,8 @@ interface StudioDiagnosticsOptions {
   handleCommitHistory: CommitHistory;
   handleApplyPreset: (preset: PresetItem) => void;
   handleAutoTone: () => Promise<void>;
-  handleExportCurrentImage: (opts?: ExportSettings, extra?: { forX?: boolean }) => Promise<number>;
+  handleExportCurrentImage: (opts?: ExportSettings) => Promise<number>;
   handleApplyXSplit: (value: NonNullable<DevelopParams['crop']['xSplit']> | null) => void;
-  handleExportForX: () => void;
   setCurrentPhotoId: (id: string) => void;
   setModuleMode: (mode: ModuleMode) => void;
   setActiveTool: (tool: DevelopEngineOptions['activeTool']) => void;
@@ -419,7 +418,7 @@ interface StudioDiagnosticsOptions {
 
 export function publishStudioDiagnostics({
   params, engineRef, aiStatus, photos, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
-  handleAutoTone, handleExportCurrentImage, handleApplyXSplit, handleExportForX, setCurrentPhotoId, setModuleMode,
+  handleAutoTone, handleExportCurrentImage, handleApplyXSplit, setCurrentPhotoId, setModuleMode,
   setActiveTool, setActiveMaskId, setActiveComponentId, ensureHydrated, savePhotos, updatePhotoMeta, loadWorkspace,
 }: StudioDiagnosticsOptions): void {
   (window as any).__rps = {
@@ -447,7 +446,6 @@ export function publishStudioDiagnostics({
     setTool: setActiveTool,
     exportImage: handleExportCurrentImage,
     applyXSplit: handleApplyXSplit,
-    exportX: handleExportForX,
     autoTone: handleAutoTone,
     applyPreset: (id: string) => {
       const preset = presets.find((x) => x.id === id);

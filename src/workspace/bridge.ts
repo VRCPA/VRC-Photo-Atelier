@@ -193,8 +193,8 @@ export interface RpsBridge {
   storageUsage?: () => Promise<DiskStorageUsage>;
   clearStorageCaches?: (targets: DiskCacheKind[], workspace: string | null) => Promise<DiskCacheCleanup>;
   listFonts?: () => Promise<string[]>;
-  /** 同步系统标题栏按钮颜色（旧版本桌面端没有） */
-  setWindowTheme?: (theme: 'light' | 'dark') => Promise<void>;
+  /** 同步系统窗口原生主题源、底色与标题栏按钮颜色（旧版本桌面端没有） */
+  setWindowTheme?: (theme: 'light' | 'dark' | 'system') => Promise<void>;
   mcpInfo?: () => Promise<McpInfo>;
   mcpRegenToken?: () => Promise<string>;
   /** 把照片和它的 .rps 保存文件移到系统回收站 */

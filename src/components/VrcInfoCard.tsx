@@ -70,7 +70,7 @@ const ShadowbanRow: React.FC<{ state: ShadowbanState; onRecheck: () => void; onO
           </div>
         }
       >
-        {String(r.probability).padStart(2, '0')}%
+        {r.probability}%
       </SbTip>
     );
   }

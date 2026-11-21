@@ -13,7 +13,7 @@ export interface ShortcutContext {
 export type ShortcutAction =
   | { type: 'none' | 'openManual' | 'openSettings' | 'save' | 'saveAll' | 'spaceDown' }
   | { type: 'zoomIn' | 'zoomOut' | 'zoomReset' | 'zoomToggle100' }
-  | { type: 'importPhotos' | 'openExport' | 'exportX' | 'altDown' | 'undo' | 'redo' }
+  | { type: 'importPhotos' | 'openExport' | 'altDown' | 'undo' | 'redo' }
   | { type: 'copySettings' | 'pasteSettings' | 'bypassPreview' | 'toggleSplit' | 'toggleClipping' | 'toggleMaskOverlay' }
   | { type: 'toggleCrop' | 'toggleMask' | 'toggleWhiteBalance' | 'brushSmaller' | 'brushLarger' | 'escape' | 'exitCrop' }
   | { type: 'setModule'; mode: 'library' | 'develop' }
@@ -56,7 +56,6 @@ export function resolveShortcut(e: ShortcutKey, ctx: ShortcutContext): ResolvedS
   if (ctrl && e.key === '0') return resolved({ type: 'zoomReset' });
   if (ctrl && e.shiftKey && k === 'i') return resolved({ type: 'importPhotos' });
   if (ctrl && e.shiftKey && k === 'e') return resolved({ type: 'openExport' });
-  if (ctrl && e.shiftKey && k === 'x') return resolved({ type: e.repeat ? 'none' : 'exportX' });
   if (e.key === 'Alt') return resolved({ type: 'altDown' });
   if (ctrl && k === 'z') return resolved({ type: e.shiftKey ? 'redo' : 'undo' });
   if (ctrl && k === 'y') return resolved({ type: 'redo' });

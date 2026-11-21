@@ -10,7 +10,6 @@ interface KeyboardActions {
   save: () => void;
   saveAll: () => void;
   importPhotos: () => void;
-  exportX: () => void;
 }
 
 interface KeyboardShortcutsOptions {
@@ -36,7 +35,7 @@ interface KeyboardShortcutsOptions {
   setShowClipping: Dispatch<SetStateAction<boolean>>;
   setWbPickerActive: Dispatch<SetStateAction<boolean>>;
   setSamplingColor: (active: boolean) => void;
-  openExport: (forX: boolean) => void;
+  openExport: () => void;
   toggleMaskOverlay: () => void;
   handleUndo: () => void;
   handleRedo: () => void;
@@ -119,8 +118,7 @@ export function useKeyboardShortcuts({
           setPan({ x: 0, y: 0 });
           return;
         case 'importPhotos': keyActionsRef.current.importPhotos(); return;
-        case 'openExport': openExport(false); return;
-        case 'exportX': keyActionsRef.current.exportX(); return;
+        case 'openExport': openExport(); return;
         case 'altDown':
           setAltDown(true);
           e.preventDefault();

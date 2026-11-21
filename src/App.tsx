@@ -151,11 +151,7 @@ export const App: React.FC = () => {
   const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [lutExportOpen, setLutExportOpen] = useState(false);
-  const [exportForX, setExportForX] = useState(false);
-  const openExport = (forX: boolean) => {
-    setExportForX(forX);
-    setExportOpen(true);
-  };
+  const openExport = () => setExportOpen(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** 打开设置时直接跳到的分页（如从 AI 接入指示器打开） */
   const [settingsTab, setSettingsTab] = useState<SettingsTabKey | undefined>(undefined);
@@ -597,7 +593,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     publishStudioDiagnostics({
       params, engineRef, aiStatus, photos, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
-      handleAutoTone, handleExportCurrentImage, handleApplyXSplit, handleExportForX, setCurrentPhotoId, setModuleMode,
+      handleAutoTone, handleExportCurrentImage, handleApplyXSplit, setCurrentPhotoId, setModuleMode,
       setActiveTool, setActiveMaskId, setActiveComponentId, ensureHydrated, savePhotos, updatePhotoMeta, loadWorkspace,
     });
   });
@@ -752,11 +748,12 @@ export const App: React.FC = () => {
 
   const xSplit = params.crop.aspectRatio === 'x' ? params.crop.xSplit ?? null : null;
   const {
-    handleExportCurrentImage, handleRunExport, handleExportForX, handleExportPresetJson, handleExportLut,
-  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, hasPhoto, params, xSplit, moduleMode, setModuleMode, openExport, showToast });
+    handleExportCurrentImage, handleRunExport, handleExportCompareImage, handleCopyCompareImage,
+    handleExportTimelapse, handleExportPresetJson, handleExportLut,
+  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, showToast });
 
   const { altDown, setAltDown, spaceDown, setSpaceDown, spaceDownRef } = useKeyboardShortcuts({
-    actions: { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick, exportX: handleExportForX },
+    actions: { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick },
     currentPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, cssW, dpr, maxZoom, zoom100,
     setZoom, setPan, setBrush, setActiveTool, setModuleMode, setSettingsOpen, setBypassPreview, setSplitCompare,
     setShowClipping, setWbPickerActive, setSamplingColor, openExport, toggleMaskOverlay,
@@ -967,7 +964,6 @@ export const App: React.FC = () => {
         handleSaveCurrent={handleSaveCurrent}
         hasPhoto={hasPhoto}
         presetInputRef={presetInputRef}
-        handleExportForX={handleExportForX}
         openExport={openExport}
         aiBusy={aiBusy}
         aiActivity={aiActivity}
@@ -1109,11 +1105,16 @@ export const App: React.FC = () => {
 
                 {splitCompare && !bypassPreview && !cropMode && (
                   <div
-                    className="split-wipe-line"
+                    className={`split-wipe-line ${Math.abs(splitPos - 0.5) < 0.002 ? 'is-centered' : ''}`}
                     style={{ left: `${splitPos * 100}%` }}
+                    title={t('export.compare.centerTip')}
                     onPointerDown={(e) => {
                       e.stopPropagation();
                       setDraggingSplit(true);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      setSplitPos(0.5);
                     }}
                   >
                     <div className="split-wipe-handle">◀ ▶</div>
@@ -1323,9 +1324,14 @@ export const App: React.FC = () => {
         allPhotos={photos}
         isDesktop={!!rps}
         workspace={workspace}
+        engineRef={engineRef}
+        loadedPhotoIdRef={loadedPhotoIdRef}
+        initialSplitPos={splitCompare ? splitPos : 0.5}
         onBrowseDir={browseDir}
         onExport={handleRunExport}
-        forX={exportForX}
+        onExportCompare={handleExportCompareImage}
+        onCopyCompare={handleCopyCompareImage}
+        onExportTimelapse={handleExportTimelapse}
         splitCount={xSplit?.count ?? 1}
         onExportPresetJson={handleExportPresetJson}
         onExportLut={hasPhoto ? () => setLutExportOpen(true) : undefined}

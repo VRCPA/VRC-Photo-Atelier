@@ -4074,15 +4074,6 @@ html.light .library-card-tag {
 }
 
 /* ------------------------- 导出 LUT 对话框（todo-27） ------------------------- */
-/* 两个 ghost 按钮和右侧操作组在 1280 下会换行。space-between 会把「导出 LUT」顶到第一行最右，
-   操作组掉到下一行的最左。改为靠左排列，并用 auto margin 让操作组始终贴右。 */
-.export-modal .export-footer {
-  justify-content: flex-start;
-  gap: 8px;
-}
-.export-modal .footer-right {
-  margin-left: auto;
-}
 /* 日文「Unity テクスチャ（PNG）」在 SettingRow 右侧放不下（按钮文字被裁切）。
    格式和精度改为标签在上、分段控件整行在下。 */
 .lut-export-field {

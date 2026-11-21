@@ -95,7 +95,7 @@ async function run() {
     isPhoto: options.isPhoto, IMAGE_EXTS: new Set(['.png']), RAW_EXTS: new Set(), SIDECAR_EXT: '.rps',
     exportSubfolder: discoveryContext.exportSubfolder, resolveInWorkspace: discoveryContext.resolveInWorkspace,
     indexImported: discoveryContext.indexImported, discoverEntry: (...args) => readEntry(...args),
-    thumbnails: { resetVisible() {} }, titleBarOverlay() {}, mcpSettings() {}, mcpPort() {},
+    thumbnails: { resetVisible() {} }, applyWindowTheme() {}, mcpSettings() {}, mcpPort() {},
     mcpAllowed() {}, mcpToken() {}, mcpBridgePath() {}, syncMcp() {},
     vrcImport: { detach() {} }, vrcImportOwner: null, metadataOwner: null,
     indexer: { start() {}, cancel() {} }, cancelMetadata: () => { context.metadataOwner = null; },

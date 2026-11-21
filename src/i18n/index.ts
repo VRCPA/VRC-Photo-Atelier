@@ -44,11 +44,15 @@ export const getLocale = (): Locale => getSettings().language ?? previewLocale;
 
 export type TVars = Record<string, string | number>;
 
-export function t(key: DictKey, vars?: TVars): string {
-  const dict = DICTS[getLocale()];
+export function tIn(locale: Locale, key: DictKey, vars?: TVars): string {
+  const dict = DICTS[locale];
   let s = dict[key] ?? en[key] ?? key;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return s;
+}
+
+export function t(key: DictKey, vars?: TVars): string {
+  return tIn(getLocale(), key, vars);
 }
 
 /** 判断某个字符串 key 是否存在（用于预设等动态 key） */

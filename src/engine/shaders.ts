@@ -389,7 +389,7 @@ uniform int u_liqCount;
 uniform vec4 u_liq[${MAX_LIQUIFY}];
 uniform float u_liqR;
 
-vec2 mapToSource(vec2 p) {
+vec2 mapToSourceCropOnly(vec2 p) {
   vec2 o = u_crop.xy + p * u_crop.zw;
   vec2 P = (o - 0.5) * u_orientSize;
   float c = cos(u_theta), s = sin(u_theta);
@@ -401,9 +401,65 @@ vec2 mapToSource(vec2 p) {
   if (u_rot90 == 90) su = vec2(o.y, 1.0 - o.x);
   else if (u_rot90 == 180) su = 1.0 - o;
   else if (u_rot90 == 270) su = vec2(1.0 - o.y, o.x);
+  return su;
+}
+
+vec2 mapToSource(vec2 p) {
+  vec2 su = mapToSourceCropOnly(p);
 
   ${GLSL_SOURCE_WARP}
   return su;
+}
+`;
+
+export const FS_RAW_BEFORE = `#version 300 es
+${COMMON}
+in vec2 v_uv;
+out vec4 outColor;
+uniform sampler2D u_src;
+uniform float u_lod;
+uniform float u_split;
+${GLSL_MAP_TO_SOURCE}
+
+vec3 sampleBicubicRaw(sampler2D tex, vec2 uv, float lod) {
+  vec2 sz = vec2(textureSize(tex, int(lod)));
+  vec2 sp = uv * sz;
+  vec2 tc = floor(sp - 0.5) + 0.5;
+  vec2 f = sp - tc;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  vec2 w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2;
+  vec2 o12 = w2 / w12;
+  vec2 t0 = (tc - 1.0) / sz;
+  vec2 t3 = (tc + 2.0) / sz;
+  vec2 t12 = (tc + o12) / sz;
+  vec3 r = vec3(0.0);
+  r += textureLod(tex, vec2(t0.x, t0.y), lod).rgb * w0.x * w0.y;
+  r += textureLod(tex, vec2(t12.x, t0.y), lod).rgb * w12.x * w0.y;
+  r += textureLod(tex, vec2(t3.x, t0.y), lod).rgb * w3.x * w0.y;
+  r += textureLod(tex, vec2(t0.x, t12.y), lod).rgb * w0.x * w12.y;
+  r += textureLod(tex, vec2(t12.x, t12.y), lod).rgb * w12.x * w12.y;
+  r += textureLod(tex, vec2(t3.x, t12.y), lod).rgb * w3.x * w12.y;
+  r += textureLod(tex, vec2(t0.x, t3.y), lod).rgb * w0.x * w3.y;
+  r += textureLod(tex, vec2(t12.x, t3.y), lod).rgb * w12.x * w3.y;
+  r += textureLod(tex, vec2(t3.x, t3.y), lod).rgb * w3.x * w3.y;
+  return max(r, vec3(0.0));
+}
+
+void main() {
+  vec2 ouv = u_view.xy + v_uv * u_view.zw;
+  if (any(lessThan(ouv, vec2(0.0))) || any(greaterThan(ouv, vec2(1.0)))) discard;
+  if (u_split >= 0.0 && ouv.x >= u_split) discard;
+  vec2 suv = mapToSourceCropOnly(ouv);
+  bool outside = any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)));
+  if (outside) {
+    outColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+  vec3 lin = u_lod < 0.01 ? sampleBicubicRaw(u_src, suv, 0.0) : textureLod(u_src, suv, u_lod).rgb;
+  outColor = vec4(toSrgb(lin), 1.0);
 }
 `;
 
@@ -579,6 +635,19 @@ void main() {
       outColor = vec4(0.0);
       return;
     }
+    // 修改前（原图预览 / 分屏左侧）：仅保留裁剪与旋转对齐，跳过畸变、瘦脸液化、色差校正与马赛克
+    if (u_bypass == 1 || (u_split >= 0.0 && ouv.x < u_split)) {
+      vec2 bsuv = mapToSourceCropOnly(ouv);
+      bool bOutside = any(lessThan(bsuv, vec2(0.0))) || any(greaterThan(bsuv, vec2(1.0)));
+      if (bOutside) {
+        outColor = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+      }
+      vec3 rawLin = u_lod < 0.01 ? sampleBicubic(u_src, bsuv, 0.0) : textureLod(u_src, bsuv, u_lod).rgb;
+      if (u_srcSrgb == 1) rawLin = toLin(rawLin);
+      outColor = vec4(toSrgb(rawLin), 1.0);
+      return;
+    }
     suv = mapToSource(ouv);
     outside = any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)));
     suv = clamp(suv, vec2(0.0), vec2(1.0));
@@ -603,11 +672,6 @@ void main() {
   }
   float Yg = lumaW(origPer);          // 导向图（感知亮度）
   float I = guideLog(lin0);           // 导向图（log 亮度）
-
-  if (!baking && (u_bypass == 1 || (u_split >= 0.0 && ouv.x < u_split))) {
-    outColor = vec4(outside ? vec3(0.0) : origPer, 1.0);
-    return;
-  }
 
   // ---------- 0. 背景虚化（AI 主体之外替换为模糊背景，后续调整照常作用） ----------
   float bokehW = 0.0;

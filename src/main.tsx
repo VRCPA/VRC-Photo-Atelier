@@ -26,8 +26,8 @@ function useDocumentTheme() {
     root.classList.toggle('dark', theme === 'dark');
     root.classList.toggle('light', theme === 'light');
     root.style.colorScheme = theme;
-    (window as any).rps?.setWindowTheme?.(theme);
-  }, [theme]);
+    (window as any).rps?.setWindowTheme?.(s.theme);
+  }, [theme, s.theme]);
   useEffect(() => {
     document.documentElement.lang = LOCALE_TAG[s.language ?? 'en'];
   }, [s.language]);

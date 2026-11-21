@@ -1,0 +1,216 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Compare &amp; Timelapse Desktop Test</title></head>
+<body>
+<pre id="result">Running…</pre>
+<script type="module">
+  import { createDefaultParams, createMask, createMaskComponent } from '/src/constants/defaults.ts';
+  import { WebGLPhotoEngine } from '/src/engine/WebGLEngine.ts';
+  import { DEFAULT_COMPARE_OPTIONS, renderCompareFullCanvas } from '/src/export/compareExport.ts';
+  import { createGlassScratch, disposeGlassScratch } from '/src/export/liquidGlass.ts';
+  import { drawTimelapseFrame, exportTimelapseVideo } from '/src/export/timelapseEncode.ts';
+  import { buildTimelapsePlan, DEFAULT_TIMELAPSE_OPTIONS, sampleTimelapseFrame } from '/src/export/timelapsePlan.ts';
+
+  function makeSyntheticPhoto(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    // 天空到地面自然摄影渐变 + 高反差几何纹理，便于严格测试畸变/色差/马赛克/玻璃模糊
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#274060');
+    sky.addColorStop(0.45, '#7e9bb8');
+    sky.addColorStop(0.55, '#e8c49a');
+    sky.addColorStop(1, '#26332c');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // 亮暗交错的斜向景物色块与细线条（对 lensDistortion / mosaic / antialias 极其敏感）
+    ctx.fillStyle = '#f2b880';
+    ctx.beginPath();
+    ctx.arc(w * 0.68, h * 0.28, Math.min(w, h) * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#d96c4f';
+    ctx.fillRect(w * 0.14, h * 0.42, w * 0.24, h * 0.36);
+    ctx.fillStyle = '#3b82f6';
+    ctx.fillRect(w * 0.54, h * 0.44, w * 0.30, h * 0.38);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 12; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * (w / 11), h * 0.1);
+      ctx.lineTo(i * (w / 11) + 40, h * 0.9);
+      ctx.stroke();
+    }
+    return c;
+  }
+
+  function hasMp4Box(bytes, fourcc) {
+    const target = [...fourcc].map(ch => ch.charCodeAt(0));
+    for (let i = 0; i <= bytes.length - 4; i++) {
+      if (bytes[i] === target[0] && bytes[i + 1] === target[1] && bytes[i + 2] === target[2] && bytes[i + 3] === target[3]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  (async () => {
+    const out = {};
+    try {
+      const W = 960, H = 540;
+      const srcCanvas = makeSyntheticPhoto(W, H);
+      const dataUrl = srcCanvas.toDataURL('image/png');
+      const img = new Image();
+      img.src = dataUrl;
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+
+      const engine = new WebGLPhotoEngine(document.createElement('canvas'));
+      engine.setImage(img);
+
+      // 构造极端复杂参数：包含 lensDistortion + chromaticAberration + antialias + deband + mosaic + 调色 + 光效
+      const params = createDefaultParams();
+      params.exposure = 1.1;
+      params.contrast = 28;
+      params.temp = 24;
+      params.saturation = 32;
+      params.lensDistortion = 75;
+      params.chromaticAberration = 90;
+      params.antialias = 70;
+      params.deband = 65;
+      params.vignetteAmount = -35;
+      params.flareAmount = 45;
+      params.glowBloom = 30;
+      const mosaicMask = createMask(createMaskComponent('radial', { cx: 0.25, cy: 0.55, rx: 0.22, ry: 0.30 }), 1, 'Left Mosaic');
+      mosaicMask.effect = 'mosaic';
+      mosaicMask.effectAmount = 80;
+      const toneMask = createMask(createMaskComponent('radial', { cx: 0.72, cy: 0.55, rx: 0.22, ry: 0.28 }), 2, 'Right Glow');
+      toneMask.adjustments.exposure = 0.7;
+      params.masks = [mosaicMask, toneMask];
+
+      // 1. 验证纯净左侧原图：split=0.5 左侧像素必须与 bypass=true 完全一致（MAE = 0）
+      const rawBefore = engine.renderFull(params, { bypass: true });
+      const splitImg = engine.renderFull(params, { splitPos: 0.5 });
+      const fullAfter = engine.renderFull(params);
+      let leftDiffSum = 0, leftMax = 0, leftCount = 0;
+      let rightDiffSum = 0, rightCount = 0;
+      const splitX = Math.floor(W * 0.5);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < splitX - 1; x++) {
+          const idx = (y * W + x) * 4;
+          for (let c = 0; c < 3; c++) {
+            const d = Math.abs(splitImg.data[idx + c] - rawBefore.data[idx + c]);
+            leftDiffSum += d;
+            if (d > leftMax) leftMax = d;
+            leftCount++;
+          }
+        }
+        for (let x = splitX + 1; x < W; x++) {
+          const idx = (y * W + x) * 4;
+          for (let c = 0; c < 3; c++) {
+            rightDiffSum += Math.abs(splitImg.data[idx + c] - rawBefore.data[idx + c]);
+            rightCount++;
+          }
+        }
+      }
+      out.leftMae = leftDiffSum / Math.max(1, leftCount);
+      out.leftMaxDiff = leftMax;
+      out.rightDiffFromRaw = rightDiffSum / Math.max(1, rightCount);
+
+      // 同时检查全分辨率成片右侧和 split 右侧的一致性
+      let rightVsAfterSum = 0;
+      for (let y = 0; y < H; y++) {
+        for (let x = splitX + 1; x < W; x++) {
+          const idx = (y * W + x) * 4;
+          for (let c = 0; c < 3; c++) {
+            rightVsAfterSum += Math.abs(splitImg.data[idx + c] - fullAfter.data[idx + c]);
+          }
+        }
+      }
+      out.rightVsAfterMae = rightVsAfterSum / Math.max(1, rightCount);
+
+      // 2. 渲染完整对比图（含 Apple Liquid Glass 手柄与角标）并导出 PNG 供视觉检验
+      const compareCanvas = renderCompareFullCanvas(
+        engine,
+        params,
+        { ...DEFAULT_COMPARE_OPTIONS, splitPos: 0.5, lineStyle: 'white', showHandle: true, showLabels: true },
+        { before: '修改前', after: '修改后' },
+      );
+      out.compareW = compareCanvas.width;
+      out.compareH = compareCanvas.height;
+      out.comparePng = compareCanvas.toDataURL('image/png');
+
+      // 3. 渲染带 Apple Liquid Glass 角落步骤胶囊的过程视频典型帧（供视觉检验）
+      const tlOpts = { ...DEFAULT_TIMELAPSE_OPTIONS, resolution: '720p', fps: 30, pace: 'compact', showBadge: true, endCompareSweep: true };
+      const plan = buildTimelapsePlan(params, tlOpts);
+      const colorStage = plan.stages.find(s => s.kind === 'tone') ?? plan.stages[1];
+      const sampleFrame = sampleTimelapseFrame(plan, colorStage.startSec + colorStage.transitionSec * 0.72);
+      const badgeCanvas = document.createElement('canvas');
+      badgeCanvas.width = W;
+      badgeCanvas.height = H;
+      const scratch = createGlassScratch();
+      const labelMap = {
+        original: '原图', optics: '画质与光学', tone: '光影与白平衡', curve: '色调曲线与质感',
+        color: '色彩与分级', lut: 'LUT', portrait: '人像与景深', detail: '细节与胶片',
+        mask: '蒙版 · 右侧提亮', masksGroup: '局部蒙版', light: '光影特效', overlays: '图层与画框',
+        final: '最终成片', sweep: '修改前 / 修改后',
+      };
+      drawTimelapseFrame(
+        { engine, canvas: badgeCanvas, ctx: badgeCanvas.getContext('2d'), scratch, width: W, height: H },
+        sampleFrame,
+        { opts: tlOpts, resolveLabel: (k, name) => (k === 'mask' && name ? `蒙版 · ${name}` : labelMap[k] || k), quality: 'export' },
+      );
+      out.badgePng = badgeCanvas.toDataURL('image/png');
+      disposeGlassScratch(scratch);
+      engine.dispose();
+
+      // 4. 真实 WebCodecs + mp4-muxer 端到端视频编码测试
+      const fakePhoto = {
+        id: 'test-photo-1',
+        name: 'test.png',
+        url: dataUrl,
+        width: W,
+        height: H,
+        meta: { camera: '-', lens: '-', iso: 0, shutter: '-', aperture: '-', focalLength: '-', format: 'PNG' },
+        rating: 0, flag: 'none', colorLabel: 'none',
+        params,
+        history: [{ id: 'h0', label: 'init', timestamp: '', params }],
+        historyIndex: 0,
+        snapshots: [],
+        metaStatus: 'ready',
+        sidecarState: 'none',
+      };
+      let progressTicks = 0;
+      const videoRes = await exportTimelapseVideo({
+        photo: fakePhoto,
+        params,
+        outWidth: W,
+        outHeight: H,
+        options: { ...tlOpts, resolution: '720p', fps: 30, pace: 'compact' },
+        resolveLabel: (k, name) => (k === 'mask' && name ? `Mask · ${name}` : labelMap[k] || k),
+        onProgress: () => { progressTicks++; },
+      });
+      const buf = new Uint8Array(await videoRes.blob.arrayBuffer());
+      out.videoExt = videoRes.ext;
+      out.videoBytes = buf.byteLength;
+      out.videoW = videoRes.width;
+      out.videoH = videoRes.height;
+      out.videoFrames = videoRes.totalFrames;
+      out.progressTicks = progressTicks;
+      if (videoRes.ext === 'mp4') {
+        out.hasFtyp = hasMp4Box(buf, 'ftyp');
+        out.hasMoov = hasMp4Box(buf, 'moov');
+        out.hasMdat = hasMp4Box(buf, 'mdat');
+      }
+      out.ok = true;
+    } catch (err) {
+      out.ok = false;
+      out.error = String(err && err.stack || err);
+    }
+    document.querySelector('#result').textContent = JSON.stringify(out);
+  })();
+</script>
+</body>
+</html>

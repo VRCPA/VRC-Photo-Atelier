@@ -16,6 +16,12 @@ interface Props {
   onBrowseDir?: () => void;
   /** 用于命名示例 */
   sampleName?: string;
+  /** 隐藏内置 [自定义 | X] 预设行（ExportModal 统一在顶部展示四模式分段时使用） */
+  hidePresetRow?: boolean;
+  /** 'video' 模式下仅显示位置、命名与后期处理，隐藏图像格式/缩放/水印 */
+  mediaKind?: 'image' | 'video';
+  /** 命名示例扩展名覆盖（如 'mp4'） */
+  extOverride?: string;
 }
 
 const Field: React.FC<{ label: string; value: string; onChange: (v: string) => void; type?: string; disabled?: boolean; className?: string }> = ({
@@ -33,7 +39,17 @@ const Field: React.FC<{ label: string; value: string; onChange: (v: string) => v
 );
 
 /** Lightroom 式导出设置（导出窗口与“默认导出”设置页共用） */
-export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesktop, workspace, onBrowseDir, sampleName = 'IMG_0001.ARW' }) => {
+export const ExportSettingsForm: React.FC<Props> = ({
+  value: s,
+  onChange,
+  isDesktop,
+  workspace,
+  onBrowseDir,
+  sampleName = 'IMG_0001.ARW',
+  hidePresetRow = false,
+  mediaKind = 'image',
+  extOverride,
+}) => {
   const t = useT();
   const num = (v: string, fallback: number) => {
     const n = Number(v);
@@ -53,22 +69,24 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
 
   return (
     <div className="export-form">
-      <div className="export-preset-row">
-        <span className="export-preset-label">{t('export.preset')}</span>
-        <Segmented<'custom' | 'x'>
-          ariaLabel={t('export.preset')}
-          value={preset}
-          fullWidth={false}
-          onChange={(v) => {
-            if (v === 'x') onChange(withXPreset(s));
-            else if (preset === 'x') onChange({ resizeEnabled: false, maxFileMB: 0 });
-          }}
-          options={[
-            { id: 'custom', label: t('export.presetCustom') },
-            { id: 'x', label: t('export.presetX') },
-          ]}
-        />
-      </div>
+      {!hidePresetRow && (
+        <div className="export-preset-row">
+          <span className="export-preset-label">{t('export.preset')}</span>
+          <Segmented<'custom' | 'x'>
+            ariaLabel={t('export.preset')}
+            value={preset}
+            fullWidth={false}
+            onChange={(v) => {
+              if (v === 'x') onChange(withXPreset(s));
+              else if (preset === 'x') onChange({ resizeEnabled: false, maxFileMB: 0 });
+            }}
+            options={[
+              { id: 'custom', label: t('export.presetCustom') },
+              { id: 'x', label: t('export.presetX') },
+            ]}
+          />
+        </div>
+      )}
 
       {isDesktop && (
         <section className="form-section">
@@ -169,9 +187,11 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
             </>
           )}
         </div>
-        <div className="form-hint mono">{t('export.example', { name: buildExportName(s, sampleName) })}</div>
+        <div className="form-hint mono">{t('export.example', { name: buildExportName(s, sampleName, new Date(), extOverride) })}</div>
       </section>
 
+      {mediaKind === 'image' && (
+      <>
       <section className="form-section">
         <h4 className="form-section-title">{t('export.fileSettings')}</h4>
         <div className="form-grid">
@@ -295,6 +315,8 @@ export const ExportSettingsForm: React.FC<Props> = ({ value: s, onChange, isDesk
           </>
         )}
       </section>
+      </>
+      )}
 
       {isDesktop && (
         <section className="form-section">

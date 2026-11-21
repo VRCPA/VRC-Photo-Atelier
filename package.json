@@ -33,6 +33,7 @@
     "electron": "^45.3.2",
     "electron-builder": "^26.18.0",
     "lucide-react": "^0.460.0",
+    "mp4-muxer": "^5.2.2",
     "onnxruntime-web": "^1.22.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -67,9 +68,18 @@
     "npmRebuild": false,
     "win": {
       "extraFiles": [
-        { "from": "LICENSE", "to": "LICENSE.txt" },
-        { "from": "dist/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" },
-        { "from": "licenses", "to": "licenses" }
+        {
+          "from": "LICENSE",
+          "to": "LICENSE.txt"
+        },
+        {
+          "from": "dist/THIRD_PARTY_NOTICES.txt",
+          "to": "THIRD_PARTY_NOTICES.txt"
+        },
+        {
+          "from": "licenses",
+          "to": "licenses"
+        }
       ],
       "target": [
         "nsis"
@@ -79,11 +89,22 @@
     },
     "mac": {
       "extraResources": [
-        { "from": "LICENSE", "to": "LICENSE.txt" },
-        { "from": "dist/THIRD_PARTY_NOTICES.txt", "to": "THIRD_PARTY_NOTICES.txt" },
-        { "from": "licenses", "to": "licenses" }
+        {
+          "from": "LICENSE",
+          "to": "LICENSE.txt"
+        },
+        {
+          "from": "dist/THIRD_PARTY_NOTICES.txt",
+          "to": "THIRD_PARTY_NOTICES.txt"
+        },
+        {
+          "from": "licenses",
+          "to": "licenses"
+        }
       ],
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "icon": "build/icon.png",
       "category": "public.app-category.photography",
       "artifactName": "RPS-${version}-mac-${arch}.${ext}",

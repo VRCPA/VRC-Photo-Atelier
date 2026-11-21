@@ -37,7 +37,6 @@ const expectedCatalog = {
   ],
   export: [
     ['export-photo', 'photo', 'export'],
-    ['export-x', 'photo'],
     ['export-x-split', 'photo'],
     ['export-lut', 'photo'],
     ['export-shadowban', 'desktop', 'mcp'],
@@ -194,7 +193,6 @@ test('the Split for X tour walks through crop tool, X-split controls, stage fram
     'dock-tools',
     'dock-crop-xsplit',
     'stage',
-    'top-export-x',
     'top-export',
   ]);
   for (const step of topic.steps.slice(0, 3)) {

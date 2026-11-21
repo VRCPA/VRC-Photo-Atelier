@@ -47,7 +47,6 @@ const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = 
       [['Ctrl', 'Shift', 'S'], 'keys.saveAll'],
       [['Ctrl', 'Shift', 'I'], 'keys.import'],
       [['Ctrl', 'Shift', 'E'], 'keys.export'],
-      [['Ctrl', 'Shift', 'X'], 'keys.exportX'],
       [['Ctrl', ','], 'keys.settings'],
       [['F1'], 'keys.manual'],
       [['Ctrl', 'Z'], 'keys.undo'],

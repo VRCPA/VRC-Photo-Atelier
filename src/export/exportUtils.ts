@@ -8,8 +8,8 @@ const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 /** 去掉 Windows 文件名中不允许的字符 */
 export const cleanFilePart = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
 
-/** 按命名规则生成导出文件名（含扩展名） */
-export function buildExportName(s: ExportSettings, photoName: string, date = new Date()): string {
+/** 按命名规则生成导出文件名（含扩展名；extOverride 用于视频等非图像导出） */
+export function buildExportName(s: ExportSettings, photoName: string, date = new Date(), extOverride?: string): string {
   const base = photoName.replace(/\.[^.]+$/, '') || 'photo';
   let stem: string;
   switch (s.naming) {
@@ -25,7 +25,8 @@ export function buildExportName(s: ExportSettings, photoName: string, date = new
     default:
       stem = `${base}${s.suffix}`;
   }
-  return `${cleanFilePart(stem) || 'photo'}.${FORMAT_EXT[s.format]}`;
+  const ext = (extOverride ?? FORMAT_EXT[s.format]).replace(/^\./, '');
+  return `${cleanFilePart(stem) || 'photo'}.${ext}`;
 }
 
 /** X 用设置：JPEG、长边 4096 px（X 的最大显示尺寸）、每张 5 MB 以内 */

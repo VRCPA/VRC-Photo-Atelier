@@ -60,7 +60,7 @@ function registerAppIpc(ipcMain, ctx) {
     if (!(raw instanceof ArrayBuffer) && !ArrayBuffer.isView(raw)) throw new Error(ctx.tr('badData'));
     const buf = Buffer.from(raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw);
     const ext = path.extname(String(req.name || '')).toLowerCase();
-    if (!['.jpg', '.png', '.webp'].includes(ext) && !(['.rpscomic', '.cube'].includes(ext) && req.location === 'ask')) throw new Error(ctx.tr('badData'));
+    if (!['.jpg', '.png', '.webp', '.mp4', '.webm'].includes(ext) && !(['.rpscomic', '.cube'].includes(ext) && req.location === 'ask')) throw new Error(ctx.tr('badData'));
     let name = ctx.safeName(req.name, `export${ext}`);
     if (path.extname(name).toLowerCase() !== ext) name += ext;
 
@@ -134,16 +134,9 @@ function registerAppIpc(ipcMain, ctx) {
     return true;
   });
 
-  // 只打开固定的 X 发帖页面
-  // 页面切换明暗主题时，同步标题栏按钮的颜色
+  // 页面切换明暗主题时，同步原生主题源（Win11 DWM 非客户区配色）、窗口底色与标题栏按钮颜色
   ipcMain.handle('win:setTheme', (e, theme) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    if (!win || win.isDestroyed() || process.platform === 'darwin') return;
-    try {
-      win.setTitleBarOverlay(ctx.titleBarOverlay(theme === 'light' ? 'light' : 'dark'));
-    } catch {
-      /* 旧系统不支持时忽略 */
-    }
+    ctx.applyWindowTheme(BrowserWindow.fromWebContents(e.sender), theme);
   });
 
   ipcMain.handle('app:openXCompose', () => shell.openExternal('https://x.com/compose/post'));

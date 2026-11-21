@@ -8,6 +8,7 @@ import { dragMaskShape, extendBrushStroke } from '../../develop/maskDrag';
 import { neutralWhiteBalance } from '../../engine/autoTone';
 import { computeGeometry, outputToSource, sourceToOutput } from '../../engine/geometry';
 import type { WebGLPhotoEngine } from '../../engine/WebGLEngine';
+import { snapSplitPosition } from '../../export/compareExport';
 import { t } from '../../i18n';
 import type { BrushStroke, CropSettings, DevelopParams, MaskComponent, MaskLayer, XSplitSettings } from '../../types/editor';
 
@@ -327,7 +328,7 @@ export function useCanvasInteraction({
       setCursorRgb(rgb);
     }
     if (draggingSplit) {
-      setSplitPos(Math.max(0.02, Math.min(0.98, u)));
+      setSplitPos(snapSplitPosition(u, e.shiftKey).pos);
       return;
     }
     if (handleDragMove(u, v)) return;

@@ -35,6 +35,7 @@ import {
   FS_MASK_HALO_DOWN,
   FS_PACK4,
   FS_PRESENT,
+  FS_RAW_BEFORE,
   FS_RESAMPLE,
   FS_FX_DOWN,
   MAX_LIQUIFY,
@@ -69,12 +70,20 @@ export interface ViewInfo {
 export interface RenderOptions {
   bypass?: boolean;
   splitPos?: number;
+  /** LUT 额外权重缩放（0..1，默认 1；用于过程视频平滑渐入 3D LUT） */
+  lutWeight?: number;
   showClipping?: boolean;
   showMaskOverlay?: boolean;
   activeMaskId?: string | null;
   /** 裁剪工具激活时显示完整画面 */
   ignoreCrop?: boolean;
   view?: ViewInfo;
+}
+
+export interface ExportRenderOptions {
+  bypass?: boolean;
+  splitPos?: number;
+  lutWeight?: number;
 }
 
 interface Tex {
@@ -289,6 +298,7 @@ export class WebGLPhotoEngine {
       develop: FS_DEVELOP,
       overlay: FS_OVERLAY,
       present: FS_PRESENT,
+      rawBefore: FS_RAW_BEFORE,
       pack4: FS_PACK4,
       copy: FS_COPY,
       resample: FS_RESAMPLE,
@@ -1405,8 +1415,8 @@ export class WebGLPhotoEngine {
     const colorTextures = this.prepareColorTextures(P, bake);
     const geometry = this.prepareGeometry(P, options, bake);
     const liquify = this.prepareLiquify(P, k, bake);
-    const quality = bake ? { antialias: 0, deband: 0 } : qualityPlan(P);
-    const condSrc = !bake && (quality.antialias > 0 || quality.deband > 0 || this.gpuKit)
+    const quality = bake || options.bypass ? { antialias: 0, deband: 0 } : qualityPlan(P);
+    const condSrc = !bake && !options.bypass && (quality.antialias > 0 || quality.deband > 0 || this.gpuKit)
       ? this.sourceFilter.prepare(this.kit(), quality.antialias, quality.deband)
       : null;
     const lightActive = this.prepareLight(P, options, k, bake);
@@ -1414,7 +1424,7 @@ export class WebGLPhotoEngine {
       P, options, bake, k, enabledMasks, imageCaches, maskCaches, colorTextures, geometry, liquify,
       condSrc, !bake && quality.deband > 0, lightActive,
     );
-    return { setup, out: geometry.out, P, geometry, liquify, lightActive };
+    return { setup, out: geometry.out, P, geometry, liquify, lightActive, hasCondSrc: condSrc !== null };
   }
 
   private prepareLight(P: DevelopParams, options: RenderOptions, k: number, bake?: BakeGrid): boolean {
@@ -1616,7 +1626,7 @@ export class WebGLPhotoEngine {
       i1('u_hasGlow', useGlow ? 1 : 0);
       u1('u_glowSoft', glowSoft);
       u1('u_glowBloom', glowBloom);
-      u1('u_lut3dAmount', lut ? Math.max(0, Math.min(1.5, k)) : 0);
+      u1('u_lut3dAmount', lut ? Math.max(0, Math.min(1.5, k * (options.lutWeight ?? 1))) : 0);
       u1('u_lut3dSize', lut?.size ?? 2);
       i1('u_bake', bake ? 1 : 0);
       u1('u_bakeN', bake?.size ?? 0);
@@ -1742,8 +1752,20 @@ export class WebGLPhotoEngine {
     target: Tex, w: number, h: number, prep: ReturnType<WebGLPhotoEngine['prepare']>,
     region: { x: number; y: number; w: number; h: number }, lod: number, display: boolean, options: RenderOptions,
   ): void {
+    const patchRawBefore = () => {
+      const split = display ? (options.splitPos ?? -1) : -1;
+      if (!prep.hasCondSrc || split < 0 || region.x >= split || !this.srcTex) return;
+      const p = this.progs.rawBefore;
+      this.pass(p, [target], w, h, () => {
+        this.bindTex(p, 'u_src', this.srcTex!.tex, 0);
+        this.gl.uniform1f(p.loc('u_lod'), lod);
+        this.gl.uniform1f(p.loc('u_split'), split);
+        this.geometryUniforms(p, region, prep.P, options, prep.geometry, prep.liquify);
+      });
+    };
     if (!prep.lightActive) {
       this.pass(this.progs.develop, [target], w, h, () => prep.setup(region, lod, display));
+      patchRawBefore();
       return;
     }
     const gl = this.gl;
@@ -1758,6 +1780,7 @@ export class WebGLPhotoEngine {
       { bypass: !!(display && options.bypass), split: display ? (options.splitPos ?? -1) : -1, showClip: !!(display && options.showClipping), seed: 17.0 },
       (prog) => this.geometryUniforms(prog as Prog, region, prep.P, options, prep.geometry, prep.liquify),
     );
+    patchRawBefore();
   }
 
   /**
@@ -1937,10 +1960,16 @@ export class WebGLPhotoEngine {
   }
 
   /** 导出：按输出分辨率分块渲染 (每块 ≤2048)，返回自上而下行序的 ImageData */
-  public renderFull(params: DevelopParams): ImageData {
+  public renderFull(params: DevelopParams, opts: ExportRenderOptions = {}): ImageData {
     assertOverlayAssets(params.overlays);
     const gl = this.gl;
-    const prep = this.prepare(params, {});
+    const renderOpts: RenderOptions = {
+      bypass: opts.bypass,
+      splitPos: opts.splitPos,
+      lutWeight: opts.lutWeight,
+    };
+    const useDisplay = Boolean(opts.bypass || (opts.splitPos !== undefined && opts.splitPos >= 0));
+    const prep = this.prepare(params, renderOpts);
     const { out } = prep;
     const W = out.w;
     const H = out.h;
@@ -1957,8 +1986,8 @@ export class WebGLPhotoEngine {
           tile = this.makeTex(tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
         }
         const region = { x: tx / W, y: ty / H, w: tw / W, h: th / H };
-        this.developInto(tile, tw, th, prep, region, 0, false, {});
-        this.drawOverlays(params, tile, region);
+        this.developInto(tile, tw, th, prep, region, 0, useDisplay, renderOpts);
+        this.drawOverlays(params, tile, region, renderOpts);
         const buf = tileBuf.subarray(0, tw * th * 4);
         gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
         for (let r = 0; r < th; r++) {
@@ -1973,16 +2002,23 @@ export class WebGLPhotoEngine {
   }
 
   /**
-   * 给外部（MCP / AI）看的预览：直接以目标尺寸渲染一次，不经过全分辨率。
+   * 给外部（MCP / AI / 对比预览）看的预览：直接以目标尺寸渲染一次，不经过全分辨率。
    * region 为输出画面中的归一化区域（用于看局部细节），默认整幅。
    */
   public renderPreview(
     params: DevelopParams,
     maxDim: number,
-    region: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: 1, h: 1 }
+    region: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: 1, h: 1 },
+    opts: ExportRenderOptions = {}
   ): ImageData {
     const gl = this.gl;
-    const prep = this.prepare(params, {});
+    const renderOpts: RenderOptions = {
+      bypass: opts.bypass,
+      splitPos: opts.splitPos,
+      lutWeight: opts.lutWeight,
+    };
+    const useDisplay = Boolean(opts.bypass || (opts.splitPos !== undefined && opts.splitPos >= 0));
+    const prep = this.prepare(params, renderOpts);
     const { out } = prep;
     const rw = out.w * region.w;
     const rh = out.h * region.h;
@@ -1990,13 +2026,85 @@ export class WebGLPhotoEngine {
     const W = Math.max(1, Math.round(rw * s));
     const H = Math.max(1, Math.round(rh * s));
     const tile = this.makeTex(W, H, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
-    this.developInto(tile, W, H, prep, region, Math.max(0, Math.log2(1 / s)), false, {});
-    this.drawOverlays(params, tile, region);
+    this.developInto(tile, W, H, prep, region, Math.max(0, Math.log2(1 / s)), useDisplay, renderOpts);
+    this.drawOverlays(params, tile, region, renderOpts);
     const buf = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     this.freeTex(tile);
     if (this.lastParams) this.render(this.lastParams, this.lastOptions);
     return new ImageData(new Uint8ClampedArray(buf.buffer), W, H);
+  }
+
+  /**
+   * 过程视频高速帧渲染：直接渲染到引擎自带 WebGL canvas（跳过 readPixels CPU 回读）。
+   * 仅应在专用离屏引擎实例上调用，不会覆盖主修图画布。
+   */
+  public renderFrameToCanvas(
+    params: DevelopParams,
+    width: number,
+    height: number,
+    opts: ExportRenderOptions = {},
+  ): HTMLCanvasElement {
+    if (!this.hasImage || !this.srcTex) return this.canvas;
+    const gl = this.gl;
+    const renderOpts: RenderOptions = {
+      bypass: opts.bypass,
+      splitPos: opts.splitPos,
+      lutWeight: opts.lutWeight,
+    };
+    const useDisplay = Boolean(opts.bypass || (opts.splitPos !== undefined && opts.splitPos >= 0));
+    const prep = this.prepare(params, renderOpts);
+    const { out } = prep;
+    const cw = Math.max(2, Math.round(width));
+    const ch = Math.max(2, Math.round(height));
+    const ratio = out.w / cw;
+    // 最多 2× 超采样 + Lanczos-2 抽取，兼顾视频锐度与每帧编码吞吐
+    const ss = ratio > 1.35 && cw * ch * 4 <= 24e6 ? 2 : 1;
+    const vw = cw * ss;
+    const vh = ch * ss;
+    const rawLod = Math.log2(ratio / ss) - 0.5;
+    const lod = rawLod < 0.2 ? 0 : rawLod;
+    const fullRegion = { x: 0, y: 0, w: 1, h: 1 };
+    if (!this.viewTex || this.viewTex.w !== vw || this.viewTex.h !== vh) {
+      this.freeTex(this.viewTex);
+      this.viewTex = this.makeTex(vw, vh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    }
+    this.developInto(this.viewTex, vw, vh, prep, fullRegion, lod, useDisplay, renderOpts);
+    const overlayCap = Math.min(this.maxTex, 4096, Math.max(1024, Math.ceil(Math.max(cw, ch) * 1.25 / 256) * 256));
+    this.drawOverlays(params, this.viewTex, fullRegion, renderOpts, overlayCap);
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
+    }
+    if (ss === 1) {
+      const pr = this.progs.present;
+      this.pass(pr, null, cw, ch, () => {
+        this.bindTex(pr, 'u_img', this.viewTex!.tex, 0);
+        gl.uniform1i(pr.loc('u_flipY'), 1);
+        gl.uniform1i(pr.loc('u_ss'), 1);
+      });
+      return this.canvas;
+    }
+    const rs = this.progs.resample;
+    if (!this.halfTex || this.halfTex.w !== cw || this.halfTex.h !== vh) {
+      this.freeTex(this.halfTex);
+      this.halfTex = this.makeTex(cw, vh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+    }
+    this.pass(rs, [this.halfTex], cw, vh, () => {
+      this.bindTex(rs, 'u_img', this.viewTex!.tex, 0);
+      gl.uniform2f(rs.loc('u_dir'), 1, 0);
+      gl.uniform1f(rs.loc('u_scale'), ss);
+      gl.uniform2f(rs.loc('u_dstSize'), cw, vh);
+      gl.uniform1i(rs.loc('u_flipY'), 0);
+    });
+    this.pass(rs, null, cw, ch, () => {
+      this.bindTex(rs, 'u_img', this.halfTex!.tex, 0);
+      gl.uniform2f(rs.loc('u_dir'), 0, 1);
+      gl.uniform1f(rs.loc('u_scale'), ss);
+      gl.uniform2f(rs.loc('u_dstSize'), cw, ch);
+      gl.uniform1i(rs.loc('u_flipY'), 1);
+    });
+    return this.canvas;
   }
 
   public computeHistogram(): {

@@ -66,15 +66,35 @@ let config = { lastWorkspace: null, recent: [], settings: null };
 
 /** 顶栏高度与页面 .topbar 一致，系统按钮垂直居中对齐页面按钮 */
 const TITLEBAR_HEIGHT = 52;
+function themeSourceFor(t) {
+  return t === 'light' || t === 'system' ? t : 'dark';
+}
 function resolveTheme(t) {
   if (t === 'light' || t === 'dark') return t;
   return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+function windowBackgroundColor(theme) {
+  return theme === 'light' ? '#ececef' : '#0d0d0f';
 }
 function titleBarOverlay(theme) {
   // 背景透明：透出页面的毛玻璃顶栏
   return theme === 'light'
     ? { color: '#00000000', symbolColor: '#1d1d1f', height: TITLEBAR_HEIGHT }
     : { color: '#00000000', symbolColor: '#f5f5f7', height: TITLEBAR_HEIGHT };
+}
+/** 同步原生主题源（Win11 DWM 非客户区配色）、窗口底色与标题栏按钮颜色 */
+function applyWindowTheme(win, mode) {
+  const source = themeSourceFor(mode);
+  if (nativeTheme.themeSource !== source) nativeTheme.themeSource = source;
+  const resolved = resolveTheme(source);
+  if (!win || win.isDestroyed()) return;
+  win.setBackgroundColor(windowBackgroundColor(resolved));
+  if (process.platform === 'darwin') return;
+  try {
+    win.setTitleBarOverlay(titleBarOverlay(resolved));
+  } catch {
+    /* 旧系统不支持时忽略 */
+  }
 }
 function loadConfig() {
   try {
@@ -397,7 +417,7 @@ function sendVrcImport(root, channel, value) {
  * @property {typeof indexImported} indexImported
  * @property {typeof exportSubfolder} exportSubfolder
  * @property {typeof safeName} safeName
- * @property {typeof titleBarOverlay} titleBarOverlay
+ * @property {typeof applyWindowTheme} applyWindowTheme
  * @property {() => typeof indexer} getIndexer
  * @property {() => typeof thumbnails} getThumbnails
  * @property {() => typeof vrcImport} getVrcImport
@@ -443,7 +463,7 @@ function registerIpc() {
     indexImported,
     exportSubfolder,
     safeName,
-    titleBarOverlay,
+    applyWindowTheme,
     getIndexer: () => indexer,
     getThumbnails: () => thumbnails,
     getVrcImport: () => vrcImport,
@@ -489,7 +509,9 @@ function registerIpc() {
 /* ------------------------------ 窗口 ------------------------------ */
 
 function createWindow() {
-  const initialTheme = resolveTheme(config.settings?.theme);
+  // 建窗前先同步原生主题源，避免 Windows 浅色系统下深色窗口的 DWM 非客户区边框渲染成浅色白边
+  nativeTheme.themeSource = themeSourceFor(config.settings?.theme);
+  const initialTheme = resolveTheme(nativeTheme.themeSource);
   // 直接以主屏工作区尺寸创建隐藏窗口，避免首帧按较小尺寸绘制并在最大化时闪现跳变
   const workArea = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
@@ -508,7 +530,7 @@ function createWindow() {
     minHeight: 720,
     show: false,
     title: APP_NAME,
-    backgroundColor: initialTheme === 'light' ? '#ececef' : '#0d0d0f',
+    backgroundColor: windowBackgroundColor(initialTheme),
     autoHideMenuBar: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {

@@ -9,7 +9,6 @@ export const GUIDE_ANCHORS = [
   'top-import',
   'top-save',
   'top-import-preset',
-  'top-export-x',
   'top-export',
   'top-mcp',
   'top-settings',

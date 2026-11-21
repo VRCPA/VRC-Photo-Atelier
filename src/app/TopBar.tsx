@@ -11,7 +11,6 @@ import {
   LayoutGrid,
   Redo2,
   Save,
-  Send,
   Settings2,
   Sliders,
   Undo2,
@@ -61,8 +60,7 @@ export interface TopBarProps {
   handleSaveCurrent: () => void;
   hasPhoto: boolean;
   presetInputRef: RefObject<HTMLInputElement | null>;
-  handleExportForX: () => void;
-  openExport: (forX: boolean) => void;
+  openExport: () => void;
   aiBusy: boolean;
   aiActivity: { tool: string; at: number } | null;
   setSettingsTab: Dispatch<SetStateAction<SettingsTabKey | undefined>>;
@@ -99,7 +97,6 @@ export const TopBar: FC<TopBarProps> = ({
   handleSaveCurrent,
   hasPhoto,
   presetInputRef,
-  handleExportForX,
   openExport,
   aiBusy,
   aiActivity,
@@ -264,14 +261,8 @@ export const TopBar: FC<TopBarProps> = ({
           onPress={() => presetInputRef.current?.click()}
         />
       </span>
-      <Tip tip={t('top.exportXTip')}>
-        <Button {...guideAnchor('top-export-x')} size="sm" variant="secondary" onPress={handleExportForX} isDisabled={!hasPhoto}>
-          <Send size={14} />
-          <span className="tb-label">{t('top.exportX')}</span>
-        </Button>
-      </Tip>
       <Tip tip={t('top.exportTip')}>
-        <Button {...guideAnchor('top-export')} size="sm" variant="primary" onPress={() => openExport(false)} isDisabled={!hasPhoto}>
+        <Button {...guideAnchor('top-export')} size="sm" variant="primary" onPress={openExport} isDisabled={!hasPhoto}>
           <Download size={14} />
           <span className="tb-label">{t('top.export')}</span>
         </Button>
