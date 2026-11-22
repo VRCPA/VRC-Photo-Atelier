@@ -12,10 +12,10 @@ app.whenReady().then(async () => {
   try {
     const { createServer } = await import('vite');
     const html = `<!doctype html><html lang="zh-CN" data-theme="dark" class="dark"><body><div id="root"></div>
-      <script>window.rps = {
+      <script>window.vrcpa = {
         getSettings: async () => JSON.parse(localStorage.getItem('fixture-settings') || 'null') || {language:'zh',mcp:{enabled:true,consentVersion:2,consentAt:'2026-11-17T12:00:00Z'}},
         setSettings: async value => localStorage.setItem('fixture-settings', JSON.stringify(value)),
-        mcpInfo: async () => ({running:true,port:39517,token:'isolated-test-token',exePath:'RPS.exe',bridgePath:'mcp-stdio.cjs'}),
+        mcpInfo: async () => ({running:true,port:39517,token:'isolated-test-token',exePath:'VRCPA.exe',bridgePath:'mcp-stdio.cjs'}),
         onMcpStatus: () => () => {},
         aiKeyStatus: async () => ({keys:{},defaults:{anthropic:'claude',openai:'gpt',gemini:'gemini',compat:''}})
       };</script>

@@ -14,8 +14,8 @@ interface DebugApi {
   setParams: (params: DevelopParams) => void;
   selectPhoto: (id: string) => void;
 }
-const state = window as unknown as { __rps: DebugApi; __testResult: unknown };
-const debug = () => state.__rps;
+const state = window as unknown as { __vrcpa: DebugApi; __testResult: unknown };
+const debug = () => state.__vrcpa;
 const results: string[] = [];
 const check = (ok: unknown, label: string) => { if (!ok) throw new Error(label); results.push(label); };
 const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
@@ -76,7 +76,7 @@ try {
   for (const k of ['z', 'y', 's']) check(!key(k, { ctrlKey: true }).defaultPrevented, `More leaves Ctrl+${k} for feature history/save`);
   for (const k of ['c', 'v', 'i', 'e']) check(!key(k, { ctrlKey: true, shiftKey: true }).defaultPrevented, `More does not run Ctrl+Shift+${k} photo actions`);
   const drop = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer });
-  document.querySelector('.rps-shell')!.dispatchEvent(drop);
+  document.querySelector('.vrcpa-shell')!.dispatchEvent(drop);
   await wait(80);
   check(debug().photos.length === 1 && JSON.stringify(debug().params) === original && JSON.stringify(debug().photoList) === metadata, 'Photo state is unchanged by feature shortcuts and dropped files');
 

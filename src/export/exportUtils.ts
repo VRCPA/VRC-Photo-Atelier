@@ -1,4 +1,5 @@
 import type { ExportSettings } from '../settings/settings';
+import { APP_SHORT_NAME } from '../constants/brand';
 
 export const FORMAT_MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
 export const FORMAT_EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' } as const;
@@ -20,7 +21,7 @@ export function buildExportName(s: ExportSettings, photoName: string, date = new
       stem = `${base}_${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
       break;
     case 'custom':
-      stem = `${s.customText || 'RPS'}-${pad(s.startNumber, 3)}`;
+      stem = `${s.customText || APP_SHORT_NAME}-${pad(s.startNumber, 3)}`;
       break;
     default:
       stem = `${base}${s.suffix}`;

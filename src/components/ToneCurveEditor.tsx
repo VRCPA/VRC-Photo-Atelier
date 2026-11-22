@@ -364,13 +364,13 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
             size="sm"
             variant="secondary"
             fullWidth
-            className="rps-chip-btn"
+            className="vrcpa-chip-btn"
             onPress={() => applyQuickCurve(key)}
           >
-            <svg className="rps-curve-icon" viewBox="0 0 14 12" fill="none" aria-hidden="true">
+            <svg className="vrcpa-curve-icon" viewBox="0 0 14 12" fill="none" aria-hidden="true">
               <path d={path} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
-            <span className="rps-chip-btn-label">{t(label)}</span>
+            <span className="vrcpa-chip-btn-label">{t(label)}</span>
           </Button>
         ))}
       </div>

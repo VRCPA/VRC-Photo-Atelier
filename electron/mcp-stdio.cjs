@@ -1,15 +1,16 @@
 /**
  * MCP stdio 桥：给只支持 stdio 的 AI 客户端用（例如 Claude Desktop）。
- * 从 stdin 逐行读 JSON-RPC，转发到正在运行的 Rom Photo Studio（本机 HTTP），把响应写回 stdout。
+ * 从 stdin 逐行读 JSON-RPC，转发到正在运行的 VRC Photo Atelier（本机 HTTP），把响应写回 stdout。
  *
  * 由客户端以 Electron 自带的 Node 运行，不需要另装 Node.js：
- *   command: <RPS.exe>   args: [<本文件>]
- *   env: { ELECTRON_RUN_AS_NODE: "1", RPS_MCP_PORT: "<端口>", RPS_MCP_TOKEN: "<令牌>" }
+ *   command: <VRCPA.exe>   args: [<本文件>]
+ *   env: { ELECTRON_RUN_AS_NODE: "1", VRCPA_MCP_PORT: "<端口>", VRCPA_MCP_TOKEN: "<令牌>" }
  */
 const readline = require('node:readline');
+const BRAND = require('./brand.json');
 
-const port = Number(process.env.RPS_MCP_PORT) || 39517;
-const token = process.env.RPS_MCP_TOKEN || '';
+const port = Number(process.env.VRCPA_MCP_PORT) || 39517;
+const token = process.env.VRCPA_MCP_TOKEN || '';
 const endpoint = `http://127.0.0.1:${port}/mcp`;
 
 const write = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
@@ -33,14 +34,14 @@ async function forward(line) {
       body: line,
     });
     if (res.status === 202) return;
-    if (res.status === 401) return ids.forEach((id) => fail(id, 'Rom Photo Studio rejected the token. Copy the configuration again from Settings → AI Access.'));
+    if (res.status === 401) return ids.forEach((id) => fail(id, `${BRAND.name} rejected the token. Copy the configuration again from Settings → AI Access.`));
     const text = await res.text();
-    if (!res.ok) return ids.forEach((id) => fail(id, `Rom Photo Studio returned HTTP ${res.status}`));
+    if (!res.ok) return ids.forEach((id) => fail(id, `${BRAND.name} returned HTTP ${res.status}`));
     const body = JSON.parse(text);
     (Array.isArray(body) ? body : [body]).forEach(write);
   } catch {
     ids.forEach((id) =>
-      fail(id, 'Rom Photo Studio is not running, or AI Access (MCP) is turned off. Open the app and enable it in Settings → AI Access.')
+      fail(id, `${BRAND.name} is not running, or AI Access (MCP) is turned off. Open the app and enable it in Settings → AI Access.`)
     );
   }
 }

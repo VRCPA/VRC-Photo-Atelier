@@ -226,7 +226,7 @@ export const guideLibrary: GuideCategory = {
             '在「设置 → 常规 → 标签」中管理自定义标签。',
           ],
           tips: [
-            '删除会把照片和它的 .rps 文件一起移到系统回收站，可从回收站还原。',
+            '删除会把照片和它的 .vrcpa 文件一起移到系统回收站，可从回收站还原。',
           ],
           steps: {
             menu: {
@@ -252,7 +252,7 @@ export const guideLibrary: GuideCategory = {
             '「設定 → 一般 → タグ」でタグの追加・名前変更・削除ができます。',
           ],
           tips: [
-            '削除すると画像と .rps ファイルがまとめてシステムのゴミ箱に移動し、あとから元に戻せます。',
+            '削除すると画像と .vrcpa ファイルがまとめてシステムのゴミ箱に移動し、あとから元に戻せます。',
           ],
           steps: {
             menu: {
@@ -278,7 +278,7 @@ export const guideLibrary: GuideCategory = {
             'Add, rename, or remove custom tags in "Settings → General → Tags".',
           ],
           tips: [
-            'Deleting moves both the image and its .rps file to the Recycle Bin so you can restore them later.',
+            'Deleting moves both the image and its .vrcpa file to the Recycle Bin so you can restore them later.',
           ],
           steps: {
             menu: {

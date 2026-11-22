@@ -1,5 +1,5 @@
 /**
- * MCP（Model Context Protocol）服务：让第三方 AI 客户端操作 Rom Photo Studio。
+ * MCP（Model Context Protocol）服务：让第三方 AI 客户端操作 VRC Photo Atelier。
  *
  *  - 传输：Streamable HTTP（POST + JSON 响应，无状态），只监听 127.0.0.1
  *  - 认证：每个请求都必须带 `Authorization: Bearer <token>`；拒绝带浏览器 Origin 的请求（防 DNS 重绑定）
@@ -10,6 +10,7 @@
  */
 const http = require('node:http');
 const crypto = require('node:crypto');
+const BRAND = require('./brand.json');
 
 const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 // Up to 3 MiB image bytes as base64, plus bounded JSON/tool metadata.
@@ -221,7 +222,7 @@ const TOOLS = [
 ];
 
 const INSTRUCTIONS = [
-  'Rom Photo Studio is a non-destructive photo editor, mostly used for VRChat screenshots.',
+  `${BRAND.name} is a non-destructive photo editor, mostly used for VRChat screenshots.`,
   'Workflow: get_editor_state -> get_preview -> make changes (set_adjustments / apply_preset / add_mask) -> look at the returned preview -> refine.',
   'Photo edits are undoable and only affect the sidecar file; the original image is never modified. Photo edits are not saved until save_photo or the user saves.',
   'Comic workflow: comic_list_templates -> comic_create_project -> list_photos -> comic_set_panel_image -> comic_add_text -> comic_get_preview -> comic_export_png. comic_get_state reads the live document. Comic changes autosave; use comic_undo/comic_redo for their separate history.',
@@ -272,7 +273,7 @@ function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTo
           result: {
             protocolVersion: SUPPORTED_VERSIONS.includes(asked) ? asked : SUPPORTED_VERSIONS[0],
             capabilities: { tools: { listChanged: false } },
-            serverInfo: { name: 'rom-photo-studio', title: 'Rom Photo Studio', version },
+            serverInfo: { name: BRAND.mcpServerId, title: BRAND.name, version },
             instructions: INSTRUCTIONS,
           },
         };

@@ -6,7 +6,7 @@ const { app, BrowserWindow } = require('electron');
 // Commit 1b7c6a8, ANGLE D3D11 on NVIDIA GeForce RTX 4080 SUPER.
 // Includes the name, output size and SHA-256 of every RGBA buffer.
 const EXPECTED_PIXEL_FINGERPRINT = 'aa035c2fab8df8767a5f7cfa052a20bf0f79bfe9c250aebafa6812505d087f2d';
-app.setPath('userData', join(tmpdir(), 'rps-engine-golden-' + process.pid));
+app.setPath('userData', join(tmpdir(), 'vrcpa-engine-golden-' + process.pid));
 
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('Engine golden test timed out'); app.exit(1); }, 90_000);

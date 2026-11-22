@@ -1,0 +1,10 @@
+{
+  "name": "VRC Photo Atelier",
+  "shortName": "VRCPA",
+  "slug": "vrc-photo-atelier",
+  "sidecarExt": ".vrcpa",
+  "comicExt": ".vrcpacomic",
+  "comicFormat": "vrc-photo-atelier/comic",
+  "scheme": "vrcpa",
+  "mcpServerId": "vrc-photo-atelier"
+}

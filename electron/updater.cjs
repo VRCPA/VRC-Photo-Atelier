@@ -86,7 +86,7 @@ function createUpdateChecker({ currentVersion, meta, fetcher = fetch }) {
       const response = await fetcher(endpoint, {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': `Rom-Photo-Studio/${currentVersion}`,
+          'User-Agent': `${repo.name}/${currentVersion}`,
           'X-GitHub-Api-Version': '2022-11-28',
         },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

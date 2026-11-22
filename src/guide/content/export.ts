@@ -26,7 +26,7 @@ export const guideExport: GuideCategory = {
             '需要时可勾选「保存为默认导出设置」，然后点击「导出」。',
           ],
           tips: [
-            '「导出」会生成新图片文件；「保存」只把修改参数写入 .rps 记录文件，不生成新图。',
+            '「导出」会生成新图片文件；「保存」只把修改参数写入 .vrcpa 记录文件，不生成新图。',
             '可在「设置 → 默认导出」预先配置每次打开导出窗口的默认值。',
           ],
           steps: {
@@ -36,7 +36,7 @@ export const guideExport: GuideCategory = {
             },
             save: {
               title: '导出与保存的区别',
-              body: '「导出」生成包含所有修改的成品图片；「保存」（`Ctrl+S`）只保存 .rps 修改记录。',
+              body: '「导出」生成包含所有修改的成品图片；「保存」（`Ctrl+S`）只保存 .vrcpa 修改记录。',
             },
           },
         },
@@ -49,7 +49,7 @@ export const guideExport: GuideCategory = {
             '必要に応じて「この設定を書き出しの既定値として保存」にチェックして「書き出し」を押します。',
           ],
           tips: [
-            '「書き出し」は新しい画像を作成し、「保存」は .rps に調整内容だけを記録します。',
+            '「書き出し」は新しい画像を作成し、「保存」は .vrcpa に調整内容だけを記録します。',
             '既定の設定は「設定 → 書き出しの既定値」でいつでも変更できます。',
           ],
           steps: {
@@ -59,7 +59,7 @@ export const guideExport: GuideCategory = {
             },
             save: {
               title: '書き出しと保存の違い',
-              body: '「書き出し」は完成画像を出力し、「保存」（`Ctrl+S`）は .rps 記録ファイルのみを更新します。',
+              body: '「書き出し」は完成画像を出力し、「保存」（`Ctrl+S`）は .vrcpa 記録ファイルのみを更新します。',
             },
           },
         },
@@ -72,7 +72,7 @@ export const guideExport: GuideCategory = {
             'Optionally check "Save these as the default export settings" and click "Export".',
           ],
           tips: [
-            '"Export" creates a new image file; "Save" only updates the .rps edit record next to the original.',
+            '"Export" creates a new image file; "Save" only updates the .vrcpa edit record next to the original.',
             'Change your default export values anytime in "Settings → Export Defaults".',
           ],
           steps: {
@@ -82,7 +82,7 @@ export const guideExport: GuideCategory = {
             },
             save: {
               title: 'Export vs. Save',
-              body: '"Export" renders a finished image file, while "Save" (`Ctrl+S`) writes only the .rps sidecar record.',
+              body: '"Export" renders a finished image file, while "Save" (`Ctrl+S`) writes only the .vrcpa sidecar record.',
             },
           },
         },

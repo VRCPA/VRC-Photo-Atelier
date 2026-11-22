@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Checkbox, Chip, Label, ProgressBar, toast } from '@heroui/react';
 import { Check, Download, ExternalLink, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
-import { rps, OptionalModelStatus } from '../workspace/bridge';
+import { vrcpa, OptionalModelStatus } from '../workspace/bridge';
 import { refreshModels, useModels } from '../ai/optionalModels';
 import { useT, DictKey } from '../i18n';
 
@@ -22,11 +22,11 @@ export function ExtraFeaturesPanel() {
   }, []);
 
   const verifyAll = async () => {
-    if (verifying || !rps?.modelVerify) return;
+    if (verifying || !vrcpa?.modelVerify) return;
     setError('');
     setVerifying(true);
     try {
-      const res = await rps.modelVerify();
+      const res = await vrcpa.modelVerify();
       await refreshModels();
       if (res.failed.length > 0) {
         toast(t('extra.verifyFailed', { count: res.failed.length }), { timeout: 4500 });
@@ -44,7 +44,7 @@ export function ExtraFeaturesPanel() {
     <div className="extra-panel">
       <div className="extra-header">
         <p className="settings-group-hint extra-intro">{t('extra.intro')}</p>
-        {rps?.modelVerify && hasInstalled && (
+        {vrcpa?.modelVerify && hasInstalled && (
           <Button
             size="sm"
             variant="secondary"
@@ -57,7 +57,7 @@ export function ExtraFeaturesPanel() {
           </Button>
         )}
       </div>
-      {!rps?.modelDownload && <p className="settings-group-hint extra-intro">{t('extra.desktop')}</p>}
+      {!vrcpa?.modelDownload && <p className="settings-group-hint extra-intro">{t('extra.desktop')}</p>}
       <div className="extra-model-list">
         {models.map((m) => (
           <ModelCard key={m.id} model={m} />
@@ -86,11 +86,11 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
   }, [m.installed]);
 
   const download = async () => {
-    if (!accepted || busy || m.downloading || !rps?.modelDownload) return;
+    if (!accepted || busy || m.downloading || !vrcpa?.modelDownload) return;
     setError('');
     setAction('downloading');
     try {
-      await rps.modelDownload(m.id, m.revision, true);
+      await vrcpa.modelDownload(m.id, m.revision, true);
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     } finally {
@@ -100,11 +100,11 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
   };
 
   const remove = async () => {
-    if (busy || m.downloading || !rps?.modelRemove) return;
+    if (busy || m.downloading || !vrcpa?.modelRemove) return;
     setError('');
     setAction('removing');
     try {
-      await rps.modelRemove(m.id);
+      await vrcpa.modelRemove(m.id);
       setAccepted(false);
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
@@ -130,7 +130,7 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
           variant="secondary"
           size="sm"
           className="extra-model-license-btn"
-          onPress={() => void rps?.modelLicense?.(m.id)}
+          onPress={() => void vrcpa?.modelLicense?.(m.id)}
         >
           {t('extra.license')} <ExternalLink size={13} />
         </Button>
@@ -146,7 +146,7 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
               size="sm"
               variant="ghost"
               className="danger-hover extra-model-remove-btn"
-              isDisabled={!rps?.modelRemove || busy || m.downloading}
+              isDisabled={!vrcpa?.modelRemove || busy || m.downloading}
               onPress={() => void remove()}
             >
               <Trash2 size={13} /> {action === 'removing' ? t('extra.removing') : t('extra.remove')}
@@ -177,8 +177,8 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
             <Checkbox
               isSelected={accepted}
               onChange={setAccepted}
-              isDisabled={!rps?.modelDownload || busy}
-              className="rps-checkbox extra-model-checkbox"
+              isDisabled={!vrcpa?.modelDownload || busy}
+              className="vrcpa-checkbox extra-model-checkbox"
             >
               <Checkbox.Content>
                 <Checkbox.Control>
@@ -191,7 +191,7 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
               size="sm"
               variant="primary"
               className="extra-model-download-btn"
-              isDisabled={!accepted || !rps?.modelDownload || busy}
+              isDisabled={!accepted || !vrcpa?.modelDownload || busy}
               onPress={() => void download()}
             >
               <Download size={13} /> {t('extra.download')}

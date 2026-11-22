@@ -30,7 +30,7 @@
 | `meta-cache-unit` | 元数据缓存和侧车签名校验，包含并发及文件读取次数检查。 |
 | `meta-patches` | 10,000 张照片上合并 500 个补丁，检查版本、引用复用和脏数据保护。 |
 | `optional-models` | 下载授权、校验、安装持久化、失败重试和并发。 |
-| `pack-indexer` | 启动打包版，验证 ASAR 内索引进程能完成 10,000 张照片的元数据处理。需要 `release/win-unpacked/RPS.exe` 和 `tmp/test-library`。 |
+| `pack-indexer` | 启动打包版，验证 ASAR 内索引进程能完成 10,000 张照片的元数据处理。需要 `release/win-unpacked/VRCPA.exe` 和 `tmp/test-library`。 |
 | `photo-store` | 同步读取、更新顺序、空操作、订阅取消和 transition 标记。 |
 | `shortcuts` | 键盘组合、当前界面上下文和默认按键行为的映射。 |
 | `sidecar-summary` | 侧车摘要与完整存取的一致性、异常输入与并发去重。 |

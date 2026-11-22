@@ -79,7 +79,7 @@ function nextLink(linkHeader) {
 export async function fetchGitHubContributors({ owner, name, token = '', fetcher = fetch }) {
   const headers = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'Rom-Photo-Studio-Build',
+    'User-Agent': 'VRC-Photo-Atelier-Build',
     'X-GitHub-Api-Version': '2022-11-28',
   };
   if (token) headers.Authorization = `Bearer ${token}`;

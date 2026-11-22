@@ -16,7 +16,7 @@ import {
 } from './primitives';
 import { resolveFrameField, resolveGlassOpacity } from './config';
 
-/** Minimal hairline border (original RPS classic behavior). */
+/** Minimal hairline border (original VRCPA classic behavior). */
 export const drawSimpleFrame: FrameRenderer = (ctx, { W, H, line }) => {
   ctx.lineWidth = line;
   const pad = Math.max(line / 2, 1);

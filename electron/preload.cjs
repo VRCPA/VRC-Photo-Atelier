@@ -1,5 +1,5 @@
 /**
- * 预加载：向页面暴露受限的工作目录 API（window.rps）
+ * 预加载：向页面暴露受限的工作目录 API（window.vrcpa）
  * 页面无法直接访问文件系统，只能通过这些方法操作当前工作目录。
  */
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
@@ -10,7 +10,7 @@ function subscribe(channel, cb) {
   return () => ipcRenderer.removeListener(channel, handler);
 }
 
-contextBridge.exposeInMainWorld('rps', {
+contextBridge.exposeInMainWorld('vrcpa', {
   isDesktop: true,
   storageUsage: () => ipcRenderer.invoke('storage:usage'),
   clearStorageCaches: (targets, workspace) => ipcRenderer.invoke('storage:clear', targets, workspace),

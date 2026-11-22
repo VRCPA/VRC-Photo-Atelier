@@ -4,7 +4,7 @@ import { t, timeString } from '../../i18n';
 import { getSettings, type AppSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
 import type { PhotoItem, SnapshotItem } from '../../types/editor';
-import { currentHistoryId, isPhotoDirty, rps, savePhotoSidecar, SIDECAR_EXT } from '../../workspace/workspace';
+import { currentHistoryId, isPhotoDirty, vrcpa, savePhotoSidecar, SIDECAR_EXT } from '../../workspace/workspace';
 
 interface AutoSaveOptions {
   photoStore: PhotoStore;
@@ -23,7 +23,7 @@ export function useAutoSave({ photoStore, currentPhotoId, workspace, settings, s
 
   // 按设置的间隔，静默保存所有未保存的照片（拖动滑块中途不打断：只保存已提交的修改也没关系，下次会再保存）
   useEffect(() => {
-    if (!rps || !workspace || !settings.autoSaveEnabled) return;
+    if (!vrcpa || !workspace || !settings.autoSaveEnabled) return;
     const id = window.setInterval(async () => {
       const ids = photoStore.get().filter(isPhotoDirty).map((p) => p.id);
       if (!ids.length) return;
@@ -38,7 +38,7 @@ export function useAutoSave({ photoStore, currentPhotoId, workspace, settings, s
   useEffect(() => {
     const prev = prevPhotoIdRef.current;
     prevPhotoIdRef.current = currentPhotoId;
-    if (!rps || !prev || prev === currentPhotoId || !getSettings().saveOnSwitch) return;
+    if (!vrcpa || !prev || prev === currentPhotoId || !getSettings().saveOnSwitch) return;
     const p = photoStore.find(prev);
     if (p && isPhotoDirty(p)) savePhotos([prev], true).then((n) => n && setLastAutoSave(timeString()));
   }, [currentPhotoId, savePhotos]);
@@ -76,11 +76,11 @@ interface SavePhotoEditsOptions {
   showToast: (message: string, options?: Parameters<typeof toast>[1]) => void;
 }
 
-/** 保存照片修改到工作目录（<文件名>.rps）。返回成功数量 */
+/** 保存照片修改到工作目录（<文件名>.vrcpa）。返回成功数量 */
 export async function savePhotoEdits({
   ids, quiet, photoStore, ensureHydrated, metadataEdits, showToast,
 }: SavePhotoEditsOptions): Promise<number> {
-  if (!rps) {
+  if (!vrcpa) {
     if (!quiet) showToast(t('toast.webNoSave'));
     return 0;
   }
@@ -90,7 +90,7 @@ export async function savePhotoEdits({
   for (const p of targets) {
     try {
       const hydrated = await ensureHydrated(p.id);
-      if (!await savePhotoSidecar(hydrated, rps)) continue;
+      if (!await savePhotoSidecar(hydrated, vrcpa)) continue;
       saved[p.id] = { historyId: currentHistoryId(hydrated), photo: hydrated };
       const latest = photoStore.find(p.id);
       if (latest && latest.rating === hydrated.rating && latest.flag === hydrated.flag && latest.colorLabel === hydrated.colorLabel &&

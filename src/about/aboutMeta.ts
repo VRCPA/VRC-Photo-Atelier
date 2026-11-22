@@ -1,6 +1,7 @@
 import rawMeta from '../../electron/about-meta.json';
-import { license, productName, version } from '../../package.json';
-import { rps, type UpdateCheckResult } from '../workspace/bridge';
+import { license, version } from '../../package.json';
+import { APP_NAME } from '../constants/brand';
+import { vrcpa, type UpdateCheckResult } from '../workspace/bridge';
 
 export type RepoVisibility = 'private' | 'public';
 
@@ -26,7 +27,7 @@ export interface AboutMeta {
 }
 
 export const APP_INFO = {
-  name: productName,
+  name: APP_NAME,
   version,
   license,
 } as const;
@@ -35,7 +36,7 @@ export const ABOUT_META: AboutMeta = rawMeta as AboutMeta;
 
 /** Check GitHub Releases via main process (or return private-repo status in web preview). */
 export async function checkForUpdates(): Promise<UpdateCheckResult> {
-  if (rps?.checkUpdate) return rps.checkUpdate();
+  if (vrcpa?.checkUpdate) return vrcpa.checkUpdate();
   if (ABOUT_META.repository.visibility !== 'public') {
     return {
       status: 'private-repo',

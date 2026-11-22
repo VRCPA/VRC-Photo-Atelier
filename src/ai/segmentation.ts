@@ -1,5 +1,5 @@
 import { ensureModels, modelInstalled, requireMask } from './optionalModels';
-import { rps } from '../workspace/bridge';
+import { vrcpa } from '../workspace/bridge';
 /**
  * AI 蒙版服务（选择主体 / 天空 / 背景 / 人物 / 风景）
  *  - 主体/背景：BRIA RMBG-1.4（1024² 显著目标抠图，发丝级 alpha）
@@ -102,7 +102,7 @@ function send(model: string, input: Float32Array, dims: number[], retries: numbe
     pending.set(id, { resolve, reject, model, input, dims, retries });
     // 传副本给 worker（原数组保留用于崩溃重试）
     const copy = input.slice();
-    getWorker().postMessage({ id, model, desktop: !!rps, input: copy, dims, threads: crashCount === 0 }, [copy.buffer]);
+    getWorker().postMessage({ id, model, desktop: !!vrcpa, input: copy, dims, threads: crashCount === 0 }, [copy.buffer]);
   });
 }
 
@@ -783,4 +783,4 @@ export function clearAiCache(photoId?: string) {
 
 export { PEOPLE_KINDS, SCENE_KINDS };
 
-window.addEventListener('rps-models-changed', () => clearAiCache());
+window.addEventListener('vrcpa-models-changed', () => clearAiCache());

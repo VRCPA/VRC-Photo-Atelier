@@ -64,7 +64,7 @@ export function McpToolSettings() {
                 <Accordion.Indicator />
               </Accordion.Trigger>
             </Accordion.Heading>
-            <Checkbox className="rps-checkbox mcp-category-toggle"
+            <Checkbox className="vrcpa-checkbox mcp-category-toggle"
               aria-label={t('mcp.tools.categoryToggle', { category: categoryTitle(category.id) })}
               isSelected={enabled === category.tools.length}
               isIndeterminate={enabled > 0 && enabled < category.tools.length}

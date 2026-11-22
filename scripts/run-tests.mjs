@@ -9,6 +9,7 @@ const NODE_TESTS = [
   'ai-privacy-pure',
   'ai-privacy-redact',
   'border-pure',
+  'brand-names',
   'compare-timelapse',
   'develop-pure',
   'discovery',

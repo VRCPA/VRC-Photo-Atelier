@@ -2,6 +2,7 @@ const { utilityProcess } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { summarizeVrc } = require('./vrc-summary.cjs');
+const BRAND = require('../brand.json');
 
 function createIndexer({ onPatches, beforeEnqueue, cacheDirectory }) {
   let child, context, disposed = false;
@@ -56,7 +57,7 @@ function createIndexer({ onPatches, beforeEnqueue, cacheDirectory }) {
     let script = path.join(__dirname, 'indexer-process.cjs');
     const unpacked = script.replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
     if (fs.existsSync(unpacked)) script = unpacked;
-    const instance = utilityProcess.fork(script, [], { serviceName: 'RPS metadata indexer', stdio: 'ignore' });
+    const instance = utilityProcess.fork(script, [], { serviceName: `${BRAND.shortName} metadata indexer`, stdio: 'ignore' });
     child = instance;
     if (cacheDirectory) post({ type: 'cache:configure', directory: cacheDirectory });
     instance.on('message', message => {

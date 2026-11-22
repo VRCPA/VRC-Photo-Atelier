@@ -1,4 +1,5 @@
 import { CubeErrorCode, CubeParsed, CubeParseResult, LutData } from './types';
+import { APP_NAME } from '../constants/brand';
 
 const MAX_CUBE_TEXT_LENGTH = 64 * 1024 * 1024;
 
@@ -354,8 +355,8 @@ export function serializeCube(
   opts: { title: string; comments?: string[] },
 ): string {
   const rawTitle = (opts?.title ?? '').replace(/["\r\n]/g, '').trim();
-  const safeTitle = rawTitle.length > 0 ? rawTitle : 'Rom Photo Studio LUT';
-  const lines: string[] = ['# Created by Rom Photo Studio'];
+  const safeTitle = rawTitle.length > 0 ? rawTitle : `${APP_NAME} LUT`;
+  const lines: string[] = [`# Created by ${APP_NAME}`];
 
   if (opts?.comments) {
     for (const comment of opts.comments) {

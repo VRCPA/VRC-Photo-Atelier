@@ -32,7 +32,7 @@ if (process.versions.electron) {
       await win.loadURL(base + '/');
       await until('document.getElementById("root")?.childElementCount > 0', 'settings initialization');
       await run("import('/src/settings/settings.ts').then(m=>m.updateSettings({language:'en',theme:'dark'}))");
-      await until('window.__rps', 'App');
+      await until('window.__vrcpa', 'App');
       const report = await run("import('/scripts/test-mcp-lut.ts').then(m=>m.run())");
       assert.equal(report.ok, true, JSON.stringify(report));
       assert.equal(report.preset.category, 'lut');

@@ -6,7 +6,7 @@ import type {
   BorderDraft, BorderOptionValue, BorderStyleId, BorderStyleState, CanvasRatio, DateFormat, StampAnchor, StampShape, StampState,
 } from './types';
 
-export const BORDER_DRAFT_KEY = 'rps.border.draft';
+export const BORDER_DRAFT_KEY = 'vrcpa.border.draft';
 
 export const DEFAULT_STAMP: StampState = {
   enabled: null,

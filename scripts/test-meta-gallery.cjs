@@ -7,7 +7,7 @@ app.whenReady().then(async () => {
   let server, win;
   const timeout = setTimeout(() => app.exit(1), 90000), errors = [];
   try {
-    const productionProfile = process.env.RPS_PROFILE_PRODUCTION === '1';
+    const productionProfile = process.env.VRCPA_PROFILE_PRODUCTION === '1';
     if (productionProfile) process.env.NODE_ENV = 'production';
     const { createServer } = await import('vite');
     server = await createServer({ ...(productionProfile ? { resolve: { alias: { 'react-dom/client': path.resolve('node_modules/react-dom/profiling.js') } },

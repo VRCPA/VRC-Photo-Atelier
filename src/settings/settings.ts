@@ -1,12 +1,13 @@
 /**
  * 软件设置（语言、外观、保存、默认导出）
- *  - 桌面版：保存在 userData/rps-config.json（主进程负责读写，主进程对话框也据此本地化）
+ *  - 桌面版：保存在 userData/vrcpa-config.json（主进程负责读写，主进程对话框也据此本地化）
  *  - 网页版：localStorage
  */
 import { useSyncExternalStore } from 'react';
-import { rps } from '../workspace/bridge';
+import { vrcpa } from '../workspace/bridge';
 import { TagDef } from '../types/editor';
 import { sanitizeDisabledMcpTools } from '../mcp/toolCatalog';
+import { APP_NAME, APP_SHORT_NAME } from '../constants/brand';
 
 export const AI_PRIVACY_LEVELS = ['light', 'standard', 'strict'] as const;
 export type AiPrivacyStrictness = typeof AI_PRIVACY_LEVELS[number];
@@ -108,7 +109,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   conflict: 'rename',
   naming: 'suffix',
   suffix: '_edit',
-  customText: 'RPS',
+  customText: APP_SHORT_NAME,
   startNumber: 1,
   format: 'jpeg',
   quality: 92,
@@ -117,7 +118,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
   resizeValue: 2048,
   dontEnlarge: true,
   watermarkEnabled: false,
-  watermarkText: '© Rom Photo Studio',
+  watermarkText: `© ${APP_NAME}`,
   watermarkPos: 'bottom-right',
   watermarkSize: 3,
   watermarkOpacity: 80,
@@ -146,7 +147,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const AUTO_SAVE_INTERVALS = [15, 30, 60, 120, 300, 600];
 export const HISTORY_LIMITS = [20, 60, 100, 200];
 
-const LS_KEY = 'rps-settings';
+const LS_KEY = 'vrcpa-settings';
 
 const pick = <T,>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
 const num = (v: unknown, min: number, max: number, fallback: number) =>
@@ -254,8 +255,8 @@ export function subscribeSettings(fn: () => void) {
 }
 
 function persist(s: AppSettings) {
-  if (rps) {
-    rps.setSettings(s).catch((err) => console.error('save settings failed', err));
+  if (vrcpa) {
+    vrcpa.setSettings(s).catch((err) => console.error('save settings failed', err));
   } else {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(s));
@@ -278,8 +279,8 @@ export function resetSettings() {
 /** 启动时调用一次 */
 export async function loadSettings(): Promise<AppSettings> {
   let raw: unknown = null;
-  if (rps) {
-    raw = await rps.getSettings().catch(() => null);
+  if (vrcpa) {
+    raw = await vrcpa.getSettings().catch(() => null);
   } else {
     try {
       raw = JSON.parse(localStorage.getItem(LS_KEY) || 'null');

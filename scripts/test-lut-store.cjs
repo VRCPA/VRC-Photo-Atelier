@@ -13,7 +13,7 @@ const id = 'lut-0123456789abcdef';
 const payload = { name: 'Warm look', size: 2, encoding: 'u16le-base64', data: Buffer.alloc(2 ** 3 * 6, 35).toString('base64') };
 
 async function testDesktopStore() {
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'rps-lut-store-'));
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'vrcpa-lut-store-'));
   try {
     const handlers = new Map();
     registerLutIpc({ handle: (channel, handler) => handlers.set(channel, handler) }, {
@@ -57,7 +57,7 @@ async function testRendererStore(call) {
   const bridge = require('../src/workspace/bridge.ts');
   const writes = [];
   let canceled = false;
-  bridge.rps = {
+  bridge.vrcpa = {
     lutList: () => call('list'), lutRead: lutId => call('read', lutId),
     lutSave: request => call('save', request), lutRemove: lutId => call('remove', lutId),
     setSettings: async () => {},
@@ -181,7 +181,7 @@ async function testRendererStore(call) {
   } finally {
     for (const { id } of await call('list')) await call('remove', id);
     updateSettings({ historyLimit: oldHistoryLimit });
-    bridge.rps = null;
+    bridge.vrcpa = null;
   }
 }
 

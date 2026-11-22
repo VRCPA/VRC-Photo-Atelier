@@ -3,8 +3,8 @@ const electron = require('electron'), { app, BrowserWindow, ipcMain, protocol } 
 const fs = require('node:fs'), path = require('node:path'), Module = require('node:module'), assert = require('node:assert/strict');
 const fixture = JSON.parse(fs.readFileSync('tmp/meta-cache-fixture.json', 'utf8'));
 const { root, profile } = fixture;
-process.env.RPS_USER_DATA = profile; app.setPath('userData', profile);
-fs.writeFileSync(path.join(profile, 'rps-config.json'), JSON.stringify({ lastWorkspace: root, recent: [root], settings: {
+process.env.VRCPA_USER_DATA = profile; app.setPath('userData', profile);
+fs.writeFileSync(path.join(profile, 'vrcpa-config.json'), JSON.stringify({ lastWorkspace: root, recent: [root], settings: {
   language: 'zh', theme: 'dark', openLastWorkspace: true, libraryMode: 'standard', ambientBackground: false, autoSaveEnabled: false, saveOnSwitch: false,
 } }));
 const windows = [], errors = []; let indexer;
@@ -16,12 +16,12 @@ ipcMain.handle = (channel, handler) => handle(channel, channel !== 'ws:scanStrea
   event.sender.send = (name, ...values) => { if(name==='ws:cachedEntries') phases.sendMs=performance.now()-phases.start; return send(name,...values); };
   await event.sender.executeJavaScript(`(() => {
     window.__cacheTiming={start:performance.now()};
-    window.rps.onCachedEntries(batch=>{window.__cacheTiming.arrivalMs=performance.now()-window.__cacheTiming.start});
-    window.rps.onScanProgress(batch=>{window.__cacheTiming.discoveryMs=performance.now()-window.__cacheTiming.start});
-    const tick=()=>{const state=window.__rpsBench?.state;
+    window.vrcpa.onCachedEntries(batch=>{window.__cacheTiming.arrivalMs=performance.now()-window.__cacheTiming.start});
+    window.vrcpa.onScanProgress(batch=>{window.__cacheTiming.discoveryMs=performance.now()-window.__cacheTiming.start});
+    const tick=()=>{const state=window.__vrcpaBench?.state;
       if(state?.total===10000 && state.done===10000 && document.querySelector('.library-grid-card')) {
         window.__cacheTiming.readyMs=performance.now()-window.__cacheTiming.start;
-        window.__cacheTiming.rated=window.__rps.photoList.filter(p=>p.rating>0).length;
+        window.__cacheTiming.rated=window.__vrcpa.photoList.filter(p=>p.rating>0).length;
       } else requestAnimationFrame(tick);
     }; requestAnimationFrame(tick);
   })()`);
@@ -50,10 +50,10 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const timeout = setTimeout(() => { console.error('Cache desktop timeout'); app.exit(1); }, 60000);
 app.whenReady().then(async () => {
   const win = windows[0];
-  if(process.env.RPS_CACHE_PROFILE) {win.webContents.debugger.attach('1.3');await win.webContents.debugger.sendCommand('Profiler.enable');await win.webContents.debugger.sendCommand('Profiler.start');}
+  if(process.env.VRCPA_CACHE_PROFILE) {win.webContents.debugger.attach('1.3');await win.webContents.debugger.sendCommand('Profiler.enable');await win.webContents.debugger.sendCommand('Profiler.start');}
   win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
   // Keep thumbnail decoding independent from metadata-cache timings.
-  protocol.unhandle('rps'); protocol.handle('rps', () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"/>',
+  protocol.unhandle('vrcpa'); protocol.handle('vrcpa', () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"/>',
     { headers: { 'Content-Type': 'image/svg+xml', 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin' } }));
   const run = script => win.webContents.executeJavaScript(script);
   const until = async (code, label) => { for (let i = 0; i < 600; i++) {
@@ -61,23 +61,23 @@ app.whenReady().then(async () => {
   } throw new Error('Timeout: ' + label + '\n' + errors.join('\n')); };
   try {
     await until('window.__cacheTiming?.readyMs', '10000 cached cards');
-    if (process.env.RPS_CACHE_RESTART || process.argv.includes('--restart')) {
-      const expected = fixture.expected ?? fs.readdirSync(root).filter(name=>name.endsWith('.rps')).map(name=>({rel:name.slice(0,-4),rating:JSON.parse(fs.readFileSync(path.join(root,name),'utf8')).rating})).find(saved=>saved.rating===2);
+    if (process.env.VRCPA_CACHE_RESTART || process.argv.includes('--restart')) {
+      const expected = fixture.expected ?? fs.readdirSync(root).filter(name=>name.endsWith('.vrcpa')).map(name=>({rel:name.slice(0,-4),rating:JSON.parse(fs.readFileSync(path.join(root,name),'utf8')).rating})).find(saved=>saved.rating===2);
       assert.ok(expected,'A real saved rating fixture exists');
-      const restored = await run(`window.__rps.photoList.find(p=>p.rel===${JSON.stringify(expected.rel)})`);
+      const restored = await run(`window.__vrcpa.photoList.find(p=>p.rel===${JSON.stringify(expected.rel)})`);
       assert.equal(restored.rating,2); assert.equal(restored.metaStatus,'ready'); assert.equal(restored.sidecarState,'summary');
       const result={ok:true,freshApplicationRestart:true,rel:restored.rel,rating:restored.rating,sidecarState:restored.sidecarState};
       fs.writeFileSync('task/bench/todo-20/restart.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
       app.once('will-quit',()=>console.log(JSON.stringify({normalShutdownFlushed:true})));
-      clearTimeout(timeout); await run('window.rps.confirmClose()').catch(()=>{}); return;
+      clearTimeout(timeout); await run('window.vrcpa.confirmClose()').catch(()=>{}); return;
     }
     const timing = await run('window.__cacheTiming');
     console.log(JSON.stringify({stage:'grid',timing,phases,stats:await indexer.cacheStats(root)}));
-    if(process.env.RPS_CACHE_PROFILE) {const {profile:cpu}=await win.webContents.debugger.sendCommand('Profiler.stop');fs.writeFileSync('tmp/meta-cache-cpu.json',JSON.stringify(cpu));console.log(JSON.stringify(cpu.nodes.filter(n=>n.hitCount).sort((a,b)=>b.hitCount-a.hitCount).slice(0,20).map(n=>({hits:n.hitCount,...n.callFrame}))));}
-    if(!process.env.RPS_CACHE_PROFILE) assert.ok(timing.readyMs < 300, `cached grid ${timing.readyMs}ms`); assert.equal(timing.rated, 10);
+    if(process.env.VRCPA_CACHE_PROFILE) {const {profile:cpu}=await win.webContents.debugger.sendCommand('Profiler.stop');fs.writeFileSync('tmp/meta-cache-cpu.json',JSON.stringify(cpu));console.log(JSON.stringify(cpu.nodes.filter(n=>n.hitCount).sort((a,b)=>b.hitCount-a.hitCount).slice(0,20).map(n=>({hits:n.hitCount,...n.callFrame}))));}
+    if(!process.env.VRCPA_CACHE_PROFILE) assert.ok(timing.readyMs < 300, `cached grid ${timing.readyMs}ms`); assert.equal(timing.rated, 10);
     const screenshots = path.resolve('task/screenshots/todo-20'); fs.mkdirSync(screenshots, { recursive: true });
     fs.writeFileSync(path.join(screenshots, 'cached-dark.png'), (await win.webContents.capturePage()).toPNG());
-    await run('window.__rps.updateSettings({theme:"light"})'); await pause(100);
+    await run('window.__vrcpa.updateSettings({theme:"light"})'); await pause(100);
     fs.writeFileSync(path.join(screenshots, 'cached-light.png'), (await win.webContents.capturePage()).toPNG());
     await until('!document.querySelector(".library-load-status[data-state=loading]")', 'discovery complete');
     await pause(3200); const stats = await indexer.cacheStats(root); assert.equal(stats.reads, 0);
@@ -85,14 +85,14 @@ app.whenReady().then(async () => {
     const anchor = await run(`(() => {const view=document.querySelector('.library-grid-view'),top=view.getBoundingClientRect().top;
       const card=[...view.querySelectorAll('.library-grid-card')].find(el=>el.parentElement.getBoundingClientRect().bottom>top);
       window.__cacheAnchor=card;return {rel:card.querySelector('.library-card-title').title,top:card.parentElement.getBoundingClientRect().top};})()`);
-    const removed = (await run('window.__rps.photoList.slice(20,24).map(p=>p.rel)')).map(rel=>({rel,bytes:fs.readFileSync(path.join(root,rel))}));
+    const removed = (await run('window.__vrcpa.photoList.slice(20,24).map(p=>p.rel)')).map(rel=>({rel,bytes:fs.readFileSync(path.join(root,rel))}));
     const added = Array.from({length:3},(_,i)=>`000-cache-new-${i}.png`);
     for(const file of removed) fs.unlinkSync(path.join(root,file.rel));
     for(const rel of added) fs.writeFileSync(path.join(root,rel),removed[0].bytes);
     await run('[...document.querySelectorAll(".library-actions button")].find(b=>b.textContent.trim()==="刷新").click()');
-    await until('window.__rps.photoList.length===9999 && !document.querySelector(".library-load-status[data-state=loading]")','prediction reconciliation');
+    await until('window.__vrcpa.photoList.length===9999 && !document.querySelector(".library-load-status[data-state=loading]")','prediction reconciliation');
     await pause(150);
-    const reconciled = await run(`({rels:window.__rps.photoList.map(p=>p.rel),
+    const reconciled = await run(`({rels:window.__vrcpa.photoList.map(p=>p.rel),
       anchorTop:[...document.querySelectorAll('.library-card-title')].find(el=>el.title===${JSON.stringify(anchor.rel)})?.closest('.library-grid-card').parentElement.getBoundingClientRect().top,
       scrollTop:document.querySelector('.library-grid-view').scrollTop,titles:[...document.querySelectorAll('.library-card-title')].map(el=>el.title)})`);
     console.log(JSON.stringify({stage:'anchor',anchor,after:{...reconciled,rels:undefined}}));
@@ -100,9 +100,9 @@ app.whenReady().then(async () => {
     for(const rel of added) assert.ok(reconciled.rels.includes(rel));
     assert.ok(reconciled.anchorTop!==undefined); assert.ok(Math.abs(reconciled.anchorTop-anchor.top)<=1,`anchor moved ${reconciled.anchorTop-anchor.top}px`);
     // Save a previously unopened summary through the real safe hydration path.
-    const target = await run('window.__rps.photoList.find(p=>p.sidecarState==="summary" && p.rel!==window.__rps.photoList[0].rel)');
-    await run(`window.__rps.updatePhotoMeta(${JSON.stringify(target.id)},{rating:2})`);
-    await run(`window.__rps.savePhotos([${JSON.stringify(target.id)}])`);
+    const target = await run('window.__vrcpa.photoList.find(p=>p.sidecarState==="summary" && p.rel!==window.__vrcpa.photoList[0].rel)');
+    await run(`window.__vrcpa.updatePhotoMeta(${JSON.stringify(target.id)},{rating:2})`);
+    await run(`window.__vrcpa.savePhotos([${JSON.stringify(target.id)}])`);
     // Restore the private fixture for repeatable cache-performance runs.
     for(const file of removed) fs.writeFileSync(path.join(root,file.rel),file.bytes);
     for(const rel of added) fs.unlinkSync(path.join(root,rel));

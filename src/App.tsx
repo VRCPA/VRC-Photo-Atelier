@@ -30,7 +30,7 @@ import {
 import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams,
   type LutImportSummary } from './lut/lutStore';
 import { decodeUserImageFile } from './engine/imageLoader';
-import { isPhotoDirty, rps, sameAiPrivacy, sanitizeAiPrivacy } from './workspace/workspace';
+import { isPhotoDirty, vrcpa, sameAiPrivacy, sanitizeAiPrivacy } from './workspace/workspace';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { PORTRAIT_KINDS } from './ai/developMasks';
@@ -175,7 +175,7 @@ export const App: React.FC = () => {
 
   const currentPhoto = photos.find((p) => p.id === currentPhotoId) || photos[0] || EMPTY_PHOTO;
   const hasPhoto = currentPhoto !== EMPTY_PHOTO;
-  const showAiVisibility = !!rps && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
+  const showAiVisibility = !!vrcpa && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
   const params = currentPhoto.params;
   const missingLut = params.lut && !getLut(params.lut.id) ? params.lut : null;
   const cropMode = activeTool === 'crop';
@@ -199,8 +199,8 @@ export const App: React.FC = () => {
   /** 有未保存修改时询问：保存 / 不保存 / 取消。返回 false 表示用户取消 */
   const resolveUnsaved = useCallback(async (): Promise<boolean> => {
     const ids = dirtyIds();
-    if (!ids.length || !rps) return true;
-    const choice = await rps.askUnsaved(ids.length);
+    if (!ids.length || !vrcpa) return true;
+    const choice = await vrcpa.askUnsaved(ids.length);
     if (choice === 'cancel') return false;
     if (choice === 'save') {
       const n = await savePhotos(ids, true);
@@ -223,7 +223,7 @@ export const App: React.FC = () => {
     photoStore, photos, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
     showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings,
   });
-  const studioVisible = !rps || (!!workspace && wsReady);
+  const studioVisible = !vrcpa || (!!workspace && wsReady);
 
   const activeMask = params.masks.find((m) => m.id === activeMaskId) ?? null;
   const activeComp: MaskComponent | null = activeMask?.components.find((c) => c.id === activeComponentId) || null;
@@ -448,7 +448,7 @@ export const App: React.FC = () => {
     [ensureHydrated]
   );
 
-  /** 「AI 可见范围」对话框保存：发送模式与手动遮挡框随照片写入 .rps */
+  /** 「AI 可见范围」对话框保存：发送模式与手动遮挡框随照片写入 .vrcpa */
   const updateAiPrivacy = useCallback(
     async (id: string, next: PhotoAiPrivacy) => {
       if (!await ensureHydrated(id).catch(() => null)) return false;
@@ -529,7 +529,7 @@ export const App: React.FC = () => {
   agentCtxRef.current = agentCtx;
 
   useEffect(() => {
-    if (!rps?.onMcpCall) return;
+    if (!vrcpa?.onMcpCall) return;
     const agent = createAgent(
       () => {
         const context = agentCtxRef.current;
@@ -538,7 +538,7 @@ export const App: React.FC = () => {
       },
       (tool) => setAiActivity({ tool, at: Date.now() })
     );
-    return rps.onMcpCall(agent);
+    return vrcpa.onMcpCall(agent);
   }, []);
 
   // 指示器：最后一次调用后 8 秒内显示“AI 操作中”
@@ -554,16 +554,16 @@ export const App: React.FC = () => {
   }, [aiActivity]);
   const aiBusy = !!aiActivity && aiNow - aiActivity.at < 8000;
 
-  /** 删除照片：图片与它的 .rps 保存文件一起移到回收站；成功后从列表里移除 */
+  /** 删除照片：图片与它的 .vrcpa 保存文件一起移到回收站；成功后从列表里移除 */
   const deletePhoto = useCallback(
     async (id: string) => {
       const photo = photoStore.find(id);
       if (!photo) return false;
-      if (!rps?.deletePhoto || !photo.relPath) {
+      if (!vrcpa?.deletePhoto || !photo.relPath) {
         showToast(t('toast.deleteUnavailable'));
         return false;
       }
-      const r = await rps.deletePhoto(photo.relPath);
+      const r = await vrcpa.deletePhoto(photo.relPath);
       if (!r.ok) {
         showToast(t('toast.deleteFailed', { err: r.error ?? '' }));
         return false;
@@ -653,7 +653,7 @@ export const App: React.FC = () => {
     setSettingsOpen(true);
   };
 
-  const hostState = { hasPhoto, isDesktop: !!rps, hasVrcPhoto: !!currentPhoto.vrc };
+  const hostState = { hasPhoto, isDesktop: !!vrcpa, hasVrcPhoto: !!currentPhoto.vrc };
   let openedDevelopPhoto = false;
   const ensureGuideDevelop = () => {
     if (!hasPhoto) return false;
@@ -720,10 +720,10 @@ export const App: React.FC = () => {
   }, [studioVisible, cancelGuideStart]);
 
   const handleImportClick = async () => {
-    if (rps) {
+    if (vrcpa) {
       if (!workspace) return;
       try {
-        addEntries(await rps.importDialog());
+        addEntries(await vrcpa.importDialog());
       } catch (err) {
         showToast(t('toast.importFailed', { err: (err as Error).message }));
       }
@@ -732,7 +732,7 @@ export const App: React.FC = () => {
 
   const handleSaveCurrent = () => {
     if (!hasPhoto) return;
-    if (!rps) {
+    if (!vrcpa) {
       showToast(t('toast.webNoSave'));
       return;
     }
@@ -828,7 +828,7 @@ export const App: React.FC = () => {
     handleUpdateParams, handleCommitHistory, showToast,
   });
 
-  const browseDir = (current: string) => (rps ? rps.chooseDirectory(current || workspace || undefined) : Promise.resolve(null));
+  const browseDir = (current: string) => (vrcpa ? vrcpa.chooseDirectory(current || workspace || undefined) : Promise.resolve(null));
 
   const handleImportPresetFile = (file: File | undefined) => {
     if (!file) return;
@@ -858,17 +858,17 @@ export const App: React.FC = () => {
   const currentDirty = hasPhoto && isPhotoDirty(currentPhoto);
 
   const handleDrop = async (files: FileList) => {
-    if (!rps) {
+    if (!vrcpa) {
       handleFilesSelected(files);
       return;
     }
     if (!workspace) return;
     const paths = Array.from(files)
-      .map((f) => rps!.pathForFile(f))
+      .map((f) => vrcpa!.pathForFile(f))
       .filter((p): p is string => !!p);
     if (!paths.length) return;
     try {
-      addEntries(await rps.importPaths(paths));
+      addEntries(await vrcpa.importPaths(paths));
     } catch (err) {
       showToast(t('toast.importFailed', { err: (err as Error).message }));
     }
@@ -878,7 +878,7 @@ export const App: React.FC = () => {
     <SettingsModal
       open={settingsOpen}
       onClose={() => setSettingsOpen(false)}
-      isDesktop={!!rps}
+      isDesktop={!!vrcpa}
       workspace={workspace}
       vrcImportState={vrcImportState?.workspace === workspace ? vrcImportState : null}
       onBrowseDir={browseDir}
@@ -895,9 +895,9 @@ export const App: React.FC = () => {
           recent={recentWs}
           busy={wsBusy}
           error={wsError}
-          onChoose={() => loadWorkspace(() => rps!.chooseWorkspace())}
-          onOpen={(dir) => loadWorkspace(() => rps!.openWorkspace(dir))}
-          onForget={async (dir) => setRecentWs(await rps!.forgetWorkspace(dir))}
+          onChoose={() => loadWorkspace(() => vrcpa!.chooseWorkspace())}
+          onOpen={(dir) => loadWorkspace(() => vrcpa!.openWorkspace(dir))}
+          onForget={async (dir) => setRecentWs(await vrcpa!.forgetWorkspace(dir))}
           onOpenSettings={() => setSettingsOpen(true)}
         />
         {settingsModal}
@@ -908,7 +908,7 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className={`rps-shell is-${moduleMode}`}
+      className={`vrcpa-shell is-${moduleMode}`}
       onDragOver={(e) => { if (moduleMode !== 'more') e.preventDefault(); }}
       onDrop={(e) => {
         if (moduleMode === 'more') return;
@@ -1045,7 +1045,7 @@ export const App: React.FC = () => {
               }}
               onContextMenuPhoto={(id, x, y) => setCtxMenu({ id, x, y })}
               onRefresh={refreshWorkspace}
-              onRevealWorkspace={() => rps?.reveal()}
+              onRevealWorkspace={() => vrcpa?.reveal()}
               onImport={handleImportClick}
             />
           ) : !hasPhoto ? (
@@ -1322,7 +1322,7 @@ export const App: React.FC = () => {
         onClose={() => setExportOpen(false)}
         currentPhoto={currentPhoto}
         allPhotos={photos}
-        isDesktop={!!rps}
+        isDesktop={!!vrcpa}
         workspace={workspace}
         engineRef={engineRef}
         loadedPhotoIdRef={loadedPhotoIdRef}
@@ -1373,7 +1373,7 @@ export const App: React.FC = () => {
           setSettingsOpen(true);
           setCtxMenu(null);
         }}
-        onOpenAiVisibility={rps ? openAiVisibility : undefined}
+        onOpenAiVisibility={vrcpa ? openAiVisibility : undefined}
         onMakeBorder={(id) => { setModuleMode('more'); openBorderEditor(id); }}
         onDelete={deletePhoto}
       />

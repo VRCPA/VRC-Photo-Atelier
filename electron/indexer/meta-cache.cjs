@@ -2,9 +2,10 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { sidecarExt: SIDECAR_EXT } = require('../brand.json');
 // Bump PARSER_VERSION when PNG/VRC parsing or sidecar-summary semantics change.
 const FORMAT_VERSION = 1, PARSER_VERSION = 1;
-const MAGIC = Buffer.from('RPSMETA1');
+const MAGIC = Buffer.from('VRCPAM01');
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 function validRel(rel) {
   return typeof rel === 'string' && rel.length > 0 && !path.isAbsolute(rel) && !rel.split(/[\\/]/).some(part => part === '..' || !part);
@@ -139,7 +140,7 @@ function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
         const record = store.records.get(entry.rel);
         let hit = record && record.size === entry.size && record.mtime === entry.mtime && (record.sidecarMtime !== null) === entry.hasSidecar;
         if (hit && entry.hasSidecar) {
-          try { store.stats.sidecarStats++; const side = await stat(path.resolve(root, entry.rel) + '.rps');
+          try { store.stats.sidecarStats++; const side = await stat(path.resolve(root, entry.rel) + SIDECAR_EXT);
             hit = side.size === record.sidecarSize && side.mtimeMs === record.sidecarMtime;
           } catch { hit = false; }
         }

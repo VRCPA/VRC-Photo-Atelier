@@ -321,7 +321,7 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     return path.basename(dest);
   });
 
-  /** 删除照片：图片和它的 .rps 保存文件一起移到系统回收站（可以还原） */
+  /** 删除照片：图片和它的 .vrcpa 保存文件一起移到系统回收站（可以还原） */
   ipcMain.handle('ws:deletePhoto', async (_e, rel) => {
     const root = ctx.getWorkspace();
     const abs = typeof rel === 'string' && rel ? ctx.resolveInWorkspace(rel) : null;

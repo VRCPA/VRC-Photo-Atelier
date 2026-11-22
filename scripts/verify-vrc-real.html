@@ -8,7 +8,7 @@
     <script type="module">
       import { parseVrcMeta } from '/src/vrchat/metadata.ts';
       /** 在渲染进程里调用真正的前端函数（需要 DOMParser）。 */
-      window.__rpsParseVrcCases = (cases) => cases.map((c) => parseVrcMeta(c.text, c.name));
+      window.__vrcpaParseVrcCases = (cases) => cases.map((c) => parseVrcMeta(c.text, c.name));
     </script>
   </body>
 </html>

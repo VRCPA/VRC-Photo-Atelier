@@ -1,7 +1,7 @@
 import { sanitizeParams } from '../constants/defaults';
 import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import type { DevelopParams, LutRef } from '../types/editor';
-import { rps } from '../workspace/bridge';
+import { vrcpa } from '../workspace/bridge';
 import { decodeLutPayload, encodeLutPayload, lutId, toLutData } from './codec';
 import { parseCube } from './cube';
 import type { CubeErrorCode, LutAssetPayload, LutData } from './types';
@@ -30,7 +30,7 @@ function enqueue<T>(run: () => Promise<T>): Promise<T> {
 
 function openDatabase(): Promise<IDBDatabase> {
   if (!database) database = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('rps-luts', 1);
+    const request = indexedDB.open('vrcpa-luts', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('luts');
     request.onblocked = () => reject(new Error('LUT database upgrade is blocked'));
     request.onerror = () => reject(request.error);
@@ -72,12 +72,12 @@ function decodePayload(payload: LutAssetPayload): LutData {
 
 async function loadLibrary() {
   if (loaded) return;
-  if (rps) {
-    const entries = await rps.lutList?.() ?? [];
+  if (vrcpa) {
+    const entries = await vrcpa.lutList?.() ?? [];
     if (entries.length > 200) console.warn('[luts] More than 200 LUTs in the library');
     for (const { id } of entries) {
       try {
-        const payload = await rps.lutRead?.(id);
+        const payload = await vrcpa.lutRead?.(id);
         if (payload) {
           const { importedAt, ...asset } = payload;
           rememberLibraryEntry(id, asset, importedAt);
@@ -135,9 +135,9 @@ export function importLutFiles(files: File[]): Promise<LutImportSummary> {
         const name = (parsed.lut.title || fileName.replace(/\.cube$/i, '')).slice(0, 120);
         const payload = encodeLutPayload(data, name);
         const importedAt = Date.now();
-        if (rps) {
-          if (!rps.lutSave) throw new Error('Desktop LUT storage is unavailable');
-          await rps.lutSave({ id, payload });
+        if (vrcpa) {
+          if (!vrcpa.lutSave) throw new Error('Desktop LUT storage is unavailable');
+          await vrcpa.lutSave({ id, payload });
         } else {
           try {
             await transact('readwrite', store => store.add({ ...payload, id, importedAt }, id));
@@ -165,9 +165,9 @@ export function deleteLut(id: string): Promise<void> {
   return enqueue(async () => {
     if (!LUT_ID.test(id)) throw new Error('Invalid LUT ID');
     await loadLibrary();
-    if (rps) {
-      if (!rps.lutRemove) throw new Error('Desktop LUT storage is unavailable');
-      await rps.lutRemove(id);
+    if (vrcpa) {
+      if (!vrcpa.lutRemove) throw new Error('Desktop LUT storage is unavailable');
+      await vrcpa.lutRemove(id);
     } else {
       await transact('readwrite', store => store.delete(id));
     }
@@ -228,8 +228,8 @@ export function parsePresetParams(text: string): DevelopParams {
 }
 
 export async function saveLutExportFile(name: string, bytes: Uint8Array, mime: string): Promise<'written' | 'canceled'> {
-  if (rps) {
-    const result = await rps.writeExport({ name, data: new Uint8Array(bytes).buffer, location: 'ask', reveal: true,
+  if (vrcpa) {
+    const result = await vrcpa.writeExport({ name, data: new Uint8Array(bytes).buffer, location: 'ask', reveal: true,
       customDir: '', useSubfolder: false, subfolder: '', conflict: 'ask' });
     return result.status === 'written' ? 'written' : 'canceled';
   }

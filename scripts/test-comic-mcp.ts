@@ -7,10 +7,10 @@ interface Debug {
   setMode: AgentContext['setModuleMode']; selectPhoto: AgentContext['selectPhoto'];
   commit: AgentContext['commit']; autoTone: AgentContext['autoTone'];
 }
-declare global { interface Window { __rps: Debug; __comicMcpAgent: ReturnType<typeof createAgent>; __comicMcpSaved: typeof loadComicProject } }
+declare global { interface Window { __vrcpa: Debug; __comicMcpAgent: ReturnType<typeof createAgent>; __comicMcpSaved: typeof loadComicProject } }
 const failPhotoHistory = () => { throw new Error('Comic tools must not enter photo history'); };
 window.__comicMcpAgent = createAgent((): AgentContext => {
-  const debug = window.__rps, snapshot = getComicController()!.snapshot(), photos = snapshot.photos;
+  const debug = window.__vrcpa, snapshot = getComicController()!.snapshot(), photos = snapshot.photos;
   return {
     workspace: null, photos, currentPhoto: photos[0], hasPhoto: !!photos.length, params: debug.params,
     moduleMode: document.querySelector('.is-more') ? 'more' : document.querySelector('.is-develop') ? 'develop' : 'library',

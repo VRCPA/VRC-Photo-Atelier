@@ -8,7 +8,7 @@ const listeners = new Set<(event: WorkspaceScanProgress) => void>();
 const scans: Array<{ id: string; resolve: (result: WorkspaceScanResult) => void; reject: (error: Error) => void; cancelled: boolean }> = [];
 const pick = (dir: string) => ({ dir, vrcDir: null, acknowledged: false });
 const noop = () => {};
-(window as any).rps = {
+(window as any).vrcpa = {
   isDesktop: true,
   getSettings: async () => ({ language: 'zh', theme: 'dark', openLastWorkspace: true, ambientBackground: false, libraryMode: 'standard', autoSaveEnabled: false, saveOnSwitch: false }),
   getState: async () => ({ workspace, lastWorkspace: firstWorkspace, recent: [firstWorkspace] }),

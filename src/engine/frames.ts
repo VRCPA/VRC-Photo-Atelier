@@ -1,5 +1,5 @@
 /**
- * Original RPS procedural frame artwork entry point.
+ * Original VRCPA procedural frame artwork entry point.
  * Re-exports the modular frame registry, configuration helpers, and Canvas 2D renderer.
  */
 export {

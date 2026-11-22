@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
   const root = path.resolve(process.argv[2] || 'tmp/test-library'), entries = [];
   await scanPhotos({ root, isPhoto: name => /\.(png|jpg|webp)$/i.test(name),
     readEntry: async (abs, capturedRoot, names) => { const st = await fs.stat(abs); return { rel: path.relative(capturedRoot, abs).split(path.sep).join('/'),
-      name: path.basename(abs), size: st.size, mtime: st.mtimeMs, hasSidecar: names.has(path.basename(abs) + '.rps') }; },
+      name: path.basename(abs), size: st.size, mtime: st.mtimeMs, hasSidecar: names.has(path.basename(abs) + '.vrcpa') }; },
     onProgress: event => entries.push(...event.entries),
   });
   assert.equal(entries.length, 10000);

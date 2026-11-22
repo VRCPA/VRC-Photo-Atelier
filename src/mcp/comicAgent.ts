@@ -14,7 +14,7 @@ import { panelImageFromFile, panelImageFromPhoto } from '../components/comic/Pan
 import { detectSystemFonts } from '../components/comic/systemFonts';
 import { t, type DictKey } from '../i18n';
 import type { ModuleMode, PhotoItem } from '../types/editor';
-import { rps, type McpContent, type McpToolResult } from '../workspace/bridge';
+import { vrcpa, type McpContent, type McpToolResult } from '../workspace/bridge';
 import { hydratePhoto } from '../workspace/workspace';
 import { getSettings } from '../settings/settings';
 import { aiViewContent, applyManualToImage, averageColorImage, buildAiView } from '../ai/aiPrivacy/redact';
@@ -170,7 +170,7 @@ export function createComicTools(setModule: (mode: ModuleMode) => void): Record<
     },
     async comic_list_fonts() {
       let families = detectSystemFonts();
-      if (rps?.listFonts) { try { families = [...new Set([...families, ...await rps.listFonts()])]; } catch { /* Detected candidates remain available. */ } }
+      if (vrcpa?.listFonts) { try { families = [...new Set([...families, ...await vrcpa.listFonts()])]; } catch { /* Detected candidates remain available. */ } }
       return { content: [text({ presets: ['gothic', 'mincho', 'rounded', 'heavy'], system_families: families.sort((a, b) => a.localeCompare(b)), note: 'System fonts are device-specific. Preset fallback stacks are kept. No browser permission is requested.' })] };
     },
     async comic_create_project(a) {
@@ -342,8 +342,8 @@ export function createComicTools(setModule: (mode: ModuleMode) => void): Record<
           let photo = findPhoto(panelImg);
           if (!photo) continue;
           if (photo.sidecarState === 'summary') {
-            if (!photo.relPath || !rps?.readSidecar) throw new Error('Cannot read photo privacy settings');
-            photo = hydratePhoto(photo, await rps.readSidecar(photo.relPath));
+            if (!photo.relPath || !vrcpa?.readSidecar) throw new Error('Cannot read photo privacy settings');
+            photo = hydratePhoto(photo, await vrcpa.readSidecar(photo.relPath));
           }
           sourcePhotos.set(key, photo);
         }

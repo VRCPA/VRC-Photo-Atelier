@@ -66,9 +66,9 @@ export function useBorderRender({
 
   useEffect(() => {
     const onModelsChanged = () => setModelRevision(rev => rev + 1);
-    window.addEventListener('rps-models-changed', onModelsChanged);
+    window.addEventListener('vrcpa-models-changed', onModelsChanged);
     return () => {
-      window.removeEventListener('rps-models-changed', onModelsChanged);
+      window.removeEventListener('vrcpa-models-changed', onModelsChanged);
       clearThumbUrls();
     };
   }, [clearThumbUrls]);

@@ -4,6 +4,7 @@ import type { DevelopParams } from '../types/editor';
 import { serializeCube } from './cube';
 import { getLutExclusions } from './lutCoverage';
 import { toUnityStrip } from './unityStrip';
+import { APP_SHORT_NAME } from '../constants/brand';
 
 export interface LutExportOptions {
   format: 'cube' | 'unity';
@@ -19,7 +20,7 @@ export async function buildLutExport(
   const sizes = format === 'cube' ? [17, 33, 65] : format === 'unity' ? [16, 32] : [];
   if (!sizes.includes(size)) throw new RangeError('Unsupported LUT export format or size');
   const stem = Array.from(title.replace(/[\\/:*?"<>|\u0000-\u001f\u007f-\u009f]/g, '').trim())
-    .slice(0, 80).join('').trimEnd() || 'RPS_LUT';
+    .slice(0, 80).join('').trimEnd() || `${APP_SHORT_NAME}_LUT`;
   const data = engine.bakeLut(params, size);
   for (let i = 0; i < data.length; i++) {
     if (!Number.isFinite(data[i])) throw new Error('Baked LUT contains a non-finite value');
@@ -28,7 +29,7 @@ export async function buildLutExport(
   const lut = { title, size, data };
 
   if (format === 'cube') {
-    const comments = [`RPS version ${version}`, `exported: ${new Date().toISOString()}`];
+    const comments = [`${APP_SHORT_NAME} version ${version}`, `exported: ${new Date().toISOString()}`];
     const excluded = getLutExclusions(params);
     if (excluded.length) comments.push(`excluded: ${excluded.join(', ')}`);
     const bytes = new TextEncoder().encode(serializeCube(lut, { title, comments }));

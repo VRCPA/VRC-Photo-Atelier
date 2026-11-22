@@ -34,8 +34,8 @@ app.whenReady().then(async () => {
       const output = path.resolve('task/screenshots/todo-02'); fs.mkdirSync(output, { recursive: true });
       for (const locale of ['zh', 'ja']) for (const theme of ['light', 'dark']) {
         await win.webContents.executeJavaScript(`(async () => {
-          window.__rps.updateSettings({language:${JSON.stringify(locale)},theme:${JSON.stringify(theme)}});
-          window.__rps.setMode('more');
+          window.__vrcpa.updateSettings({language:${JSON.stringify(locale)},theme:${JSON.stringify(theme)}});
+          window.__vrcpa.setMode('more');
           for (let i = 0; i < 100; i++) {
             if (document.documentElement.dataset.theme === ${JSON.stringify(theme)} && document.documentElement.lang === ${JSON.stringify(locale === 'zh' ? 'zh-CN' : 'ja-JP')} && document.querySelector('.is-more')) {
               await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

@@ -86,7 +86,7 @@ object URLs are revoked after decoding. Missing sources get a hatched placeholde
 - `jumpTo(history, index)` moves the cursor while preserving the rest of the
   timeline. A new edit from an older revision drops the redo branch. Capacity is
   100 snapshots including the current state. Commit a drag at pointerup.
-- A `.rpscomic` archive stores the timeline. It can embed images from all revisions
+- A `.vrcpacomic` archive stores the timeline. It can embed images from all revisions
   with current Develop adjustments, or save filenames as references. Reference
   imports match unique filenames in the current library and show the standard
   missing-image placeholder until the matching file is scanned or replaced.

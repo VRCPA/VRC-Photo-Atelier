@@ -916,7 +916,7 @@ export const guideDevelop: GuideCategory = {
             '在「历史记录」点击任意步骤回到当时状态，或点标题右侧复位全部参数。',
           ],
           tips: [
-            '保存照片时，快照与历史记录会一并写入 .rps 文件，保留步数可在「设置 → 保存」调整。',
+            '保存照片时，快照与历史记录会一并写入 .vrcpa 文件，保留步数可在「设置 → 保存」调整。',
           ],
           steps: {
             snapshots: {
@@ -938,7 +938,7 @@ export const guideDevelop: GuideCategory = {
             '「ヒストリー」の任意の行をクリックして戻るか、パネル右上からすべてリセットします。',
           ],
           tips: [
-            '写真を保存すると、スナップショットとヒストリーも .rps に保存されます（上限は「設定 → 保存」で変更可）。',
+            '写真を保存すると、スナップショットとヒストリーも .vrcpa に保存されます（上限は「設定 → 保存」で変更可）。',
           ],
           steps: {
             snapshots: {
@@ -960,7 +960,7 @@ export const guideDevelop: GuideCategory = {
             'Click any step in History to revert to that point, or use the header button to reset all settings.',
           ],
           tips: [
-            'Snapshots and history are saved inside the photo’s .rps file; adjust the step limit in "Settings → Saving".',
+            'Snapshots and history are saved inside the photo’s .vrcpa file; adjust the step limit in "Settings → Saving".',
           ],
           steps: {
             snapshots: {

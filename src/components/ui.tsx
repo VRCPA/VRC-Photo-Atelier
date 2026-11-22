@@ -31,7 +31,7 @@ export const Tip: React.FC<{ tip?: React.ReactNode; placement?: Placement; child
   return (
     <Tooltip delay={550} closeDelay={0}>
       {children}
-      <Tooltip.Content placement={placement} className="rps-tooltip">
+      <Tooltip.Content placement={placement} className="vrcpa-tooltip">
         {tip}
       </Tooltip.Content>
     </Tooltip>
@@ -75,7 +75,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
       aria-pressed={isActive === undefined ? undefined : isActive}
       isDisabled={isDisabled}
       onPress={onPress}
-      className={`rps-icon-btn ${isActive ? 'is-active' : ''} ${className}`}
+      className={`vrcpa-icon-btn ${isActive ? 'is-active' : ''} ${className}`}
     >
       {icon}
     </Button>
@@ -128,11 +128,11 @@ export function Segmented<T extends string>({
       size={size}
       fullWidth={fullWidth}
       isDisabled={isDisabled}
-      className={`rps-segmented ${className}`}
+      className={`vrcpa-segmented ${className}`}
     >
       {options.map((o) => {
         const btn = (
-          <ToggleButton key={o.id} id={o.id} aria-label={o.ariaLabel} style={o.style} className="rps-segment">
+          <ToggleButton key={o.id} id={o.id} aria-label={o.ariaLabel} style={o.style} className="vrcpa-segment">
             {o.icon}
             {o.label}
           </ToggleButton>
@@ -242,7 +242,7 @@ export const Toggle: React.FC<{
   isDisabled?: boolean;
   size?: 'sm' | 'md' | 'lg';
 }> = ({ isSelected, onChange, label, ariaLabel, isDisabled, size = 'sm' }) => (
-  <Switch isSelected={isSelected} onChange={onChange} isDisabled={isDisabled} size={size} aria-label={ariaLabel} className="rps-switch">
+  <Switch isSelected={isSelected} onChange={onChange} isDisabled={isDisabled} size={size} aria-label={ariaLabel} className="vrcpa-switch">
     <Switch.Content>
       <Switch.Control>
         <Switch.Thumb />
@@ -274,7 +274,7 @@ export function SelectField<T extends string | number>({
 }) {
   return (
     <Select
-      className={`rps-select ${className}`}
+      className={`vrcpa-select ${className}`}
       value={String(value)}
       aria-label={ariaLabel}
       isDisabled={isDisabled}

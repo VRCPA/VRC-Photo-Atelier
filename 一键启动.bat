@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Rom Photo Studio - 一键启动
+title VRC Photo Atelier - 一键启动
 cd /d "%~dp0"
 
 where node >nul 2>nul
@@ -15,7 +15,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo   Rom Photo Studio 一键启动
+echo   VRC Photo Atelier 一键启动
 echo   ─────────────────────────────
 echo.
 
@@ -31,7 +31,7 @@ echo   [2/3] 检查 AI 模型与 wasm 资源（缺失时自动下载，约 277 M
 call node scripts\fetch-assets.mjs
 if errorlevel 1 goto fail
 
-if not exist "release\win-unpacked\RPS.exe" (
+if not exist "release\win-unpacked\VRCPA.exe" (
   echo   [3/3] 首次启动，正在打包桌面版（约 1-3 分钟）...
   call npm run pack
   if errorlevel 1 goto fail
@@ -41,7 +41,7 @@ if not exist "release\win-unpacked\RPS.exe" (
 
 echo.
 echo   启动中...
-start "" "release\win-unpacked\RPS.exe"
+start "" "release\win-unpacked\VRCPA.exe"
 exit /b 0
 
 :fail

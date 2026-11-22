@@ -45,14 +45,14 @@ async function run() {
   await Promise.all([...all.keys()].flatMap(id => [rapid.ensureHydrated(id), rapid.ensureHydrated(id)]));
   assert.equal(rapidReads, 20); assert.ok([...all.values()].every(p => p.sidecarState === 'full' && p.history.length === 2));
   const root = await fs.mkdtemp(path.resolve('tmp/sidecar-summary-'));
-  const brokenPath = path.join(root, 'broken.png.rps'); await fs.writeFile(brokenPath, '{broken');
+  const brokenPath = path.join(root, 'broken.png.vrcpa'); await fs.writeFile(brokenPath, '{broken');
   photo = discovered;
   const broken = createPhotoHydrator({ getPhoto: () => photo, readSidecar: async () => { try { return JSON.parse(await fs.readFile(brokenPath, 'utf8')); } catch { return null; } },
     commit: () => { throw new Error('must not commit'); }, onError: () => notices++ });
   for (let i = 0; i < 3; i++) await assert.rejects(savePhotoSidecar(photo, { saveSidecar: async () => { writes++; return ''; } }, id => broken.ensureHydrated(id)));
   assert.equal(notices, 1); assert.equal(writes, 1); assert.equal(photo.sidecarState, 'summary');
   assert.equal(await fs.readFile(brokenPath, 'utf8'), '{broken');
-  await fs.writeFile(path.join(root, 'real-sample.rps'), json);
+  await fs.writeFile(path.join(root, 'real-sample.vrcpa'), json);
   console.log(JSON.stringify({ ok: true, checks: ['Summary equals real save/restore', 'Malformed JSON and compact output', 'Concurrent read deduplication',
     'Metadata changed before/during restore wins', 'Save without opening preserves history and snapshots', '20 rapid switches have 20 reads', 'Corrupt sidecar stays unchanged; one notification'], fixture: root }, null, 2));
 }

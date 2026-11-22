@@ -8,7 +8,7 @@ export interface ManualHintProps {
   onOpenManual?: (topicId?: string) => void;
 }
 
-const HINT_SEEN_KEY = 'rps.guide.hintSeen';
+const HINT_SEEN_KEY = 'vrcpa.guide.hintSeen';
 const SHOW_DELAY_MS = 1500;
 const AUTO_HIDE_MS = 12000;
 const MANUAL_BUTTON_SELECTOR = '[data-guide="top-manual"]';

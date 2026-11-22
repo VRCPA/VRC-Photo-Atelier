@@ -1,3 +1,4 @@
+import { COMIC_FORMAT } from '../constants/brand';
 import { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import { loadImageElement } from '../engine/imageLoader';
 import type { PhotoItem } from '../types/editor';
@@ -10,7 +11,6 @@ import type { PanelImage } from './types';
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const HEADER_BYTES = 4;
-const FORMAT = 'rom-photo-studio/comic';
 
 /** A length-prefixed JSON manifest with optional binary image payloads. */
 export async function createComicArchive(timeline: ComicTimeline, photos: readonly PhotoItem[], includeImages = true): Promise<Blob> {
@@ -82,7 +82,7 @@ export async function createComicArchive(timeline: ComicTimeline, photos: readon
   } finally { engine?.dispose(); }
 
   const manifest = new Blob([JSON.stringify({
-    format: FORMAT, version: includeImages ? 1 : 2, timeline: portable,
+    format: COMIC_FORMAT, version: includeImages ? 1 : 2, timeline: portable,
     images: includeImages ? blobs.map(blob => ({ type: blob.type, size: blob.size })) : references.map(() => null),
   })]);
   if (manifest.size > 0xffffffff) throw new Error('Comic manifest exceeds its length field');
@@ -97,7 +97,7 @@ export async function readComicArchive(file: Blob) {
   const end = HEADER_BYTES + header.getUint32(0);
   if (end > file.size) throw new Error('Truncated comic manifest');
   const manifest = JSON.parse(await file.slice(HEADER_BYTES, end).text());
-  if (manifest?.format !== FORMAT || ![1, 2].includes(manifest.version) || !Array.isArray(manifest.images)) throw new Error('Unsupported comic archive');
+  if (manifest?.format !== COMIC_FORMAT || ![1, 2].includes(manifest.version) || !Array.isArray(manifest.images)) throw new Error('Unsupported comic archive');
   const timeline = migrateComicTimeline(manifest.timeline);
   const id = crypto.randomUUID();
   const keys = new Map<number, string>();

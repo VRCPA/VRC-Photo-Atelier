@@ -4,6 +4,7 @@ import { Aperture, FolderOpen, FolderPlus, Loader2, Settings2, X } from 'lucide-
 import { IconButton } from './ui';
 import { SIDECAR_EXT } from '../workspace/workspace';
 import { useT } from '../i18n';
+import { APP_NAME } from '../constants/brand';
 
 interface WelcomeScreenProps {
   recent: string[];
@@ -15,7 +16,7 @@ interface WelcomeScreenProps {
   onOpenSettings: () => void;
 }
 
-/** 启动页：选择工作目录（照片与 .rps 保存文件都放在这里） */
+/** 启动页：选择工作目录（照片与 .vrcpa 保存文件都放在这里） */
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, error, onChoose, onOpen, onForget, onOpenSettings }) => {
   const t = useT();
   const [before, after] = t('welcome.desc2', { ext: '\u0000', keys: '\u0001' }).split('\u0001');
@@ -34,7 +35,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, erro
             <Aperture size={26} />
           </div>
           <div>
-            <Card.Title className="welcome-title">Rom Photo Studio</Card.Title>
+            <Card.Title className="welcome-title">{APP_NAME}</Card.Title>
             <Card.Description>{t('welcome.subtitle')}</Card.Description>
           </div>
         </Card.Header>
@@ -42,7 +43,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, erro
           <p className="welcome-desc">{t('welcome.desc1')}</p>
           <p className="welcome-desc">
             {renderExt(before)}
-            <Kbd className="rps-kbd">Ctrl</Kbd>+<Kbd className="rps-kbd">S</Kbd>
+            <Kbd className="vrcpa-kbd">Ctrl</Kbd>+<Kbd className="vrcpa-kbd">S</Kbd>
             {renderExt(after ?? '')}
           </p>
 

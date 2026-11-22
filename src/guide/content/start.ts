@@ -152,7 +152,7 @@ export const guideStart: GuideCategory = {
           ],
           tips: [
             '导入会把照片复制到工作目录，不会改动原文件位置。',
-            '不建议直接把 VRChat 照片目录设为工作目录，以免误删原片或混入 .rps 文件。',
+            '不建议直接把 VRChat 照片目录设为工作目录，以免误删原片或混入 .vrcpa 文件。',
           ],
           steps: {
             workspace: {
@@ -184,7 +184,7 @@ export const guideStart: GuideCategory = {
           ],
           tips: [
             '読み込んだ写真はワークスペースにコピーされます。',
-            'VRChat の写真フォルダーを直接ワークスペースにしないようおすすめします（誤削除や .rps 混在防止のため）。',
+            'VRChat の写真フォルダーを直接ワークスペースにしないようおすすめします（誤削除や .vrcpa 混在防止のため）。',
           ],
           steps: {
             workspace: {
@@ -216,7 +216,7 @@ export const guideStart: GuideCategory = {
           ],
           tips: [
             'Importing copies photos into the workspace folder.',
-            'Avoid using your VRChat photo folder directly as a workspace so originals stay untouched by .rps files or deletes.',
+            'Avoid using your VRChat photo folder directly as a workspace so originals stay untouched by .vrcpa files or deletes.',
           ],
           steps: {
             workspace: {
@@ -253,19 +253,19 @@ export const guideStart: GuideCategory = {
       text: {
         zh: {
           title: '保存与自动保存',
-          summary: '修图参数不会改动原图，而是保存在照片旁的同名 .rps 文件中，支持手动保存与自动保存。',
+          summary: '修图参数不会改动原图，而是保存在照片旁的同名 .vrcpa 文件中，支持手动保存与自动保存。',
           howTo: [
             '按 `Ctrl+S` 或点击「保存」保存当前照片的修改。',
             '按 `Ctrl+Shift+S` 一次保存所有未保存的照片。',
             '在「设置 → 保存」开启自动保存或切换照片时自动保存。',
           ],
           tips: [
-            '历史记录和快照也会随 .rps 文件一起保存，可在设置中调整保留步数。',
+            '历史记录和快照也会随 .vrcpa 文件一起保存，可在设置中调整保留步数。',
           ],
           steps: {
             save: {
               title: '保存修改记录',
-              body: '点击「保存」或按 `Ctrl+S` 保存当前照片，按 `Ctrl+Shift+S` 保存全部。会在原图旁生成 .rps 文件。',
+              body: '点击「保存」或按 `Ctrl+S` 保存当前照片，按 `Ctrl+Shift+S` 保存全部。会在原图旁生成 .vrcpa 文件。',
             },
             unsaved: {
               title: '未保存标记',
@@ -279,19 +279,19 @@ export const guideStart: GuideCategory = {
         },
         ja: {
           title: '保存と自動保存',
-          summary: '補正内容は元画像を書き換えず、写真と同じ場所の .rps ファイルに記録されます。',
+          summary: '補正内容は元画像を書き換えず、写真と同じ場所の .vrcpa ファイルに記録されます。',
           howTo: [
             '`Ctrl+S` または「保存」で現在の写真を保存します。',
             '`Ctrl+Shift+S` で未保存の写真をすべて保存します。',
             '「設定 → 保存」で自動保存や切替時の保存を有効にできます。',
           ],
           tips: [
-            'ヒストリーやスナップショットも .rps に保存され、残すステップ数を設定で選べます。',
+            'ヒストリーやスナップショットも .vrcpa に保存され、残すステップ数を設定で選べます。',
           ],
           steps: {
             save: {
               title: '変更の保存',
-              body: '「保存」または `Ctrl+S` で現在の写真を、`Ctrl+Shift+S` で全写真を保存します。同名の .rps が作られます。',
+              body: '「保存」または `Ctrl+S` で現在の写真を、`Ctrl+Shift+S` で全写真を保存します。同名の .vrcpa が作られます。',
             },
             unsaved: {
               title: '未保存の目印',
@@ -305,14 +305,14 @@ export const guideStart: GuideCategory = {
         },
         en: {
           title: 'Saving & auto save',
-          summary: 'Edits never overwrite your original image; they are saved in a sidecar .rps file next to each photo.',
+          summary: 'Edits never overwrite your original image; they are saved in a sidecar .vrcpa file next to each photo.',
           howTo: [
             'Click "Save" or press `Ctrl+S` to save the current photo.',
             'Press `Ctrl+Shift+S` to save all unsaved photos at once.',
             'Enable timed auto save or save-on-switch in "Settings → Saving".',
           ],
           tips: [
-            'History steps and snapshots are stored inside .rps files; you can set the step limit in Saving settings.',
+            'History steps and snapshots are stored inside .vrcpa files; you can set the step limit in Saving settings.',
           ],
           steps: {
             save: {
@@ -325,7 +325,7 @@ export const guideStart: GuideCategory = {
             },
             settings: {
               title: 'Saving preferences',
-              body: 'Open Settings to configure auto save intervals, save on photo switch, and .rps history depth.',
+              body: 'Open Settings to configure auto save intervals, save on photo switch, and .vrcpa history depth.',
             },
           },
         },

@@ -134,7 +134,7 @@ app.whenReady().then(async () => {
     await check('document.querySelector(".more-nav").getBoundingClientRect().width === 264', 'Feature shell left navigation matches the photo sidebar width');
     await check('document.querySelectorAll(".more-nav [role=tab]").length === 2', 'Feature navigation contains only Comic Panels and Personal Card');
     await run("document.querySelectorAll('.more-nav [role=tab]')[1].click()"); await pause(100);
-    await check('localStorage.getItem("rps.more.activeTab") === "card"', 'Feature navigation persists its selected tab');
+    await check('localStorage.getItem("vrcpa.more.activeTab") === "card"', 'Feature navigation persists its selected tab');
     await check('document.querySelectorAll(".more-feature-panel:not([data-inert])").length === 1 && document.querySelector(".more-feature-panel:not([data-inert]) h2").textContent === document.querySelectorAll(".more-nav [role=tab]")[1].textContent', 'Only the selected card panel is visible while both feature states remain mounted');
     await run("document.querySelectorAll('.more-nav [role=tab]')[1].focus();document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',code:'ArrowUp',bubbles:true,cancelable:true}))"); await pause(80);
     await check('document.querySelectorAll(".more-nav [role=tab]")[0].getAttribute("aria-selected") === "true"', 'Vertical navigation supports ArrowUp');
@@ -145,15 +145,15 @@ app.whenReady().then(async () => {
     await run("window.__comicTest.setScene('image')"); await pause(80); await run("window.__comicTest.setScene('shell')"); await pause(80);
     await check('document.querySelectorAll(".more-nav [role=tab]")[1].getAttribute("aria-selected") === "true"', 'Feature selection restores after a complete remount');
     await win.loadURL(base + '/');
-    await until('window.__rps && document.querySelector(".rps-shell")', 'actual App');
-    await run("window.__rps.setMode('library')"); await until('document.querySelector(".left-panel")', 'photo sidebar');
+    await until('window.__vrcpa && document.querySelector(".vrcpa-shell")', 'actual App');
+    await run("window.__vrcpa.setMode('library')"); await until('document.querySelector(".left-panel")', 'photo sidebar');
     const originalSidebar = await run("(()=>{const r=document.querySelector('.left-panel').getBoundingClientRect();return{x:r.x,y:r.y,width:r.width}})()");
-    await run("window.__rps.setMode('more')"); await until('document.querySelector(".is-more .more-nav")', 'actual feature shell');
+    await run("window.__vrcpa.setMode('more')"); await until('document.querySelector(".is-more .more-nav")', 'actual feature shell');
     await check(`(()=>{const r=document.querySelector('.more-nav').getBoundingClientRect();return r.x===${originalSidebar.x}&&r.y===${originalSidebar.y}&&r.width===${originalSidebar.width}})()`, 'Actual App feature sidebar aligns with photo sidebar');
     for (const [width, height] of [[1280, 720], [1920, 1080]]) {
       win.setContentSize(width, height);
       for (const language of ['zh', 'ja', 'en']) for (const theme of ['light', 'dark']) {
-        await run(`window.__rps.updateSettings({language:${JSON.stringify(language)},theme:${JSON.stringify(theme)}})`); await pause(120);
+        await run(`window.__vrcpa.updateSettings({language:${JSON.stringify(language)},theme:${JSON.stringify(theme)}})`); await pause(120);
         await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
         await check('document.documentElement.scrollWidth <= innerWidth', `Feature shell ${width} ${language}/${theme} has no horizontal overflow`);
         const dir = path.resolve('task/screenshots/todo-03'); fs.mkdirSync(dir, { recursive: true });

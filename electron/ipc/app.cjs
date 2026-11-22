@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, clipboard, dialog, nativeImage, shell } = require('electron');
+const BRAND = require('../brand.json');
 
 /**
  * @param {import('electron').IpcMain} ipcMain
@@ -60,7 +61,7 @@ function registerAppIpc(ipcMain, ctx) {
     if (!(raw instanceof ArrayBuffer) && !ArrayBuffer.isView(raw)) throw new Error(ctx.tr('badData'));
     const buf = Buffer.from(raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw);
     const ext = path.extname(String(req.name || '')).toLowerCase();
-    if (!['.jpg', '.png', '.webp', '.mp4', '.webm'].includes(ext) && !(['.rpscomic', '.cube'].includes(ext) && req.location === 'ask')) throw new Error(ctx.tr('badData'));
+    if (!['.jpg', '.png', '.webp', '.mp4', '.webm'].includes(ext) && !([BRAND.comicExt, '.cube'].includes(ext) && req.location === 'ask')) throw new Error(ctx.tr('badData'));
     let name = ctx.safeName(req.name, `export${ext}`);
     if (path.extname(name).toLowerCase() !== ext) name += ext;
 

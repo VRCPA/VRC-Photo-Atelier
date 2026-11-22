@@ -111,7 +111,7 @@ export function resolveGlassOpacity(schema: FrameGlassSchema, layer: OverlayLaye
   return typeof v === 'number' && Number.isFinite(v) ? clamp(v, 0, 100) : schema.defaultOpacity;
 }
 
-/** Strictly sanitize persisted FrameConfig from .rps sidecars. */
+/** Strictly sanitize persisted FrameConfig from .vrcpa sidecars. */
 export function sanitizeFrameConfig(value: unknown): FrameConfig | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const raw = value as Record<string, unknown>;

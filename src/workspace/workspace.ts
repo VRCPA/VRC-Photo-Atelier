@@ -4,16 +4,17 @@ import { getSettings } from '../settings/settings';
 import { parseVrcMeta } from '../vrchat/metadata';
 import { cloneParams, createDefaultParams, sanitizeParams } from '../constants/defaults';
 import { collectLutAssets, registerLutAssets } from '../lut/lutStore';
+import { APP_NAME, MEDIA_SCHEME } from '../constants/brand';
 
-export { rps } from './bridge';
-export type { RpsBridge } from './bridge';
+export { vrcpa } from './bridge';
+export type { VrcpaBridge } from './bridge';
 
-export const SIDECAR_EXT = '.rps';
+export { SIDECAR_EXT } from '../constants/brand';
 const RAW_EXTS = ['ARW', 'CR2', 'CR3', 'NEF', 'DNG', 'ORF', 'RW2', 'PEF', 'RAF', 'SRW'];
 
 const enc = (rel: string) => rel.split('/').map(encodeURIComponent).join('/');
-export const wsFileUrl = (rel: string, mtime = 0) => `rps://ws/${enc(rel)}?v=${mtime}`;
-export const wsThumbUrl = (rel: string, mtime = 0) => `rps://thumb/${enc(rel)}?s=360&v=${mtime}`;
+export const wsFileUrl = (rel: string, mtime = 0) => `${MEDIA_SCHEME}://ws/${enc(rel)}?v=${mtime}`;
+export const wsThumbUrl = (rel: string, mtime = 0) => `${MEDIA_SCHEME}://thumb/${enc(rel)}?s=360&v=${mtime}`;
 
 export const isRawName = (name: string) => RAW_EXTS.includes((name.split('.').pop() || '').toUpperCase());
 
@@ -51,7 +52,7 @@ function sanitizeHistory(list: unknown, fallbackParams: ReturnType<typeof create
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const round4 = (v: number) => Math.round(v * 10000) / 10000;
 
-/** 读入 / 保存前统一规范化；没有有效内容时返回 undefined（不写入 .rps） */
+/** 读入 / 保存前统一规范化；没有有效内容时返回 undefined（不写入 .vrcpa） */
 export function sanitizeAiPrivacy(raw: unknown): PhotoAiPrivacy | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const obj = raw as { rects?: unknown; block?: unknown; mode?: unknown };
@@ -136,7 +137,7 @@ function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
   };
 }
 
-/** 工作目录扫描结果 → 照片（若存在 .rps 保存文件则自动载入） */
+/** 工作目录扫描结果 → 照片（若存在 .vrcpa 保存文件则自动载入） */
 export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
   const ext = (e.name.split('.').pop() || '').toUpperCase();
   const sc = (e.sidecar && typeof e.sidecar === 'object' ? e.sidecar : null) as Partial<SidecarFile> | null;
@@ -166,7 +167,7 @@ export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
   };
 }
 
-// Catalog entries use immutable defaults. Editing replaces params; full .rps hydration
+// Catalog entries use immutable defaults. Editing replaces params; full .vrcpa hydration
 // still creates independent histories. Avoid cloning thousands of unused parameter trees.
 function freezeTree<T>(value: T): T {
   if (value && typeof value === 'object') { for (const child of Object.values(value)) freezeTree(child); Object.freeze(value); }
@@ -256,7 +257,7 @@ export function createPhotoHydrator(options: {
 }
 
 export async function savePhotoSidecar(p: PhotoItem,
-  bridge: Pick<import('./bridge').RpsBridge, 'saveSidecar'>,
+  bridge: Pick<import('./bridge').VrcpaBridge, 'saveSidecar'>,
   ensureHydrated?: (id: string) => Promise<PhotoItem>,
 ): Promise<boolean> {
   if (!p.relPath) return false;
@@ -293,7 +294,7 @@ export function buildSidecar(p: PhotoItem): SidecarFile {
   return {
     overlayAssets,
     ...(Object.keys(lutAssets).length ? { lutAssets } : {}),
-    app: 'Rom Photo Studio',
+    app: APP_NAME,
     version: 1,
     file: p.name,
     savedAt: new Date().toISOString(),

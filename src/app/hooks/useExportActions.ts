@@ -25,7 +25,7 @@ import { buildLutExport, type LutExportOptions } from '../../lut/exportLut';
 import { ensureLutAssets, saveLutExportFile, serializePresetParams } from '../../lut/lutStore';
 import { getSettings, updateSettings, type ExportSettings } from '../../settings/settings';
 import type { DevelopParams, PhotoItem, XSplitSettings } from '../../types/editor';
-import { rps } from '../../workspace/workspace';
+import { vrcpa } from '../../workspace/workspace';
 
 interface ExportActionsOptions {
   engineRef: RefObject<WebGLPhotoEngine | null>;
@@ -89,8 +89,8 @@ async function writeExportBlob(
   opts: ExportSettings,
   reveal: boolean,
 ): Promise<{ status: 'written' | 'canceled' | 'skipped'; name: string }> {
-  if (rps) {
-    const res = await rps.writeExport({
+  if (vrcpa) {
+    const res = await vrcpa.writeExport({
       name,
       data: await blob.arrayBuffer(),
       location: opts.location,
@@ -181,7 +181,7 @@ export function useExportActions({
           continue;
         }
         written.push(res.name);
-        if (!rps && count > 1) await new Promise((r) => setTimeout(r, 250));
+        if (!vrcpa && count > 1) await new Promise((r) => setTimeout(r, 250));
       }
       full.width = full.height = 0;
 
@@ -192,7 +192,7 @@ export function useExportActions({
       if (written.length > 1) {
         const openX = {
           children: t('toast.openX'),
-          onPress: () => (rps ? rps.openXCompose() : window.open('https://x.com/compose/post', '_blank', 'noopener')),
+          onPress: () => (vrcpa ? vrcpa.openXCompose() : window.open('https://x.com/compose/post', '_blank', 'noopener')),
         };
         showToast(t('toast.exportedX', { n: written.length }), { timeout: 6000, actionProps: openX });
       } else {
@@ -346,7 +346,7 @@ export function useExportActions({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const fname = `${currentPhoto.name.replace(/\.[^.]+$/, '')}.rpspreset.json`;
+    const fname = `${currentPhoto.name.replace(/\.[^.]+$/, '')}.vrcpapreset.json`;
     a.download = fname;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);

@@ -11,7 +11,7 @@ async function run() {
   await fs.writeFile(path.join(root, 'extra.png'), Buffer.concat([png.subarray(0, 33), chunk('tEXt', Buffer.from('Other\0' + 'x'.repeat(100000))), png.subarray(33)]));
   await fs.writeFile(path.join(root, 'huge.png'), Buffer.concat([png.subarray(0, 33), chunk('tEXt', Buffer.from('Other\0' + 'x'.repeat(5 * 1024 * 1024))), png.subarray(33)]));
   await fs.writeFile(path.join(root, 'broken.png'), png.subarray(0, 20));
-  await fs.writeFile(path.join(root, 'valid.png.rps'), JSON.stringify({ rating: 4, tags: ['tag'], history: [{ params: {} }, { params: {} }] }));
+  await fs.writeFile(path.join(root, 'valid.png.vrcpa'), JSON.stringify({ rating: 4, tags: ['tag'], history: [{ params: {} }, { params: {} }] }));
   let opens = 0, closes = 0, bytes = 0, reads = 0;
   const open = fs.open;
   fs.open = async (...args) => {

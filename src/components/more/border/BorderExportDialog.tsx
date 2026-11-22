@@ -125,7 +125,7 @@ export function BorderExportDialog({
       onOpenChange={v => { if (!v && !busy) onClose(); }}
     >
       <Modal.Container size="sm">
-        <Modal.Dialog className="rps-modal border-export-dialog">
+        <Modal.Dialog className="vrcpa-modal border-export-dialog">
           <Modal.CloseTrigger isDisabled={busy} />
           <Modal.Header>
             <Modal.Heading>
@@ -150,14 +150,14 @@ export function BorderExportDialog({
                 size="sm"
                 fullWidth
                 isDisabled={busy}
-                className="rps-segmented"
+                className="vrcpa-segmented"
               >
                 {SIZE_IDS.map(id => (
                   <ToggleButton
                     key={id}
                     id={id}
                     isDisabled={busy || isSizeDisabled(id)}
-                    className="rps-segment"
+                    className="vrcpa-segment"
                   >
                     {id === 'original' ? t('border.exportSize.original') : id}
                   </ToggleButton>
@@ -191,7 +191,7 @@ export function BorderExportDialog({
                 />
               </div>
             )}
-            <TextField className="rps-field" value={name} onChange={setName} isDisabled={busy}>
+            <TextField className="vrcpa-field" value={name} onChange={setName} isDisabled={busy}>
               <Label>{isBatch ? t('border.batch.suffix') : t('border.exportName')}</Label>
               <Input />
             </TextField>

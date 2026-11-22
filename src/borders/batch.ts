@@ -1,7 +1,7 @@
 import { cleanFilePart, FORMAT_EXT } from '../export/exportUtils';
 import { writeImageFile } from '../export/writeImage';
 import type { PhotoItem } from '../types/editor';
-import { rps } from '../workspace/bridge';
+import { vrcpa } from '../workspace/bridge';
 import { extractBorderMeta } from './meta';
 import type { renderBorder } from './render';
 import type {
@@ -79,9 +79,9 @@ async function defaultWriteFile(
   filename: string,
   targetDir: string | null,
 ): Promise<'written' | 'skipped' | 'canceled'> {
-  if (rps && targetDir) {
+  if (vrcpa && targetDir) {
     const data = await blob.arrayBuffer();
-    const res = await rps.writeExport({
+    const res = await vrcpa.writeExport({
       name: filename,
       data,
       location: 'custom',
@@ -113,7 +113,7 @@ export async function runBorderBatchExport(
   const total = opts.photos.length;
   if (total === 0) return { status: 'done', written: 0, failed: [], total: 0 };
 
-  const bridge = rps;
+  const bridge = vrcpa;
   const chooseDir = deps.chooseDirectory ?? (bridge ? () => bridge.chooseDirectory() : undefined);
 
   let targetDir: string | null = null;

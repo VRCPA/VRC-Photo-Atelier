@@ -161,7 +161,7 @@ try {
   check(resolveProjectPhotos(reference.project, [...otherWorkspace, { ...otherWorkspace[0], id: 'duplicate' }]).missingSources.size === 1,
     'Duplicate basenames remain unresolved');
   const oldReference = startComicTimeline(editedProject);
-  oldReference.snapshots[0].project.panels.p1.image!.src = 'rps://ws/nested/old%20photo.png?v=123';
+  oldReference.snapshots[0].project.panels.p1.image!.src = 'vrcpa://ws/nested/old%20photo.png?v=123';
   const legacy = await readComicArchive(await createComicArchive(oldReference, [], false));
   check(legacy.project.panels.p1.image?.fileName === 'old photo.png', 'Old library links recover their filenames without the original workspace');
   const legacyUpload = startComicTimeline(editedProject);

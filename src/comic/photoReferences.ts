@@ -1,3 +1,4 @@
+import { MEDIA_SCHEME } from '../constants/brand';
 import type { PhotoItem } from '../types/editor';
 import type { PanelImage } from './types';
 
@@ -13,7 +14,7 @@ export const isComicFileName = (name: unknown): name is string =>
 export function comicFileReferenceName(image: PanelImage, photo?: PhotoItem): string | undefined {
   if (isComicFileName(photo?.name)) return photo.name;
   if (isComicFileName(image.fileName)) return image.fileName;
-  if (!image.src.startsWith('rps://ws/')) return undefined;
+  if (!image.src.startsWith(`${MEDIA_SCHEME}://ws/`)) return undefined;
   try {
     const name = decodeURIComponent(new URL(image.src).pathname.split('/').at(-1) ?? '');
     return isComicFileName(name) ? name : undefined;

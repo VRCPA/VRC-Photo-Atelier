@@ -8,7 +8,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { createVrcImport, TARGET } = require('../electron/vrc-import.cjs');
 
 async function fixture(t, options = {}) {
-  const root = await mkdtemp(path.join(tmpdir(), 'rps-vrc-import-'));
+  const root = await mkdtemp(path.join(tmpdir(), 'vrcpa-vrc-import-'));
   const source = path.join(root, 'album');
   const workspace = path.join(root, 'work');
   const dest = path.join(workspace, TARGET);
@@ -158,12 +158,12 @@ test('a partially completed publication is reconciled without producing a duplic
   await savePhoto(source, '2026-11/camera.png', 'data');
   await savePhoto(dest, '2026-11/camera.png', 'original conflict');
   await savePhoto(dest, '2026-11/camera (1).png', 'data');
-  await savePhoto(dest, '2026-11/.rps-vrc-test.part', 'data');
+  await savePhoto(dest, '2026-11/.vrcpa-vrc-test.part', 'data');
   const db = new DatabaseSync(dbPath);
   const profile = db.prepare('SELECT workspace, source FROM profiles').get();
   const sourceKey = process.platform === 'win32' ? profile.source.toLowerCase() : profile.source;
   db.prepare('INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?, ?, 0)').run(
-    profile.workspace, sourceKey, '2026-11/camera.png', 4, 'camera (1).png', '2026-11/camera (1).png', '.rps-vrc-test.part',
+    profile.workspace, sourceKey, '2026-11/camera.png', 4, 'camera (1).png', '2026-11/camera (1).png', '.vrcpa-vrc-test.part',
   );
   db.close();
   const restarted = await open();

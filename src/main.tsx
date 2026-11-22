@@ -26,7 +26,7 @@ function useDocumentTheme() {
     root.classList.toggle('dark', theme === 'dark');
     root.classList.toggle('light', theme === 'light');
     root.style.colorScheme = theme;
-    (window as any).rps?.setWindowTheme?.(s.theme);
+    (window as any).vrcpa?.setWindowTheme?.(s.theme);
   }, [theme, s.theme]);
   useEffect(() => {
     document.documentElement.lang = LOCALE_TAG[s.language ?? 'en'];
@@ -39,7 +39,7 @@ const Root: React.FC = () => {
   return (
     <>
       {s.language === null ? <LanguageSetup /> : <App />}
-      <Toast.Provider placement="bottom" maxVisibleToasts={3} className="rps-toasts" />
+      <Toast.Provider placement="bottom" maxVisibleToasts={3} className="vrcpa-toasts" />
     </>
   );
 };

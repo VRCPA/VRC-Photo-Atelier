@@ -229,7 +229,7 @@ export interface LutRef {
 }
 
 export interface DevelopParams {
-  /** Bottom to top; normalized to the cropped output. Embedded PNGs travel with .rps files. */
+  /** Bottom to top; normalized to the cropped output. Embedded PNGs travel with .vrcpa files. */
   overlays?: OverlayLayer[];
   // White Balance
   temp: number; // -100 to 100
@@ -497,7 +497,7 @@ export interface PhotoItem {
   sidecarState: 'none' | 'summary' | 'full';
   /** Saved edits reported by the summary, before full history is restored. */
   savedEdits?: boolean;
-  /** 手动 AI 隐私遮挡设置（存在 .rps 中，不进软件设置） */
+  /** 手动 AI 隐私遮挡设置（存在 .vrcpa 中，不进软件设置） */
   aiPrivacy?: PhotoAiPrivacy;
 }
 
@@ -541,12 +541,12 @@ export interface VrcMeta {
   sources: Array<'vrchat' | 'vrcx' | 'filename'>;
 }
 
-/** 照片旁的保存文件（<文件名>.rps，JSON） */
+/** 照片旁的保存文件（<文件名>.vrcpa，JSON） */
 export interface SidecarFile {
   /** Deduplicated PNG data shared by current edits, history and snapshots. */
   overlayAssets?: Record<string, string>;
   lutAssets?: Record<string, LutAssetPayload>;
-  app: 'Rom Photo Studio';
+  app: string;
   version: 1;
   file: string;
   savedAt: string;

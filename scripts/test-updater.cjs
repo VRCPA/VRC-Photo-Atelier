@@ -22,7 +22,7 @@ test('compareSemver orders stable and prerelease versions', () => {
 });
 
 test('about-meta.json has expected repository, Discord, and contributor metadata', () => {
-  assert.equal(meta.repository.url, 'https://github.com/sukiromu52/Rom-Photo-Studio');
+  assert.equal(meta.repository.url, 'https://github.com/sukiromu52/VRC-Photo-Atelier');
   assert.equal(meta.repository.visibility, 'private');
   assert.equal(meta.community.discordUrl, 'https://discord.gg/zJNsnX5q7Q');
   assert.ok(Array.isArray(meta.contributors) && meta.contributors.length >= 1);
@@ -63,7 +63,7 @@ test('sync-contributors filters bots, ranks by contributions, and writes normali
     },
   ]);
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rps-sync-contrib-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrcpa-sync-contrib-'));
   const tmpMeta = path.join(tmpDir, 'about-meta.json');
   try {
     fs.writeFileSync(tmpMeta, JSON.stringify(meta, null, 2) + '\n', 'utf8');
@@ -141,8 +141,8 @@ test('public repository detects available updates and sanitizes release URLs', a
       status: 200,
       json: async () => ({
         tag_name: 'v0.2.0',
-        name: 'RPS 0.2.0',
-        html_url: 'https://github.com/sukiromu52/Rom-Photo-Studio/releases/tag/v0.2.0',
+        name: 'VRCPA 0.2.0',
+        html_url: 'https://github.com/sukiromu52/VRC-Photo-Atelier/releases/tag/v0.2.0',
         published_at: '2026-11-20T00:00:00Z',
       }),
     }),
@@ -152,9 +152,9 @@ test('public repository detects available updates and sanitizes release URLs', a
     status: 'update-available',
     currentVersion: '0.0.1',
     latestVersion: '0.2.0',
-    releaseUrl: 'https://github.com/sukiromu52/Rom-Photo-Studio/releases/tag/v0.2.0',
+    releaseUrl: 'https://github.com/sukiromu52/VRC-Photo-Atelier/releases/tag/v0.2.0',
     publishedAt: '2026-11-20T00:00:00Z',
-    releaseName: 'RPS 0.2.0',
+    releaseName: 'VRCPA 0.2.0',
   });
 
   const untrustedUrlChecker = createUpdateChecker({

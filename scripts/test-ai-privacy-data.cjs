@@ -17,8 +17,8 @@ function makePhoto(extra = {}) {
     id: 'ws|sample.png',
     name: 'sample.png',
     relPath: 'sample.png',
-    url: 'rps://ws/sample.png?v=1',
-    thumbUrl: 'rps://thumb/sample.png?s=360&v=1',
+    url: 'vrcpa://ws/sample.png?v=1',
+    thumbUrl: 'vrcpa://thumb/sample.png?s=360&v=1',
     width: 1920,
     height: 1080,
     meta: { camera: '-', lens: '-', iso: 0, shutter: '-', aperture: '-', focalLength: '-', format: 'PNG' },
@@ -144,7 +144,7 @@ test('photos without aiPrivacy produce byte-identical sidecar JSON to pre-featur
     // Construct reference pre-todo-54 sidecar object with exact key order
     const expected = {
       overlayAssets: {},
-      app: 'Rom Photo Studio',
+      app: 'VRC Photo Atelier',
       version: 1,
       file: base.name,
       savedAt: fixedNow,

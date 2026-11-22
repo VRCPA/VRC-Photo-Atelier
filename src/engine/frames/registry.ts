@@ -1,5 +1,5 @@
 /**
- * Original RPS procedural frame artwork registry. Distributed under the repository license.
+ * Original VRCPA procedural frame artwork registry. Distributed under the repository license.
  * No downloaded assets, logos, game UI copies, or third-party illustrations.
  *
  * Single source of truth for frame metadata, palettes, categories,

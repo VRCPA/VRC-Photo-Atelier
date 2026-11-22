@@ -161,7 +161,7 @@ export function LibraryPhotoPickerModal({
   return (
     <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={value => { if (!value && !loading) onClose(); }}>
       <Modal.Container size="lg" scroll="inside">
-        <Modal.Dialog className="rps-modal comic-picker">
+        <Modal.Dialog className="vrcpa-modal comic-picker">
           <Modal.CloseTrigger isDisabled={loading} />
           <Modal.Header>
             <Modal.Heading>{title ?? t('comic.pickImage')}</Modal.Heading>

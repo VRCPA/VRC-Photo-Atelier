@@ -245,7 +245,7 @@
   z-index: 100;
   pointer-events: none;
 }
-.guide-active .rps-toasts {
+.guide-active .vrcpa-toasts {
   --z-index-toast: 99;
 }
 [data-theme="dark"] .guide-layer,

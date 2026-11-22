@@ -147,14 +147,14 @@ app.whenReady().then(async () => {
         item.once('done', (_event, state) => state === 'completed' ? resolve(item.getFilename()) : reject(new Error(state)));
       });
     });
-    const archivePath = path.resolve('tmp', `comic-roundtrip-${process.pid}.rpscomic`);
+    const archivePath = path.resolve('tmp', `comic-roundtrip-${process.pid}.vrcpacomic`);
     const archiveDownload = captureDownload(archivePath);
     await chooseMenuItem('export');
     await until('document.querySelector(".comic-project-export-dialog input:checked")', 'embedded images selected by default');
     await nativeClick('.comic-project-export-dialog .modal__footer button:last-child');
-    assert.match(await archiveDownload, /\.rpscomic$/i);
+    assert.match(await archiveDownload, /\.vrcpacomic$/i);
     const encoded = fs.readFileSync(archivePath).toString('base64');
-    await run(`(()=>{const input=document.querySelector('input[accept=".rpscomic"]'),files=new DataTransfer();files.items.add(new File([Uint8Array.from(atob(${JSON.stringify(encoded)}), c=>c.charCodeAt(0))],'copy.rpscomic'));input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await run(`(()=>{const input=document.querySelector('input[accept=".vrcpacomic"]'),files=new DataTransfer();files.items.add(new File([Uint8Array.from(atob(${JSON.stringify(encoded)}), c=>c.charCodeAt(0))],'copy.vrcpacomic'));input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await until(`window.__layoutTest.controller().snapshot().project.id !== ${JSON.stringify(originalProjectId)} && !document.querySelector('[role=dialog]')`, 'imported project opens');
     assert.equal(await layout(), customLayout);
     await nativeClick('.comic-dock [role=tab]:nth-child(2)');

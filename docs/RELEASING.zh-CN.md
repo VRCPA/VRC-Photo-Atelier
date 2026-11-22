@@ -26,9 +26,9 @@ Actions 配置合并到 `master` 后生效。普通推送不会自动增加版�
 
 | 朋友的电脑 | 下载文件（以 3.0.1 为例） |
 | --- | --- |
-| Apple M 系列芯片 | `RPS-3.0.1-mac-arm64.dmg` |
-| Intel 处理器 | `RPS-3.0.1-mac-x64.dmg` |
-| Windows 64 位 | `RPS-Setup-3.0.1.exe` |
+| Apple M 系列芯片 | `VRCPA-3.0.1-mac-arm64.dmg` |
+| Intel 处理器 | `VRCPA-3.0.1-mac-x64.dmg` |
+| Windows 64 位 | `VRCPA-Setup-3.0.1.exe` |
 
 Mac 用户在“关于本机”中查看芯片类型。打开 DMG，将应用拖入 Applications 后启动。
 
@@ -43,21 +43,21 @@ Mac 用户在“关于本机”中查看芯片类型。打开 DMG，将应用拖
 先完成并提交自己的功能改动，确保工作区干净、当前在 `master`。以下以 `3.0.1` 为例；下次改为尚未使用的新版本号。
 
 ```powershell
-git pull --ff-only Rom-Photo-Studio master
+git pull --ff-only VRC-Photo-Atelier master
 npm version 3.0.1 --no-git-tag-version
 git add package.json package-lock.json
 git commit -m "chore: release 3.0.1"
-git push Rom-Photo-Studio master
+git push VRC-Photo-Atelier master
 git tag v3.0.1
-git push Rom-Photo-Studio v3.0.1
+git push VRC-Photo-Atelier v3.0.1
 ```
 
-这里的 `Rom-Photo-Studio` 是本项目当前的远程名称；如果你另一个克隆使用 `origin`，请替换远程名称。
+这里的 `VRC-Photo-Atelier` 是本项目当前的远程名称；如果你另一个克隆使用 `origin`，请替换远程名称。
 
 然后：
 
 1. 在 Actions 等待 **Desktop installers** 的三个构建任务和草稿任务成功。
-2. 打开仓库 **Releases**，找到 `Rom Photo Studio v3.0.1` 草稿。
+2. 打开仓库 **Releases**，找到 `VRC Photo Atelier v3.0.1` 草稿。
 3. 检查更新说明和三个安装包，分别下载试装；请 Mac 朋友协助验证对应版本。
 4. 确认后点击 **Publish release**。在这之前，工作流不会替你发布。
 

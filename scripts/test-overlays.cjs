@@ -1,6 +1,6 @@
 // Start Vite on port 5174 first, then run: electron scripts/test-overlays.cjs
 const { app, BrowserWindow } = require('electron');
-app.setPath('userData', require('node:path').join(require('node:os').tmpdir(), 'rps-overlay-test-' + process.pid));
+app.setPath('userData', require('node:path').join(require('node:os').tmpdir(), 'vrcpa-overlay-test-' + process.pid));
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false } });
   const timeout = setTimeout(() => { console.error('Overlay checks timed out'); app.exit(1); }, 60000);

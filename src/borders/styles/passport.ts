@@ -1,6 +1,6 @@
 /**
  * 旅行护照（todo-79 B）：安全扭索底纹、签证式照片框、双语标签字段表、44 字符机读码、默认盖纪念章。
- * 遵守 todo-70 §3 与 todo-79：MRZ 仅以 P<RPS 开头，不含任何真实国家代码或机构名。
+ * 遵守 todo-70 §3 与 todo-79：MRZ 仅以 P<VPA 开头，不含任何真实国家代码或机构名。
  */
 import { t, type DictKey } from '../../i18n';
 import { withAlpha } from '../draw/color';
@@ -203,11 +203,11 @@ function buildMrzLines(d: DrawContext): [string, string] {
   }
   const wClean = mrzClean(d.texts.world || d.meta.world || 'MEMORY') || 'MEMORY';
   const vClean = mrzClean(d.texts.visitor || d.meta.author || '');
-  const line1 = fitMrzLine(`P<RPS${wClean}${vClean ? `<<${vClean}` : ''}`);
+  const line1 = fitMrzLine(`P<VPA${wClean}${vClean ? `<<${vClean}` : ''}`);
   const serial = formatSerial(d.seed);
   const yymmdd = extractYYMMDD(d.texts.date || d.meta.date || '');
   const check = String((d.seed >>> 4) % 10);
-  const line2 = fitMrzLine(`RPS${serial}<<${yymmdd}${check}<<MEM`);
+  const line2 = fitMrzLine(`VPA${serial}<<${yymmdd}${check}<<MEM`);
   return [line1, line2];
 }
 

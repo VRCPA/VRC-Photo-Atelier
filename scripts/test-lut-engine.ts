@@ -255,14 +255,14 @@ async function testLutExports(engine: WebGLPhotoEngine) {
   const cube = await buildLutExport(engine, { ...base, dehaze: 20 }, { format: 'cube', size: 17, title: '\n /bad:grade?*\u007f ' });
   assert(cube.fileName === 'badgrade.cube' && cube.mime === 'text/plain', 'Cube file name and MIME');
   const text = new TextDecoder().decode(cube.bytes);
-  assert(/^# RPS version \d/m.test(text) && /^# exported: \d{4}-\d\d-\d\dT/m.test(text) &&
+  assert(/^# VRCPA version \d/m.test(text) && /^# exported: \d{4}-\d\d-\d\dT/m.test(text) &&
     text.includes('# excluded: lutExport.ex.dehaze'), 'Cube version, date and coverage metadata');
   const parsed = parseCube(text);
   assert(parsed.ok && parsed.lut.size === 17 && parsed.lut.data.every(value => value >= 0 && value <= 1), 'Exported cube parses as normalized 17³ LUT');
 
   for (const size of [16, 32]) {
     const title = size === 16 ? ' /?* ' : 'z'.repeat(100);
-    const stem = size === 16 ? 'RPS_LUT' : 'z'.repeat(80);
+    const stem = size === 16 ? 'VRCPA_LUT' : 'z'.repeat(80);
     const png = await buildLutExport(engine, base, { format: 'unity', size, title });
     assert(png.mime === 'image/png' && png.fileName === `${stem}_LUT${size}.png`, 'Unity file name and MIME');
     const image = await createImageBitmap(new Blob([png.bytes], { type: png.mime }));

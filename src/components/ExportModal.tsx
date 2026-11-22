@@ -250,7 +250,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       }}
     >
       <Modal.Container size="lg" scroll="inside">
-        <Modal.Dialog className={`rps-modal export-modal ${isVisual ? 'is-visual' : ''}`}>
+        <Modal.Dialog className={`vrcpa-modal export-modal ${isVisual ? 'is-visual' : ''}`}>
           <Modal.CloseTrigger />
           <Modal.Header>
             <Modal.Icon className="modal-icon">
@@ -427,7 +427,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <Separator />
             {mode !== 'timelapse' && (
               <div className="export-footer-option">
-                <Checkbox isSelected={remember} onChange={setRemember} className="rps-checkbox">
+                <Checkbox isSelected={remember} onChange={setRemember} className="vrcpa-checkbox">
                   <Checkbox.Content>
                     <Checkbox.Control>
                       <Checkbox.Indicator />

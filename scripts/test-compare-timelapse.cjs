@@ -48,7 +48,7 @@ test('buildExportName: honours extOverride for video exports', () => {
     conflict: 'rename',
     naming: 'suffix',
     suffix: '_process',
-    customText: 'RPS',
+    customText: 'VRCPA',
     startNumber: 1,
     format: 'jpeg',
     quality: 92,

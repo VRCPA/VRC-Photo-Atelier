@@ -5,12 +5,13 @@
  *   automatically scans the binary buffer for the largest embedded full-size JPEG preview!
  */
 import { t } from '../i18n';
+import { MEDIA_SCHEME } from '../constants/brand';
 
 export function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    // 跨源地址（http/https、工作目录 rps://）需要 CORS，否则 WebGL 无法读取像素；data:/blob: 不需要
-    if (/^(https?|rps):/.test(src)) {
+    // 跨源地址（http/https、工作目录 vrcpa://）需要 CORS，否则 WebGL 无法读取像素；data:/blob: 不需要
+    if (src.startsWith(`${MEDIA_SCHEME}:`) || /^https?:/.test(src)) {
       img.crossOrigin = 'anonymous';
     }
     img.onload = () => {
@@ -140,7 +141,7 @@ const rawUrlCache = new Map<string, string>();
 export async function loadPhotoSource(url: string, name: string): Promise<HTMLImageElement> {
   const ext = (name.split('.').pop() || '').toUpperCase();
   const isRaw = ['ARW', 'CR2', 'CR3', 'NEF', 'DNG', 'ORF', 'RW2', 'PEF', 'RAF', 'SRW'].includes(ext);
-  if (!isRaw || !url.startsWith('rps:')) return loadImageElement(url);
+  if (!isRaw || !url.startsWith(`${MEDIA_SCHEME}:`)) return loadImageElement(url);
   let obj = rawUrlCache.get(url);
   if (!obj) {
     const res = await fetch(url);

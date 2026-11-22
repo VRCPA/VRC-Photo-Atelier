@@ -7,7 +7,7 @@ import type { PhotoStore } from '../../state/photoStore';
 import type { ModuleMode, PhotoItem, PhotoMetaPatch, TagDef, WorkspaceEntry } from '../../types/editor';
 import type { MetaPatches, MetaProgress, VrcImportState, WorkspaceLoadState, WorkspacePick, WorkspaceScanProgress } from '../../workspace/bridge';
 import { applyMetaPatches, indexPhotosByRel } from '../../workspace/metaPatches';
-import { createPhotoHydrator, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery, rps } from '../../workspace/workspace';
+import { createPhotoHydrator, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery, vrcpa } from '../../workspace/workspace';
 
 type MetadataEdits = Map<string, Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>>;
 type ShowToast = (message: string, options?: Parameters<typeof toast>[1]) => void;
@@ -33,8 +33,8 @@ export function useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, show
   if (!hydrator.current) hydrator.current = createPhotoHydrator({
     getPhoto: photoStore.find,
     readSidecar: rel => {
-      if (!rps?.readSidecar) return Promise.reject(new Error('Sidecar reader is unavailable'));
-      return rps.readSidecar(rel);
+      if (!vrcpa?.readSidecar) return Promise.reject(new Error('Sidecar reader is unavailable'));
+      return vrcpa.readSidecar(rel);
     },
     commit: (id, sidecar) => {
       photoStore.update(id, photo => photo.sidecarState === 'full' ? photo : hydratePhoto(photo, sidecar, metadataEdits.current.get(id)));
@@ -109,7 +109,7 @@ export function useWorkspaceSession({
 }: WorkspaceSessionOptions): WorkspaceSession {
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [vrcImportState, setVrcImportState] = useState<VrcImportState | null>(null);
-  const [wsReady, setWsReady] = useState(!rps);
+  const [wsReady, setWsReady] = useState(!vrcpa);
   const [wsBusy, setWsBusy] = useState(false);
   const [wsError, setWsError] = useState<string | null>(null);
   const [recentWs, setRecentWs] = useState<string[]>([]);
@@ -131,7 +131,7 @@ export function useWorkspaceSession({
     session.announced = true;
     if (session.restored.size) showToast(t('toast.wsRestored', { count: session.restored.size }));
   }, [showToast]);
-  useEffect(() => rps?.onMetaPatches?.((batch: MetaPatches) => {
+  useEffect(() => vrcpa?.onMetaPatches?.((batch: MetaPatches) => {
     const session = metaSession.current;
     if (!session || session.id !== batch.scanId) return;
     session.progress = batch.progress;
@@ -145,7 +145,7 @@ export function useWorkspaceSession({
     });
     finishMetadata();
   }), [finishMetadata]);
-  const retryMeta = useCallback((rels: string[]) => rps?.retryMeta?.(rels), []);
+  const retryMeta = useCallback((rels: string[]) => vrcpa?.retryMeta?.(rels), []);
 
   /** 打开 VRChat 照片目录前先让用户确认（确认返回 true） */
   const askVrcFolder = useCallback((pick: WorkspacePick) => new Promise<boolean>((resolve) => {
@@ -166,12 +166,12 @@ export function useWorkspaceSession({
     const metadata = metaSession.current;
     metaSession.current = null;
     setMetaProgress(null);
-    if (metadata && metadata.id !== scan?.id) void rps?.cancelScan?.(metadata.id).catch(console.error);
+    if (metadata && metadata.id !== scan?.id) void vrcpa?.cancelScan?.(metadata.id).catch(console.error);
     if (!scan) return;
     activeScan.current = null;
     scan.unsubscribe();
     scan.releaseDelivery();
-    void rps?.cancelScan?.(scan.id).catch(console.error);
+    void vrcpa?.cancelScan?.(scan.id).catch(console.error);
   }, []);
 
   const stopWorkspaceScan = useCallback(() => {
@@ -180,13 +180,13 @@ export function useWorkspaceSession({
   }, [cancelWorkspaceScan]);
 
   const runWorkspaceScan = useCallback(async (dir: string, refresh = false) => {
-    if (!rps) return;
+    if (!vrcpa) return;
     cancelWorkspaceScan();
     const scan = { id: crypto.randomUUID(), unsubscribe: () => {}, releaseDelivery: () => {}, removedIds: new Set<string>() };
     activeScan.current = scan;
     metaSession.current = { id: scan.id, patches: new Map(), restored: new Set(), discoveryDone: false, expectedTotal: Infinity,
       announced: false, progress: { done: 0, total: 0, errors: 0 } };
-    setMetaProgress(rps.onMetaPatches ? { done: 0, total: 0, errors: 0 } : null);
+    setMetaProgress(vrcpa.onMetaPatches ? { done: 0, total: 0, errors: 0 } : null);
     const initialIds = new Set(refresh ? photoStore.get().map((p) => p.id) : []);
     const seen = new Set<string>();
     const predictedIds = new Set<string>();
@@ -244,9 +244,9 @@ export function useWorkspaceSession({
     };
     try {
       let result;
-      if (rps.scanStream && rps.onScanProgress) {
-        const stopProgress = rps.onScanProgress(receive);
-        const stopCache = rps.onCachedEntries?.(batch => {
+      if (vrcpa.scanStream && vrcpa.onScanProgress) {
+        const stopProgress = vrcpa.onScanProgress(receive);
+        const stopCache = vrcpa.onCachedEntries?.(batch => {
           if (activeScan.current !== scan || batch.requestId !== scan.id) return;
           const cached: (WorkspaceEntry & { meta: PhotoMetaPatch })[] = batch.entries
             ?? (JSON.parse(batch.patchesJson ?? '[]') as PhotoMetaPatch[]).map(meta => ({
@@ -283,10 +283,10 @@ export function useWorkspaceSession({
           setCurrentPhotoId(previous => previous || cards[0]?.id || '');
         });
         scan.unsubscribe = () => { stopProgress(); stopCache?.(); };
-        result = await rps.scanStream(scan.id);
+        result = await vrcpa.scanStream(scan.id);
       } else {
         // Older desktop bridges can still open a workspace inside the main shell.
-        const entries = await rps.scan();
+        const entries = await vrcpa.scan();
         result = { loaded: entries.length, discovered: entries.length, skipped: 0, limited: false, discoveryDone: true, cancelled: false };
         receive({ ...result, requestId: scan.id, entries });
       }
@@ -344,7 +344,7 @@ export function useWorkspaceSession({
 
   const loadWorkspace = useCallback(
     async (open: () => Promise<WorkspacePick | null>) => {
-      if (!rps || openingWorkspace.current) return;
+      if (!vrcpa || openingWorkspace.current) return;
       openingWorkspace.current = true;
       try {
         if (!(await resolveUnsaved())) return;
@@ -354,7 +354,7 @@ export function useWorkspaceSession({
         if (!pick) return;
         // VRChat 的照片目录：先确认（HeroUI 对话框），确认之前不改动任何文件
         if (pick.vrcDir && !pick.acknowledged && !(await askVrcFolder(pick))) return;
-        const dir = await rps.commitWorkspace(pick.dir, !!pick.vrcDir);
+        const dir = await vrcpa.commitWorkspace(pick.dir, !!pick.vrcDir);
         cancelGuideStart();
         stopGuide();
         setManualOpen(false);
@@ -374,7 +374,7 @@ export function useWorkspaceSession({
       } finally {
         openingWorkspace.current = false;
         setWsBusy(false);
-        const st = await rps.getState().catch(() => null);
+        const st = await vrcpa.getState().catch(() => null);
         if (st) setRecentWs(st.recent);
       }
     },
@@ -384,16 +384,16 @@ export function useWorkspaceSession({
 
   // 启动：按设置自动打开上次的工作目录
   useEffect(() => {
-    if (!rps) return;
-    rps.getState().then((st) => {
+    if (!vrcpa) return;
+    vrcpa.getState().then((st) => {
       setRecentWs(st.recent);
-      if (st.lastWorkspace && getSettings().openLastWorkspace) loadWorkspace(() => rps!.openWorkspace(st.lastWorkspace!));
+      if (st.lastWorkspace && getSettings().openLastWorkspace) loadWorkspace(() => vrcpa!.openWorkspace(st.lastWorkspace!));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const refreshWorkspace = async () => {
-    if (!rps || !workspace || activeScan.current) return;
+    if (!vrcpa || !workspace || activeScan.current) return;
     await runWorkspaceScan(workspace, true);
   };
 
@@ -433,7 +433,7 @@ export function useWorkspaceSession({
   };
 
   useEffect(() => {
-    const importer = rps?.vrcImport;
+    const importer = vrcpa?.vrcImport;
     if (!importer || !workspace) return;
     let received = false;
     let disposed = false;
@@ -481,10 +481,10 @@ export function useWorkspaceSession({
 
   // 关闭窗口：未保存提醒
   useEffect(() => {
-    if (!rps) return;
-    return rps.onRequestClose(async () => {
-      if (await resolveUnsaved()) await rps!.confirmClose();
-      else await rps!.cancelClose();
+    if (!vrcpa) return;
+    return vrcpa.onRequestClose(async () => {
+      if (await resolveUnsaved()) await vrcpa!.confirmClose();
+      else await vrcpa!.cancelClose();
     });
   }, [resolveUnsaved]);
 

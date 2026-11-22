@@ -4,7 +4,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
-app.setPath('userData', join(tmpdir(), 'rps-compare-timelapse-test-' + process.pid));
+app.setPath('userData', join(tmpdir(), 'vrcpa-compare-timelapse-test-' + process.pid));
 
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('Compare/timelapse desktop test timed out'); app.exit(1); }, 120_000);
@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
     }
 
     // 若通过环境变量指定输出目录，则把两张样图落盘供目检
-    const dumpDir = process.env.RPS_DUMP_SAMPLES;
+    const dumpDir = process.env.VRCPA_DUMP_SAMPLES;
     if (dumpDir) {
       fs.mkdirSync(dumpDir, { recursive: true });
       const writePng = (name, url) => {

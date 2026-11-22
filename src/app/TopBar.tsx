@@ -28,7 +28,8 @@ import { t } from '../i18n';
 import { MCP_TERMS_VERSION, type AppSettings } from '../settings/settings';
 import type { ModuleMode, PhotoItem } from '../types/editor';
 import type { WorkspacePick } from '../workspace/bridge';
-import { rps } from '../workspace/workspace';
+import { vrcpa } from '../workspace/workspace';
+import { APP_NAME } from '../constants/brand';
 
 export interface TopBarProps {
   workspace: string | null;
@@ -109,10 +110,10 @@ export const TopBar: FC<TopBarProps> = ({
         <Aperture size={17} />
       </div>
       <div className="brand-titles">
-        <span className="brand-main">Rom Photo Studio</span>
+        <span className="brand-main">{APP_NAME}</span>
         {workspace ? (
           <Tip tip={t('top.workspaceTip', { path: workspace })}>
-            <Button {...guideAnchor('top-workspace')} size="sm" variant="ghost" className="ws-switch-btn" isDisabled={wsBusy} onPress={() => loadWorkspace(() => rps!.chooseWorkspace())}>
+            <Button {...guideAnchor('top-workspace')} size="sm" variant="ghost" className="ws-switch-btn" isDisabled={wsBusy} onPress={() => loadWorkspace(() => vrcpa!.chooseWorkspace())}>
               <Folder size={12} />
               <span className="ws-name">{workspace.split(/[\\/]/).filter(Boolean).pop()}</span>
             </Button>
@@ -176,7 +177,7 @@ export const TopBar: FC<TopBarProps> = ({
           size="sm"
           variant="ghost"
           aria-pressed={splitCompare}
-          className={`rps-toggle-btn ${splitCompare ? 'is-active' : ''}`}
+          className={`vrcpa-toggle-btn ${splitCompare ? 'is-active' : ''}`}
           onPress={() => setSplitCompare((v) => !v)}
         >
           <Columns size={15} />
@@ -186,7 +187,7 @@ export const TopBar: FC<TopBarProps> = ({
       <button
         {...guideAnchor('top-original')}
         type="button"
-        className={`button button--sm button--ghost rps-toggle-btn ${bypassPreview ? 'is-active' : ''}`}
+        className={`button button--sm button--ghost vrcpa-toggle-btn ${bypassPreview ? 'is-active' : ''}`}
         onPointerDown={() => setBypassPreview(true)}
         onPointerUp={() => setBypassPreview(false)}
         onPointerLeave={() => setBypassPreview(false)}
@@ -229,7 +230,7 @@ export const TopBar: FC<TopBarProps> = ({
 
     <div className="topbar-actions">
       {moduleMode !== 'more' && <>
-      {lastAutoSave && rps && settings.autoSaveEnabled && (
+      {lastAutoSave && vrcpa && settings.autoSaveEnabled && (
         <span className="autosave-note" aria-live="polite">
           {t('top.autoSaved', { time: lastAutoSave })}
         </span>
@@ -240,7 +241,7 @@ export const TopBar: FC<TopBarProps> = ({
           <span className="tb-label">{t('top.import')}</span>
         </Button>
       </Tip>
-      <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}${lastAutoSave && rps && settings.autoSaveEnabled ? `\n${t('top.autoSaved', { time: lastAutoSave })}` : ''}`}>
+      <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}${lastAutoSave && vrcpa && settings.autoSaveEnabled ? `\n${t('top.autoSaved', { time: lastAutoSave })}` : ''}`}>
         <Button
           {...guideAnchor('top-save')}
           size="sm"
@@ -268,7 +269,7 @@ export const TopBar: FC<TopBarProps> = ({
         </Button>
       </Tip>
       </>}
-      {rps && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION && (
+      {vrcpa && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION && (
         <Tip tip={aiBusy ? t('mcp.busyTip', { tool: aiActivity!.tool }) : t('mcp.onTip')}>
           <Button
             {...guideAnchor('top-mcp')}

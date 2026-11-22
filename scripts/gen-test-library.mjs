@@ -3,7 +3,7 @@
  * todo-21 第一部分：测试相册生成器
  *
  * 用纯 Node 生成 PNG（自己写 IHDR / IDAT / IEND 和 CRC），不依赖外部图片库。
- * 按比例混合 VRChat XMP、VRCX Description、.rps 保存文件、损坏文件等类型，
+ * 按比例混合 VRChat XMP、VRCX Description、.vrcpa 保存文件、损坏文件等类型，
  * 并输出 manifest.json（每个文件的期望结果），供验收脚本自动对比。
  *
  * 用法：
@@ -24,7 +24,7 @@
  *   D  压缩 iTXt 或 zTXt
  *   E  文本块在 IDAT 之后（按设计不会被读取）
  *   F  IDAT 拆成 3000 个小块
- *   G  带 .rps（多条历史 + 内嵌 PNG 素材）
+ *   G  带 .vrcpa（多条历史 + 内嵌 PNG 素材）
  *   H  损坏文件（截断 / 错误签名）
  */
 import crypto from 'node:crypto';
@@ -128,7 +128,7 @@ const TAG_DEFS = [
 
 const REGIONS = ['jp', 'us', 'eu'];
 
-/** 1x1 透明 PNG，用作 .rps 里的内嵌素材。 */
+/** 1x1 透明 PNG，用作 .vrcpa 里的内嵌素材。 */
 const PIXEL_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 /* ─────────────────────────── 随机数 ─────────────────────────── */
@@ -324,7 +324,7 @@ function buildVrcx({ author, authorId, world, worldId, region, players }) {
   });
 }
 
-/* ─────────────────────────── .rps ─────────────────────────── */
+/* ─────────────────────────── .vrcpa ─────────────────────────── */
 
 function buildSidecar({ fileName, rating, flag, colorLabel, tags, historyCount, withAsset }) {
   const overlay = withAsset
@@ -345,7 +345,7 @@ function buildSidecar({ fileName, rating, flag, colorLabel, tags, historyCount, 
   }));
   return {
     overlayAssets: withAsset ? { 'png-1': PIXEL_PNG } : {},
-    app: 'Rom Photo Studio',
+    app: 'VRC Photo Atelier',
     version: 1,
     file: fileName,
     savedAt: '2025-01-09T10:00:00.000Z',
@@ -412,7 +412,7 @@ const types = Array.from({ length: count }, () => {
   return TYPES[TYPES.length - 1];
 });
 
-// 大图只从 A~E 里选（损坏文件和 .rps 文件保持小而快）。
+// 大图只从 A~E 里选（损坏文件和 .vrcpa 文件保持小而快）。
 const bigCandidates = types
   .map((type, index) => ('ABCDE'.includes(type) ? index : -1))
   .filter((index) => index >= 0);
@@ -534,7 +534,7 @@ for (let i = 0; i < count; i++) {
 
   await fs.mkdir(path.join(resolvedOut, stamp.dateDir), { recursive: true });
   await fs.writeFile(abs, png);
-  if (sidecar) await fs.writeFile(`${abs}.rps`, JSON.stringify(sidecar, null, 2));
+  if (sidecar) await fs.writeFile(`${abs}.vrcpa`, JSON.stringify(sidecar, null, 2));
 
   files.push({ rel, name, type, big: isBig, size: png.length, expect });
   written++;

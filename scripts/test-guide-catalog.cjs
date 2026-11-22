@@ -76,7 +76,7 @@ const interfaceKeys = [
 ].map((key) => 'guide.' + key).concat('keys.manual');
 
 function loadGuide() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rps-guide-catalog-'));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vrcpa-guide-catalog-'));
   const bundle = path.join(directory, 'guide.cjs');
   try {
     buildSync({

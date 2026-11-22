@@ -9,7 +9,7 @@ let tmpDir;
 let api;
 
 before(async () => {
-  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rps-redact-test-'));
+  tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vrcpa-redact-test-'));
   const outfile = path.join(tmpDir, 'redact.cjs');
   await esbuild.build({
     stdin: {

@@ -4,7 +4,7 @@ import { Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { clearComicHistory, clearUnusedComicImages, comicStorageUsage, type ComicStorageUsage } from '../comic/storage';
 import { getLocale, LOCALE_TAG, useT, type DictKey } from '../i18n';
 import { getComicController } from '../mcp/comicBridge';
-import { rps, type DiskCacheKind, type DiskStorageUsage, type StorageAmount } from '../workspace/bridge';
+import { vrcpa, type DiskCacheKind, type DiskStorageUsage, type StorageAmount } from '../workspace/bridge';
 import { SelectField, SettingRow } from './ui';
 
 type Snapshot = { disk: DiskStorageUsage | null; comic: ComicStorageUsage | null };
@@ -29,7 +29,7 @@ export function StorageSettingsPanel({ workspace }: { workspace: string | null }
   const refresh = useCallback(async () => {
     const id = ++refreshId.current;
     setLoading(true);
-    const [disk, comic] = await Promise.allSettled([rps?.storageUsage?.() ?? Promise.resolve(null), comicStorageUsage()]);
+    const [disk, comic] = await Promise.allSettled([vrcpa?.storageUsage?.() ?? Promise.resolve(null), comicStorageUsage()]);
     if (id !== refreshId.current) return;
     setUsage({ disk: disk.status === 'fulfilled' ? disk.value : null, comic: comic.status === 'fulfilled' ? comic.value : null });
     setLoading(false);
@@ -52,7 +52,7 @@ export function StorageSettingsPanel({ workspace }: { workspace: string | null }
     ? t(key, { count: integer.format(amount.count), size: formatSize(amount.bytes) })
     : '—';
 
-  const diskSupported = !!(rps?.storageUsage && rps.clearStorageCaches);
+  const diskSupported = !!(vrcpa?.storageUsage && vrcpa.clearStorageCaches);
   const disk = usage?.disk, comic = usage?.comic, thumbs = disk?.thumbnails;
   const freshScope = disk?.workspace === workspace;
   const disabled = loading || running;
@@ -80,7 +80,7 @@ export function StorageSettingsPanel({ workspace }: { workspace: string | null }
     setNotice(null);
     try {
       if (confirmation.kind === 'disk') {
-        const result = await rps!.clearStorageCaches!(confirmation.entries.map(row => row.target), confirmation.workspace);
+        const result = await vrcpa!.clearStorageCaches!(confirmation.entries.map(row => row.target), confirmation.workspace);
         if (result.workspaceChanged) setNotice({ text: t('storage.scopeChanged'), error: true });
         else {
           const removed = result.results.reduce((sum, row) => row.status === 'done' ? add(sum, row) : sum, empty);
@@ -163,7 +163,7 @@ export function StorageSettingsPanel({ workspace }: { workspace: string | null }
 
     <Modal.Backdrop variant="blur" isOpen={confirmation !== null} isDismissable={!running} isKeyboardDismissDisabled={running}
       onOpenChange={open => { if (!open && !running) setConfirmation(null); }}>
-      <Modal.Container size="sm"><Modal.Dialog className="rps-modal storage-confirm">
+      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal storage-confirm">
         <Modal.Header><Modal.Heading>{dialogTitle}</Modal.Heading></Modal.Header>
         <Modal.Body>
           {confirmation?.kind === 'disk' && <>

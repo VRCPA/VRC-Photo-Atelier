@@ -1,4 +1,4 @@
-import { buildSidecar, photoFromDiscovery, rps, savePhotoSidecar, wsThumbUrl } from '../src/workspace/workspace';
+import { buildSidecar, photoFromDiscovery, vrcpa, savePhotoSidecar, wsThumbUrl } from '../src/workspace/workspace';
 import { createDefaultParams } from '../src/constants/defaults';
 import { parseVrcMeta, readPngTextChunks } from '../src/vrchat/metadata';
 import type { WorkspaceEntry } from '../src/types/editor';
@@ -38,7 +38,7 @@ async function run() {
   check(restored.vrc?.world === '夜の世界' && restored.vrc.players?.[0] === '好友 🦊', 'legacy VRCX preserved');
   check(photoFromDiscovery({ ...entry, sidecar: null }, 'fixture').metaStatus === 'ready', 'explicit legacy null remains compatible');
   checks.push('Old bridges restore full edits, history, snapshots, rating and VRChat metadata');
-  check(rps === null, 'webpage has no desktop bridge');
+  check(vrcpa === null, 'webpage has no desktop bridge');
   const xml = '<x:xmpmeta xmlns:x="adobe:ns:meta/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:vrc="http://ns.vrchat.com/vrc/1.0/"><xmp:CreatorTool>VRChat</xmp:CreatorTool><vrc:WorldDisplayName>Web world</vrc:WorldDisplayName><vrc:AuthorID>usr_fixture</vrc:AuthorID></x:xmpmeta>';
   const text = new TextEncoder().encode('XML:com.adobe.xmp\0\0\0\0\0' + xml);
   const bytes = new Uint8Array(8 + 12 + text.length + 12);
@@ -49,7 +49,7 @@ async function run() {
   const file = new File([bytes], entry.name, { type: 'image/png' });
   const parsed = parseVrcMeta(readPngTextChunks(await file.slice(0, 65536).arrayBuffer()), file.name);
   check(parsed?.world === 'Web world' && parsed.authorId === 'usr_fixture', 'web File PNG metadata path');
-  checks.push('Web File/slice PNG metadata extraction remains functional without rps');
+  checks.push('Web File/slice PNG metadata extraction remains functional without vrcpa');
   return { ok: true, checks };
 }
 run().then(result => (window as any).__testResult = result).catch(error => (window as any).__testResult = { ok: false, error: String(error) });

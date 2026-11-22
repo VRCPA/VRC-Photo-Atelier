@@ -138,7 +138,7 @@ if (!fs.existsSync(imageDir) || !fs.statSync(imageDir).isDirectory()) {
 }
 
 const defaultOptionalRoot = path.join(app.getPath('userData'), 'optional-models');
-const isolatedUserData = path.join(os.tmpdir(), 'rps-eval-ai-privacy-' + process.pid);
+const isolatedUserData = path.join(os.tmpdir(), 'vrcpa-eval-ai-privacy-' + process.pid);
 app.setPath('userData', isolatedUserData);
 
 protocol.registerSchemesAsPrivileged([

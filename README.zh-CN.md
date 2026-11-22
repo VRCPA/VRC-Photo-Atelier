@@ -1,16 +1,16 @@
 <div align="center">
 
-# Rom Photo Studio
+# VRC Photo Atelier
 
 **采用线性光管线、在本机运行 AI 蒙版的 Windows 桌面修图软件**
 
 [English](README.md) · [日本語](README.ja.md) · 简体中文
 
-[下载](https://github.com/sukiromu52/Rom-Photo-Studio/releases) · [功能](#功能) · [从源码构建](#从源码构建) · [快捷键](#快捷键)
+[下载](https://github.com/sukiromu52/VRC-Photo-Atelier/releases) · [功能](#功能) · [从源码构建](#从源码构建) · [快捷键](#快捷键)
 
 </div>
 
-Rom Photo Studio（RPS）是一款非破坏性修图软件，分为图库和修改照片两个模块：在图库里浏览、评分和筛选照片，在修改照片模块里调整，修改内容保存在原图旁边的附属文件里，原图不会被修改或覆盖。所有图像处理都在 GPU 上以 32 位浮点运行，AI 模型也全部在本机运行，照片不会被上传。
+VRC Photo Atelier（VRCPA）是一款非破坏性修图软件，分为图库和修改照片两个模块：在图库里浏览、评分和筛选照片，在修改照片模块里调整，修改内容保存在原图旁边的附属文件里，原图不会被修改或覆盖。所有图像处理都在 GPU 上以 32 位浮点运行，AI 模型也全部在本机运行，照片不会被上传。
 
 ## 功能
 
@@ -30,7 +30,7 @@ Rom Photo Studio（RPS）是一款非破坏性修图软件，分为图库和修�
 
 **工作流**
 - **工作目录**：目录里的照片自动出现在图库中，导入的照片会复制到这个目录
-- **非破坏性**：修改、历史记录、快照、星级、旗标和颜色标签保存在照片旁的 `.rps` 文件里，下次打开自动载入
+- **非破坏性**：修改、历史记录、快照、星级、旗标和颜色标签保存在照片旁的 `.vrcpa` 文件里，下次打开自动载入
 - 可调浓度的预设（10 个内置和自定义预设）、快照、历史记录、修改前后对比、剪切警告
 - 复制粘贴参数，或同步到所有符合筛选条件的照片
 - **导出**：JPEG、PNG、WebP。可以设置导出文件夹、重名处理、文件命名、调整大小、水印和导出后操作，默认值保存在设置中
@@ -39,9 +39,9 @@ Rom Photo Studio（RPS）是一款非破坏性修图软件，分为图库和修�
 
 ## 下载
 
-1. 在 [Releases](https://github.com/sukiromu52/Rom-Photo-Studio/releases) 下载最新的 `RPS-Setup-x.y.z.exe`。
+1. 在 [Releases](https://github.com/sukiromu52/VRC-Photo-Atelier/releases) 下载最新的 `VRCPA-Setup-x.y.z.exe`。
 2. 运行安装程序。可以选择安装目录，并会创建桌面与开始菜单快捷方式。
-3. 启动 **Rom Photo Studio**，选择语言，然后选择或新建一个工作目录。
+3. 启动 **VRC Photo Atelier**，选择语言，然后选择或新建一个工作目录。
 
 安装包内置基础 MediaPipe 模型，无需安装 Node.js。RMBG、SegFormer 和 face-parsing 需在 **设置 → 额外功能** 分别查看许可说明、确认并下载，校验通过后自动启用。未下载的功能在界面和 MCP 中均不可用；已安装模型可离线运行。许可不明确会如实标注，用户确认不等于获得授权。通过 MCP 发给 AI 的照片默认只模糊手动标记的区域。**设置 → AI / MCP → 隐私遮挡** 中的「默认手动」控制默认方式，轻量、标准或严格用于选择了「自动」的照片。右键打开「AI 可见范围」即可为单张照片设置方式。
 
@@ -70,15 +70,15 @@ npm run app          # 构建并运行桌面版
 | --- | --- |
 | `npm run dev` | 网页调试版 http://localhost:5173，用于界面开发。工作目录、保存和导出到文件夹仅桌面版可用 |
 | `npm run app` | 构建后以 Electron 运行 |
-| `npm run pack` | 只打包不生成安装程序：`release/win-unpacked/RPS.exe` |
-| `npm run dist` | 生成 NSIS 安装包：`release/RPS-Setup-x.y.z.exe` |
+| `npm run pack` | 只打包不生成安装程序：`release/win-unpacked/VRCPA.exe` |
+| `npm run dist` | 生成 NSIS 安装包：`release/VRCPA-Setup-x.y.z.exe` |
 | `npm run check-assets` | 只校验不下载，缺文件时退出码为 1 |
 | `npm run sandbox` | 用独立配置目录启动桌面版，验证首次启动等“干净环境”流程 |
 | `npm run sandbox:fresh` | 清空沙盒配置后启动，每次都从首次启动向导开始 |
 
 ### 沙盒环境
 
-测试首次启动、语言选择、可选模型下载与移除这类只在全新安装时出现的流程时，用沙盒启动：它把 `RPS_USER_DATA` 指向 `tmp/env/<名字>` 作为独立配置目录，日常使用的 `%APPDATA%\Rom Photo Studio` 完全不受影响。
+测试首次启动、语言选择、可选模型下载与移除这类只在全新安装时出现的流程时，用沙盒启动：它把 `VRCPA_USER_DATA` 指向 `tmp/env/<名字>` 作为独立配置目录，日常使用的 `%APPDATA%\VRC Photo Atelier` 完全不受影响。
 
 ```bash
 npm run sandbox                                # 新建或复用沙盒，构建后启动
@@ -112,7 +112,7 @@ node scripts/sandbox.mjs --clean               # 删除沙盒
 
 打开照片后，在右侧工具栏选择 **图层**：
 
-- **导入 PNG**：添加透明图片；素材随 `.rps` 保存，在当前编辑、撤销历史和快照间去重。
+- **导入 PNG**：添加透明图片；素材随 `.vrcpa` 保存，在当前编辑、撤销历史和快照间去重。
 - **文字 / 对话框 / 爆炸框 / 惊讶标 / 愤怒标 / 边框**：点击添加；列表越靠上，图层越靠前。
 - 边框分为日系写真（可爱涂鸦、贴纸手帐、樱花散步）和夜景舞台（霓虹夜游、赛博 HUD、舞台聚光），均为原创程序绘制，随项目许可证发布，不依赖网络素材。选择边框图层后可在缩略图中切换，描边和填充颜色可调。
 - 在画布中拖动图层，拖右下角等比例缩放；拖右上角圆形手柄旋转，按住 Shift 按 15° 吸附；面板可调整宽高、旋转、透明度、颜色。方向键微调，Shift + 方向键加大步长；空格仍可平移画布。
@@ -173,7 +173,7 @@ npm run fetch-assets
 
 ## 许可证
 
-Rom Photo Studio 的源代码采用 [GNU 通用公共许可证 v3.0 或更高版本](LICENSE)。
+VRC Photo Atelier 的源代码采用 [GNU 通用公共许可证 v3.0 或更高版本](LICENSE)。
 
 AI 模型是独立的作品，各自遵循自己的许可证。**其中几个模型只允许非商业使用**，本项目代码的 GPL 不会让你获得商用这些模型的权利：
 
@@ -186,7 +186,7 @@ AI 模型是独立的作品，各自遵循自己的许可证。**其中几个模
 
 如果把本项目 fork 后用于商业用途，请替换这些模型，或向各自的权利人取得商业授权。完整条款和打包库的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [`licenses/`](licenses)。安装包也会把它们以 `THIRD_PARTY_NOTICES.txt` 放在软件目录里。
 
-VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。Rom Photo Studio 是独立的个人项目，与这些公司没有关联，也未获得它们的认可。
+VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。VRC Photo Atelier 是独立的个人项目，与这些公司没有关联，也未获得它们的认可。
 
 
 ## 个人卡片
@@ -195,7 +195,7 @@ VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。Rom Photo Studio �
 
 点击 Banner 或头像，从当前图库选择原片或上传本地 PNG / JPEG / WebP；拖动并缩放完成裁剪，Banner 固定 3:1，头像以 1:1 裁剪、圆形展示。草稿（含裁剪后的图片）自动保存在本机，不更改图库原片。两套模板共享资料和图片。
 
-点击「导出 PNG」保存宽 1500 像素的卡片，高度随文字内容自动调整。模板由代码绘制，无外部图片素材。草稿属于本机应用数据，不包含在照片的 `.rps` 文件中。
+点击「导出 PNG」保存宽 1500 像素的卡片，高度随文字内容自动调整。模板由代码绘制，无外部图片素材。草稿属于本机应用数据，不包含在照片的 `.vrcpa` 文件中。
 
 开发验证：启动端口 5174 的 Vite 后运行 `electron scripts/test-personal-card.cjs`，检查裁剪边界、模板渲染、长文本与草稿恢复。`scripts/preview-personal-card.html` 提供独立界面预览。
 

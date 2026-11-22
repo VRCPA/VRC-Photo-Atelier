@@ -1,4 +1,5 @@
 const { readEntry } = require('./read-entry.cjs');
+const { sidecarExt: SIDECAR_EXT } = require('../brand.json');
 const port = process.parentPort;
 let session, active = 0, concurrency = 4, latencies = [], timer;
 let cache, cacheReady, cacheReset, cacheRequests = 0;
@@ -91,9 +92,9 @@ port.on('message', ({ data: message }) => {
         if (!abs.startsWith(path.resolve(message.root) + path.sep)) return;
         store.revisions.set(rel, (store.revisions.get(rel) ?? 0) + 1);
         const version = store.revisions.get(rel), previous = store.records.get(rel);
-        const photo = await fs.stat(abs), side = await fs.stat(abs + '.rps');
+        const photo = await fs.stat(abs), side = await fs.stat(abs + SIDECAR_EXT);
         if (previous && previous.size === photo.size && previous.mtime === photo.mtimeMs) {
-          const summary = summarizeSidecar(await fs.readFile(abs + '.rps', 'utf8'));
+          const summary = summarizeSidecar(await fs.readFile(abs + SIDECAR_EXT, 'utf8'));
           if (summary) await cache.put(message.root, { ...previous, sidecar: summary }, side, version);
         } else await readEntry(message.root, { rel, name: path.basename(rel), size: photo.size, mtime: photo.mtimeMs, hasSidecar: true },
           (patch, stat) => cache.put(message.root, patch, stat, version));

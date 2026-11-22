@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { rps, OptionalModelStatus } from '../workspace/bridge';
+import { vrcpa, OptionalModelStatus } from '../workspace/bridge';
 import { t } from '../i18n';
 import type { MaskComponent } from '../types/editor';
 
@@ -14,7 +14,7 @@ export const maskAvailable = (kind: string) => !maskModel(kind) || modelInstalle
 export const componentsAvailable = (components: MaskComponent[]): boolean => components.every(c =>
   (c.type !== 'ai' || !c.aiKind || maskAvailable(c.aiKind)) && (!c.children || componentsAvailable(c.children)));
 async function fetchModels() {
-  const next = await rps?.modelStatus?.() ?? [];
+  const next = await vrcpa?.modelStatus?.() ?? [];
   const prevSnap = JSON.stringify(models);
   const nextSnap = JSON.stringify(next);
   const changed = JSON.stringify(models.filter(m => m.installed).map(m => m.id)) !== JSON.stringify(next.filter(m => m.installed).map(m => m.id));
@@ -23,7 +23,7 @@ async function fetchModels() {
     initialized = true;
     listeners.forEach(fn => fn());
   }
-  if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event('rps-models-changed'));
+  if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event('vrcpa-models-changed'));
 }
 export function refreshModels() {
   const run = loading ? loading.then(fetchModels, fetchModels) : fetchModels();

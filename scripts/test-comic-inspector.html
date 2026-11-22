@@ -3,7 +3,7 @@
 <body><div id="root"></div>
 <script>
   window.__fontFixture = { mode: 'desktop', desktopCalls: 0, browserCalls: 0 };
-  window.rps = { isDesktop: true, setSettings: async () => {}, listFonts: async () => {
+  window.vrcpa = { isDesktop: true, setSettings: async () => {}, listFonts: async () => {
     const state = window.__fontFixture; state.desktopCalls++;
     await new Promise(resolve => setTimeout(resolve, 80));
     if (state.mode === 'desktop') return [' Fixture Sans ', 'Fixture Sans', 'Fixture Serif'];

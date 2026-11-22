@@ -4,7 +4,7 @@
  *
  * 用独立的配置目录启动应用，用来在“从未启动过”的干净状态下验证启动流程
  * （首次语言选择 → 可选 AI 模型向导、可选模型下载/移除等），
- * 不会读写日常使用中的 %APPDATA%\Rom Photo Studio。
+ * 不会读写日常使用中的 %APPDATA%\VRC Photo Atelier。
  *
  * 用法：
  *   node scripts/sandbox.mjs                 新建/复用沙盒，构建后启动
@@ -30,7 +30,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const ENV_ROOT = path.join(ROOT, 'tmp', 'env');
 const DEV_PORT = 5173;
-const APP_NAME = 'Rom Photo Studio';
+const APP_NAME = JSON.parse(fs.readFileSync(new URL('../electron/brand.json', import.meta.url), 'utf8')).name;
 
 const argv = process.argv.slice(2);
 const has = (...names) => names.some((n) => argv.includes(n));
@@ -79,7 +79,7 @@ function dailyUserData() {
 }
 
 function readState(dir) {
-  const configFile = path.join(dir, 'rps-config.json');
+  const configFile = path.join(dir, 'vrcpa-config.json');
   let config = null;
   try {
     config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
@@ -238,7 +238,7 @@ async function launch() {
   }
 
   let vite = null;
-  const env = { ...process.env, RPS_USER_DATA: userData };
+  const env = { ...process.env, VRCPA_USER_DATA: userData };
 
   if (useDev) {
     console.log(`\n${bold('› Vite')} ${dim(`http://localhost:${DEV_PORT}/`)}\n`);

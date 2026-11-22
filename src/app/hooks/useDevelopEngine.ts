@@ -15,7 +15,7 @@ import { getSettings, MCP_TERMS_VERSION, updateSettings, type AppSettings, type 
 import type { PhotoStore } from '../../state/photoStore';
 import type { AiMaskKind, DevelopParams, ModuleMode, PhotoItem, PresetItem } from '../../types/editor';
 import type { ShadowbanResult, WorkspacePick } from '../../workspace/bridge';
-import { isPhotoDirty, rps } from '../../workspace/workspace';
+import { isPhotoDirty, vrcpa } from '../../workspace/workspace';
 
 interface Size {
   w: number;
@@ -297,14 +297,14 @@ export function useDevelopEngine({
 
   /* ------------------------------ Shadowban 检测 ------------------------------ */
 
-  const sbOn = !!rps?.shadowbanCheck && settings.shadowban.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
+  const sbOn = !!vrcpa?.shadowbanCheck && settings.shadowban.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
   /** 每张照片的检测结果（本次运行内缓存；打开照片时自动检测一次，之后只在点击“重新检测”时更新） */
   const [sbState, setSbState] = useState<ShadowbanState>({});
   const sbRunning = useRef(new Set<string>());
 
   const runShadowban = useCallback(async (photoId: string) => {
     const engine = engineRef.current;
-    if (!rps?.shadowbanCheck || !engine || loadedPhotoIdRef.current !== photoId || sbRunning.current.has(photoId)) return;
+    if (!vrcpa?.shadowbanCheck || !engine || loadedPhotoIdRef.current !== photoId || sbRunning.current.has(photoId)) return;
     sbRunning.current.add(photoId);
     setSbState((s) => ({ ...s, [photoId]: { status: 'loading' } }));
     try {
@@ -312,7 +312,7 @@ export function useDevelopEngine({
       const currentParams = agentCtxRef.current.params;
       ensureLutAssets(currentParams, engine);
       const image = toJpeg(engine.renderPreview(currentParams, 1024), 0.85);
-      const r = await rps.shadowbanCheck(image, getLocale());
+      const r = await vrcpa.shadowbanCheck(image, getLocale());
       setSbState((s) => ({ ...s, [photoId]: r.ok ? { status: 'done', result: r.result } : { status: 'error', error: r.error, message: r.message } }));
     } catch (e) {
       setSbState((s) => ({ ...s, [photoId]: { status: 'error', error: 'unknown', message: String((e as Error)?.message ?? e) } }));
@@ -421,7 +421,7 @@ export function publishStudioDiagnostics({
   handleAutoTone, handleExportCurrentImage, handleApplyXSplit, setCurrentPhotoId, setModuleMode,
   setActiveTool, setActiveMaskId, setActiveComponentId, ensureHydrated, savePhotos, updatePhotoMeta, loadWorkspace,
 }: StudioDiagnosticsOptions): void {
-  (window as any).__rps = {
+  (window as any).__vrcpa = {
     update: handleUpdateParams,
     commit: handleCommitHistory,
     params,
@@ -431,7 +431,7 @@ export function publishStudioDiagnostics({
     ensureHydrated,
     savePhotos: (ids: string[]) => savePhotos(ids, true),
     updatePhotoMeta,
-    openWorkspace: (dir: string) => loadWorkspace(() => rps!.openWorkspace(dir)),
+    openWorkspace: (dir: string) => loadWorkspace(() => vrcpa!.openWorkspace(dir)),
     get photos() {
       return photos.map((p) => p.id);
     },
@@ -466,7 +466,7 @@ export function publishStudioDiagnostics({
       setActiveComponentId(c);
     },
   };
-  (window as any).__rpsBench = { version: 1, state: { total: photos.length,
+  (window as any).__vrcpaBench = { version: 1, state: { total: photos.length,
     done: photos.filter(photo => photo.metaStatus !== 'pending').length,
     errors: photos.filter(photo => photo.metaStatus === 'error').length } };
 }

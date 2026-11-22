@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Accordion, Button, Checkbox } from '@heroui/react';
 import { Bot, Check, Copy, Download, Eye, EyeOff, KeyRound, Plug, RefreshCw, ScanEye, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from 'lucide-react';
 import { AI_PRIVACY_LEVELS, AI_PROVIDERS, AiProvider, type AiPrivacyStrictness, MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
-import { rps, type AiKeyStatus, type McpInfo } from '../workspace/bridge';
+import { vrcpa, type AiKeyStatus, type McpInfo } from '../workspace/bridge';
 import { Segmented, SelectField, SettingRow, Toggle } from './ui';
 import { useModels } from '../ai/optionalModels';
 import { DictKey, useT } from '../i18n';
 import { MCP_TOOL_NAMES } from '../mcp/toolCatalog';
 import { McpToolSettings } from './McpToolSettings';
+import { APP_SHORT_NAME, MCP_SERVER_ID } from '../constants/brand';
 
 const McpSection: React.FC<{
   id: string; title: string; description?: string; icon: React.ReactNode;
@@ -58,7 +59,7 @@ const ShadowbanSettingsGroup: React.FC = () => {
   const [modelText, setModelText] = useState(sb.model);
   const [urlText, setUrlText] = useState(sb.baseUrl);
   const refresh = useCallback(() => {
-    rps?.aiKeyStatus?.().then(setStatus).catch(() => setStatus(null));
+    vrcpa?.aiKeyStatus?.().then(setStatus).catch(() => setStatus(null));
   }, []);
   useEffect(refresh, [refresh]);
   useEffect(() => setModelText(sb.model), [sb.model, sb.provider]);
@@ -68,7 +69,7 @@ const ShadowbanSettingsGroup: React.FC = () => {
   const hasKey = !!status?.keys[sb.provider];
   const needsKey = sb.provider !== 'compat';
   const saveKey = (value: string | null) =>
-    rps?.aiSetKey?.(sb.provider, value).then(() => {
+    vrcpa?.aiSetKey?.(sb.provider, value).then(() => {
       setKeyText('');
       refresh();
     });
@@ -91,7 +92,7 @@ const ShadowbanSettingsGroup: React.FC = () => {
         </SettingRow>
         <SettingRow label={t('sb.model')} description={t('sb.modelDesc', { model: status?.defaults[sb.provider] ?? '' })}>
           <input
-            className="rps-input sb-text"
+            className="vrcpa-input sb-text"
             value={modelText}
             placeholder={status?.defaults[sb.provider] ?? ''}
             aria-label={t('sb.model')}
@@ -104,7 +105,7 @@ const ShadowbanSettingsGroup: React.FC = () => {
         {sb.provider === 'compat' && (
           <SettingRow label={t('sb.baseUrl')} description={t('sb.baseUrlDesc')}>
             <input
-              className="rps-input sb-text"
+              className="vrcpa-input sb-text"
               value={urlText}
               placeholder={status?.compatUrl ?? ''}
               aria-label={t('sb.baseUrl')}
@@ -133,7 +134,7 @@ const ShadowbanSettingsGroup: React.FC = () => {
             }}
           >
             <input
-              className="rps-input sb-text"
+              className="vrcpa-input sb-text"
               type="password"
               autoComplete="off"
               value={keyText}
@@ -257,7 +258,7 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
   const [portText, setPortText] = useState(String(s.mcp.port));
 
   const refresh = useCallback(() => {
-    rps?.mcpInfo?.().then(setInfo).catch(() => setInfo(null));
+    vrcpa?.mcpInfo?.().then(setInfo).catch(() => setInfo(null));
   }, []);
 
   useEffect(() => {
@@ -265,7 +266,7 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
     const t1 = window.setTimeout(refresh, 400);
     return () => window.clearTimeout(t1);
   }, [refresh, s.mcp.enabled, s.mcp.port, s.mcp.consentVersion]);
-  useEffect(() => rps?.onMcpStatus?.(() => refresh()), [refresh]);
+  useEffect(() => vrcpa?.onMcpStatus?.(() => refresh()), [refresh]);
   useEffect(() => setPortText(String(s.mcp.port)), [s.mcp.port]);
 
   if (!isDesktop) return <p className="form-hint">{t('settings.desktopOnly')}</p>;
@@ -286,7 +287,7 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
           ))}
         </ol>
         <div className="mcp-consent-checks">
-          <Checkbox isSelected={agreeTerms} onChange={setAgreeTerms} className="rps-checkbox">
+          <Checkbox isSelected={agreeTerms} onChange={setAgreeTerms} className="vrcpa-checkbox">
             <Checkbox.Content>
               <Checkbox.Control>
                 <Checkbox.Indicator />
@@ -294,7 +295,7 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
               {t('mcp.agreeTerms')}
             </Checkbox.Content>
           </Checkbox>
-          <Checkbox isSelected={agreeRights} onChange={setAgreeRights} className="rps-checkbox">
+          <Checkbox isSelected={agreeRights} onChange={setAgreeRights} className="vrcpa-checkbox">
             <Checkbox.Content>
               <Checkbox.Control>
                 <Checkbox.Indicator />
@@ -335,19 +336,19 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
           : t('mcp.statusStarting');
   const statusKind = !s.mcp.enabled ? 'off' : info?.error ? 'error' : info?.running ? 'on' : 'off';
 
-  const claudeCode = `claude mcp add --transport http rom-photo-studio ${url} --header "Authorization: Bearer ${token}"`;
+  const claudeCode = `claude mcp add --transport http ${MCP_SERVER_ID} ${url} --header "Authorization: Bearer ${token}"`;
   const httpJson = JSON.stringify(
-    { mcpServers: { 'rom-photo-studio': { url, headers: { Authorization: `Bearer ${token}` } } } },
+    { mcpServers: { [MCP_SERVER_ID]: { url, headers: { Authorization: `Bearer ${token}` } } } },
     null,
     2
   );
   const stdioJson = JSON.stringify(
     {
       mcpServers: {
-        'rom-photo-studio': {
-          command: info?.exePath ?? 'RPS.exe',
+        [MCP_SERVER_ID]: {
+          command: info?.exePath ?? `${APP_SHORT_NAME}.exe`,
           args: [info?.bridgePath ?? 'mcp-stdio.cjs'],
-          env: { ELECTRON_RUN_AS_NODE: '1', RPS_MCP_PORT: String(port), RPS_MCP_TOKEN: token },
+          env: { ELECTRON_RUN_AS_NODE: '1', VRCPA_MCP_PORT: String(port), VRCPA_MCP_TOKEN: token },
         },
       },
     },
@@ -373,7 +374,7 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
             </SettingRow>
             <SettingRow label={t('mcp.port')} description={t('mcp.portDesc', { port: MCP_DEFAULT_PORT })}>
               <input
-                className="rps-input mcp-port"
+                className="vrcpa-input mcp-port"
                 inputMode="numeric"
                 value={portText}
                 aria-label={t('mcp.port')}
@@ -393,7 +394,7 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
                   variant="ghost"
                   isIconOnly
                   aria-label={t('mcp.regen')}
-                  onPress={() => rps?.mcpRegenToken?.().then(refresh)}
+                  onPress={() => vrcpa?.mcpRegenToken?.().then(refresh)}
                 >
                   <RefreshCw size={13} />
                 </Button>

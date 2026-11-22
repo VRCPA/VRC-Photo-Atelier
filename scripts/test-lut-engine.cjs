@@ -9,7 +9,7 @@ const { app, BrowserWindow } = require('electron');
 const record = process.argv.includes('--record-baseline');
 const baselineArg = process.argv.find(arg => arg.startsWith('--baseline='));
 const baselinePath = path.resolve(baselineArg?.slice('--baseline='.length) ?? 'tmp/lut-engine-baseline.json');
-app.setPath('userData', path.join(os.tmpdir(), 'rps-lut-engine-test-' + process.pid));
+app.setPath('userData', path.join(os.tmpdir(), 'vrcpa-lut-engine-test-' + process.pid));
 if (process.argv.includes('--swiftshader')) {
   app.commandLine.appendSwitch('use-angle', 'swiftshader');
   app.commandLine.appendSwitch('enable-unsafe-swiftshader');

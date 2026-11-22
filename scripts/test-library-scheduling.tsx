@@ -10,12 +10,12 @@ const noop = () => {};
 const root = createRoot(document.getElementById('root')!);
 const events: unknown[] = [];
 // bridge.ts reads this object when LibraryView is imported; mutate it for scheduling checks.
-const bridge = (window as any).rps;
+const bridge = (window as any).vrcpa;
 if (bridge) bridge.setVisible = (range: unknown) => events.push({ range, at: performance.now() });
 const photos = Array.from({ length: 10000 }, (_, i) => ({
   ...photoFromEntry({ name: `photo-${i}.png`, rel: `${i}.png`, mtime: i, size: 1, hasSidecar: false,
     sidecar: null, pngText: null }, 'fixture'),
-  url: '', thumbUrl: `rps://thumb/${i}.png?s=360&v=${i}`,
+  url: '', thumbUrl: `vrcpa://thumb/${i}.png?s=360&v=${i}`,
 }));
 const render = (theme: 'dark' | 'light', mode: 'standard' | 'vrchat' = 'standard') => {
   updateSettings({ theme, language: 'zh' });

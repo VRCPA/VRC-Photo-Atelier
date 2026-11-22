@@ -5,12 +5,12 @@ const assert = require('node:assert/strict');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function run() {
   const root = path.resolve(process.argv[3] || 'tmp/test-library');
-  const exe = path.resolve(process.argv[2] || 'release/win-unpacked/RPS.exe');
+  const exe = path.resolve(process.argv[2] || 'release/win-unpacked/VRCPA.exe');
   const profile = fs.mkdtempSync(path.resolve('tmp/pack-indexer-profile-'));
-  fs.writeFileSync(path.join(profile, 'rps-config.json'), JSON.stringify({ lastWorkspace: root, recent: [root], vrcWarned: [root.toLowerCase()],
+  fs.writeFileSync(path.join(profile, 'vrcpa-config.json'), JSON.stringify({ lastWorkspace: root, recent: [root], vrcWarned: [root.toLowerCase()],
     settings: { language: 'zh', theme: 'dark', openLastWorkspace: true, libraryMode: 'standard', ambientBackground: false, autoSaveEnabled: false, saveOnSwitch: false } }));
   const port = await new Promise(resolve => { const server = net.createServer(); server.listen(0, '127.0.0.1', () => { const port = server.address().port; server.close(() => resolve(port)); }); });
-  const child = spawn(exe, ['--remote-debugging-port=' + port], { windowsHide: true, env: { ...process.env, RPS_USER_DATA: profile, RPS_TEST_HIDDEN: '1' }, stdio: 'pipe' });
+  const child = spawn(exe, ['--remote-debugging-port=' + port], { windowsHide: true, env: { ...process.env, VRCPA_USER_DATA: profile, VRCPA_TEST_HIDDEN: '1' }, stdio: 'pipe' });
   let output = '', ws;
   child.stdout.on('data', data => output = (output + data).slice(-8000)); child.stderr.on('data', data => output = (output + data).slice(-8000));
   const exited = new Promise(resolve => child.once('exit', resolve));
@@ -32,18 +32,18 @@ async function run() {
     let state;
     const start = performance.now();
     for (let i = 0; i < 600; i++) {
-      const value = await evaluate('JSON.stringify(window.__rpsBench?.state)');
+      const value = await evaluate('JSON.stringify(window.__vrcpaBench?.state)');
       if (value) state = JSON.parse(value);
       if (state?.total === 10000 && state.done === 10000) break;
       await pause(50);
     }
     assert.equal(state?.total, 10000, output); assert.equal(state.done, 10000, output);
-    const worlds = await evaluate('window.__rps.photoList.filter(p=>p.vrc?.world).length');
-    const summaries = await evaluate('window.__rps.photoList.filter(p=>p.sidecarState==="summary").length');
+    const worlds = await evaluate('window.__vrcpa.photoList.filter(p=>p.vrc?.world).length');
+    const summaries = await evaluate('window.__vrcpa.photoList.filter(p=>p.sidecarState==="summary").length');
     assert.ok(worlds > 0); assert.ok(summaries > 0);
     console.log(JSON.stringify({ ok: true, exe, metadata: state, worldPhotos: worlds, deferredSidecars: summaries,
       observedMetadataMs: +(performance.now() - start).toFixed(1), asarWorker: true }, null, 2));
-    void evaluate('window.rps.confirmClose()');
+    void evaluate('window.vrcpa.confirmClose()');
     await Promise.race([exited, pause(5000)]);
   } finally { ws?.close(); if (child.exitCode === null) child.kill(); }
 }

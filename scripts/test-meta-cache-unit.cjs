@@ -23,7 +23,7 @@ async function run() {
   await cache.remove(root, '1.png'); await cache.put(root, patch(1), null, version);
   assert.equal(store.records.has('1.png'), false);
   for (let i = 0; i < 80; i++) {
-    const file = path.join(root, `${i}.png.rps`); await fs.writeFile(file, '{}');
+    const file = path.join(root, `${i}.png.vrcpa`); await fs.writeFile(file, '{}');
     await cache.put(root, patch(i), await fs.stat(file));
   }
   await cache.flush();
@@ -32,7 +32,7 @@ async function run() {
   fs.stat = async (...args) => { active++; peak = Math.max(peak, active); try {
     await new Promise(resolve => setTimeout(resolve, 2)); return await stat(...args);
   } finally { active--; } };
-  fs.readFile = async (...args) => { if (String(args[0]).endsWith('.rps')) contents++; return readFile(...args); };
+  fs.readFile = async (...args) => { if (String(args[0]).endsWith('.vrcpa')) contents++; return readFile(...args); };
   let checked;
   try { checked = await Promise.all([0, 20, 40, 60].map(offset => cache.check(root,
     Array.from({length:20}, (_, i) => ({ rel: `${offset+i}.png`, size:1, mtime:2, hasSidecar:true }))))); }
@@ -54,7 +54,7 @@ async function run() {
   assert.deepEqual(await cleanup.clearStorage(), { ...usage, failed: 0 });
   assert.deepEqual(await cleanup.storageUsage(), { count: 0, bytes: 0 });
   assert.deepEqual(await cleanup.entries(root), []);
-  assert.ok(await fs.stat(path.join(root, '0.png.rps')));
+  assert.ok(await fs.stat(path.join(root, '0.png.vrcpa')));
   console.log(JSON.stringify({ok:true,peakSidecarStatConcurrency:peak,sidecarContentReads:contents,
     checks:['Append journal roundtrip','30-percent atomic compaction','Deletion tombstone','Ready only','Obsolete read cannot resurrect deleted record','Photo size/mtime and sidecar presence invalidation','Invalid record count discarded','Storage stats count live records and cleanup invalidates memory and disk']}));
 }

@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Button, Chip, ProgressBar } from '@heroui/react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
-import { rps } from '../workspace/bridge';
+import { vrcpa } from '../workspace/bridge';
 import type { VrcImportCandidate, VrcImportError, VrcImportFrequency, VrcImportState } from '../workspace/bridge';
 import { SelectField, SettingRow, Toggle } from './ui';
 
 export function VrcImportSettings({ workspace, state }: { workspace: string | null; state: VrcImportState | null }) {
   const t = useT();
-  const importer = rps?.vrcImport;
+  const importer = vrcpa?.vrcImport;
   const [stage, setStage] = useState<'source' | 'frequency' | null>(null);
   const [candidate, setCandidate] = useState<VrcImportCandidate | null>(null);
   const [draft, setDraft] = useState<VrcImportFrequency>('manual');

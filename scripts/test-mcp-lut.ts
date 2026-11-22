@@ -16,7 +16,7 @@ interface Debug {
 }
 
 declare global {
-  interface Window { __rps: Debug }
+  interface Window { __vrcpa: Debug }
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -30,7 +30,7 @@ async function waitFor(cond: () => boolean | Promise<boolean>, label: string) {
 }
 
 function debug() {
-  return window.__rps;
+  return window.__vrcpa;
 }
 
 function photo(): PhotoItem {

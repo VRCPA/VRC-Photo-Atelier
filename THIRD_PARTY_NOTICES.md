@@ -1,6 +1,6 @@
 # Third-party notices
 
-Rom Photo Studio's own source code is licensed under the GNU General Public License v3.0 or later (see `LICENSE`).
+VRC Photo Atelier's own source code is licensed under the GNU General Public License v3.0 or later (see `LICENSE`).
 That license covers only this project's code. The AI models and libraries listed below are separate works
 with their own licenses, and those licenses still apply when you use or redistribute them with this program.
 
@@ -13,7 +13,7 @@ Settings → Extra features shows their terms separately. Users must acknowledge
 files are stored in the application user-data directory and activated only after SHA-256 verification.
 Acknowledgment is not a grant of rights. In particular, an absent license must not be interpreted as permission.
 
-**Several of these models allow non-commercial use only.** Rom Photo Studio is free, non-commercial software.
+**Several of these models allow non-commercial use only.** VRC Photo Atelier is free, non-commercial software.
 If you fork it, sell it, or use it in a commercial product, you must replace these models or obtain
 commercial licenses from their owners. The GPL on this project's code does not give you rights to the models.
 
@@ -47,4 +47,4 @@ Electron and Chromium licenses ship as `LICENSE.electron.txt` and `LICENSES.chro
 ## Trademarks
 
 Adobe and Lightroom are trademarks of Adobe Inc. VRChat is a trademark of VRChat Inc. X is a trademark of X Corp.
-Rom Photo Studio is an independent project. It is not affiliated with, endorsed by, or sponsored by any of these companies.
+VRC Photo Atelier is an independent project. It is not affiliated with, endorsed by, or sponsored by any of these companies.

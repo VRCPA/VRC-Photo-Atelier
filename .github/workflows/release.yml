@@ -23,15 +23,15 @@ jobs:
           - platform: windows-x64
             runner: windows-latest
             args: --win nsis --x64
-            installer: RPS-Setup-*.exe
+            installer: VRCPA-Setup-*.exe
           - platform: mac-arm64
             runner: macos-15
             args: --mac dmg --arm64
-            installer: RPS-*-mac-arm64.dmg
+            installer: VRCPA-*-mac-arm64.dmg
           - platform: mac-x64
             runner: macos-15-intel
             args: --mac dmg --x64
-            installer: RPS-*-mac-x64.dmg
+            installer: VRCPA-*-mac-x64.dmg
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:

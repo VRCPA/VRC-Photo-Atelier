@@ -10,7 +10,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function run() {
   const root = await fs.mkdtemp(path.resolve('tmp/workspace-scan-'));
   for (let i = 0; i < 80; i++) await fs.writeFile(path.join(root, String(i).padStart(3, '0') + '.png'), 'fixture');
-  await fs.writeFile(path.join(root, '000.png.rps'), 'not read during discovery');
+  await fs.writeFile(path.join(root, '000.png.vrcpa'), 'not read during discovery');
   for (const dir of ['Export', '.hidden']) {
     await fs.mkdir(path.join(root, dir));
     await fs.writeFile(path.join(root, dir, 'excluded.png'), 'fixture');
@@ -25,7 +25,7 @@ async function run() {
       assert.equal(capturedRoot, root);
       assert.ok(names instanceof Set);
       const name = path.basename(file);
-      return { rel: path.relative(capturedRoot, file), name, size: 7, mtime: 1, hasSidecar: names.has(name + '.rps') };
+      return { rel: path.relative(capturedRoot, file), name, size: 7, mtime: 1, hasSidecar: names.has(name + '.vrcpa') };
     },
     onProgress: event => {
       if (event.entries.length && !emitted.length) firstArrivedBeforeFinish = !complete;
@@ -62,7 +62,7 @@ async function run() {
   const queued = [];
   const discoveryContext = { fs: require('node:fs'), path, scanPhotos, workspace: root, app: { getPath: () => root },
     require: () => ({ createIndexer: () => ({ start() {}, enqueue() {}, cancel() {} }) }),
-    SIDECAR_EXT: '.rps', isPhoto: options.isPhoto, exportSubfolder: () => 'Export',
+    SIDECAR_EXT: '.vrcpa', isPhoto: options.isPhoto, exportSubfolder: () => 'Export',
     resolveInWorkspace: rel => path.resolve(root, rel), queued,
   };
   vm.createContext(discoveryContext);
@@ -92,7 +92,7 @@ async function run() {
     ...loadIpc('storage'), ...loadIpc('workspace'), ...loadIpc('vrc-import'), ...loadIpc('app'), ...loadIpc('settings'),
     ipcMain: { handle: (name, callback) => handlers.set(name, callback), on: () => {} },
     config: {}, saveConfig() {}, tr: key => key, safeName: name => name, isDir: () => true, isDirAsync: async () => true,
-    isPhoto: options.isPhoto, IMAGE_EXTS: new Set(['.png']), RAW_EXTS: new Set(), SIDECAR_EXT: '.rps',
+    isPhoto: options.isPhoto, IMAGE_EXTS: new Set(['.png']), RAW_EXTS: new Set(), SIDECAR_EXT: '.vrcpa',
     exportSubfolder: discoveryContext.exportSubfolder, resolveInWorkspace: discoveryContext.resolveInWorkspace,
     indexImported: discoveryContext.indexImported, discoverEntry: (...args) => readEntry(...args),
     thumbnails: { resetVisible() {} }, applyWindowTheme() {}, mcpSettings() {}, mcpPort() {},

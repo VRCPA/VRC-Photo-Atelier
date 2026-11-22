@@ -20,7 +20,7 @@
  *   --timeout <毫秒>     单次运行的等待上限，默认 300000
  *
  * 说明：
- *  - 本脚本不修改产品代码。测量点优先读取 window.__rpsBench（尚未接入时使用 DOM 回退）。
+ *  - 本脚本不修改产品代码。测量点优先读取 window.__vrcpaBench（尚未接入时使用 DOM 回退）。
  *  - “主进程事件循环延迟 p95”暂用 renderer → main 的 IPC 往返延迟近似，真实值需要产品代码打点，
  *    需求见报表末尾“待产品代码接入的测量点”。
  */
@@ -118,7 +118,7 @@ if (!fs.existsSync(path.join(appRoot, 'dist', 'index.html'))) {
 
 function seedProfile() {
   fs.mkdirSync(profileDir, { recursive: true });
-  const configFile = path.join(profileDir, 'rps-config.json');
+  const configFile = path.join(profileDir, 'vrcpa-config.json');
   let config = {};
   try { config = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { config = {}; }
   const key = process.platform === 'win32' ? libraryDir.toLowerCase() : libraryDir;
@@ -261,9 +261,9 @@ function collectScript(expectedTotal, timeout) {
     const mark = (name) => {
       if (marks[name] != null) return;
       marks[name] = performance.now();
-      try { performance.mark('rps-bench:' + name); } catch { /* ignore */ }
+      try { performance.mark('vrcpa-bench:' + name); } catch { /* ignore */ }
     };
-    const readHook = () => { try { return window.__rpsBench?.state || null; } catch { return null; } };
+    const readHook = () => { try { return window.__vrcpaBench?.state || null; } catch { return null; } };
     const cards = () => document.querySelectorAll('.library-grid-card').length;
     const countText = () => {
       const el = document.querySelector('.library-count');
@@ -336,11 +336,11 @@ function scrollScript(seconds) {
     if (!scroller) return { error: '找不到 .library-grid-view' };
     const deltas = [];
     const pings = [];
-    const ping = window.rps && window.rps.getState;
+    const ping = window.vrcpa && window.vrcpa.getState;
     const pingTimer = setInterval(async () => {
       if (!ping) return;
       const t = performance.now();
-      try { await ping.call(window.rps); pings.push(performance.now() - t); }
+      try { await ping.call(window.vrcpa); pings.push(performance.now() - t); }
       catch { pings.push(-1); }
     }, 100);
     const started = performance.now();
@@ -389,7 +389,7 @@ async function runOnce() {
   const electron = electronBinary();
   const child = spawn(electron, ['.', `--remote-debugging-port=${port}`], {
     cwd: appRoot,
-    env: { ...process.env, RPS_USER_DATA: profileDir },
+    env: { ...process.env, VRCPA_USER_DATA: profileDir },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
@@ -548,10 +548,10 @@ async function main() {
       '本次运行使用 DOM 回退采集：全部卡片通过 `.library-count` 文本判断，metadata 完成通过加载状态消失判断。',
       '建议由对应任务提供以下钩子（不改变现有接口）：',
       '',
-      '- `window.__rpsBench = { version: 1, state: { total, done, errors, cardsRendered, marks: { firstCards, allCards, firstScreenThumbs, metadataDone } } }`',
+      '- `window.__vrcpaBench = { version: 1, state: { total, done, errors, cardsRendered, marks: { firstCards, allCards, firstScreenThumbs, metadataDone } } }`',
       '  - 需要 todo-12 / todo-14 / todo-18 在扫描状态合并时写入；`marks` 使用 `performance.now()`。',
       '- 主进程事件循环延迟 p95：建议 todo-14 在主进程/索引进程使用 `perf_hooks.monitorEventLoopDelay()`，通过 IPC 暴露；',
-      '  当前表格中的“主进程响应延迟 p95”是 renderer 调用 `rps.getState()` 的往返延迟近似值。',
+      '  当前表格中的“主进程响应延迟 p95”是 renderer 调用 `vrcpa.getState()` 的往返延迟近似值。',
       '',
     );
   }

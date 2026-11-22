@@ -10,7 +10,7 @@ import { LayerColorPicker } from './LayerColorPicker';
 import { IconButton, SelectField, Segmented } from './ui';
 import { ProSlider } from './ProSlider';
 import { useT } from '../i18n';
-import { rps } from '../workspace/bridge';
+import { vrcpa } from '../workspace/bridge';
 import { guideAnchor } from '../guide/anchors';
 
 export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onCommit, outSize, photo }: {
@@ -64,7 +64,7 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
     setError('');
     try {
       let families: string[];
-      if (rps?.listFonts) families = await rps.listFonts();
+      if (vrcpa?.listFonts) families = await vrcpa.listFonts();
       else {
         const query = (window as unknown as { queryLocalFonts?: () => Promise<{ family: string }[]> }).queryLocalFonts;
         if (!query) throw new Error(t('layers.fontUnavailable'));

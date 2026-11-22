@@ -275,7 +275,7 @@ function makeIdentityCubeText(size, opts = {}) {
       comments: ['Exported test', 'Second comment'],
     });
     const expectedLines = [
-      '# Created by Rom Photo Studio',
+      '# Created by VRC Photo Atelier',
       '# Exported test',
       '# Second comment',
       'TITLE "My QuoteLook"',
@@ -295,9 +295,9 @@ function makeIdentityCubeText(size, opts = {}) {
     ];
     assert.deepEqual(out.split('\n'), expectedLines);
 
-    // 空 title 时写 "Rom Photo Studio LUT"
+    // 空 title 时写 "VRC Photo Atelier LUT"
     const emptyTitleOut = serializeCube(small, { title: '   ' });
-    assert.ok(emptyTitleOut.includes('TITLE "Rom Photo Studio LUT"\n'));
+    assert.ok(emptyTitleOut.includes('TITLE "VRC Photo Atelier LUT"\n'));
 
     // 往返误差 ≤ 1e-6
     const lut17 = identityLut(17);

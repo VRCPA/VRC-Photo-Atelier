@@ -34,7 +34,7 @@ function createThumbnailService(options = {}) {
     const win = new BrowserWindow({ show: false, webPreferences: {
       preload: path.join(__dirname, 'thumbnail-preload.cjs'),
       nodeIntegration: false, contextIsolation: true, sandbox: false,
-      backgroundThrottling: false, partition: 'rps-thumbnails',
+      backgroundThrottling: false, partition: 'vrcpa-thumbnails',
     } });
     slot.win = win;
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

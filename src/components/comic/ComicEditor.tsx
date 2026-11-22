@@ -9,6 +9,7 @@ import { addPanelToProject } from '../../comic/panelAdd';
 import { canRedo as historyCanRedo, canUndo as historyCanUndo, current, jumpTo, redo as redoHistory, undo as undoHistory } from '../../comic/history';
 import { recordComicRevision, startComicTimeline, type ComicTimeline } from '../../comic/timeline';
 import { clearComicHistory, flushComicSaves, listComicProjects, loadComicSession, resolveProjectPhotos, saveComicProject, scheduleComicSave } from '../../comic/storage';
+import { COMIC_EXT } from '../../constants/brand';
 import { createComicArchive, readComicArchive } from '../../comic/archive';
 import { writeComicArchive } from '../../comic/export';
 import { clampImageOffset, computePanels, findSplitHandles, type SplitPath } from '../../comic/geometry';
@@ -386,7 +387,7 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
   const showGallery = !project || suspended;
   const projectMenu = <ComicProjectMenu canExport={!showGallery} onOpen={openProjectMenu} onImport={() => projectFileRef.current?.click()} onExport={() => setProjectExportOpen(true)} />;
   return <section className="comic-editor" aria-label={t('more.nav.comic')} onKeyDown={onKeyDown}>
-    <input ref={projectFileRef} type="file" hidden accept=".rpscomic" onChange={event => {
+    <input ref={projectFileRef} type="file" hidden accept={COMIC_EXT} onChange={event => {
       const file = event.target.files?.[0];
       event.target.value = '';
       if (file) void importProject(file);
@@ -429,13 +430,13 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
       <ComicExportDialog open={exportOpen} project={project} photos={photos} onClose={() => setExportOpen(false)} />
     </>}
     <Modal.Backdrop variant="blur" isOpen={templateOpen} onOpenChange={value => { if (!value) setTemplateOpen(false); }}>
-      <Modal.Container size="lg" scroll="inside"><Modal.Dialog className="rps-modal">
+      <Modal.Container size="lg" scroll="inside"><Modal.Dialog className="vrcpa-modal">
         <Modal.CloseTrigger /><Modal.Header><Modal.Heading>{t('comic.template')}</Modal.Heading></Modal.Header>
         <Modal.Body><TemplateGallery selectedId={project?.templateId} onSelect={chooseTemplate} /></Modal.Body>
       </Modal.Dialog></Modal.Container>
     </Modal.Backdrop>
     <Modal.Backdrop variant="blur" isOpen={!!pendingTemplate} onOpenChange={value => { if (!value) setPendingTemplate(null); }}>
-      <Modal.Container size="sm"><Modal.Dialog className="rps-modal">
+      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
         <Modal.Header><Modal.Heading>{t('comic.switchTitle')}</Modal.Heading></Modal.Header>
         <Modal.Body><p>{t('comic.switchBody')}</p></Modal.Body>
         <Modal.Footer className="comic-dialog-actions">
@@ -445,9 +446,9 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
       </Modal.Dialog></Modal.Container>
     </Modal.Backdrop>
     <Modal.Backdrop variant="blur" isOpen={newOpen} onOpenChange={value => { if (!value) setNewOpen(false); }}>
-      <Modal.Container size="sm"><Modal.Dialog className="rps-modal">
+      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
         <Modal.Header><Modal.Heading>{t('comic.newTitle')}</Modal.Heading></Modal.Header>
-        <Modal.Body><p>{t('comic.newBody')}</p><TextField className="rps-field" value={newName} onChange={setNewName}>
+        <Modal.Body><p>{t('comic.newBody')}</p><TextField className="vrcpa-field" value={newName} onChange={setNewName}>
           <Label>{t('comic.projectName')}</Label><Input placeholder={t('comic.untitledProject')} maxLength={80} />
         </TextField></Modal.Body>
         <Modal.Footer className="comic-dialog-actions">
@@ -459,7 +460,7 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
     <ComicProjectsDialog projects={localProjects} currentId={project?.id} onSelect={openProject} onClose={() => setLocalProjects(null)} />
     <ComicProjectExportDialog open={projectExportOpen} onClose={() => setProjectExportOpen(false)} onExport={exportProject} />
     <Modal.Backdrop variant="blur" isOpen={projectBusy !== null} isDismissable={false} isKeyboardDismissDisabled>
-      <Modal.Container size="sm"><Modal.Dialog className="rps-modal">
+      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
         <Modal.Header><Modal.Heading className="comic-status"><Loader2 size={16} className="spin" />{projectBusy && t(projectBusy)}</Modal.Heading></Modal.Header>
       </Modal.Dialog></Modal.Container>
     </Modal.Backdrop>

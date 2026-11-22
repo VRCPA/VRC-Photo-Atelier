@@ -3,7 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const vm = require('node:vm');
 app.setPath('userData', path.resolve('tmp/library-scheduling-profile-' + process.pid));
 app.on('window-all-closed', () => {});
-protocol.registerSchemesAsPrivileged(['app', 'rps'].map(scheme => ({ scheme, privileges: { standard: true, secure: true, supportFetchAPI: true } })));
+protocol.registerSchemesAsPrivileged(['app', 'vrcpa'].map(scheme => ({ scheme, privileges: { standard: true, secure: true, supportFetchAPI: true } })));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 app.whenReady().then(async () => {
   let server, win;
@@ -14,14 +14,14 @@ app.whenReady().then(async () => {
     const main = fs.readFileSync(path.resolve('electron/main.cjs'), 'utf8');
     const fixtureProtocol = { handle: (scheme, handler) => protocol.handle(scheme, async request => {
       const response = await handler(request);
-      if (scheme === 'rps') response.headers.set('Content-Type', 'image/svg+xml');
+      if (scheme === 'vrcpa') response.headers.set('Content-Type', 'image/svg+xml');
       return response;
     }) };
     const context = { protocol: fixtureProtocol, URL, Response, ReadableStream, AbortController, fs, path,
       resolveInWorkspace: rel => path.resolve('tmp', rel), MIME: {}, CROSS: {},
       thumbnails: { get: (abs, size, signal) => new Promise((resolve, reject) => {
         requests.push(abs);
-        const timer = setTimeout(() => resolve(Buffer.from(svg)), process.env.RPS_SNAPSHOT ? 0 : 1500);
+        const timer = setTimeout(() => resolve(Buffer.from(svg)), process.env.VRCPA_SNAPSHOT ? 0 : 1500);
         signal.addEventListener('abort', () => { aborts.push(abs); clearTimeout(timer); reject(new Error('cancelled')); }, { once: true });
       }) },
     };
@@ -33,15 +33,15 @@ app.whenReady().then(async () => {
     await server.listen();
     // A fixture preload supplies only an object; all page behavior is the real LibraryView.
     const preload = path.resolve('tmp/library-scheduling-preload.cjs');
-    fs.writeFileSync(preload, 'window.rps = { isDesktop: true, setSettings: async () => {} };');
+    fs.writeFileSync(preload, 'window.vrcpa = { isDesktop: true, setSettings: async () => {} };');
     win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { preload, contextIsolation: false, offscreen: true, backgroundThrottling: false } });
     win.webContents.on('console-message', details => { if (details.level === 'error' && !/ERR_ABORTED|499|Failed to load resource/.test(details.message)) errors.push(details.message); });
     const run = code => win.webContents.executeJavaScript(code);
     const until = async (code, label) => { for (let i = 0; i < 200; i++) { if (await run(`!!(${code})`)) return; await pause(30); } throw new Error('Timeout: ' + label + '\n' + errors.join('\n')); };
     await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/scripts/test-library-scheduling.html`);
     await until('window.__galleryTest && document.querySelectorAll(".library-grid-card").length > 0', 'gallery');
-    if (process.env.RPS_SNAPSHOT) {
-      const dir = path.resolve(process.env.RPS_SNAPSHOT); fs.mkdirSync(dir, { recursive: true });
+    if (process.env.VRCPA_SNAPSHOT) {
+      const dir = path.resolve(process.env.VRCPA_SNAPSHOT); fs.mkdirSync(dir, { recursive: true });
       for (const theme of ['dark', 'light']) {
         await run(`window.__galleryTest.render(${JSON.stringify(theme)})`);
         await until('[...document.querySelectorAll(".library-grid-card img")].every(img => img.complete && img.naturalWidth)', 'images');
@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
       assert.ok(aborts.length, 'Unmounted img requests must propagate abort to the protocol');
       const last = await run('window.__galleryTest.events.at(-1).range');
       assert.deepEqual(last.visible, []); assert.deepEqual(last.prefetch, []);
-      await run('window.__galleryTest.renderThumb("rps://thumb/loading.png")');
+      await run('window.__galleryTest.renderThumb("vrcpa://thumb/loading.png")');
       await until('document.querySelector("[data-thumb-state=loading]")', 'loading hook state');
       const cachedSrc = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
       await run(`window.__galleryTest.renderThumb(${JSON.stringify(cachedSrc)})`);

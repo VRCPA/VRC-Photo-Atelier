@@ -3,7 +3,7 @@ $tag = $env:RELEASE_TAG
 if ($tag -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw 'Invalid release tag.' }
 if (-not $env:GH_REPO -or -not $env:GH_TOKEN) { throw 'GitHub release environment is missing.' }
 $version = $tag.Substring(1)
-$names = @("RPS-Setup-$version.exe", "RPS-$version-mac-arm64.dmg", "RPS-$version-mac-x64.dmg")
+$names = @("VRCPA-Setup-$version.exe", "VRCPA-$version-mac-arm64.dmg", "VRCPA-$version-mac-x64.dmg")
 $files = @($names | ForEach-Object {
   $file = Join-Path release $_
   if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Installer is missing: $_" }
@@ -26,7 +26,7 @@ if ($LASTEXITCODE -eq 0) {
   if (-not ($existing | ConvertFrom-Json).isDraft) { throw 'This version is already published. Use a new version tag.' }
   & gh release upload $tag @assets --clobber
 } else {
-  $releaseArgs = @('release', 'create', $tag) + $assets + @('--draft', '--verify-tag', '--generate-notes', '--title', "Rom Photo Studio $tag")
+  $releaseArgs = @('release', 'create', $tag) + $assets + @('--draft', '--verify-tag', '--generate-notes', '--title', "VRC Photo Atelier $tag")
   if ($tag.Contains('-')) { $releaseArgs += '--prerelease' }
   & gh @releaseArgs
 }

@@ -241,10 +241,10 @@ export const guideMore: GuideCategory = {
       text: {
         zh: {
           title: '漫画：项目与导出',
-          summary: '管理漫画独立历史记录、导入导出 .rpscomic 项目文件，并将成品导出为图片。',
+          summary: '管理漫画独立历史记录、导入导出 .vrcpacomic 项目文件，并将成品导出为图片。',
           howTo: [
             '在右侧切换到「历史记录」标签查看并恢复漫画的任意历史版本。',
-            '点击「项目」打开本机项目列表，或导入、导出 `.rpscomic` 项目文件。',
+            '点击「项目」打开本机项目列表，或导入导出 `.vrcpacomic` 项目文件。',
             '点击「新建」开启空白单格页面（原漫画仍保留在本机）。',
             '点击「导出图片」选择格式与输出尺寸导出成品。',
           ],
@@ -258,7 +258,7 @@ export const guideMore: GuideCategory = {
             },
             project: {
               title: '项目菜单',
-              body: '可切换本机已保存的漫画项目，或导入、导出 `.rpscomic`（可选择打包图片或仅存文件名）。',
+              body: '可切换本机已保存的漫画项目，或导入、导出 `.vrcpacomic`（可选择打包图片或仅存文件名）。',
             },
             new: {
               title: '新建漫画',
@@ -272,10 +272,10 @@ export const guideMore: GuideCategory = {
         },
         ja: {
           title: 'マンガ：プロジェクトと書き出し',
-          summary: 'マンガ専用の履歴管理、.rpscomic ファイルの入出力、完成画像の書き出しを行います。',
+          summary: 'マンガ専用の履歴管理、.vrcpacomic ファイルの入出力、完成画像の書き出しを行います。',
           howTo: [
             '右側の「ヒストリー」タブから、マンガの過去のバージョンへ戻せます。',
-            '「プロジェクト」から保存データの切替や `.rpscomic` の入出力が可能。',
+            '「プロジェクト」から保存データの切替や `.vrcpacomic` の入出力が可能。',
             '「新規」で新しいページを始めます（現在のマンガも端末内に残ります）。',
             '「画像を書き出す」で形式や出力サイズを選んで書き出します。',
           ],
@@ -289,7 +289,7 @@ export const guideMore: GuideCategory = {
             },
             project: {
               title: 'プロジェクトメニュー',
-              body: '端末内プロジェクトの切替や `.rpscomic` の入出力（画像同梱／ファイル名のみ）が行えます。',
+              body: '端末内プロジェクトの切替や `.vrcpacomic` の入出力（画像同梱／ファイル名のみ）が行えます。',
             },
             new: {
               title: '新規マンガ',
@@ -303,10 +303,10 @@ export const guideMore: GuideCategory = {
         },
         en: {
           title: 'Comics: projects & export',
-          summary: 'Browse comic history, import or export .rpscomic archives, start new pages, and export finished images.',
+          summary: 'Browse comic history, import or export .vrcpacomic archives, start new pages, and export finished images.',
           howTo: [
             'Switch to the "History" tab on the right to restore any earlier comic revision.',
-            'Click "Projects" to open local projects or import/export `.rpscomic` archives.',
+            'Click "Projects" to open local projects or import/export `.vrcpacomic` archives.',
             'Click "New" to start a fresh single-panel page (your current comic stays saved locally).',
             'Click "Export image" to choose format and output size.',
           ],
@@ -320,7 +320,7 @@ export const guideMore: GuideCategory = {
             },
             project: {
               title: 'Projects menu',
-              body: 'Switch local comic projects or import/export `.rpscomic` files (with images packaged or filenames only).',
+              body: 'Switch local comic projects or import/export `.vrcpacomic` files (with images packaged or filenames only).',
             },
             new: {
               title: 'New comic',

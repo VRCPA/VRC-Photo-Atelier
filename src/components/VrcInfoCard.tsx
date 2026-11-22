@@ -28,7 +28,7 @@ const SbTip: React.FC<{ tip: React.ReactNode; className: string; onClick?: () =>
     <Tooltip.Trigger className={className} onClick={onClick}>
       {children}
     </Tooltip.Trigger>
-    <Tooltip.Content placement="bottom" className="rps-tooltip">
+    <Tooltip.Content placement="bottom" className="vrcpa-tooltip">
       {tip}
     </Tooltip.Content>
   </Tooltip>

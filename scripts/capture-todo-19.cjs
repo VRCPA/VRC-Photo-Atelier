@@ -16,7 +16,7 @@ app.whenReady().then(async () => {
     await server.listen();
     const port = server.httpServer.address().port;
     const preload = path.resolve('tmp/todo-19-preload.cjs');
-    fs.writeFileSync(preload, 'window.rps = { isDesktop: true, setSettings: async () => {}, retryMeta() {} };');
+    fs.writeFileSync(preload, 'window.vrcpa = { isDesktop: true, setSettings: async () => {}, retryMeta() {} };');
     win = new BrowserWindow({ show: false, width: 1280, height: 860, webPreferences: { preload, contextIsolation: false, offscreen: true, backgroundThrottling: false } });
     const errors = [];
     win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });

@@ -178,7 +178,7 @@ export type UpdateCheckResult =
     }
   | { status: 'error'; currentVersion: string; releasesUrl: string; message: string };
 
-export interface RpsBridge {
+export interface VrcpaBridge {
   vrcImport?: VrcImportBridge;
   lutList?: () => Promise<Array<{ id: string; name: string; size: number; importedAt: number }>>;
   lutRead?: (id: string) => Promise<(LutAssetPayload & { importedAt: number }) | null>;
@@ -197,7 +197,7 @@ export interface RpsBridge {
   setWindowTheme?: (theme: 'light' | 'dark' | 'system') => Promise<void>;
   mcpInfo?: () => Promise<McpInfo>;
   mcpRegenToken?: () => Promise<string>;
-  /** 把照片和它的 .rps 保存文件移到系统回收站 */
+  /** 把照片和它的 .vrcpa 保存文件移到系统回收站 */
   deletePhoto?: (relPath: string) => Promise<{ ok: boolean; error?: string }>;
   aiKeyStatus?: () => Promise<AiKeyStatus>;
   aiSetKey?: (provider: AiProviderId, key: string | null) => Promise<boolean>;
@@ -240,4 +240,4 @@ export interface RpsBridge {
   checkUpdate?: () => Promise<UpdateCheckResult>;
 }
 
-export const rps: RpsBridge | null = (window as any).rps ?? null;
+export const vrcpa: VrcpaBridge | null = (window as any).vrcpa ?? null;

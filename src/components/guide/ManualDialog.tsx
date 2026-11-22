@@ -17,8 +17,8 @@ export interface ManualDialogProps {
   onOpenSettings(tab: SettingsTabKey): void;
 }
 
-const LAST_TOPIC_KEY = 'rps.guide.lastTopic';
-const COLLAPSED_KEY = 'rps.guide.collapsed';
+const LAST_TOPIC_KEY = 'vrcpa.guide.lastTopic';
+const COLLAPSED_KEY = 'vrcpa.guide.collapsed';
 
 const SETTINGS_TAB_LABEL: Record<SettingsTabKey, DictKey> = {
   general: 'settings.general',
@@ -178,7 +178,7 @@ export const ManualDialog: React.FC<ManualDialogProps> = ({
   return (
     <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && onClose()}>
       <Modal.Container size="lg" scroll="inside">
-        <Modal.Dialog className="rps-modal guide-modal">
+        <Modal.Dialog className="vrcpa-modal guide-modal">
           <Modal.CloseTrigger />
           <Modal.Header>
             <Modal.Icon className="modal-icon"><BookOpen size={18} /></Modal.Icon>
@@ -188,8 +188,8 @@ export const ManualDialog: React.FC<ManualDialogProps> = ({
 
             {/* 左：目录 */}
             <nav className="guide-nav" aria-label={t('guide.nav')}>
-              <TextField className="rps-field guide-search" aria-label={t('guide.search')} value={query} onChange={setQuery}>
-                <Input autoFocus className="rps-input" placeholder={t('guide.search')} />
+              <TextField className="vrcpa-field guide-search" aria-label={t('guide.search')} value={query} onChange={setQuery}>
+                <Input autoFocus className="vrcpa-input" placeholder={t('guide.search')} />
               </TextField>
               <div className="guide-nav-scroll">
                 {visibleCategories.map(({ cat, topics }) => {

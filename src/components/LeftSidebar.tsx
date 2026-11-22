@@ -163,7 +163,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
               placeholder={t('left.presetPlaceholder')}
               value={newPresetName}
               onChange={(e) => setNewPresetName(e.target.value)}
-              className="rps-input"
+              className="vrcpa-input"
             />
             <Button size="sm" variant="primary" type="submit" isDisabled={!newPresetName.trim()}>
               {t('common.save')}

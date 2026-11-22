@@ -11,7 +11,7 @@ const catalog = [{ id: 'subject', name: 'Test', revision: '1', licenseUrl: 'http
   { name: 'test.onnx', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), url: 'https://example.invalid/model' },
 ] }];
 async function fixture(t, fetcher) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rps-model-test-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'vrcpa-model-test-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return { root, store: createModelStore(root, fetcher, catalog) };
 }
@@ -93,7 +93,7 @@ test('renderer capabilities and MCP reject unavailable edits before changing a p
   });
   let installed = false;
   global.window = new EventTarget();
-  global.window.rps = { modelStatus: async () => [{ id: 'subject', installed, downloading: false }] };
+  global.window.vrcpa = { modelStatus: async () => [{ id: 'subject', installed, downloading: false }] };
   t.after(() => { delete global.window; });
   const api = require(bundle);
   await api.refreshModels();
@@ -127,7 +127,7 @@ test('each model downloads independently and remove deletes files and disables t
     { id: 'scene', name: 'Scene', revision: '1', licenseUrl: 'https://example.invalid/2', files: [{ name: 'scene.onnx', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), url: 'https://example.invalid/2' }] },
     { id: 'faceparse', name: 'Face', revision: '1', licenseUrl: 'https://example.invalid/3', files: [{ name: 'face.onnx', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), url: 'https://example.invalid/3' }] },
   ];
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rps-model-multi-'));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'vrcpa-model-multi-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const store = createModelStore(root, async () => new Response(bytes), multiCatalog);
 

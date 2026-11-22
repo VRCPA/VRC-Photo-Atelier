@@ -32,7 +32,7 @@ const Field: React.FC<{ label: string; value: string; onChange: (v: string) => v
   disabled,
   className = '',
 }) => (
-  <TextField className={`rps-field ${className}`} value={value} onChange={onChange} type={type} isDisabled={disabled}>
+  <TextField className={`vrcpa-field ${className}`} value={value} onChange={onChange} type={type} isDisabled={disabled}>
     <Label>{label}</Label>
     <Input />
   </TextField>
@@ -96,7 +96,7 @@ export const ExportSettingsForm: React.FC<Props> = ({
             value={s.location}
             onChange={(v) => onChange({ location: v as ExportSettings['location'] })}
             orientation="horizontal"
-            className="rps-radio-row"
+            className="vrcpa-radio-row"
           >
             {(
               [

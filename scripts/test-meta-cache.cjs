@@ -17,11 +17,11 @@ app.whenReady().then(async () => {
   const sidecar = rating => JSON.stringify({ rating, tags: ['saved'], flag: 'none', colorLabel: 'none', tagDefs: [], history: [{id:'a',params:{}},{id:'b',params:{exposure:1}}], snapshots: [] });
   let cursor = 0;
   await Promise.all(Array.from({ length: 16 }, async () => { while (cursor < 10000) { const i = cursor++; await fs.writeFile(path.join(root, name(i)), png);
-    if (i % 1000 === 0) await fs.writeFile(path.join(root, name(i) + '.rps'), sidecar(3)); } }));
+    if (i % 1000 === 0) await fs.writeFile(path.join(root, name(i) + '.vrcpa'), sidecar(3)); } }));
   async function discover() {
     const entries = [];
     await scanPhotos({ root, limit: 20000, isPhoto: value => value.endsWith('.png'), readEntry: async (abs, captured, names) => {
-      const stat = await fs.stat(abs); return { rel: path.relative(captured, abs), name: path.basename(abs), size: stat.size, mtime: stat.mtimeMs, hasSidecar: names.has(path.basename(abs) + '.rps') };
+      const stat = await fs.stat(abs); return { rel: path.relative(captured, abs), name: path.basename(abs), size: stat.size, mtime: stat.mtimeMs, hasSidecar: names.has(path.basename(abs) + '.vrcpa') };
     }, onProgress: event => entries.push(...event.entries) }); return entries;
   }
   async function index(id, entries) {
@@ -42,7 +42,7 @@ app.whenReady().then(async () => {
   assert.ok(hot.stats.loadMs < 100, `load: ${hot.stats.loadMs}ms`);
   await pause(25);
   for (let i = 0; i < 5; i++) await fs.appendFile(path.join(root, name(i + 20)), Buffer.from([0]));
-  for (let i = 0; i < 3; i++) await fs.writeFile(path.join(root, name(i * 1000) + '.rps'), sidecar(5));
+  for (let i = 0; i < 3; i++) await fs.writeFile(path.join(root, name(i * 1000) + '.vrcpa'), sidecar(5));
   for (let i = 10000; i < 10010; i++) await fs.writeFile(path.join(root, name(i)), png);
   for (let i = 9996; i < 10000; i++) await fs.unlink(path.join(root, name(i)));
   const changed = await index('changed', await discover());
@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
   const record = (await store.load(root)).records.get(name(3000));
   assert.ok(!JSON.stringify(record).includes('history'));
   const saver = createIndexer({ cacheDirectory: directory, onPatches() {} }); services.push(saver);
-  await fs.writeFile(path.join(root, name(3000) + '.rps'), sidecar(4)); await saver.updateSidecar(root, name(3000));
+  await fs.writeFile(path.join(root, name(3000) + '.vrcpa'), sidecar(4)); await saver.updateSidecar(root, name(3000));
   await saver.dispose();
   const saved = createMetaCache(directory); assert.equal((await saved.load(root)).records.get(name(3000)).sidecar.rating, 4);
   const remover = createIndexer({ cacheDirectory: directory, onPatches() {} }); services.push(remover);

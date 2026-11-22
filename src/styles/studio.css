@@ -1,9 +1,9 @@
 /* ==========================================================================
-   Rom Photo Studio · 修图工作区
+   VRC Photo Atelier · 修图工作区
    布局：环境背景之上漂浮的玻璃卡片（顶栏 / 左栏 / 画布 / 右栏 / 胶片栏）
    ========================================================================== */
 
-.rps-shell {
+.vrcpa-shell {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -14,7 +14,7 @@
   background: var(--app-bg);
   isolation: isolate;
 }
-.rps-shell > :not(.ambient-backdrop) {
+.vrcpa-shell > :not(.ambient-backdrop) {
   position: relative;
   z-index: 1;
 }
@@ -804,7 +804,7 @@ input[type="range"].pro-range-input:focus-visible {
   gap: 6px;
   margin: 10px 0 10px;
 }
-.rps-chip-btn.button--sm {
+.vrcpa-chip-btn.button--sm {
   width: 100%;
   min-width: 0;
   height: 28px;
@@ -813,12 +813,12 @@ input[type="range"].pro-range-input:focus-visible {
   font-size: 11.5px;
   border-radius: 10px;
 }
-.rps-chip-btn-label {
+.vrcpa-chip-btn-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rps-curve-icon {
+.vrcpa-curve-icon {
   width: 14px;
   height: 12px;
   flex: none;
@@ -894,7 +894,7 @@ input[type="range"].pro-range-input:focus-visible {
   gap: 6px;
   margin-bottom: 10px;
 }
-.inline-save-box .rps-input {
+.inline-save-box .vrcpa-input {
   flex: 1;
   min-width: 0;
 }
@@ -2653,7 +2653,7 @@ input[type="range"].pro-range-input:focus-visible {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .topbar-center .rps-toggle-btn {
+  .topbar-center .vrcpa-toggle-btn {
     min-width: 32px;
     padding: 0 8px;
   }
@@ -2983,7 +2983,7 @@ html.light .library-card-tag {
   gap: 6px;
   margin-top: 8px;
 }
-.settings-tag-add .rps-input {
+.settings-tag-add .vrcpa-input {
   flex: 1;
   min-width: 0;
 }

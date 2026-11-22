@@ -8,6 +8,7 @@ import { zh } from '../i18n/zh';
 import { ja } from '../i18n/ja';
 import { ExtraFeaturesPanel } from './ExtraFeaturesPanel';
 import { useModels } from '../ai/optionalModels';
+import { APP_NAME } from '../constants/brand';
 
 const DICT = { en, zh, ja };
 
@@ -40,7 +41,7 @@ export const LanguageSetup: React.FC = () => {
             <Aperture size={26} />
           </div>
           <div className="welcome-brand-text">
-            <Card.Title className="welcome-title">Rom Photo Studio</Card.Title>
+            <Card.Title className="welcome-title">{APP_NAME}</Card.Title>
             <Card.Description>
               {step === 'lang' ? (
                 <>

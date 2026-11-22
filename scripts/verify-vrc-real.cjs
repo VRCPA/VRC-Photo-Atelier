@@ -79,7 +79,7 @@ app.whenReady().then(async () => {
     win = new BrowserWindow({ show: false, width: 800, height: 600, webPreferences: { offscreen: true } });
     await win.loadURL(`http://127.0.0.1:${port}/scripts/verify-vrc-real.html`);
     const payload = cases.map(({ name, text }) => ({ name, text }));
-    const theirs = await win.webContents.executeJavaScript(`window.__rpsParseVrcCases(${JSON.stringify(payload)})`, true);
+    const theirs = await win.webContents.executeJavaScript(`window.__vrcpaParseVrcCases(${JSON.stringify(payload)})`, true);
 
     let mismatch = 0;
     let bothNull = 0;

@@ -18,7 +18,7 @@ export function renderGuideText(text: string): ReactNode {
     if (!shortcut) continue;
     const start = match.index;
     if (start > end) parts.push(text.slice(end, start));
-    parts.push(createElement('kbd', { className: 'rps-kbd', key: start }, shortcut));
+    parts.push(createElement('kbd', { className: 'vrcpa-kbd', key: start }, shortcut));
     end = start + raw.length;
   }
   if (end === 0) return text;

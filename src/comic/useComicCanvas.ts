@@ -116,8 +116,8 @@ export function useComicPreviewImages(project: ComicProject, photos: readonly Ph
   const key = JSON.stringify([sources, maxSide, modelRevision]);
   useEffect(() => {
     const onModelsChanged = () => setModelRevision(revision => revision + 1);
-    window.addEventListener('rps-models-changed', onModelsChanged);
-    return () => window.removeEventListener('rps-models-changed', onModelsChanged);
+    window.addEventListener('vrcpa-models-changed', onModelsChanged);
+    return () => window.removeEventListener('vrcpa-models-changed', onModelsChanged);
   }, []);
   useLayoutEffect(() => {
     const retained = new Set(state.images.values());

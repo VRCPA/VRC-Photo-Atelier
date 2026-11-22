@@ -26,7 +26,7 @@ export const VrcWorkspaceDialog: React.FC<VrcWorkspaceDialogProps> = ({ ask, onC
   return (
     <Modal.Backdrop variant="blur" isOpen={!!ask} onOpenChange={(isOpen) => { if (!isOpen) onCancel(); }}>
       <Modal.Container size="sm" scroll="inside">
-        <Modal.Dialog className="rps-modal vrc-ws-dialog" role="alertdialog">
+        <Modal.Dialog className="vrcpa-modal vrc-ws-dialog" role="alertdialog">
           <Modal.Header className="vrc-ws-header">
             <Modal.Icon className="modal-icon vrc-ws-icon">
               <TriangleAlert size={18} />

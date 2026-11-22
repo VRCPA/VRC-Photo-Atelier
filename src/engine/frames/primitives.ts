@@ -1,5 +1,5 @@
 /**
- * Reusable pure Canvas 2D primitives for procedural RPS frames.
+ * Reusable pure Canvas 2D primitives for procedural VRCPA frames.
  * Designed for crisp scaling from small picker thumbnails up to 8K exports,
  * with translucent optical-glass styling and guaranteed center clearance.
  */

@@ -8,7 +8,7 @@ import { beginComicImageAttachment, saveComicImage } from '../../comic/storage';
 import { useT } from '../../i18n';
 import { LibraryPhotoPickerModal } from '../LibraryPhotoPickerModal';
 
-export const COMIC_PHOTO_DRAG = 'application/x-rps-comic-photo';
+export const COMIC_PHOTO_DRAG = 'application/x-vrcpa-comic-photo';
 
 /** Link the library photo and use its developed crop for the initial cover geometry. */
 export async function panelImageFromPhoto(photo: PhotoItem): Promise<PanelImage> {

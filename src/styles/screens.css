@@ -84,7 +84,7 @@
   border-radius: 6px;
   background: var(--fill);
 }
-.welcome-desc .rps-kbd {
+.welcome-desc .vrcpa-kbd {
   margin: 0 2px;
 }
 .welcome-main-btn {
@@ -384,12 +384,12 @@
   white-space: normal;
   margin: 0 0 12px 4px;
 }
-.rps-radio-row {
+.vrcpa-radio-row {
   flex-wrap: wrap;
   gap: 8px 20px;
   margin-bottom: 12px;
 }
-.rps-radio-row .radio__content {
+.vrcpa-radio-row .radio__content {
   font-size: 13px;
 }
 .dir-picker {
@@ -415,7 +415,7 @@
 .dir-path.is-empty {
   color: var(--fg-3);
 }
-.rps-field {
+.vrcpa-field {
   min-width: 0;
 }
 
@@ -430,7 +430,7 @@
   align-items: safe center;
   min-inline-size: 0;
 }
-.export-footer-option .rps-checkbox {
+.export-footer-option .vrcpa-checkbox {
   color: var(--fg-2);
 }
 .export-footer-actions {

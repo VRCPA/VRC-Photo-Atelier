@@ -42,7 +42,7 @@ test('template: basic tokens and fallbacks', () => {
   assert.equal(T.resolveTemplate('{world}', meta), 'W');
   assert.equal(T.resolveTemplate('{camera|world}', meta), 'W');
   assert.equal(T.resolveTemplate('{camera|lens}', meta), '');
-  assert.equal(T.resolveTemplate('RPS', meta), 'RPS');
+  assert.equal(T.resolveTemplate('VRCPA', meta), 'VRCPA');
   assert.equal(T.resolveTemplate('Shot by {author}', meta), 'Shot by A');
   assert.equal(T.resolveTemplate('{abc} {world}', meta), '{abc} W');
   assert.equal(T.resolveTemplate('｛world｝', meta), 'W');

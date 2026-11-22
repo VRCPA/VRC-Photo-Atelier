@@ -34,13 +34,13 @@ async function run() {
     const name = `VRChat_2026-11-17_12-${String(Math.floor(i / 1000)).padStart(2, '0')}-${String(i % 60).padStart(2, '0')}.${String(i).padStart(5, '0')}_360x240.png`;
     const abs = path.join(root, name);
     if (!fs.existsSync(abs)) await fs.promises.writeFile(abs, image);
-    if (i % 20 === 0 && !fs.existsSync(abs + '.rps')) await fs.promises.writeFile(abs + '.rps', sidecar);
+    if (i % 20 === 0 && !fs.existsSync(abs + '.vrcpa')) await fs.promises.writeFile(abs + '.vrcpa', sidecar);
   }
   const main = await fs.promises.readFile(path.resolve('electron/main.cjs'), 'utf8');
   const modern = main.includes('async function discoverEntry(');
   const first = main.indexOf(modern ? 'async function discoverEntry(' : 'async function readSidecar(');
   const last = main.indexOf(modern ? 'const indexer =' : 'async function scanWorkspace()', first);
-  const context = { fs, path, Buffer, workspace: root, SIDECAR_EXT: '.rps' };
+  const context = { fs, path, Buffer, workspace: root, SIDECAR_EXT: '.vrcpa' };
   vm.createContext(context); vm.runInContext(main.slice(first, last), context);
   let opens = 0, reads = 0;
   const open = fs.promises.open, readFile = fs.promises.readFile;

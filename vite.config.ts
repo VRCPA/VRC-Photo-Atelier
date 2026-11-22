@@ -10,7 +10,7 @@ import assetManifest from './scripts/assets.manifest.json';
 function bundledRuntimeAssets(): Plugin {
   let outDir = '';
   return {
-    name: 'rps-bundled-runtime-assets',
+    name: 'vrcpa-bundled-runtime-assets',
     configResolved(config) { outDir = path.resolve(config.root, config.build.outDir); },
     writeBundle() {
       for (const entry of [...assetManifest.copy, ...assetManifest.download]) {

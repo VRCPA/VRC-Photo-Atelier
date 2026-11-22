@@ -48,7 +48,7 @@ export function ComicFontField({ style, onChange }: { style: TextStyle; onChange
           else onChange({ font: option.id as TextStyle['font'], family: '' });
         }}>
         <ComboBox.InputGroup>
-          <Input className="rps-input" placeholder={t('comic.searchFonts')} />
+          <Input className="vrcpa-input" placeholder={t('comic.searchFonts')} />
           <ComboBox.Trigger aria-label={t('comic.font')} />
         </ComboBox.InputGroup>
         <ComboBox.Popover className="comic-font-popover">

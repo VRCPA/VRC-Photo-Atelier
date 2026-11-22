@@ -26,7 +26,7 @@ import {
 import { Breadcrumbs, Button, SearchField } from '@heroui/react';
 import type { PhotoItem, TagDef } from '../types/editor';
 import type { LibraryMode } from '../settings/settings';
-import { isPhotoDirty, rps } from '../workspace/workspace';
+import { isPhotoDirty, vrcpa } from '../workspace/workspace';
 import { filterPhotosByKeyword, matchesPhotoFilters, photoFilterOptions } from '../workspace/photoQuery';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
 import { Segmented, Tip } from './ui';
@@ -479,7 +479,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const retryFailedMeta = () => {
     const rels = photos.flatMap((photo) => photo.metaStatus === 'error' && photo.relPath ? [photo.relPath] : []);
     if (onRetryMeta) onRetryMeta(rels);
-    else if (rels.length) rps?.retryMeta?.(rels);
+    else if (rels.length) vrcpa?.retryMeta?.(rels);
   };
   const clearFilters = () => {
     setSelectedWorlds(new Set());
@@ -626,7 +626,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const lastVisibleSent = useRef(-Infinity);
   const latestVisible = useRef<Omit<GalleryVisible, 'generation'>>({ visible: [], prefetch: [] });
   useEffect(() => {
-    if (!rps?.setVisible) return;
+    if (!vrcpa?.setVisible) return;
     const rels = (first: number, end: number) => {
       const items = showFolders ? currentFolderCards.slice(first, end).flatMap(folder => folder.covers) : displayedPhotos.slice(first, end);
       return [...new Set(items.flatMap(photo => photo.relPath ? [photo.relPath] : []))];
@@ -638,14 +638,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       visibleTimer.current = setTimeout(() => {
         visibleTimer.current = null;
         lastVisibleSent.current = performance.now();
-        rps?.setVisible?.({ generation: ++visibleGeneration, ...latestVisible.current });
+        vrcpa?.setVisible?.({ generation: ++visibleGeneration, ...latestVisible.current });
       }, Math.max(0, 100 - (performance.now() - lastVisibleSent.current)));
     }
   }, [gridRange, displayedPhotos, currentFolderCards, showFolders, workspace]);
   useEffect(() => () => {
     if (visibleTimer.current !== null) clearTimeout(visibleTimer.current);
     visibleTimer.current = null;
-    rps?.setVisible?.({ generation: ++visibleGeneration, visible: [], prefetch: [] });
+    vrcpa?.setVisible?.({ generation: ++visibleGeneration, visible: [], prefetch: [] });
   }, []);
 
   const rootCrumbLabel =
@@ -748,7 +748,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             />
           )}
 
-          {rps && workspace && (
+          {vrcpa && workspace && (
             <>
               <Tip tip={t('lib.refreshTip')}>
                 <Button {...guideAnchor('lib-refresh')} size="sm" variant="secondary" onPress={onRefresh} isDisabled={loading}>
@@ -867,7 +867,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       ) : photos.length === 0 ? (
         <div className="library-empty">
           <ImagePlus size={36} />
-          <p>{rps ? t('lib.emptyDesktop') : t('lib.emptyWeb')}</p>
+          <p>{vrcpa ? t('lib.emptyDesktop') : t('lib.emptyWeb')}</p>
         </div>
       ) : searching && displayedPhotos.length === 0 && !loading && pendingCount === 0 && filterSlot === 'off' ? (
         <div className="library-empty">

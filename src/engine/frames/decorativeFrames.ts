@@ -1,5 +1,5 @@
 /**
- * Original RPS decorative procedural frames (portrait/journal and nightlife/stage).
+ * Original VRCPA decorative procedural frames (portrait/journal and nightlife/stage).
  * Preserves the classic styles with clean, readable structure.
  */
 import type { FrameRenderer } from './primitives';

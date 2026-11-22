@@ -4,7 +4,7 @@ let installedModels = [
   { id: 'scene', installed: true, downloading: false },
   { id: 'faceparse', installed: true, downloading: false },
 ];
-global.window.rps = { modelStatus: async () => installedModels };
+global.window.vrcpa = { modelStatus: async () => installedModels };
 
 require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
@@ -138,7 +138,7 @@ test('getLutExclusions flags light effects and clean-up adjustments', () => {
 });
 
 test('MCP set_adjustments validates enums, clamps lightX, and diffs non-default enums', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rps-light-mcp-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrcpa-light-mcp-'));
   const bundle = path.join(dir, 'agent.cjs');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   await require('esbuild').build({

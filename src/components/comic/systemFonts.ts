@@ -1,5 +1,5 @@
 import { quoteFamily } from '../../comic/text/layout';
-import { rps } from '../../workspace/bridge';
+import { vrcpa } from '../../workspace/bridge';
 
 /** Families commonly installed with Windows, macOS, and CJK language packs. */
 const CANDIDATES = [
@@ -38,9 +38,9 @@ const normalize = (names: string[]) => [...new Set(names.map(name => name.trim()
 
 /** Prefer the desktop bridge; macOS and the web fall back to Local Font Access. */
 export async function querySystemFonts(): Promise<string[]> {
-  if (rps?.listFonts) {
+  if (vrcpa?.listFonts) {
     try {
-      const names = normalize(await rps.listFonts());
+      const names = normalize(await vrcpa.listFonts());
       if (names.length) return names;
     } catch { /* An older or unavailable desktop bridge can still use browser font access. */ }
   }

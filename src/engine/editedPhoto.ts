@@ -7,7 +7,7 @@ import { assertOverlayAssets, loadOverlayAssets } from './overlays';
 import type { WebGLPhotoEngine } from './WebGLEngine';
 import { ensureLutAssets } from '../lut/lutStore';
 import type { PhotoItem } from '../types/editor';
-import { restoreSidecarParams, rps } from '../workspace/workspace';
+import { restoreSidecarParams, vrcpa } from '../workspace/workspace';
 
 const defaultParams = JSON.stringify(createDefaultParams());
 
@@ -16,7 +16,7 @@ export async function loadEditedPhoto(photo: PhotoItem) {
   const [original, resolved] = await Promise.all([
     loadPhotoSource(photo.url, photo.name),
     photo.sidecarState === 'summary'
-      ? rps?.readSidecar?.(photo.relPath!).then(sidecar => {
+      ? vrcpa?.readSidecar?.(photo.relPath!).then(sidecar => {
           const params = restoreSidecarParams(sidecar);
           return params ? { ...photo, params } : null;
         })

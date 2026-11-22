@@ -40,7 +40,7 @@ export function ComicExportDialog({ open, project, photos, onClose }: { open: bo
     finally { setBusy(false); }
   };
   return <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={value => { if (!value && !busy) onClose(); }}>
-    <Modal.Container size="sm"><Modal.Dialog className="rps-modal comic-export-dialog">
+    <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal comic-export-dialog">
       <Modal.CloseTrigger isDisabled={busy} />
       <Modal.Header><Modal.Heading>{t('comic.exportTitle')}</Modal.Heading></Modal.Header>
       <Modal.Body>
@@ -61,7 +61,7 @@ export function ComicExportDialog({ open, project, photos, onClose }: { open: bo
         {format === 'png'
           ? <p className="comic-export-size">{t('comic.exportLossless')}</p>
           : <ComicNumberSlider label={t('export.quality')} min={1} max={100} unit="%" value={quality} onChange={setQuality} onCommit={() => {}} />}
-        <TextField className="rps-field" value={name} onChange={setName} isDisabled={busy}>
+        <TextField className="vrcpa-field" value={name} onChange={setName} isDisabled={busy}>
           <Label>{t('comic.exportName')}</Label><Input />
         </TextField>
       </Modal.Body>

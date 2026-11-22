@@ -4,7 +4,7 @@ import type { ComicProject, SplitNode } from './types';
 import { comicRevisionActions, recordComicRevision, startComicTimeline, type ComicTimeline } from './timeline';
 import { comicPhotoLookup, isComicFileName, isComicFileReference, usesComicLibraryPhoto } from './photoReferences';
 
-const DATABASE = 'rps-comic';
+const DATABASE = 'vrcpa-comic';
 const BLOB_PREFIX = 'comic-blob:';
 let database: Promise<IDBDatabase> | null = null;
 let saveQueue: Promise<unknown> = Promise.resolve();

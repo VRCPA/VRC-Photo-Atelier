@@ -22,7 +22,7 @@ export interface MoreFeaturesViewProps {
 type Feature = 'comic' | 'card' | 'border';
 function initialFeature(): Feature {
   try {
-    const saved = localStorage.getItem('rps.more.activeTab');
+    const saved = localStorage.getItem('vrcpa.more.activeTab');
     return saved === 'card' || saved === 'border' ? saved : 'comic';
   } catch { return 'comic'; }
 }
@@ -43,20 +43,20 @@ function MoreFeaturesViewImpl({ photos, active, onEditPhoto, getPhotos }: MoreFe
   const [feature, setFeature] = useState<Feature>(initialFeature);
   useEffect(() => registerComicActivator(() => {
     setFeature('comic');
-    try { localStorage.setItem('rps.more.activeTab', 'comic'); } catch { /* Private storage may be unavailable. */ }
+    try { localStorage.setItem('vrcpa.more.activeTab', 'comic'); } catch { /* Private storage may be unavailable. */ }
   }), []);
   useEffect(() => registerMoreFeatureActivator((next) => {
     setFeature(next);
-    try { localStorage.setItem('rps.more.activeTab', next); } catch { /* Private storage may be unavailable. */ }
+    try { localStorage.setItem('vrcpa.more.activeTab', next); } catch { /* Private storage may be unavailable. */ }
   }), []);
   useEffect(() => registerBorderOpener(() => {
     setFeature('border');
-    try { localStorage.setItem('rps.more.activeTab', 'border'); } catch { /* Private storage may be unavailable. */ }
+    try { localStorage.setItem('vrcpa.more.activeTab', 'border'); } catch { /* Private storage may be unavailable. */ }
   }), []);
   return <section className="more-root" hidden={!active} aria-label={t('more.title')}>
     <Tabs orientation="vertical" selectedKey={feature} className="more-features" onSelectionChange={key => {
       if (key !== 'comic' && key !== 'card' && key !== 'border') return;
-      setFeature(key); try { localStorage.setItem('rps.more.activeTab', key); } catch { /* Private storage may be unavailable. */ }
+      setFeature(key); try { localStorage.setItem('vrcpa.more.activeTab', key); } catch { /* Private storage may be unavailable. */ }
     }}>
       <nav className="more-nav" aria-label={t('more.title')} {...guideAnchor('more-nav')}>
         <h2 className="panel-section-title">{t('more.title')}</h2>

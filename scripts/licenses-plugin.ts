@@ -66,13 +66,14 @@ function productionDeps(): string[] {
 }
 
 function render(): string {
+  const rootName = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).name;
   const pkgs = new Map<string, { name: string; version: string; license: string; text: string | null }>();
   const roots = [...seen, ...ALWAYS.map((n) => path.join(ROOT, 'node_modules', n).replace(/\\/g, '/')), ...productionDeps()];
   for (const root of roots) {
     const pj = path.join(root, 'package.json');
     if (!fs.existsSync(pj)) continue;
     const p = JSON.parse(fs.readFileSync(pj, 'utf8'));
-    if (!p.name || p.name === 'rom-photo-studio') continue;
+    if (!p.name || p.name === rootName) continue;
     const key = `${p.name}@${p.version}`;
     if (pkgs.has(key)) continue;
     const license = typeof p.license === 'string' ? p.license : p.license?.type ?? 'UNKNOWN';
@@ -101,7 +102,7 @@ function render(): string {
 /** 挂在 worker.plugins 上：只收集 Worker 构建的模块 */
 export function collectLicenses(): Plugin {
   return {
-    name: 'rps-collect-licenses',
+    name: 'vrcpa-collect-licenses',
     apply: 'build',
     generateBundle() {
       collect(this.getModuleIds());
@@ -112,7 +113,7 @@ export function collectLicenses(): Plugin {
 /** 挂在主 plugins 上：收集主构建的模块并写出声明文件 */
 export function thirdPartyNotices(): Plugin {
   return {
-    name: 'rps-third-party-notices',
+    name: 'vrcpa-third-party-notices',
     apply: 'build',
     generateBundle() {
       collect(this.getModuleIds());

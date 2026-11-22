@@ -131,7 +131,7 @@ export async function renderPersonalCard(card: PersonalCard): Promise<HTMLCanvas
 
 function cardDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('rps-personal-card', 1);
+    const request = indexedDB.open('vrcpa-personal-card', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('draft');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);

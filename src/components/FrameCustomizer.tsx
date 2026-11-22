@@ -218,7 +218,7 @@ function FrameFieldRow({
             placeholder={schema.defaultText || label}
             maxLength={120}
             disabled={isDisabled}
-            className="rps-input frame-field-input"
+            className="vrcpa-input frame-field-input"
             onChange={(e) => onUpdate({ text: e.target.value, enabled: true })}
             onBlur={onCommit}
           />

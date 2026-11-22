@@ -1,8 +1,8 @@
 {
-  "name": "rom-photo-studio",
+  "name": "vrc-photo-atelier",
   "private": true,
   "version": "0.0.1",
-  "description": "Rom Photo Studio (RPS) · 线性光 / 导向滤波 / AI 蒙版 修图工作台",
+  "description": "VRC Photo Atelier (VRCPA) · 线性光 / 导向滤波 / AI 蒙版 修图工作台",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
@@ -41,14 +41,14 @@
     "typescript": "~5.6.2",
     "vite": "^5.4.10"
   },
-  "productName": "Rom Photo Studio",
+  "productName": "VRC Photo Atelier",
   "main": "electron/main.cjs",
   "author": "Rom",
   "license": "GPL-3.0-or-later",
   "build": {
-    "appId": "local.rom.photostudio",
-    "productName": "Rom Photo Studio",
-    "executableName": "RPS",
+    "appId": "io.github.sukiromu52.vrcphotoatelier",
+    "productName": "VRC Photo Atelier",
+    "executableName": "VRCPA",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -62,6 +62,7 @@
     "asar": true,
     "asarUnpack": [
       "dist/models/**",
+      "electron/brand.json",
       "electron/mcp-stdio.cjs",
       "electron/indexer/**"
     ],
@@ -85,7 +86,7 @@
         "nsis"
       ],
       "icon": "build/icon.png",
-      "artifactName": "RPS-Setup-${version}.${ext}"
+      "artifactName": "VRCPA-Setup-${version}.${ext}"
     },
     "mac": {
       "extraResources": [
@@ -107,7 +108,7 @@
       ],
       "icon": "build/icon.png",
       "category": "public.app-category.photography",
-      "artifactName": "RPS-${version}-mac-${arch}.${ext}",
+      "artifactName": "VRCPA-${version}-mac-${arch}.${ext}",
       "identity": "-",
       "notarize": false
     },
@@ -117,7 +118,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Rom Photo Studio"
+      "shortcutName": "VRC Photo Atelier"
     }
   },
   "dependencies": {

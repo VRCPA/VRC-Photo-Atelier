@@ -1,9 +1,9 @@
 /**
- * Rom Photo Studio (RPS) 桌面版（Electron 主进程）
+ * VRC Photo Atelier (VRCPA) 桌面版（Electron 主进程）
  *  - app://   加载打包后的界面（附带 COOP/COEP → 多线程 AI 推理）
- *  - rps://ws/<相对路径>     读取工作目录内的照片原图
- *  - rps://thumb/<相对路径>  读取缩略图（系统缩略图 / RAW 内嵌预览）
- *  - IPC：选择/打开工作目录、扫描、导入（复制到工作目录）、写入 .rps 保存文件
+ *  - vrcpa://ws/<相对路径>     读取工作目录内的照片原图
+ *  - vrcpa://thumb/<相对路径>  读取缩略图（系统缩略图 / RAW 内嵌预览）
+ *  - IPC：选择/打开工作目录、扫描、导入（复制到工作目录）、写入 .vrcpa 保存文件
  * 所有文件访问都限制在当前工作目录之内。
  */
 const crypto = require('node:crypto');
@@ -18,11 +18,12 @@ const { registerAppIpc } = require('./ipc/app.cjs');
 const { registerSettingsIpc } = require('./ipc/settings.cjs');
 const { createVrcImport, guessAlbum, TARGET: VRC_IMPORT_DIR } = require('./vrc-import.cjs');
 
-const APP_NAME = 'Rom Photo Studio';
+const BRAND = require('./brand.json');
+const APP_NAME = BRAND.name;
 const DEV_URL = process.argv.includes('--dev') ? 'http://localhost:5173/' : null;
 const DIST = path.join(__dirname, '..', 'dist');
 const DIST_UNPACKED = DIST.replace('app.asar', 'app.asar.unpacked');
-const SIDECAR_EXT = '.rps';
+const SIDECAR_EXT = BRAND.sidecarExt;
 
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif', '.bmp', '.gif']);
 const RAW_EXTS = new Set(['.arw', '.cr2', '.cr3', '.nef', '.dng', '.orf', '.rw2', '.pef', '.raf', '.srw']);
@@ -33,7 +34,7 @@ const isPhoto = (name) => {
 
 app.setName(APP_NAME);
 // 仅供自动化测试：使用独立的配置目录，不影响日常使用的“最近工作目录”
-if (process.env.RPS_USER_DATA) app.setPath('userData', process.env.RPS_USER_DATA);
+if (process.env.VRCPA_USER_DATA) app.setPath('userData', process.env.VRCPA_USER_DATA);
 const optionalModels = require('./optional-models.cjs').createModelStore(
   path.join(app.getPath('userData'), 'optional-models'),
   (url, options) => net.fetch(url, options)
@@ -50,7 +51,7 @@ protocol.registerSchemesAsPrivileged([
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true },
   },
   {
-    scheme: 'rps',
+    scheme: BRAND.scheme,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
   },
 ]);
@@ -60,7 +61,7 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192');
 
 /* ------------------------------ 配置 ------------------------------ */
 
-const CONFIG_FILE = () => path.join(app.getPath('userData'), 'rps-config.json');
+const CONFIG_FILE = () => path.join(app.getPath('userData'), 'vrcpa-config.json');
 /** @type {{ lastWorkspace: string | null, recent: string[], settings: import('../src/settings/settings').AppSettings | null, vrcWarned?: string[], mcpToken?: string, aiKeys?: Record<string, string> }} */
 let config = { lastWorkspace: null, recent: [], settings: null };
 
@@ -147,9 +148,9 @@ function mcpToken() {
 function mcpCallRenderer(name, args) {
   return new Promise((resolve, reject) => {
     // 每次调用都重新检查：用户可能刚在设置里关掉了 AI 接入
-    if (!mcpAllowed()) return reject(new Error('AI Access is turned off in Rom Photo Studio.'));
+    if (!mcpAllowed()) return reject(new Error(`AI Access is turned off in ${APP_NAME}.`));
     const win = mcpWin;
-    if (!win || win.isDestroyed()) return reject(new Error('The Rom Photo Studio window is not open.'));
+    if (!win || win.isDestroyed()) return reject(new Error(`The ${APP_NAME} window is not open.`));
     const id = ++mcpSeq;
     const timer = setTimeout(() => {
       mcpPending.delete(id);
@@ -337,7 +338,7 @@ function registerProtocols() {
     });
   });
 
-  protocol.handle('rps', async (request) => {
+  protocol.handle(BRAND.scheme, async (request) => {
     const url = new URL(request.url);
     const rel = decodeURIComponent(url.pathname.replace(/^\//, ''));
     const abs = resolveInWorkspace(rel);
@@ -572,7 +573,7 @@ function createWindow() {
     }
   });
   win.once('ready-to-show', () => {
-    if (process.env.RPS_TEST_HIDDEN === '1') return;
+    if (process.env.VRCPA_TEST_HIDDEN === '1') return;
     // maximize() 会直接显示未显示窗口，随后仅 focus() 避免在 Windows 上二次 ShowWindow
     win.maximize();
     if (win.isVisible()) win.focus();

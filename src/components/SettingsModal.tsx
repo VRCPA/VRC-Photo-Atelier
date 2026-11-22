@@ -97,7 +97,7 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
           {k}
         </span>
       ) : (
-        <Kbd key={i} className="rps-kbd">
+        <Kbd key={i} className="vrcpa-kbd">
           {k}
         </Kbd>
       )
@@ -127,7 +127,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
   return (
     <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && onClose()}>
       <Modal.Container size="lg" scroll="inside">
-        <Modal.Dialog className="rps-modal settings-modal">
+        <Modal.Dialog className="vrcpa-modal settings-modal">
           <Modal.CloseTrigger />
           <Modal.Header>
             <Modal.Icon className="modal-icon">
@@ -250,7 +250,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                       <div key={tag.id} className="settings-tag-row">
                         <span className="settings-tag-dot" style={{ backgroundColor: `color-mix(in srgb, ${tag.color} 70%, transparent)` }} />
                         <input
-                          className="rps-input settings-tag-name"
+                          className="vrcpa-input settings-tag-name"
                           value={tag.name}
                           maxLength={24}
                           aria-label={t('settings.tagName')}
@@ -284,7 +284,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                   </div>
                   <div className="settings-tag-add">
                     <input
-                      className="rps-input"
+                      className="vrcpa-input"
                       value={newTagName}
                       maxLength={24}
                       placeholder={t('settings.tagNamePlaceholder')}

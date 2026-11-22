@@ -19,15 +19,15 @@ app.whenReady().then(async () => {
     const run = code => { lastCommand = code.slice(0, 180); return win.webContents.executeJavaScript(code); };
     const until = async (code, label) => { for (let i = 0; i < 400; i++) { if (await run(`!!(${code})`)) return; await pause(25); } throw new Error('Timeout: ' + label + '\n' + errors.join('\n') + '\n' + await run('document.body.innerText.slice(0,1400)')); };
     const check = (value, label) => { assert.ok(value, label); results.push(label); };
-    const loadAgent = async () => { await until('window.__rps', 'App'); await run("import('/scripts/test-comic-mcp.ts').then(()=>true)"); await until('window.__comicMcpAgent', 'agent'); };
+    const loadAgent = async () => { await until('window.__vrcpa', 'App'); await run("import('/scripts/test-comic-mcp.ts').then(()=>true)"); await until('window.__comicMcpAgent', 'agent'); };
     await win.loadURL(base + '/');
     await until('document.getElementById("root")?.childElementCount > 0', 'settings initialization');
     await run("import('/src/settings/settings.ts').then(m=>m.updateSettings({language:'ja',theme:'dark'}))");
     await loadAgent(); win.webContents.focus();
     await run(`(async()=>{const data=new DataTransfer();for(let i=0;i<3;i++){const c=document.createElement('canvas');c.width=640;c.height=480;const x=c.getContext('2d');x.fillStyle=['#b27661','#527b9a','#627f68'][i];x.fillRect(0,0,640,480);const blob=await new Promise(r=>c.toBlob(r));data.items.add(new File([blob],'mcp-photo-'+i+'.png',{type:'image/png'}));}const input=document.querySelector('input[type=file][multiple]');input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-    await until('window.__rps.photos.length===3', 'photo import');
-    await run("window.__rps.setMode('library')"); await pause(60);
-    const unchangedPhoto = await run('JSON.stringify(window.__rps.params)');
+    await until('window.__vrcpa.photos.length===3', 'photo import');
+    await run("window.__vrcpa.setMode('library')"); await pause(60);
+    const unchangedPhoto = await run('JSON.stringify(window.__vrcpa.params)');
     const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const port = s.address().port; s.close(() => resolve(port)); }); });
     const token = 'isolated-comic-mcp-test';
     mcp = createMcpServer({ getToken: () => token, version: 'test', callTool: (name, args) => run(`window.__comicMcpAgent(${JSON.stringify(name)},${JSON.stringify(args)})`) });
@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
     check(!(await tool('comic_get_state')).project && await run('!!document.querySelector(".is-library")'), 'Reading an empty comic does not switch modules');
     const templates = (await tool('comic_list_templates')).templates; check(templates.length >= 14, 'Template discovery includes all 14 layouts');
     check((await tool('comic_list_fonts')).presets.length === 4, 'Font discovery lists preset families without prompting');
-    await run("window.__rps.setMode('more')"); await pause(80); await run("document.querySelectorAll('.more-nav [role=tab]')[1].click()"); await pause(80);
+    await run("window.__vrcpa.setMode('more')"); await pause(80); await run("document.querySelectorAll('.more-nav [role=tab]')[1].click()"); await pause(80);
     let state = await tool('comic_create_project', { template_id: 'collage-slash-3', name: 'MCP 漫画テスト' });
     check(state.active && state.project.panels.length === 3 && await run("document.querySelectorAll('.more-nav [role=tab]')[0].getAttribute('aria-selected')==='true'"), 'Creating a project activates More > Comic even when Personal Card was selected');
     await tool('comic_update_page', { page: { width: 900, height: 1200, margin: 30, gutter: 12, border: { width: 4 } } });
@@ -67,7 +67,7 @@ app.whenReady().then(async () => {
     await tool('comic_swap_panel_images', { panel_id: 'p2', target_panel_id: 'p3' });
     state = await tool('comic_set_panel_image', { panel_id: 'p1', rotation: 17, offset: { x: 32768, y: 32768 }, flip_x: true });
     check(Math.abs(state.project.panels[0].image.rotation - 17) < 1e-6 && state.project.panels[0].image.offset.x < 32768, 'Panel images use degree rotations and clamped cover offsets');
-    check(!JSON.stringify(state).match(/data:image|blob:|rps:\/\/|file:\/\//), 'Comic state excludes image URLs and filesystem sources');
+    check(!JSON.stringify(state).match(/data:image|blob:|vrcpa:\/\/|file:\/\//), 'Comic state excludes image URLs and filesystem sources');
     let bubble = await tool('comic_add_text', { preset: 'thought', text: 'え！？\nこれはテストです。12', properties: { center: { x: 350, y: 300 }, size: { w: 400, h: 400 }, style: { size: 32, vertical: true } } });
     const bubbleId = bubble.text_id, tip = bubble.project.texts[0].tail.tip;
     state = await tool('comic_update_text', { text_id: bubbleId, properties: { center: { x: 450, y: 400 }, style: { family: 'Arial' } } });
@@ -120,7 +120,7 @@ app.whenReady().then(async () => {
     check(exported.status === 'downloaded' && !exported.name.includes('/') && nativeImage.createFromPath(output).getSize().height === 2400, 'Export writes a 2x PNG through the shared save flow and sanitizes the filename');
     await tool('comic_save');
     const saved = await run('window.__comicMcpSaved()'); check(saved.texts.length === 2 && Object.values(saved.panels).every(panel => panel.image), 'Comic save waits for IndexedDB persistence');
-    check(await run('JSON.stringify(window.__rps.params)') === unchangedPhoto, 'Comic tools never change photo adjustments or photo history');
+    check(await run('JSON.stringify(window.__vrcpa.params)') === unchangedPhoto, 'Comic tools never change photo adjustments or photo history');
     const dir = path.resolve('task/screenshots/comic-mcp'); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'preview.png'), Buffer.from(png.data, 'base64'));
     fs.writeFileSync(path.join(dir, 'editor.png'), (await win.webContents.capturePage()).toPNG());

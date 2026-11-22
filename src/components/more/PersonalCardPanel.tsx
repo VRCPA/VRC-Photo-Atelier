@@ -5,7 +5,7 @@ import type { PhotoItem } from '../../types/editor';
 import { useT } from '../../i18n';
 import { Segmented } from '../ui';
 import { loadImageElement } from '../../engine/imageLoader';
-import { rps } from '../../workspace/bridge';
+import { vrcpa } from '../../workspace/bridge';
 import { DEFAULT_CARD, cardCropRect, cropCardImage, loadPersonalCard, renderPersonalCard, savePersonalCard, type PersonalCard } from '../../cards/personalCard';
 import '../../styles/personal-card.css';
 import { guideAnchor } from '../../guide/anchors';
@@ -84,8 +84,8 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
       const canvas = await renderPersonalCard(card);
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('PNG')), 'image/png'));
       const name = `${card.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 80) || 'profile'}-card.png`;
-      if (rps) {
-        await rps.writeExport({ name, data: await blob.arrayBuffer(), location: 'ask', customDir: '', useSubfolder: false, subfolder: '', conflict: 'rename', reveal: false });
+      if (vrcpa) {
+        await vrcpa.writeExport({ name, data: await blob.arrayBuffer(), location: 'ask', customDir: '', useSubfolder: false, subfolder: '', conflict: 'rename', reveal: false });
       } else {
         const url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);

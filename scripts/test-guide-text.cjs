@@ -9,10 +9,10 @@ const { categoryTitle, guideText, renderGuideText } = require('../src/guide/text
 test('guide copy is plain text except for paired shortcuts', () => {
   const render = (input) => renderToStaticMarkup(renderGuideText(input));
   assert.equal(render('Open <img> & edit'), 'Open &lt;img&gt; &amp; edit');
-  assert.equal(render('Press `F1`.'), 'Press <kbd class="rps-kbd">F1</kbd>.');
-  assert.equal(render('`Ctrl+S` or `Ctrl+Shift+S`'), '<kbd class="rps-kbd">Ctrl+S</kbd> or <kbd class="rps-kbd">Ctrl+Shift+S</kbd>');
+  assert.equal(render('Press `F1`.'), 'Press <kbd class="vrcpa-kbd">F1</kbd>.');
+  assert.equal(render('`Ctrl+S` or `Ctrl+Shift+S`'), '<kbd class="vrcpa-kbd">Ctrl+S</kbd> or <kbd class="vrcpa-kbd">Ctrl+Shift+S</kbd>');
   assert.equal(render('Press `F1'), 'Press `F1');
-  assert.equal(render('`F1` then `Esc'), '<kbd class="rps-kbd">F1</kbd> then `Esc');
+  assert.equal(render('`F1` then `Esc'), '<kbd class="vrcpa-kbd">F1</kbd> then `Esc');
   assert.equal(render(''), '');
 });
 

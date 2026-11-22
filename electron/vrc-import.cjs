@@ -5,6 +5,7 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { pipeline } = require('node:stream/promises');
 const { setTimeout: delay } = require('node:timers/promises');
+const { sidecarExt: SIDECAR_EXT } = require('./brand.json');
 
 const TARGET = 'VRC_Photos';
 const INTERVALS = new Map([['1', 60_000], ['5', 300_000], ['10', 600_000]]);
@@ -113,7 +114,7 @@ async function chooseDestination(dir, original, size, reserved) {
     if (reserved(dest)) continue;
     const stat = await lstat(dest);
     if (stat?.isFile() && stat.size === size) return { dest, exists: true };
-    if (!stat && !(await lstat(dest + '.rps'))) return { dest, exists: false };
+    if (!stat && !(await lstat(dest + SIDECAR_EXT))) return { dest, exists: false };
   }
 }
 
@@ -223,7 +224,7 @@ function createVrcImport({ dbPath, detectSource, isPhoto, describeEntry, onEntri
     };
     const describe = async dest => {
       const names = new Set();
-      const sidecar = path.basename(dest) + '.rps';
+      const sidecar = path.basename(dest) + SIDECAR_EXT;
       if (await lstat(path.join(path.dirname(dest), sidecar))) names.add(sidecar);
       entries.push(await describeEntry(dest, root, names));
     };
@@ -321,7 +322,7 @@ function createVrcImport({ dbPath, detectSource, isPhoto, describeEntry, onEntri
             progress.skipped++;
             continue;
           }
-          const tempName = `.rps-vrc-${randomUUID()}.part`;
+          const tempName = `.vrcpa-vrc-${randomUUID()}.part`;
           temporary = path.join(dir, tempName);
           statements.saveTransfer.run(...transfer, name, destKey, tempName, 0);
           await pipeline(createReadStream(file), createWriteStream(temporary, { flags: 'wx' }), { signal });

@@ -352,7 +352,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                 isDisabled={!maskAvailable(k)}
                 isSelected={multiSel.includes(k)}
                 onChange={(on) => setMultiSel((prev) => (on ? [...prev, k] : prev.filter((x) => x !== k)))}
-                className="rps-checkbox"
+                className="vrcpa-checkbox"
               >
                 <Checkbox.Content>
                   <Checkbox.Control>

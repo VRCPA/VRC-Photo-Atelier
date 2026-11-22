@@ -84,7 +84,7 @@ app.whenReady().then(async () => {
     assert.notDeepEqual(await read(), afterClose); results.push('Canvas keyboard editing resumes after the picker closes');
     // The real App must also leave modal keys alone, including module-switch shortcuts.
     await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/`);
-    await until('window.__rps', 'actual App'); await run("window.__rps.setMode('more')");
+    await until('window.__vrcpa', 'actual App'); await run("window.__vrcpa.setMode('more')");
     await until('document.querySelector(".comic-toolbar")', 'restored comic editor');
     await click('.comic-toolbar button'); await until('document.querySelector(".modal__backdrop [role=dialog]")', 'template dialog');
     await click('.modal__dialog .comic-gallery .toggle-button');
@@ -102,8 +102,8 @@ app.whenReady().then(async () => {
       }
       const input=document.querySelector('input[type=file][multiple]');
       input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-    await until('window.__rps.photos.length===2 && document.querySelector(".is-develop")', 'two library photos imported');
-    await run("window.__rps.setMode('more')");
+    await until('window.__vrcpa.photos.length===2 && document.querySelector(".is-develop")', 'two library photos imported');
+    await run("window.__vrcpa.setMode('more')");
     await until('document.querySelector(".comic-page-canvas")', 'return to comic');
     await clickAt(pane);
     await click('.comic-panel-actions button');
@@ -116,11 +116,11 @@ app.whenReady().then(async () => {
     await until(`${canvasPixel(replacePoint)}[0]===103`, 'image actions are inside the slanted panel');
     fs.writeFileSync(path.join(captureDir, 'edit-photo.png'), (await win.webContents.capturePage()).toPNG());
     await click('.comic-panel-edit-photo');
-    await until(`document.querySelector('.is-develop') && (()=>{const source=window.__rps.engine?.getSourceCanvas();
+    await until(`document.querySelector('.is-develop') && (()=>{const source=window.__vrcpa.engine?.getSourceCanvas();
       return source?.getContext('2d').getImageData(0,0,1,1).data[0]===103;})()`, 'shortcut opens linked photo');
-    await run("window.__rps.setParams({exposure:-4,crop:{w:.5}})");
-    await until('window.__rps.params.exposure === -4', 'photo now has unsaved adjustments');
-    await run("window.__rps.setMode('more')");
+    await run("window.__vrcpa.setParams({exposure:-4,crop:{w:.5}})");
+    await until('window.__vrcpa.params.exposure === -4', 'photo now has unsaved adjustments');
+    await run("window.__vrcpa.setMode('more')");
     await until(`document.querySelector('.is-more') && ${canvasPixel(pane)}.slice(0,3).every(value=>value<60)`, 'comic refreshes the developed photo');
     results.push('Edit photo opens the linked source and returning refreshes unsaved adjustments');
     await run("document.querySelector('.comic-panel-edit-photo').focus()");

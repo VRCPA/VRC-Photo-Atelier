@@ -105,7 +105,7 @@ function clearPreviewCache(): void {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('rps-models-changed', clearPreviewCache);
+  window.addEventListener('vrcpa-models-changed', clearPreviewCache);
 }
 
 function downscaleToCanvas(

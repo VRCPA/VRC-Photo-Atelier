@@ -31,7 +31,7 @@ export function ComicProjectsDialog({ projects, currentId, onSelect, onClose }: 
   const t = useT();
   const dates = new Intl.DateTimeFormat(LOCALE_TAG[getLocale()], { dateStyle: 'medium', timeStyle: 'short' });
   return <Modal.Backdrop variant="blur" isOpen={projects !== null} onOpenChange={open => { if (!open) onClose(); }}>
-    <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="rps-modal">
+    <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal">
       <Modal.CloseTrigger /><Modal.Header><Modal.Heading>{t('comic.openProject')}</Modal.Heading></Modal.Header>
       <Modal.Body className="comic-project-list">
         {!projects?.length && <p>{t('comic.noProjects')}</p>}
@@ -51,10 +51,10 @@ export function ComicProjectExportDialog({ open, onClose, onExport }: {
   const t = useT();
   const [includeImages, setIncludeImages] = useState(true);
   return <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={value => { if (!value) onClose(); }}>
-    <Modal.Container size="sm"><Modal.Dialog className="rps-modal comic-project-export-dialog">
+    <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal comic-project-export-dialog">
       <Modal.CloseTrigger /><Modal.Header><Modal.Heading>{t('comic.exportProjectTitle')}</Modal.Heading></Modal.Header>
       <Modal.Body>
-        <Checkbox className="rps-checkbox" isSelected={includeImages} onChange={setIncludeImages}>
+        <Checkbox className="vrcpa-checkbox" isSelected={includeImages} onChange={setIncludeImages}>
           <Checkbox.Content>
             <Checkbox.Control><Checkbox.Indicator /></Checkbox.Control>
             {t('comic.includeProjectImages')}

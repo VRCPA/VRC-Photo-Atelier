@@ -4,7 +4,7 @@ export interface LutData {
   size: number;            // N，2..65
   data: Float32Array;      // 长度 N*N*N*3，R 变化最快，其次 G，最后 B（与 .cube 数据行顺序一致）
 }
-/** .rps 与 LUT 库中的存储格式 */
+/** .vrcpa 与 LUT 库中的存储格式 */
 export interface LutAssetPayload {
   name: string;
   size: number;

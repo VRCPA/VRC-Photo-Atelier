@@ -63,7 +63,7 @@ export const LutExportDialog: React.FC<LutExportDialogProps> = ({
   return (
     <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && !busy && onClose()}>
       <Modal.Container size="lg" scroll="inside">
-        <Modal.Dialog className="rps-modal lut-export-modal">
+        <Modal.Dialog className="vrcpa-modal lut-export-modal">
           <Modal.CloseTrigger />
           <Modal.Header>
             <Modal.Icon className="modal-icon"><Palette size={18} /></Modal.Icon>
@@ -85,7 +85,7 @@ export const LutExportDialog: React.FC<LutExportDialogProps> = ({
             </div>
             <SettingRow label={t('lutExport.name')}>
               <Input aria-label={t('lutExport.name')} value={title} maxLength={80}
-                onChange={(e) => setTitle(e.target.value)} className="rps-input" />
+                onChange={(e) => setTitle(e.target.value)} className="vrcpa-input" />
             </SettingRow>
             <div className="lut-export-notes">
               <p className="form-hint is-wrap">{t('lutExport.included')}</p>

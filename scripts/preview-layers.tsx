@@ -25,7 +25,7 @@ function Preview() {
  }, []);
  useLayoutEffect(() => { engine.current!.render({ ...createDefaultParams(), overlays: layers }, { view: { x:0,y:0,w:1,h:1,canvasW:960,canvasH:720 } }); }, [layers]);
  return <div style={{height:'100vh',display:'grid',gridTemplateRows:'54px 1fr',background:'var(--app-bg)',color:'var(--fg)'}}>
-  <header style={{display:'flex',alignItems:'center',padding:'0 24px',borderBottom:'1px solid var(--hairline)',gap:16}}><strong>Rom Photo Studio</strong><span style={{color:'var(--fg-3)',fontSize:12}}>图层 · 界面预览</span></header>
+  <header style={{display:'flex',alignItems:'center',padding:'0 24px',borderBottom:'1px solid var(--hairline)',gap:16}}><strong>VRC Photo Atelier</strong><span style={{color:'var(--fg-3)',fontSize:12}}>图层 · 界面预览</span></header>
   <div style={{display:'grid',gridTemplateColumns:'1fr 320px',minHeight:0}}><main style={{display:'grid',placeItems:'center',padding:32}}><div style={{position:'relative',width:640,height:480}}><canvas ref={c} style={{width:640,height:480,borderRadius:3,boxShadow:'var(--shadow-card)'}}/><OverlayHandles layers={layers} selectedId={selected} onSelect={select} width={640} height={480} zoom={1} panning={false} onChange={setLayers} onCommit={()=>{}}/></div></main>
   <aside style={{padding:20,overflow:'auto',borderLeft:'1px solid var(--hairline)',background:'var(--glass-strong)'}}><LayersPanel layers={layers} masks={[]} selectedId={selected} onSelect={select} onChange={setLayers} onCommit={()=>{}} outSize={{w:960,h:720}}/></aside></div>
  </div>;

@@ -436,7 +436,7 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
   return (
     <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && onClose()}>
       <Modal.Container size="lg" scroll="inside">
-        <Modal.Dialog className="rps-modal aiv-modal">
+        <Modal.Dialog className="vrcpa-modal aiv-modal">
           <Modal.CloseTrigger />
           <Modal.Header>
             <Modal.Icon className="modal-icon">
