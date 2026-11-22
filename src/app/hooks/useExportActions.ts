@@ -273,6 +273,7 @@ export function useExportActions({
             splitPos: compareOpts.splitPos,
             lineWidth: compareOpts.lineWidth,
             lineStyle: compareOpts.lineStyle,
+            badgeStyle: compareOpts.badgeStyle,
             showHandle: compareOpts.showHandle,
             showLabels: compareOpts.showLabels,
             labelPosition: compareOpts.labelPosition,

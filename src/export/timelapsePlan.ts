@@ -8,7 +8,7 @@ import type {
   OverlayLayer,
   ToneCurveSettings,
 } from '../types/editor';
-import type { BadgePosition } from './liquidGlass';
+import type { BadgePosition, BadgeSurfaceStyle } from './liquidGlass';
 
 export type TimelapseResolution = '720p' | '1080p' | '2k';
 export type TimelapseFps = 30 | 60;
@@ -20,6 +20,7 @@ export interface TimelapseOptions {
   fps: TimelapseFps;
   pace: TimelapsePace;
   showBadge: boolean;
+  badgeStyle: BadgeSurfaceStyle;
   badgePosition: BadgePosition;
   badgeLang: TimelapseBadgeLang;
   showStepCounter: boolean;
@@ -31,6 +32,7 @@ export const DEFAULT_TIMELAPSE_OPTIONS: TimelapseOptions = {
   fps: 30,
   pace: 'standard',
   showBadge: true,
+  badgeStyle: 'glass',
   badgePosition: 'bottom-left',
   badgeLang: 'ui',
   showStepCounter: true,

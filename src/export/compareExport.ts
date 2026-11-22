@@ -1,7 +1,7 @@
 import { createDefaultParams } from '../constants/defaults';
 import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import type { DevelopParams } from '../types/editor';
-import { drawCompareChrome, type GlassScratch } from './liquidGlass';
+import { drawCompareChrome, type BadgeSurfaceStyle, type GlassScratch } from './liquidGlass';
 
 export type CompareLineWidth = 'none' | 'thin' | 'medium' | 'thick';
 export type CompareLineStyle = 'white' | 'glass' | 'dark';
@@ -12,6 +12,7 @@ export interface CompareExportOptions {
   splitPos: number;
   lineWidth: CompareLineWidth;
   lineStyle: CompareLineStyle;
+  badgeStyle: BadgeSurfaceStyle;
   showHandle: boolean;
   showLabels: boolean;
   labelPosition: CompareLabelPosition;
@@ -22,6 +23,7 @@ export const DEFAULT_COMPARE_OPTIONS: CompareExportOptions = {
   splitPos: 0.5,
   lineWidth: 'thin',
   lineStyle: 'white',
+  badgeStyle: 'glass',
   showHandle: true,
   showLabels: true,
   labelPosition: 'top',
@@ -107,6 +109,7 @@ export function drawCompareComposite(
     splitPos: opts.splitPos,
     lineWidth: opts.lineWidth,
     lineStyle: opts.lineStyle,
+    badgeStyle: opts.badgeStyle,
     showHandle: opts.showHandle,
     showLabels: opts.showLabels,
     labelPosition: opts.labelPosition,
@@ -117,7 +120,7 @@ export function drawCompareComposite(
   });
 }
 
-/** 全分辨率导出对比图画布（单次 WebGL 分块渲染 + 导出级液态玻璃与分割线绘制） */
+/** 全分辨率导出对比图画布（单次 WebGL 分块渲染 + 导出级材质与分割线绘制） */
 export function renderCompareFullCanvas(
   engine: WebGLPhotoEngine,
   params: DevelopParams,
@@ -132,6 +135,7 @@ export function renderCompareFullCanvas(
     splitPos: opts.splitPos,
     lineWidth: opts.lineWidth,
     lineStyle: opts.lineStyle,
+    badgeStyle: opts.badgeStyle,
     showHandle: opts.showHandle,
     showLabels: opts.showLabels,
     labelPosition: opts.labelPosition,

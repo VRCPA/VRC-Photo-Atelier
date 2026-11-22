@@ -2031,6 +2031,10 @@ export const en = {
   'export.timelapse.stage.overlays': 'Layers & Frame',
   'export.timelapse.stage.final': 'Final Edit',
   'export.timelapse.stage.sweep': 'Before / After',
+  'export.badgeStyle': 'Badge style',
+  'export.badgeStyle.glass': 'Liquid Glass',
+  'export.badgeStyle.frostedDark': 'Dark Frosted',
+  'export.badgeStyle.frostedLight': 'Light Frosted',
 };
 
 export type DictKey = keyof typeof en;

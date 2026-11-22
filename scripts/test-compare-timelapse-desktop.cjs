@@ -31,9 +31,15 @@ app.whenReady().then(async () => {
     assert.ok(result.rightDiffFromRaw > 15, `Right side must show edits (diff=${result.rightDiffFromRaw})`);
     assert.ok(result.rightVsAfterMae < 1.5, `Right side must match full render (mae=${result.rightVsAfterMae})`);
 
-    // 2. 对比图导出尺寸
+    // 2. 对比图导出尺寸与 3 种角标材质样式
     assert.equal(result.compareW, 960);
     assert.equal(result.compareH, 540);
+    for (const st of ['glass', 'frosted-dark', 'frosted-light']) {
+      assert.ok(result.compareStylesPng?.[st]?.startsWith('data:image/png;base64,'), `Missing compare PNG for ${st}`);
+      assert.ok(result.badgeStylesPng?.[st]?.startsWith('data:image/png;base64,'), `Missing badge PNG for ${st}`);
+    }
+    assert.notEqual(result.badgeStylesPng['glass'], result.badgeStylesPng['frosted-dark'], 'frosted-dark should differ from glass');
+    assert.notEqual(result.badgeStylesPng['frosted-dark'], result.badgeStylesPng['frosted-light'], 'frosted-light should differ from frosted-dark');
 
     // 3. MP4 / WebM 视频编码断言
     assert.ok(result.videoBytes > 10_000, `Encoded video too small: ${result.videoBytes}`);
@@ -51,7 +57,11 @@ app.whenReady().then(async () => {
         if (b64) fs.writeFileSync(join(dumpDir, name), Buffer.from(b64, 'base64'));
       };
       writePng('compare-sample.png', result.comparePng);
+      writePng('compare-frosted-dark.png', result.compareStylesPng['frosted-dark']);
+      writePng('compare-frosted-light.png', result.compareStylesPng['frosted-light']);
       writePng('timelapse-badge-sample.png', result.badgePng);
+      writePng('timelapse-badge-frosted-dark.png', result.badgeStylesPng['frosted-dark']);
+      writePng('timelapse-badge-frosted-light.png', result.badgeStylesPng['frosted-light']);
     }
 
     console.log(JSON.stringify({

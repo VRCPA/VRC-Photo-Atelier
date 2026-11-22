@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
 import { Pause, Play, RotateCcw, X } from 'lucide-react';
-import { createGlassScratch, disposeGlassScratch, type BadgePosition } from '../export/liquidGlass';
+import {
+  createGlassScratch,
+  disposeGlassScratch,
+  type BadgePosition,
+  type BadgeSurfaceStyle,
+} from '../export/liquidGlass';
 import {
   drawTimelapseFrame,
   prepareTimelapseEngine,
@@ -392,6 +397,22 @@ export const ExportTimelapseControls: React.FC<TimelapseControlsProps> = ({ opti
 
         {options.showBadge && (
           <>
+            <div className="export-control-row">
+              <span className="export-control-label">{t('export.badgeStyle')}</span>
+              <Segmented<BadgeSurfaceStyle>
+                ariaLabel={t('export.badgeStyle')}
+                value={options.badgeStyle}
+                fullWidth={false}
+                isDisabled={disabled}
+                onChange={(badgeStyle) => onChange({ badgeStyle })}
+                options={[
+                  { id: 'glass', label: t('export.badgeStyle.glass') },
+                  { id: 'frosted-dark', label: t('export.badgeStyle.frostedDark') },
+                  { id: 'frosted-light', label: t('export.badgeStyle.frostedLight') },
+                ]}
+              />
+            </div>
+
             <div className="form-grid">
               <SelectField<BadgePosition>
                 label={t('export.timelapse.badgePos')}

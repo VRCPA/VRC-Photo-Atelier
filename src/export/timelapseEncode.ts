@@ -160,6 +160,7 @@ export function drawTimelapseFrame(
       stageProgress: frame.stageProgress,
       alpha: frame.badgeAlpha,
       position: drawOpts.opts.badgePosition,
+      style: drawOpts.opts.badgeStyle,
       quality: drawOpts.quality,
       luma: rc.smoothedLuma,
       scratch,

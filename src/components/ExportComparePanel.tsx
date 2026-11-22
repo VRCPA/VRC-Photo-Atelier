@@ -14,7 +14,12 @@ import {
   type CompareLineStyle,
   type CompareLineWidth,
 } from '../export/compareExport';
-import { createGlassScratch, disposeGlassScratch, type GlassScratch } from '../export/liquidGlass';
+import {
+  createGlassScratch,
+  disposeGlassScratch,
+  type BadgeSurfaceStyle,
+  type GlassScratch,
+} from '../export/liquidGlass';
 import { prepareTimelapseEngine } from '../export/timelapseEncode';
 import { tIn, useT } from '../i18n';
 import { ensureLutAssets } from '../lut/lutStore';
@@ -323,6 +328,23 @@ export const ExportCompareControls: React.FC<CompareControlsProps> = ({ options,
             label={t('export.compare.showLabels')}
           />
         </div>
+
+        {(options.showLabels || options.showHandle) && (
+          <div className="export-control-row">
+            <span className="export-control-label">{t('export.badgeStyle')}</span>
+            <Segmented<BadgeSurfaceStyle>
+              ariaLabel={t('export.badgeStyle')}
+              value={options.badgeStyle}
+              fullWidth={false}
+              onChange={(badgeStyle) => onChange({ badgeStyle })}
+              options={[
+                { id: 'glass', label: t('export.badgeStyle.glass') },
+                { id: 'frosted-dark', label: t('export.badgeStyle.frostedDark') },
+                { id: 'frosted-light', label: t('export.badgeStyle.frostedLight') },
+              ]}
+            />
+          </div>
+        )}
 
         {options.showLabels && (
           <>

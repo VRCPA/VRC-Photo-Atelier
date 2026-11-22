@@ -2030,4 +2030,8 @@ export const zh: Dict = {
   'export.timelapse.stage.overlays': '图层与画框',
   'export.timelapse.stage.final': '最终成片',
   'export.timelapse.stage.sweep': '修改前 / 修改后',
+  'export.badgeStyle': '角标样式',
+  'export.badgeStyle.glass': '液态玻璃',
+  'export.badgeStyle.frostedDark': '深色磨砂',
+  'export.badgeStyle.frostedLight': '白色磨砂',
 };

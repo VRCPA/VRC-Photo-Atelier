@@ -131,18 +131,25 @@
       }
       out.rightVsAfterMae = rightVsAfterSum / Math.max(1, rightCount);
 
-      // 2. 渲染完整对比图（含 Apple Liquid Glass 手柄与角标）并导出 PNG 供视觉检验
-      const compareCanvas = renderCompareFullCanvas(
-        engine,
-        params,
-        { ...DEFAULT_COMPARE_OPTIONS, splitPos: 0.5, lineStyle: 'white', showHandle: true, showLabels: true },
-        { before: '修改前', after: '修改后' },
-      );
-      out.compareW = compareCanvas.width;
-      out.compareH = compareCanvas.height;
-      out.comparePng = compareCanvas.toDataURL('image/png');
+      // 2. 渲染完整对比图（覆盖 3 种角标样式）并导出 PNG 供视觉检验
+      const compareStyles = ['glass', 'frosted-dark', 'frosted-light'];
+      out.compareStylesPng = {};
+      for (const st of compareStyles) {
+        const c = renderCompareFullCanvas(
+          engine,
+          params,
+          { ...DEFAULT_COMPARE_OPTIONS, splitPos: 0.5, lineStyle: 'white', badgeStyle: st, showHandle: true, showLabels: true },
+          { before: 'Before', after: 'After' },
+        );
+        out.compareStylesPng[st] = c.toDataURL('image/png');
+        if (st === 'glass') {
+          out.compareW = c.width;
+          out.compareH = c.height;
+          out.comparePng = out.compareStylesPng[st];
+        }
+      }
 
-      // 3. 渲染带 Apple Liquid Glass 角落步骤胶囊的过程视频典型帧（供视觉检验）
+      // 3. 渲染过程视频步骤提示框（覆盖 3 种材质样式）供视觉检验
       const tlOpts = { ...DEFAULT_TIMELAPSE_OPTIONS, resolution: '720p', fps: 30, pace: 'compact', showBadge: true, endCompareSweep: true };
       const plan = buildTimelapsePlan(params, tlOpts);
       const colorStage = plan.stages.find(s => s.kind === 'tone') ?? plan.stages[1];
@@ -157,12 +164,16 @@
         mask: '蒙版 · 右侧提亮', masksGroup: '局部蒙版', light: '光影特效', overlays: '图层与画框',
         final: '最终成片', sweep: '修改前 / 修改后',
       };
-      drawTimelapseFrame(
-        { engine, canvas: badgeCanvas, ctx: badgeCanvas.getContext('2d'), scratch, width: W, height: H },
-        sampleFrame,
-        { opts: tlOpts, resolveLabel: (k, name) => (k === 'mask' && name ? `蒙版 · ${name}` : labelMap[k] || k), quality: 'export' },
-      );
-      out.badgePng = badgeCanvas.toDataURL('image/png');
+      out.badgeStylesPng = {};
+      for (const st of compareStyles) {
+        drawTimelapseFrame(
+          { engine, canvas: badgeCanvas, ctx: badgeCanvas.getContext('2d'), scratch, width: W, height: H },
+          sampleFrame,
+          { opts: { ...tlOpts, badgeStyle: st }, resolveLabel: (k, name) => (k === 'mask' && name ? `蒙版 · ${name}` : labelMap[k] || k), quality: 'export' },
+        );
+        out.badgeStylesPng[st] = badgeCanvas.toDataURL('image/png');
+      }
+      out.badgePng = out.badgeStylesPng['glass'];
       disposeGlassScratch(scratch);
       engine.dispose();
 

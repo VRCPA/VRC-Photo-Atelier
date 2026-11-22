@@ -2030,4 +2030,8 @@ export const ja: Dict = {
   'export.timelapse.stage.overlays': 'レイヤー・フレーム',
   'export.timelapse.stage.final': '仕上がり',
   'export.timelapse.stage.sweep': '調整前 / 調整後',
+  'export.badgeStyle': 'バッジスタイル',
+  'export.badgeStyle.glass': 'ガラス',
+  'export.badgeStyle.frostedDark': 'ダーク磨り',
+  'export.badgeStyle.frostedLight': 'ホワイト磨り',
 };
