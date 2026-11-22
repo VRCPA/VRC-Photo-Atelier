@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   try {
     const productionProfile = process.env.VRCPA_PROFILE_PRODUCTION === '1';
     if (productionProfile) process.env.NODE_ENV = 'production';
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ ...(productionProfile ? { resolve: { alias: { 'react-dom/client': path.resolve('node_modules/react-dom/profiling.js') } },
       define: { 'process.env.NODE_ENV': '"production"' }, optimizeDeps: { esbuildOptions: { define: { 'process.env.NODE_ENV': '"production"' } } } } : {}),
       server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/**'] } } }); await server.listen();

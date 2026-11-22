@@ -10,7 +10,7 @@ app.whenReady().then(async () => {
   const results = [], errors = [];
   const timer = setTimeout(() => { console.error('Comic MCP checks timed out'); app.exit(1); }, 180000);
   try {
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await vite.listen();
     const base = `http://127.0.0.1:${vite.httpServer.address().port}`;
     const win = new BrowserWindow({ show: false, width: 1280, height: 900, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });

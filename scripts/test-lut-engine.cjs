@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
   let server;
   let exitCode = 1;
   try {
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ server: { host: '127.0.0.1', port: 5174, strictPort: true, watch: { ignored: ['**/tmp/**'] } } });
     await server.listen();
     const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });

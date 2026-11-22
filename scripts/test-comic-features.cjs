@@ -8,7 +8,7 @@ app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('Feature checks timed out'); app.exit(1); }, 180000);
   const results = [];
   try {
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await server.listen();
     const win = new BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
     const runtimeErrors = [];
@@ -132,7 +132,7 @@ app.whenReady().then(async () => {
     }
     await run("window.__comicTest.setScene('shell')"); await until('document.querySelector(".more-nav")', 'feature shell');
     await check('document.querySelector(".more-nav").getBoundingClientRect().width === 264', 'Feature shell left navigation matches the photo sidebar width');
-    await check('document.querySelectorAll(".more-nav [role=tab]").length === 2', 'Feature navigation contains only Comic Panels and Personal Card');
+    await check('document.querySelectorAll(".more-nav [role=tab]").length === 3', 'Feature navigation contains Comic Panels, Personal Card and Memorial Border');
     await run("document.querySelectorAll('.more-nav [role=tab]')[1].click()"); await pause(100);
     await check('localStorage.getItem("vrcpa.more.activeTab") === "card"', 'Feature navigation persists its selected tab');
     await check('document.querySelectorAll(".more-feature-panel:not([data-inert])").length === 1 && document.querySelector(".more-feature-panel:not([data-inert]) h2").textContent === document.querySelectorAll(".more-nav [role=tab]")[1].textContent', 'Only the selected card panel is visible while both feature states remain mounted');

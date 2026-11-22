@@ -246,7 +246,7 @@ app.whenReady().then(async () => {
       },
     };
 
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({
       root: repoRoot,
       plugins: [evalPlugin],

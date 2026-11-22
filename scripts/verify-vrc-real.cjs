@@ -69,7 +69,7 @@ app.whenReady().then(async () => {
       return { abs, name, text: head.text, ours: summarizeVrc(head.text, name) };
     });
 
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({
       root: ROOT,
       server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } },

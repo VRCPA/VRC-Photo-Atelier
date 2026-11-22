@@ -17,7 +17,7 @@ app.whenReady().then(async () => {
       if (scheme === 'vrcpa') response.headers.set('Content-Type', 'image/svg+xml');
       return response;
     }) };
-    const context = { protocol: fixtureProtocol, URL, Response, ReadableStream, AbortController, fs, path,
+    const context = { BRAND: require('../electron/brand.json'), protocol: fixtureProtocol, URL, Response, ReadableStream, AbortController, fs, path,
       resolveInWorkspace: rel => path.resolve('tmp', rel), MIME: {}, CROSS: {},
       thumbnails: { get: (abs, size, signal) => new Promise((resolve, reject) => {
         requests.push(abs);
@@ -26,9 +26,9 @@ app.whenReady().then(async () => {
       }) },
     };
     vm.createContext(context);
-    vm.runInContext(main.slice(main.indexOf('function registerProtocols()'), main.indexOf('/* ------------------------------ IPC')), context);
+    vm.runInContext(main.slice(main.indexOf('function registerProtocols()'), main.indexOf('/* ------------------------------ VRChat 自动导入')), context);
     context.registerProtocols();
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/**'] } } });
     await server.listen();
     // A fixture preload supplies only an object; all page behavior is the real LibraryView.

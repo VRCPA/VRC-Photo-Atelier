@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   const timeout = setTimeout(() => app.exit(1), 90000);
   try {
     protocol.handle('vrcpa', () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="720"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#395363"/><stop offset="1" stop-color="#918a80"/></linearGradient></defs><rect width="1080" height="720" fill="url(#a)"/><circle cx="780" cy="250" r="120" fill="#dfc7a1" opacity=".7"/><path d="M0 550 Q270 250 600 530T1080 430V720H0" fill="#243944" opacity=".8"/></svg>', { headers: { 'Content-Type': 'image/svg+xml' } }));
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } });
     await server.listen();
     win = new BrowserWindow({ show: false, width: 1440, height: 940, webPreferences: { offscreen: true, backgroundThrottling: false } });

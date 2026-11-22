@@ -13,7 +13,7 @@ if (process.versions.electron) {
     const errors = [];
     const timer = setTimeout(() => { console.error('LUT MCP checks timed out'); app.exit(1); }, 180000);
     try {
-      const { createServer } = await import('vite');
+      const { createServer } = await require('./import-vite.cjs')();
       vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } });
       await vite.listen();
       const base = `http://127.0.0.1:${vite.httpServer.address().port}`;

@@ -11,7 +11,7 @@ app.whenReady().then(async () => {
   const out = path.resolve('task/screenshots/todo-19/frames-10k');
   fs.mkdirSync(out, { recursive: true });
   try {
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: { ignored: ['**/tmp/**', '**/task/**'] } } });
     server.middlewares.stack.unshift({ route: '', handle(req, _res, next) { if ((req.url || '').startsWith('/hang.png')) return; next(); } });
     await server.listen();

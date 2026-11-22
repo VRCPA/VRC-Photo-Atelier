@@ -10,7 +10,7 @@ app.whenReady().then(async () => {
   const errors = [], checks = [];
   const timer = setTimeout(() => { console.error('Settings UI checks timed out', errors); app.exit(1); }, 90000);
   try {
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     const html = `<!doctype html><html lang="zh-CN" data-theme="dark" class="dark"><body><div id="root"></div>
       <script>window.vrcpa = {
         getSettings: async () => JSON.parse(localStorage.getItem('fixture-settings') || 'null') || {language:'zh',mcp:{enabled:true,consentVersion:2,consentAt:'2026-11-17T12:00:00Z'}},

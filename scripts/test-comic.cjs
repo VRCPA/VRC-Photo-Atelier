@@ -7,7 +7,7 @@ let server;
 app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('Comic checks timed out'); app.exit(1); }, 180000);
   try {
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } });
     await server.listen();
     const address = server.httpServer.address();

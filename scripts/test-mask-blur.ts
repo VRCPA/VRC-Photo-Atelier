@@ -1,5 +1,6 @@
 import { WebGLPhotoEngine } from '../src/engine/WebGLEngine';
 import { createDefaultParams, createMask, createMaskComponent, sanitizeParams } from '../src/constants/defaults';
+import { refreshModels } from '../src/ai/optionalModels';
 const checks: string[] = [];
 const assert = (ok: boolean, text: string) => { if (!ok) throw new Error(text); checks.push(text); };
 const pixel = (im: ImageData, x: number, y: number) => [...im.data.slice((y * im.width + x) * 4, (y * im.width + x) * 4 + 3)];
@@ -37,6 +38,8 @@ try {
   const live = engine.samplePixel(.25, .5);
   assert(diff([live.r, live.g, live.b], pixel(blurred, 128, 128)) < 4, 'Interactive viewport agrees with export');
   const ai = new Uint8Array(512 * 256); for (let y = 0; y < 256; y++) ai.fill(255, y * 512, y * 512 + 256);
+  // Background blur is gated on the RMBG subject model; the page fixture reports it as installed.
+  await refreshModels();
   engine.setAiMask('subject', { data: ai, width: 512, height: 256 });
   const combined = engine.renderFull({ ...params, bgBlur: 60 });
   assert(diff(pixel(combined, 128, 128), pixel(original, 128, 128)) > 40 && diff(pixel(combined, 400, 128), pixel(original, 400, 128)) > 40, 'Global and local blur coexist');

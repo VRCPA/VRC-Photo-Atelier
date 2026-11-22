@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('Inspector checks timed out'); app.exit(1); }, 90000);
   try {
     checkPermissions(); results.push('Font access is limited to the trusted main window; clipboard reads and foreign frames are denied');
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await server.listen();
     const win = new BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
     win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });

@@ -59,10 +59,13 @@ app.whenReady().then(async () => {
   const until = async (code, label) => { for (let i = 0; i < 600; i++) {
     if (await run(`!!(${code})`).catch(() => false)) return; await pause(10);
   } throw new Error('Timeout: ' + label + '\n' + errors.join('\n')); };
+  // Undo the file-level fixture mutation if the run fails part-way, so one failure cannot poison later runs.
+  let restoreFixtureFiles = () => {};
   try {
     await until('window.__cacheTiming?.readyMs', '10000 cached cards');
     if (process.env.VRCPA_CACHE_RESTART || process.argv.includes('--restart')) {
-      const expected = fixture.expected ?? fs.readdirSync(root).filter(name=>name.endsWith('.vrcpa')).map(name=>({rel:name.slice(0,-4),rating:JSON.parse(fs.readFileSync(path.join(root,name),'utf8')).rating})).find(saved=>saved.rating===2);
+      const { sidecarExt } = require('../electron/brand.json');
+      const expected = fixture.expected ?? fs.readdirSync(root).filter(name=>name.endsWith(sidecarExt)).map(name=>({rel:name.slice(0,-sidecarExt.length),rating:JSON.parse(fs.readFileSync(path.join(root,name),'utf8')).rating})).find(saved=>saved.rating===2);
       assert.ok(expected,'A real saved rating fixture exists');
       const restored = await run(`window.__vrcpa.photoList.find(p=>p.rel===${JSON.stringify(expected.rel)})`);
       assert.equal(restored.rating,2); assert.equal(restored.metaStatus,'ready'); assert.equal(restored.sidecarState,'summary');
@@ -85,8 +88,12 @@ app.whenReady().then(async () => {
     const anchor = await run(`(() => {const view=document.querySelector('.library-grid-view'),top=view.getBoundingClientRect().top;
       const card=[...view.querySelectorAll('.library-grid-card')].find(el=>el.parentElement.getBoundingClientRect().bottom>top);
       window.__cacheAnchor=card;return {rel:card.querySelector('.library-card-title').title,top:card.parentElement.getBoundingClientRect().top};})()`);
-    const removed = (await run('window.__vrcpa.photoList.slice(20,24).map(p=>p.rel)')).map(rel=>({rel,bytes:fs.readFileSync(path.join(root,rel))}));
+    const removed = (await run('window.__vrcpa.photoList.slice(20,24).map(p=>p.rel)')).map(rel=>({rel,bytes:fs.readFileSync(path.join(root,rel)),stat:fs.statSync(path.join(root,rel))}));
     const added = Array.from({length:3},(_,i)=>`000-cache-new-${i}.png`);
+    restoreFixtureFiles = () => {
+      for(const file of removed) { const abs=path.join(root,file.rel); fs.writeFileSync(abs,file.bytes); fs.utimesSync(abs,file.stat.atime,file.stat.mtime); }
+      for(const rel of added) fs.rmSync(path.join(root,rel),{force:true});
+    };
     for(const file of removed) fs.unlinkSync(path.join(root,file.rel));
     for(const rel of added) fs.writeFileSync(path.join(root,rel),removed[0].bytes);
     await run('[...document.querySelectorAll(".library-actions button")].find(b=>b.textContent.trim()==="刷新").click()');
@@ -104,8 +111,7 @@ app.whenReady().then(async () => {
     await run(`window.__vrcpa.updatePhotoMeta(${JSON.stringify(target.id)},{rating:2})`);
     await run(`window.__vrcpa.savePhotos([${JSON.stringify(target.id)}])`);
     // Restore the private fixture for repeatable cache-performance runs.
-    for(const file of removed) fs.writeFileSync(path.join(root,file.rel),file.bytes);
-    for(const rel of added) fs.unlinkSync(path.join(root,rel));
+    restoreFixtureFiles(); restoreFixtureFiles = () => {};
     const restoreEntries=removed.map(file=>{const stat=fs.statSync(path.join(root,file.rel));return {rel:file.rel,name:path.basename(file.rel),size:stat.size,mtime:stat.mtimeMs,hasSidecar:false}});
     indexer.start('test-fixture-restore',root,restoreEntries);
     for(const rel of added) await indexer.remove(root,rel);
@@ -121,5 +127,5 @@ app.whenReady().then(async () => {
       checks: ['Ready predictions before discovery completes', 'Real discovery removes 4 predictions and adds 3 cards', 'Photo scroll anchor retained', 'Real save updates persistent summary', 'Dark/light screenshots'], errors };
     fs.writeFileSync('task/bench/todo-20/desktop.json', JSON.stringify(result, null, 2)); console.log(JSON.stringify(result, null, 2));
     clearTimeout(timeout); app.exit(0);
-  } catch (error) { console.error(error); clearTimeout(timeout); app.exit(1); }
+  } catch (error) { console.error(error); try { restoreFixtureFiles(); } catch (e) { console.error(e); } clearTimeout(timeout); app.exit(1); }
 });

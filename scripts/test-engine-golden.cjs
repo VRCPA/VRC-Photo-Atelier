@@ -13,7 +13,7 @@ app.whenReady().then(async () => {
   let server, win;
   let exitCode = 1;
   try {
-    const { createServer } = await import('vite');
+    const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({
       server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/**'] } },
     });
