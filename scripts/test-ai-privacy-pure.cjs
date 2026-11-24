@@ -17,7 +17,7 @@ const {
 
 const near = (a, b, eps = 1e-4) => assert.ok(Math.abs(a - b) <= eps, `expected ${a} ≈ ${b} (±${eps})`);
 
-test('constants match todo-50/52/57 specification', () => {
+test('constants match AI privacy specification', () => {
   assert.deepEqual(AIP_PARAMS.standard, { detect: 0.238, r18: 0.2, r18Pre: 0.78, pad: 0.25, padMin: 0.02 });
   assert.deepEqual(AIP_PARAMS.light, { ...AIP_PARAMS.standard, r18: 0.5 });
   assert.deepEqual(AIP_PARAMS.strict, { detect: 0.15, r18: 0.15, r18Pre: 0.65, pad: 0.4, padMin: 0.03 });

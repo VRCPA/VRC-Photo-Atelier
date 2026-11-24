@@ -29,7 +29,7 @@ export interface LiveCamControlPanelProps {
   onJoystick: (v: { x: number; y: number }) => void;  // 原始向量（单位圆内，y 向上为正）；松手时回调 {0,0}
   onLift: (dir: -1 | 0 | 1) => void;                  // 按住 ±1，松开 0
   onLook: (dir: LookDir, pressed: boolean) => void;
-  speedSlider: number;            // 0..100（§8.3）
+  speedSlider: number;            // 0..100
   onSpeedSliderChange: (v: number) => void;
   // 镜头块
   lensEnabled: boolean;           // status.vl2 === 'ok'

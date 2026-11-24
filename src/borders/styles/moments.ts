@@ -1,6 +1,6 @@
 /**
- * 好友动态（todo-80 C）：严格按 todo-80 给定数值排版，左方圆角头像 + 右侧动态与点赞栏。
- * 遵守 todo-70 §3 与 todo-80 红线：不使用平台专属色值或 Logo。
+ * 好友动态：左方圆角头像 + 右侧动态与点赞栏。
+ * 不使用平台专属色值或 Logo。
  */
 import { drawPhoto } from '../draw/photo';
 import { drawIcon, roundRectPath } from '../draw/shapes';

@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
   try {
     checkPermissions(); results.push('Font access is limited to the trusted main window; clipboard reads and foreign frames are denied');
     const { createServer } = await require('./import-vite.cjs')();
-    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await server.listen();
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } } }); await server.listen();
     const win = new BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
     win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
     const run = code => win.webContents.executeJavaScript(code);
@@ -57,7 +57,7 @@ app.whenReady().then(async () => {
     await until('window.__inspectorTest && document.querySelector(".comic-font-combo input")', 'inspector mount');
     win.webContents.focus();
     await pause(150);
-    const screenshotDir = path.resolve('task/screenshots/comic-inspector'); fs.mkdirSync(screenshotDir, { recursive: true });
+    const screenshotDir = path.resolve('tmp/screenshots/comic-inspector'); fs.mkdirSync(screenshotDir, { recursive: true });
     const capture = async name => { const shot = await win.webContents.capturePage(); fs.writeFileSync(path.join(screenshotDir, name + '.png'), shot.toPNG()); };
     await capture('ja-dark-1280x720');
     await check(`(()=>{const row=document.querySelector('.comic-font-row'), b=row.querySelector('button.comic-font-load'), input=row.querySelector('input');return Math.abs(input.getBoundingClientRect().top-b.getBoundingClientRect().top)<1 && b.getBoundingClientRect().width===32})()`, 'Font import is a 32px action aligned with the searchable field');

@@ -1,5 +1,5 @@
 /**
- * 世界纪念章（todo-79 A）：圆形 / 椭圆 / 六边形橡皮印章，沿弧逐字素排布，确定性印泥缺墨质感。
+ * 世界纪念章：圆形 / 椭圆 / 六边形橡皮印章，沿弧逐字素排布，确定性印泥缺墨质感。
  * 注意：不在此处自注册；由调用方（BorderPanel / preview-borders）通过 registerStampDrawer(drawStamp) 注入。
  */
 import { mixHex } from './draw/color';

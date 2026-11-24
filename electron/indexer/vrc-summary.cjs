@@ -11,7 +11,7 @@
 
 const NS_VRC = 'http://ns.vrchat.com/vrc/1.0/';
 const NS_XMP = 'http://ns.adobe.com/xap/1.0/';
-/** 与 src/vrchat/metadata.ts 的 FILE_RE 保持一致（todo-11 §3：文件名提供拍摄时间） */
+/** 与 src/vrchat/metadata.ts 的 FILE_RE 保持一致（文件名提供拍摄时间） */
 const FILE_RE = /^VRChat_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:\.(\d{1,3}))?/;
 
 /**

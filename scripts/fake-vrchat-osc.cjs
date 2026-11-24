@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * VRChat OSC + OSCQuery 本地模拟器（开发与测试用，todo-91 §7）
+ * VRChat OSC + OSCQuery 本地模拟器（开发与测试用）
  *
  * 用法：
  *   node scripts/fake-vrchat-osc.cjs [--no-vl2] [--no-rig] [--no-camera-values] [--camera-closed] [--osc-port 9000] [--http-port 9123] [--album <dir>]
@@ -23,7 +23,7 @@ const path = require('node:path');
 const { crc32, deflateSync } = require('node:zlib');
 const { decodeMessage } = require('../electron/livecam/osc-codec.cjs');
 
-// ---- 96: --album ----
+// ---- 模拟相册写图（--album） ----
 const PHOTO_WIDTH = 1920;
 const PHOTO_HEIGHT = 1080;
 let demoPng;
@@ -119,7 +119,7 @@ function createFakeState(opts) {
       values.set('/avatar/parameters/VirtualLens2_Zoom', 0.35);
       values.set('/avatar/parameters/VirtualLens2_Aperture', 0.5);
       values.set('/avatar/parameters/VirtualLens2_Exposure', 0.5);
-      // VL2 只读量程参数名（RT-1 实测确认）
+      // VL2 只读量程参数名
       values.set('/avatar/parameters/VirtualLens2_Zoom_Min', 12);
       values.set('/avatar/parameters/VirtualLens2_Zoom_Max', 300);
       values.set('/avatar/parameters/VirtualLens2_Aperture_Min', 1);
@@ -247,7 +247,7 @@ function startFakeServer(opts = {}) {
     if (opts.onMessage) opts.onMessage(msg.address, vals);
     else console.log(`${nowStamp()} ${msg.address} ,${types} ${vals.map((v) => JSON.stringify(v)).join(' ')}`);
 
-    // ---- 96: --album ----
+    // ---- 模拟相册写图（--album） ----
     if (opts.album && msg.address === '/usercamera/Capture' && vals[0] === true) {
       const captured = new Date();
       const shutter = setTimeout(() => {

@@ -1,5 +1,5 @@
 /**
- * 可爱（todo-79 C）：马卡龙手账风，白色衬边 + 缝线虚线 + 泊松盘分布贴纸 + 圆体手写感文字。
+ * 可爱：马卡龙手账风，白色衬边 + 缝线虚线 + 泊松盘分布贴纸 + 圆体手写感文字。
  */
 import { hexToRgb, mixHex, rgbToHex } from '../draw/color';
 import { drawPhoto } from '../draw/photo';
@@ -22,7 +22,7 @@ const K = {
   textGap: 0.7,       // 两行文字间距
   heartSize: 1.65,    // 标题两侧小爱心大小
   heartGap: 1.0,      // 小爱心与标题间距
-  photoRadius: 1.6,   // 照片目标圆角（受 §6.7 上限约束）
+  photoRadius: 1.6,   // 照片目标圆角（受 2% 短边上限约束）
 } as const;
 
 const PASTEL_SWATCHES = ['#ffd6e3', '#d7f2e6', '#e3dcff', '#fff1c4', '#d6ecff'] as const;

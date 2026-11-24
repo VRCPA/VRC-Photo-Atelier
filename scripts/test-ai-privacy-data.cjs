@@ -141,7 +141,7 @@ test('photos without aiPrivacy produce byte-identical sidecar JSON to pre-featur
     assert.equal('aiPrivacy' in scBase, false);
     assert.equal('aiPrivacy' in scEmpty, false);
 
-    // Construct reference pre-todo-54 sidecar object with exact key order
+    // Construct reference legacy sidecar object (without aiPrivacy) with exact key order
     const expected = {
       overlayAssets: {},
       app: 'VRC Photo Atelier',

@@ -1,5 +1,5 @@
 /**
- * 纪念边框通用布局工具（todo-70 §6）。纯函数，可在 Node 测试中运行。
+ * 纪念边框通用布局工具。纯函数，可在 Node 测试中运行。
  */
 import type { AspectClass, BorderLayout, CanvasRatio, Rect } from './types';
 
@@ -74,7 +74,7 @@ const overlaps = (a: Rect, b: Rect) =>
   && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > EPS;
 const finite = (r: Rect) => [r.x, r.y, r.w, r.h].every(Number.isFinite);
 
-/** 返回违反 todo-70 §6 的问题；空数组 = 合格 */
+/** 返回违反布局规则的问题；空数组 = 合格 */
 export function validateLayout(layout: BorderLayout, photoW: number, photoH: number): string[] {
   const issues: string[] = [];
   const { width: W, height: H, photo } = layout;

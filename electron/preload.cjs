@@ -10,7 +10,7 @@ function subscribe(channel, cb) {
   return () => ipcRenderer.removeListener(channel, handler);
 }
 
-// ---- 92 spout 帧桥接（仅 win32）：零拷贝 VideoFrame 与 MessageChannelMain 端口转发到主世界 ----
+// ---- Spout 帧桥接（仅 win32）：零拷贝 VideoFrame 与 MessageChannelMain 端口转发到主世界 ----
 let liveFrameActive = false;
 if (process.platform === 'win32') {
   if (sharedTexture && typeof sharedTexture.setSharedTextureReceiver === 'function') {
@@ -157,7 +157,7 @@ contextBridge.exposeInMainWorld('vrcpa', {
           sendPose: (pose) => ipcRenderer.send('livecam:pose', pose),
           sendLens: (patch) => ipcRenderer.send('livecam:lens', patch),
           onStatus: (cb) => subscribe('livecam:status', cb),
-          // ---- 92 spout ----
+          // ---- Spout 预览 ----
           previewStart: () => {
             liveFrameActive = true;
             return ipcRenderer.invoke('livecam:previewStart').then(
@@ -176,7 +176,7 @@ contextBridge.exposeInMainWorld('vrcpa', {
             return ipcRenderer.invoke('livecam:previewStop');
           },
           frameAck: (seq) => ipcRenderer.send('livecam:frameAck', seq),
-          // ---- 96 capture ----
+          // ---- 拍照与相册追踪 ----
           capture: (opts) => ipcRenderer.invoke('livecam:capture', opts),
           awaitShot: (shotId) => ipcRenderer.invoke('livecam:awaitShot', shotId),
         },

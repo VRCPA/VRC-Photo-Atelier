@@ -1,6 +1,6 @@
 /**
- * 相机 / 接管状态机、快照复原、位姿与镜头发送（todo-91 §4）
- * OSC 默认地址唯一来源（todo-90 §7.1、§19）。
+ * 相机 / 接管状态机、快照复原、位姿与镜头发送
+ * OSC 默认地址唯一来源。
  */
 'use strict';
 
@@ -106,7 +106,7 @@ function createSession(deps = {}) {
   const streamOffToModeDelayMs = deps.streamOffToModeDelayMs ?? 80;
   const verifyTimeoutMs = deps.verifyTimeoutMs ?? 2000;
   const verifyPollMs = deps.verifyPollMs ?? 200;
-  const capturePulseMs = deps.capturePulseMs ?? 100; // RT-2 实测确认：true → 100ms → false 稳定拍 1 张
+  const capturePulseMs = deps.capturePulseMs ?? 100; // true → 100ms → false 脉冲触发一次快门
   const readCurrent = deps.readCurrent ?? null;
   const onChange = deps.onChange ?? (() => {});
 
@@ -192,7 +192,7 @@ function createSession(deps = {}) {
         userMovedPose = false;
       }
       onChange();
-      // 相机开着且新模型齐全时自动重新接管（todo-90 §7.3）
+      // 相机开着且新模型齐全时自动重新接管
       if (camera === 'on' && next.osc === 'ok' && next.vl2 === 'ok' && next.rig === 'ok' && !busy) {
         void reTakeoverOnAvatarChange();
       }
@@ -312,7 +312,7 @@ function createSession(deps = {}) {
           onChange();
           return { ok: false, error };
         }
-        // RT-2 实测门禁：VRChat 内置相机未打开时绝不发 /usercamera/* 指令（避免挂起缓存）
+        // 门禁：VRChat 内置相机未打开时绝不发 /usercamera/* 指令（避免客户端挂起缓存）
         if (fresh.camera?.open === false) {
           error = 'vrcCameraClosed';
           onChange();
@@ -397,7 +397,7 @@ function createSession(deps = {}) {
 
       const snap = snapshot ?? { mode: 1, streaming: false, vl2Enable: 0, externalPose: 0, hasCamera: true };
       const fresh = await readFresh();
-      // RT-2 & RT-4 实测双保护：
+      // 相机关闭保护：
       // 1) 若用户已在游戏里手动把相机关闭（open === false），绝不补发 /usercamera/*，避免 VRChat 缓存关机指令导致下次点开相机被秒关；
       // 2) 若相机仍开着，先复原 Streaming（确保关闭 VRCSender1），等待 80ms 再复原 Mode。
       if (fresh.osc === 'ok') {
@@ -533,7 +533,7 @@ function createSession(deps = {}) {
   }
 
   /**
-   * 触发 VRChat 快门（RT-2 实测：发 true，100ms 后发 false，稳定拍 1 张照片）。
+   * 触发 VRChat 快门（发 true，100ms 后发 false，稳定拍 1 张照片）。
    */
   async function sendCapture() {
     if (pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };

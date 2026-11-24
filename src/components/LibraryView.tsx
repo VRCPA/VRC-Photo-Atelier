@@ -113,7 +113,7 @@ export interface LibraryViewProps {
   dirtyCount: number;
   libraryMode: LibraryMode;
   loadState?: WorkspaceLoadState | null;
-  /** Background metadata counts; separate from directory discovery. Used by todo-19. */
+  /** Background metadata counts; separate from directory discovery. */
   metaProgress?: MetaProgress | null;
   /** Unknown matches in the current range while metadata is pending or failed. */
   pendingInFilter?: number;

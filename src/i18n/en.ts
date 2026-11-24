@@ -314,7 +314,7 @@ export const en = {
   "card.field.note": "Note",
   "card.field.status": "Status",
   "card.field.action": "Button text",
-  // 纪念边框（todo-70）
+  // 纪念边框
   "border.category.print": "Print",
   "border.category.modern": "Modern",
   "border.category.memory": "Journal",
@@ -1846,7 +1846,7 @@ export const en = {
   'lutExport.ex.optics': 'Lens corrections / vignette / grain',
   'lutExport.ex.light': 'Light effects (flare, leak, rays, stars, rim light)',
   'lutExport.ex.quality': 'Clean-up (anti-aliasing, debanding)',
-  // 引导手册（todo-30）
+  // 引导手册
   'guide.manual': 'Guide',
   'guide.manualTip': 'Open the guide (F1)',
   'guide.title': 'Guide',
@@ -1876,7 +1876,7 @@ export const en = {
   'guide.tourLabel': 'Feature guide',
   'guide.announce': 'Step {i} of {n}: {title}',
   'keys.manual': 'Guide',
-  // 首次提示（todo-38）
+  // 首次提示
   'guide.hint': 'Find explanations and walkthroughs for every feature here.',
   'guide.hintDismiss': 'Got it',
   // ---------- About ----------
@@ -1907,7 +1907,7 @@ export const en = {
   'about.groupContributors': 'Contributors',
   'about.contributorsHint': 'Click an avatar to open their GitHub profile.',
   'about.openGithubProfile': 'Open @{login} on GitHub',
-  // 隐私遮挡（todo-50）
+  // 隐私遮挡
   'aip.title': 'Privacy cover',
   'aip.summary': 'Cover sensitive areas locally before AI sees a photo',
   'aip.desc': 'Choose how photos are covered on this device before AI sees them through MCP. Automatic modes detect and cover sensitive areas and send color and brightness data when a photo is withheld.',
@@ -2036,7 +2036,7 @@ export const en = {
   'export.badgeStyle.frostedDark': 'Dark Frosted',
   'export.badgeStyle.frostedLight': 'Light Frosted',
 
-  // ---- 相机推流 / VirtualLens2 模式（todo-90 §12）----
+  // ---- 相机推流 / VirtualLens2 模式 ----
   'top.livecam': 'Live Cam',
   'top.livecamOnTip': 'Camera stream active',
   'livecam.settingTitle': 'VirtualLens2 Mode',

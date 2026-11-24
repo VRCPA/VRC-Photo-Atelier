@@ -70,7 +70,7 @@ app.whenReady().then(async () => {
       const restored = await run(`window.__vrcpa.photoList.find(p=>p.rel===${JSON.stringify(expected.rel)})`);
       assert.equal(restored.rating,2); assert.equal(restored.metaStatus,'ready'); assert.equal(restored.sidecarState,'summary');
       const result={ok:true,freshApplicationRestart:true,rel:restored.rel,rating:restored.rating,sidecarState:restored.sidecarState};
-      fs.writeFileSync('task/bench/todo-20/restart.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
+      fs.mkdirSync('tmp/bench/meta-cache', { recursive: true }); fs.writeFileSync('tmp/bench/meta-cache/restart.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
       app.once('will-quit',()=>console.log(JSON.stringify({normalShutdownFlushed:true})));
       clearTimeout(timeout); await run('window.vrcpa.confirmClose()').catch(()=>{}); return;
     }
@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
     console.log(JSON.stringify({stage:'grid',timing,phases,stats:await indexer.cacheStats(root)}));
     if(process.env.VRCPA_CACHE_PROFILE) {const {profile:cpu}=await win.webContents.debugger.sendCommand('Profiler.stop');fs.writeFileSync('tmp/meta-cache-cpu.json',JSON.stringify(cpu));console.log(JSON.stringify(cpu.nodes.filter(n=>n.hitCount).sort((a,b)=>b.hitCount-a.hitCount).slice(0,20).map(n=>({hits:n.hitCount,...n.callFrame}))));}
     if(!process.env.VRCPA_CACHE_PROFILE) assert.ok(timing.readyMs < 300, `cached grid ${timing.readyMs}ms`); assert.equal(timing.rated, 10);
-    const screenshots = path.resolve('task/screenshots/todo-20'); fs.mkdirSync(screenshots, { recursive: true });
+    const screenshots = path.resolve('tmp/screenshots/meta-cache'); fs.mkdirSync(screenshots, { recursive: true });
     fs.writeFileSync(path.join(screenshots, 'cached-dark.png'), (await win.webContents.capturePage()).toPNG());
     await run('window.__vrcpa.updateSettings({theme:"light"})'); await pause(100);
     fs.writeFileSync(path.join(screenshots, 'cached-light.png'), (await win.webContents.capturePage()).toPNG());
@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
     const result = { ok: true, gridAndFilterDataMs: timing.readyMs, ratedCards: timing.rated, stats,
       predictionAnchorErrorPx:reconciled.anchorTop-anchor.top,
       checks: ['Ready predictions before discovery completes', 'Real discovery removes 4 predictions and adds 3 cards', 'Photo scroll anchor retained', 'Real save updates persistent summary', 'Dark/light screenshots'], errors };
-    fs.writeFileSync('task/bench/todo-20/desktop.json', JSON.stringify(result, null, 2)); console.log(JSON.stringify(result, null, 2));
+    fs.mkdirSync('tmp/bench/meta-cache', { recursive: true }); fs.writeFileSync('tmp/bench/meta-cache/desktop.json', JSON.stringify(result, null, 2)); console.log(JSON.stringify(result, null, 2));
     clearTimeout(timeout); app.exit(0);
   } catch (error) { console.error(error); try { restoreFixtureFiles(); } catch (e) { console.error(e); } clearTimeout(timeout); app.exit(1); }
 });

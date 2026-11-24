@@ -144,7 +144,7 @@ export function createDefaultParams(): DevelopParams {
   };
 }
 
-/** 「画质修复 → 一键修复」写入的值（todo-58 §3） */
+/** 「画质修复 → 一键修复」写入的值 */
 export const QUALITY_FIX_PRESET = { antialias: 60, deband: 50 } as const;
 
 /** 光影特效默认光源位置；67 用它判断「用户还没动过光源」 */

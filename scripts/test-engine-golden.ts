@@ -51,7 +51,7 @@ async function run() {
     };
     const fx = { ...base, glowSoft: 50, glowBloom: 50, noiseLuminance: 50, noiseColor: 50, sharpenAmount: 50 };
     const bokeh = createMask(components[1], 1, 'Bokeh');
-    // New todo-69 light/quality presets are smoke-tested separately so the legacy pre-todo-58 pixel fingerprint stays locked.
+    // Newer light/quality presets are smoke-tested separately so the baseline pixel fingerprint stays locked.
     const lightPresetIds = new Set(['vrc-dreamy-backlight', 'vrc-stage-starburst', 'vrc-night-clean']);
     const cases: [string, DevelopParams][] = [
       ['default', base],

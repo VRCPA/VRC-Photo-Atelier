@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * todo-21 第一部分：测试相册生成器
+ * 测试相册生成器
  *
  * 用纯 Node 生成 PNG（自己写 IHDR / IDAT / IEND 和 CRC），不依赖外部图片库。
  * 按比例混合 VRChat XMP、VRCX Description、.vrcpa 保存文件、损坏文件等类型，
@@ -495,7 +495,7 @@ for (let i = 0; i < count; i++) {
       expect = { ...baseExpect, world, worldId, author, authorId, sources: ['vrchat', 'filename'] };
       break;
     case 'E':
-      // 文本块写在 IDAT 之后：按 todo-11 §3 的设计不会被读取。
+      // 文本块写在 IDAT 之后：按 PNG 头部扫描策略不会被读取。
       png = assemblePng({ width, height, idat, after: [iTXt('XML:com.adobe.xmp', xmp), iTXt('Description', desc)] });
       expect = { ...baseExpect };
       break;

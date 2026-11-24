@@ -119,7 +119,7 @@ export const guideMore: GuideCategory = {
       },
     },
     {
-      // 依据：ComicCanvas.tsx、ComicInspector.tsx、ComicToolbar.tsx、b02c78a
+      // 依据：ComicCanvas.tsx、ComicInspector.tsx、ComicToolbar.tsx
       id: 'more-comic-content',
       icon: MessageSquare,
       steps: [

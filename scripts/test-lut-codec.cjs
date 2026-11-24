@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * todo-23 测试：.cube 解析 / 写出、LUT 编解码、Unity 条带编码
+ * 测试：.cube 解析 / 写出、LUT 编解码、Unity 条带编码
  *
  * 运行：node scripts/test-lut-codec.cjs
  */
@@ -384,10 +384,10 @@ function makeIdentityCubeText(size, opts = {}) {
     }
   });
 
-  await test('13. task/assets/lut/ 全部 14 个测试素材校验', () => {
+  await test('13. tmp/fixtures/lut/ 全部 14 个测试素材校验', () => {
     const fs = require('node:fs');
     const path = require('node:path');
-    const dir = path.resolve(__dirname, '..', 'task', 'assets', 'lut');
+    const dir = path.resolve(__dirname, '..', 'tmp', 'fixtures', 'lut');
     const read = (name) => fs.readFileSync(path.join(dir, name), 'utf8');
 
     const validFiles = [

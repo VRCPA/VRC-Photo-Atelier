@@ -1,5 +1,5 @@
 /**
- * VRChat OSCQuery 发现、读树与语义解析（todo-91 §2）
+ * VRChat OSCQuery 发现、读树与语义解析
  * 环境变量 VRCPA_LIVECAM_OSCQUERY / VRCPA_LIVECAM_OSC 存在时跳过 mDNS 直连模拟器。
  */
 'use strict';
@@ -206,7 +206,7 @@ function interpret(map) {
   const apertureHit = getParam(OSC_ADDR.vl2Aperture);
   const exposureHit = getParam(OSC_ADDR.vl2Exposure);
 
-  // VL2 量程只读参数（RT-1 实测确认带下划线：VirtualLens2_Zoom_Min 等）
+  // VL2 只读量程参数（带下划线：VirtualLens2_Zoom_Min 等）
   const zoomMinHit = getParam(OSC_ADDR.vl2ZoomMin, 'VirtualLens2_ZoomMin', 'VirtualLens2_FocalLengthMin');
   const zoomMaxHit = getParam(OSC_ADDR.vl2ZoomMax, 'VirtualLens2_ZoomMax', 'VirtualLens2_FocalLengthMax');
   const apertureMinHit = getParam(OSC_ADDR.vl2ApertureMin, 'VirtualLens2_ApertureMin', 'VirtualLens2_FNumberMin');
@@ -284,7 +284,7 @@ function interpret(map) {
     const streamingVal = toBoolOrNull(unwrapValue(streamingEntry));
     const rawZoom = unwrapValue(zoomEntry);
     const zoomVal = toFiniteNumber(rawZoom);
-    // RT-2 实测：VRChat 相机未真正打开时 /usercamera/Zoom 为 "NaN"（即使提前发过 Mode=2 挂起也是 "NaN"），
+    // VRChat 相机未真正打开时 /usercamera/Zoom 为 "NaN"（即使提前发过 Mode=2 挂起也是 "NaN"），
     // 游戏内打开相机后（含双击打开普通模式 Mode=1）Zoom 变为有限正数（如 45）。
     let open = null;
     if (zoomEntry && rawZoom !== null && rawZoom !== undefined) {

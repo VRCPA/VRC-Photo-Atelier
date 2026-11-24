@@ -1,5 +1,5 @@
 /**
- * 方格贴文（todo-80 B）：严格按 todo-80 给定数值排版，照片左右不留白，禁止渐变圆环。
+ * 方格贴文：照片左右不留白，不绘制渐变圆环。
  */
 import { drawPhoto } from '../draw/photo';
 import { drawIcon } from '../draw/shapes';

@@ -202,7 +202,7 @@ export const guideExport: GuideCategory = {
       },
     },
     {
-      // 依据：LutExportDialog.tsx、lutExport.*、task/todo-22.md §3.1 / §11.3
+      // 依据：LutExportDialog.tsx、lutExport.*
       id: 'export-lut',
       icon: Palette,
       requires: ['photo'],

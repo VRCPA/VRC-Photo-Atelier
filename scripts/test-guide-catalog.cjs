@@ -9,7 +9,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '..');
 const locales = ['zh', 'ja', 'en'];
 
-// Ordered topics, requirements and settings tabs from todo-30 §5.
+// Ordered topics, requirements, and settings tabs for the built-in manual.
 const expectedCatalog = {
   start: [
     ['start-overview'],

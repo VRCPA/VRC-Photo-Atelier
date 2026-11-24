@@ -1,6 +1,6 @@
 /**
- * 世界名片（todo-78 B）：深/浅色资料卡，头部拍摄者首字母头像 + 徽标，中间照片，底部世界名与同房玩家胶囊。
- * 遵守 todo-70 §3：不含任何官方 Logo 或照抄界面。
+ * 世界名片：深/浅色资料卡，头部拍摄者首字母头像 + 徽标，中间照片，底部世界名与同房玩家胶囊。
+ * 不含任何官方 Logo 或照抄界面。
  */
 import { mixHex, withAlpha } from '../draw/color';
 import { drawPhoto } from '../draw/photo';
@@ -32,7 +32,7 @@ const K = {
   pillGapX: 0.9,     // 胶囊水平间距
   pillGapY: 0.9,     // 胶囊行距
   cardRadius: 2.4,   // 卡片圆角
-  photoRadius: 1.8,  // 照片目标圆角（受 §6.7 上限约束）
+  photoRadius: 1.8,  // 照片目标圆角（受 2% 短边上限约束）
 } as const;
 
 const ACCENT_SWATCHES = ['#5ec8e5', '#8b7cf6', '#f2a65a', '#5fd08b', '#f06fa4'] as const;

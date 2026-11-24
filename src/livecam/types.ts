@@ -10,7 +10,7 @@ export type LiveCamErrorCode =
   | 'oscUnavailable'     // 找不到 VRChat OSCQuery / 发送失败
   | 'noVl2'              // 当前模型没有 VL2 参数
   | 'noRig'              // 当前模型没有 VRCPA_Cam* 参数
-  | 'vrcCameraClosed'    // VRChat 内置相机未打开（RT-2 实测：未手动打开相机时 /usercamera/* 指令会挂起不生效）
+  | 'vrcCameraClosed'    // VRChat 内置相机未打开（未手动打开相机时 /usercamera/* 指令会挂起不生效）
   | 'cameraNoResponse'   // 发出相机指令后读回的状态不一致
   | 'spoutUnavailable'   // 原生模块加载失败
   | 'spoutNoSender'

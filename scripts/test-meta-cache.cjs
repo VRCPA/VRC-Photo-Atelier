@@ -80,6 +80,6 @@ app.whenReady().then(async () => {
   await fs.writeFile('tmp/meta-cache-fixture.json', JSON.stringify(fixture));
   const result = { ok: true, fixture, coldReads: cold.stats.reads, hot: { ...hot.stats, predictionMs: hot.predictionMs },
     incremental: changed.stats, checks: ['10000 ready predictions', '18 changed reads only', 'Saved rating survives worker restart', 'Deletion persisted', 'Truncation and garbage rebuild', 'Parser upgrade rebuild', '90-day cleanup', 'No full history cached'] };
-  await fs.mkdir('task/bench/todo-20', { recursive: true }); await fs.writeFile('task/bench/todo-20/cache.json', JSON.stringify(result, null, 2));
+  await fs.mkdir('tmp/bench/meta-cache', { recursive: true }); await fs.writeFile('tmp/bench/meta-cache/cache.json', JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2)); clearTimeout(timeout); app.exit(0);
 }).catch(async error => { console.error(error); await Promise.all(services.map(service => service.dispose())); clearTimeout(timeout); app.exit(1); });

@@ -197,12 +197,10 @@ export interface LiveCamBridge {
   sendPose(pose: LivePose): void;            // fire-and-forget
   sendLens(patch: Partial<LiveLens>): void;  // fire-and-forget
   onStatus(cb: (s: LiveCamStatus) => void): () => void;
-  // ---- 92 ----
   previewStart(): Promise<LiveCamResult>;
   previewStop(): Promise<void>;
   /** 仅允许 src/livecam/frameSource.ts 调用：通知主进程帧已释放（背压） */
   frameAck(seq: number): void;
-  // ---- 96 ----
   capture(opts: { track: boolean }): Promise<LiveShotResult>;
   awaitShot(shotId: string): Promise<LiveAwaitResult>;
 }

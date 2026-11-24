@@ -1,4 +1,4 @@
-/* ===== 手册对话框（todo-32） ===== */
+/* ===== 手册对话框 ===== */
 .guide-modal.modal__dialog {
   width: min(1040px, 94vw);
   max-width: none;
@@ -236,7 +236,7 @@
   align-self: center;
 }
 
-/* ===== 引导层（todo-31） ===== */
+/* ===== 引导层 ===== */
 
 .guide-layer {
   --guide-scrim: rgba(22, 24, 28, 0.44);
@@ -406,7 +406,7 @@
   .guide-card-actions > .button { padding-inline: 5px; }
 }
 
-/* ===== 首次提示（todo-38） ===== */
+/* ===== 首次提示 ===== */
 .guide-hint {
   position: fixed;
   z-index: 60;

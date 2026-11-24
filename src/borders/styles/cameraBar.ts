@@ -1,6 +1,6 @@
 /**
- * 相机底栏（todo-77 A）：照片下方干净的信息栏，左主信息、右拍摄参数，中间细竖线与可选自定义标识。
- * 遵守 todo-70 §3：不含任何品牌 Logo、红点或默认品牌字样。
+ * 相机底栏：照片下方干净的信息栏，左主信息、右拍摄参数，中间细竖线与可选自定义标识。
+ * 不含任何品牌 Logo、红点或默认品牌字样。
  */
 import { isDarkColor, mixHex, withAlpha } from '../draw/color';
 import { averageColor, drawPhoto } from '../draw/photo';
@@ -23,7 +23,7 @@ const K = {
   gapRatio: 0.10,        // 两行间距 = 底栏高度 × 0.10
   markRatio: 0.20,       // 标识字号 = 底栏高度 × 0.20
   lineK: 1.18,           // 行框高度倍率
-  minFont: 1.6,          // todo-70 §6.3 最小可读字号
+  minFont: 1.6,          // 最小可读字号
 } as const;
 
 interface BarMetrics {

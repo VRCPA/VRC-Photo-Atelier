@@ -1,6 +1,6 @@
 /**
  * 手动评估工具：在 Electron 中对指定目录的所有图片运行隐私遮挡检测与分级，
- * 输出 benchmark 报告到 task/bench/ai-privacy-<YYYY-MM-DD>.md，
+ * 输出 benchmark 报告到 tmp/bench/ai-privacy-<YYYY-MM-DD>.md，
  * 并将遮挡后缩略图（长边 512）写入 tmp/ai-privacy-eval/（已 gitignore）。
  *
  * 用法：
@@ -250,7 +250,7 @@ app.whenReady().then(async () => {
     server = await createServer({
       root: repoRoot,
       plugins: [evalPlugin],
-      server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/**'] } },
+      server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } },
       logLevel: 'error',
     });
     await server.listen();
@@ -306,7 +306,7 @@ app.whenReady().then(async () => {
       '',
     ];
 
-    const benchDir = path.join(repoRoot, 'task', 'bench');
+    const benchDir = path.join(repoRoot, 'tmp', 'bench');
     const reportPath = args.reportOut ? path.resolve(args.reportOut) : path.join(benchDir, `ai-privacy-${todayStr()}.md`);
     await fsp.mkdir(path.dirname(reportPath), { recursive: true });
     await fsp.writeFile(reportPath, lines.join('\n'), 'utf8');

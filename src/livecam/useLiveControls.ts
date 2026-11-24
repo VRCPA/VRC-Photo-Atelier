@@ -9,7 +9,7 @@ export interface UseLiveControlsOptions {
   active: boolean;                           // 推流页可见
   speedMps: number;
   sensitivityDegPerPx?: number;              // 默认 0.15
-  onFirstInput: () => void;                  // 每次「从静止到开始操作」时调用一次；D1 的自动接管由 95 在这里处理
+  onFirstInput: () => void;                  // 每次「从静止到开始操作」时调用一次，用于触发自动接管或提示
   onCapture: () => void;                     // Space
 }
 

@@ -36,7 +36,7 @@ function fitDimensions(w: number, h: number, maxSide: number): { w: number; h: n
   return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
 }
 
-/** 53 合并前本地实现的平均色遮挡（与 todo-50 §4.3 规格一致） */
+/** 本地实现的平均色遮挡（与隐私遮挡规格一致） */
 function redactWithMeanColor(
   src: ImageData,
   boxes: CensorBox[],

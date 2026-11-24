@@ -153,7 +153,7 @@ async function main() {
     assert.equal(await run('document.querySelectorAll(".livecam-onb-link[target=_blank]").length'), 2);
     await clickButton('.livecam-onb', '查看说明书');
     await until('[...document.querySelectorAll("[role=dialog] h2, [role=dialog] h3")].some(e => e.textContent.includes("相机推流与遥控拍照"))', 'guide opens Live Cam topic');
-    const shots = path.join(root, 'task', 'shots', 'todo-100');
+    const shots = path.join(root, 'tmp', 'screenshots', 'livecam-guide');
     if (process.env.VRCPA_TEST_LIVECAM_SHOTS === '1') {
       await screenshot(path.join(shots, 'zh.png'));
       await run('window.__vrcpa.updateSettings({language:"en"}); true');

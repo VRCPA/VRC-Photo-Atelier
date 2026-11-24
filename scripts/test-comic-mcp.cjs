@@ -11,7 +11,7 @@ app.whenReady().then(async () => {
   const timer = setTimeout(() => { console.error('Comic MCP checks timed out'); app.exit(1); }, 180000);
   try {
     const { createServer } = await require('./import-vite.cjs')();
-    vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await vite.listen();
+    vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: { ignored: ['**/tmp/**'] } } }); await vite.listen();
     const base = `http://127.0.0.1:${vite.httpServer.address().port}`;
     const win = new BrowserWindow({ show: false, width: 1280, height: 900, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
     win.webContents.on('render-process-gone', (_event, details) => errors.push(JSON.stringify(details)));
@@ -121,7 +121,7 @@ app.whenReady().then(async () => {
     await tool('comic_save');
     const saved = await run('window.__comicMcpSaved()'); check(saved.texts.length === 2 && Object.values(saved.panels).every(panel => panel.image), 'Comic save waits for IndexedDB persistence');
     check(await run('JSON.stringify(window.__vrcpa.params)') === unchangedPhoto, 'Comic tools never change photo adjustments or photo history');
-    const dir = path.resolve('task/screenshots/comic-mcp'); fs.mkdirSync(dir, { recursive: true });
+    const dir = path.resolve('tmp/screenshots/comic-mcp'); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'preview.png'), Buffer.from(png.data, 'base64'));
     fs.writeFileSync(path.join(dir, 'editor.png'), (await win.webContents.capturePage()).toPNG());
     await run("document.querySelector('.comic-toolbar button').click()"); await until('document.querySelector(".modal__backdrop [role=dialog]")', 'UI modal');

@@ -8,7 +8,7 @@ app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('Comic checks timed out'); app.exit(1); }, 180000);
   try {
     const { createServer } = await require('./import-vite.cjs')();
-    server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } });
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false, watch: { ignored: ['**/tmp/**'] } } });
     await server.listen();
     const address = server.httpServer.address();
     const base = `http://127.0.0.1:${address.port}`;
@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
       const modules = await waitResult();
       console.log(JSON.stringify({ suite: 'modules', ...modules }, null, 2));
       if (!modules.ok) throw new Error('Module checks failed');
-      const output = path.resolve('task/screenshots/todo-02'); fs.mkdirSync(output, { recursive: true });
+      const output = path.resolve('tmp/screenshots/comic-modules'); fs.mkdirSync(output, { recursive: true });
       for (const locale of ['zh', 'ja']) for (const theme of ['light', 'dark']) {
         await win.webContents.executeJavaScript(`(async () => {
           window.__vrcpa.updateSettings({language:${JSON.stringify(locale)},theme:${JSON.stringify(theme)}});

@@ -6,7 +6,7 @@ export type LiveParamDisposition = 'open' | 'locked' | 'hidden';
 
 export const LIVE_HIDDEN_TOOLS: readonly LiveDockTool[] = ['crop', 'mask', 'layers'] as const;
 
-/** RightDevelopDock.tsx 中 toggle('xxx') 对应的 section key（todo-90 §9） */
+/** RightDevelopDock.tsx 中 toggle('xxx') 对应的 section key */
 export const LIVE_HIDDEN_SECTIONS: readonly string[] = ['portrait', 'light'] as const;
 
 /** 推流期间允许调整的字段 */

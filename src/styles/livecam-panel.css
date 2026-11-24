@@ -1,4 +1,4 @@
-/* 相机推流 · 底部操作面板（todo-98）。数值为定稿，不得修改。 */
+/* 相机推流 · 底部操作面板 */
 .livecam-panel {
   display: grid;
   grid-template-columns: 212px 1px minmax(296px, 1fr) minmax(216px, 280px) 1px 292px;

@@ -1,4 +1,4 @@
-/* 相机推流 · 画布覆盖层与首次引导（todo-99）。数值为定稿，不得修改。 */
+/* 相机推流 · 画布覆盖层与首次引导 */
 .livecam-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 
 .livecam-stage-card {

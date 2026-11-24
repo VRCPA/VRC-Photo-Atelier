@@ -8,7 +8,7 @@ import '../../styles/livecam-stage.css';
 export interface LiveCamOnboardingProps {
   open: boolean;
   status: LiveCamStatus;
-  onClose: () => void;        // 「我已准备好」/ 关闭按钮 / Esc / 点遮罩都走这里；95 负责写 onboardingSeen
+  onClose: () => void;        // 「我已准备好」/ 关闭按钮 / Esc / 点遮罩都走这里，由调用方记录 onboardingSeen
   onOpenManual: () => void;
 }
 

@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   const results = [];
   try {
     const { createServer } = await require('./import-vite.cjs')();
-    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await server.listen();
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } } }); await server.listen();
     const win = new BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
     const runtimeErrors = [];
     win.webContents.on('console-message', details => { if (details.level === 'error' && details.message.includes('[comic]')) { runtimeErrors.push(details.message); console.error(details.message); } });
@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
     const pure = await run('window.__featureResult');
     if (!pure.ok) throw new Error(JSON.stringify(pure));
     console.log(JSON.stringify({ suite: 'templates/text', ok: true, results: pure.results }, null, 2));
-    const previewDir = path.resolve('task/screenshots/todo-08'); fs.mkdirSync(previewDir, { recursive: true });
+    const previewDir = path.resolve('tmp/screenshots/comic-templates'); fs.mkdirSync(previewDir, { recursive: true });
     for (const preview of pure.previews) fs.writeFileSync(path.join(previewDir, preview.id + '.png'), Buffer.from(preview.png.split(',')[1], 'base64'));
     await until('window.__comicTest && document.querySelector(".comic-page-canvas") && !document.querySelector("[role=status]")', 'canvas ready');
     const readImage = () => run('JSON.stringify(window.__comicTest.project.panels.p1.image)');
@@ -126,7 +126,7 @@ app.whenReady().then(async () => {
       for (const language of ['zh', 'ja']) for (const theme of ['light', 'dark']) {
         await run(`window.__comicTest.appearance(${JSON.stringify(language)},${JSON.stringify(theme)})`);
         await pause(120); await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
-        const dir = path.resolve('task/screenshots/' + (scene === 'image' ? 'todo-06' : 'todo-07')); fs.mkdirSync(dir, { recursive: true });
+        const dir = path.resolve('tmp/screenshots/' + (scene === 'image' ? 'comic-image' : 'comic-text')); fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, `${language}-${theme}-1280x720.png`), (await win.webContents.capturePage()).toPNG());
       }
     }
@@ -156,13 +156,13 @@ app.whenReady().then(async () => {
         await run(`window.__vrcpa.updateSettings({language:${JSON.stringify(language)},theme:${JSON.stringify(theme)}})`); await pause(120);
         await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
         await check('document.documentElement.scrollWidth <= innerWidth', `Feature shell ${width} ${language}/${theme} has no horizontal overflow`);
-        const dir = path.resolve('task/screenshots/todo-03'); fs.mkdirSync(dir, { recursive: true });
+        const dir = path.resolve('tmp/screenshots/comic-shell'); fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, `${language}-${theme}-${width}x${height}.png`), (await win.webContents.capturePage()).toPNG());
       }
     }
     assert.equal(runtimeErrors.length, 0, 'No preview resource errors'); results.push('No preview resource errors during image replacement, history, or project switching');
     console.log(JSON.stringify({ suite: 'feature interactions', ok: true, results }, null, 2));
-    const output = path.resolve('task/screenshots/feature-test-results.json'); fs.writeFileSync(output, JSON.stringify({ pure: pure.results, interactions: results }, null, 2));
+    const output = path.resolve('tmp/screenshots/comic-feature-results.json'); fs.writeFileSync(output, JSON.stringify({ pure: pure.results, interactions: results }, null, 2));
     win.destroy(); await server.close(); clearTimeout(timeout); app.exit(0);
   } catch (error) { console.error(error); console.log(JSON.stringify({ ok: false, results }, null, 2)); clearTimeout(timeout); if (server) await server.close(); app.exit(1); }
 });

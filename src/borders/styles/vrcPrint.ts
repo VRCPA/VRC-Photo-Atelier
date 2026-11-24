@@ -1,6 +1,6 @@
 /**
  * VR 相纸相框（拍立得式打印卡片）：宽留白相纸 + 底部留言区 + 冰青色分隔条与拍摄者脚标。
- * 遵守 todo-70 §3 / §6：不含任何官方 Logo 或品牌名，全部尺寸按 u 缩放，照片完整不裁切。
+ * 不含任何官方 Logo 或品牌名，全部尺寸按 u 缩放，照片完整不裁切。
  */
 import { isDarkColor, mixHex, withAlpha } from '../draw/color';
 import { drawPhoto } from '../draw/photo';

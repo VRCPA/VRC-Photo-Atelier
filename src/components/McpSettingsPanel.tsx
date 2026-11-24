@@ -157,7 +157,7 @@ const ShadowbanSettingsGroup: React.FC = () => {
   );
 };
 
-/** 隐私遮挡：发给 AI 的图片先在本机遮挡敏感区域（todo-50） */
+/** 隐私遮挡：发给 AI 的图片先在本机遮挡敏感区域 */
 const PrivacySettingsGroup: React.FC<{ onOpenExtra?: () => void }> = ({ onOpenExtra }) => {
   const t = useT();
   const s = useSettings();

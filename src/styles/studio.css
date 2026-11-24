@@ -1918,7 +1918,7 @@ input[type="range"].pro-range-input:focus-visible {
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
-/* todo-19: fixed placeholder inside the existing thumbnail frame. No shimmer. */
+/* Fixed placeholder inside the existing thumbnail frame (no shimmer). */
 .library-card-img-wrap img.is-loaded { opacity: 1; }
 .library-card-img-wrap img.is-instant { transition: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -4046,7 +4046,7 @@ html.light .library-card-tag {
 }
 
 
-/* ------------------------- LUT 预设（todo-26） ------------------------- */
+/* ------------------------- LUT 预设 ------------------------- */
 .form-hint.is-wrap {
   white-space: normal;
   overflow: visible;
@@ -4081,7 +4081,7 @@ html.light .library-card-tag {
   opacity: 1;
 }
 
-/* ------------------------- 导出 LUT 对话框（todo-27） ------------------------- */
+/* ------------------------- 导出 LUT 对话框 ------------------------- */
 /* 日文「Unity テクスチャ（PNG）」在 SettingRow 右侧放不下（按钮文字被裁切）。
    格式和精度改为标签在上、分段控件整行在下。 */
 .lut-export-field {
@@ -4106,7 +4106,7 @@ html.light .library-card-tag {
   color: var(--fg-3);
 }
 
-/* ---------- 隐私遮挡（todo-55） ---------- */
+/* ---------- 隐私遮挡 ---------- */
 .mcp-section .accordion__panel[data-expanded="true"] {
   height: auto;
 }
@@ -4120,7 +4120,7 @@ html.light .library-card-tag {
   margin: 10px 2px 0;
 }
 
-/* ---------- AI 可见范围（todo-56） ---------- */
+/* ---------- AI 可见范围 ---------- */
 .aiv-modal.modal__dialog {
   width: min(780px, 94vw);
   max-width: none;
@@ -4248,7 +4248,7 @@ html.light .library-card-tag {
   margin-left: auto;
 }
 
-/* ===== todo-66 光影特效面板 ===== */
+/* ===== 光影特效面板 ===== */
 .panel-subtitle-action {
   height: 22px;
   min-width: 0;
@@ -4265,7 +4265,7 @@ html.light .library-card-tag {
   margin: 2px 0 8px;
 }
 
-/* ===== todo-67 光源手柄 ===== */
+/* ===== 光源手柄 ===== */
 .light-handle-layer {
   position: absolute;
   inset: 0;

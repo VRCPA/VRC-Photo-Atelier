@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 /**
- * TODO-28 第一部分：生成测试用 .cube 素材到 task/assets/lut/
+ * 生成测试用 .cube 素材到 tmp/fixtures/lut/
  * 运行：node scripts/gen-test-luts.mjs
- * 不依赖 todo-23 的代码。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const outDir = path.resolve(__dirname, '..', 'task', 'assets', 'lut');
+const outDir = path.resolve(__dirname, '..', 'tmp', 'fixtures', 'lut');
 fs.mkdirSync(outDir, { recursive: true });
 
 function clamp01(v) {
@@ -202,4 +201,4 @@ write3D('bad-count.cube', 'Bad Count 33', 33, (r, g, b) => [r, g, b], {
   ]);
 }
 
-console.log('Generated 14 test .cube files in task/assets/lut/');
+console.log('Generated 14 test .cube files in tmp/fixtures/lut/');

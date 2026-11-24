@@ -313,7 +313,7 @@ export const zh: Dict = {
   "card.field.note": "备注",
   "card.field.status": "状态文字",
   "card.field.action": "按钮文字",
-  // 纪念边框（todo-70）
+  // 纪念边框
   "border.category.print": "印刷",
   "border.category.modern": "现代",
   "border.category.memory": "手账",
@@ -1845,7 +1845,7 @@ export const zh: Dict = {
   'lutExport.ex.optics': '镜头校正 / 暗角 / 颗粒',
   'lutExport.ex.light': '光影特效（眩光、漏光、体积光、星芒、轮廓光）',
   'lutExport.ex.quality': '画质修复（抗锯齿、色带消除）',
-  // 引导手册（todo-30）
+  // 引导手册
   'guide.manual': '手册',
   'guide.manualTip': '打开引导手册 (F1)',
   'guide.title': '引导手册',
@@ -1875,7 +1875,7 @@ export const zh: Dict = {
   'guide.tourLabel': '功能引导',
   'guide.announce': '第 {i} / {n} 步：{title}',
   'keys.manual': '引导手册',
-  // 首次提示（todo-38）
+  // 首次提示
   'guide.hint': '第一次使用？这里有各个功能的说明和引导。',
   'guide.hintDismiss': '知道了',
   // ---------- 关于 ----------
@@ -1906,7 +1906,7 @@ export const zh: Dict = {
   'about.groupContributors': '贡献者',
   'about.contributorsHint': '点击头像可前往对应的 GitHub 主页。',
   'about.openGithubProfile': '在 GitHub 上打开 @{login}',
-  // 隐私遮挡（todo-50）
+  // 隐私遮挡
   'aip.title': '隐私遮挡',
   'aip.summary': '发给 AI 的图片先在本机遮挡敏感区域',
   'aip.desc': '选择通过 MCP 发给 AI 的照片如何在本机遮挡。自动模式会检测并遮挡敏感区域，需要拦截整图时只提供颜色和亮度数据。',
@@ -2035,7 +2035,7 @@ export const zh: Dict = {
   'export.badgeStyle.frostedDark': '深色磨砂',
   'export.badgeStyle.frostedLight': '白色磨砂',
 
-  // ---- 相机推流 / VirtualLens2 模式（todo-90 §12）----
+  // ---- 相机推流 / VirtualLens2 模式 ----
   'top.livecam': '相机推流',
   'top.livecamOnTip': '相机正在推流',
   'livecam.settingTitle': 'VirtualLens2 模式',

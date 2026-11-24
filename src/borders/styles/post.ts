@@ -1,5 +1,5 @@
 /**
- * 推文卡片（todo-80 A）：严格按 todo-80 给定数值排版。
+ * 推文卡片样式。
  */
 import { drawPhoto } from '../draw/photo';
 import { drawIcon, hairline, roundRectPath, type IconName } from '../draw/shapes';

@@ -1,5 +1,5 @@
 /**
- * VRChat.exe 进程检测（todo-91 §3）
+ * VRChat.exe 进程检测
  */
 'use strict';
 

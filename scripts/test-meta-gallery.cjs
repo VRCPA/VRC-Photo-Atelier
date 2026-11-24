@@ -12,7 +12,7 @@ app.whenReady().then(async () => {
     const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({ ...(productionProfile ? { resolve: { alias: { 'react-dom/client': path.resolve('node_modules/react-dom/profiling.js') } },
       define: { 'process.env.NODE_ENV': '"production"' }, optimizeDeps: { esbuildOptions: { define: { 'process.env.NODE_ENV': '"production"' } } } } : {}),
-      server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/**'] } } }); await server.listen();
+      server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } } }); await server.listen();
     win = new BrowserWindow({ show: false, width: 1200, height: 850, webPreferences: { offscreen: true, backgroundThrottling: false } });
     win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
     const run = async code => { try { return await win.webContents.executeJavaScript(code); }
@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
     const anchor = await run(`(() => {const view=document.querySelector('.library-grid-view'), top=view.getBoundingClientRect().top;
       const card=[...view.querySelectorAll('.library-grid-card')].find(el=>el.parentElement.getBoundingClientRect().bottom>top);
       return {rel:card.querySelector('.library-card-title').title, top:card.parentElement.getBoundingClientRect().top};})()`);
-    const dir = path.resolve('task/screenshots/todo-18'); fs.mkdirSync(dir, { recursive: true });
+    const dir = path.resolve('tmp/screenshots/meta-gallery'); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'anchor-before.png'), (await win.webContents.capturePage()).toPNG());
     await run('window.__metaGallery.timings.length=0; window.__metaGallery.apply(Array.from({length:500},(_,i)=>i*2))'); await pause(200);
     const after = await run(`(() => {const card=[...document.querySelectorAll('.library-card-title')].find(el=>el.title===${JSON.stringify(anchor.rel)});

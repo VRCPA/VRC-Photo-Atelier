@@ -1,9 +1,8 @@
 # Comic engine integration
 
-`types.ts` preserves the TODO-05 contract. All positions, image offsets, strokes,
-and font sizes are in design page pixels. CSS pixels and device pixels are view concerns.
+All positions, image offsets, strokes, and font sizes in `types.ts` are in design page pixels. CSS pixels and device pixels are view concerns.
 
-## Geometry (TODO-06 / TODO-08 / TODO-09)
+## Geometry
 
 - `computePanels(page, layout)` returns a `Map<string, Vec2[]>`. Positive-winding convex
   polygons are inset by half the gutter on every edge, including the page boundary.
@@ -32,7 +31,7 @@ difference is `tilt * bounds.width`. Input ratios and tilts are clamped; invalid
 skinny splits progressively reduce tilt. Development builds warn when geometry
 needs adjustment. Duplicate panel IDs and excessive layout depth are rejected.
 
-## Rendering (TODO-06 / TODO-07 / TODO-09)
+## Rendering
 
 `renderComic(ctx, project, { scale, images, selection?, showGuides? })` is the only
 page renderer. Use `comicImageKey(image)` for the image map. Library sources use
@@ -66,7 +65,7 @@ painting so that changed crops use the correct cover geometry. RAW uses the
 embedded JPEG as its source. Uploads retain their encoded pixels, and temporary
 object URLs are revoked after decoding. Missing sources get a hatched placeholder.
 
-## Storage and history (TODO-06 / TODO-09)
+## Storage and history
 
 - `saveComicImage(blob)` accepts PNG/JPEG/WebP and returns a stable `comic-blob:…` key.
   Assign this key to `PanelImage.src`; never store a temporary `blob:` URL in a project.
@@ -95,11 +94,11 @@ object URLs are revoked after decoding. Missing sources get a hatched placeholde
 
 Run `npx electron scripts/test-comic.cjs` from the repository root. The runner creates
 an isolated profile and local Vite server, tests geometry/rendering/storage/history,
-then tests App module integration and writes the required TODO-02 screenshots.
-Use `--engine-only` to skip App checks. The 14 delivered `COMIC_TEMPLATES` are
+then tests App module integration and saves screenshots under `tmp/screenshots/`.
+Use `--engine-only` to skip App checks. The 14 built-in `COMIC_TEMPLATES` are
 automatically included in the geometry tests.
 
-## Canvas and text integration for TODO-09
+## Canvas and text integration
 
 ### Layout editing
 
@@ -161,8 +160,7 @@ Delete clears, and Escape deselects. Input/textarea shortcuts stay local to text
 The parent editor owns undo/redo. The canvas flushes wheel edits before bubbling those
 keys; use functional history updates and call `finishEditing()` before toolbar undo.
 
-The task contained two meanings for double-click on an existing photo. The interaction
-distinguishes them: double-click an unselected panel to replace its photo; double-click
+Double-click on an existing photo depends on selection state: double-click an unselected panel to replace its photo; double-click
 an already-selected photo to reset cover. Shift-double-click always replaces. The
 selected panel also exposes explicit replace/reset buttons. Double-click text edits
 in place; blur or Ctrl/Meta+Enter commits, Escape cancels.
@@ -188,6 +186,4 @@ geometric left/right or top/bottom. Sort numeric panel IDs when sequentially rea
 photos by reading order.
 
 Run `npx electron scripts/test-comic-features.cjs` for native mouse gestures, font/layout
-tests, picker performance, and screenshots for TODO-03/06/07/08. The React harness is
-test-only; the production editor toolbar/inspector belongs to TODO-09. Feature shell
-card/editor content remains the specified placeholder until TODO-04/TODO-09 is integrated.
+tests, picker performance, and UI screenshots.

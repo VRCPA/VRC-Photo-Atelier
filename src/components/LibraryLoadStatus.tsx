@@ -33,7 +33,7 @@ export function LibraryLoadStatus({ state, centered, onStop, onRetry, meta: meta
   centered: boolean;
   onStop?: () => void;
   onRetry: () => void;
-  /** From todo-18. Scan copy stays in place until the scan itself finishes. */
+  /** Scan copy stays in place until the scan itself finishes. */
   meta?: MetaProgress | null;
   /** Same background progress prop as LibraryView; meta remains compatible with existing callers. */
   metaProgress?: MetaProgress | null;

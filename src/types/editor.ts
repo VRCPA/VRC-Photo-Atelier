@@ -296,7 +296,7 @@ export interface DevelopParams {
   glowBloom: number; // 0..100 光晕（高光溢出）
   glowSize: number; // 0..100 光晕半径
 
-  // 光影特效（todo-58 §3）
+  // 光影特效
   lightX: number; // -0.5..1.5 光源位置（输出画面 UV，可在画外）
   lightY: number; // -0.5..1.5
   flareAmount: number; // 0..100 彩色眩光

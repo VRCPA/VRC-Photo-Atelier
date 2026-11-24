@@ -4,7 +4,7 @@
 import type { DictKey } from '../i18n/en';
 import type { BorderCategory, BorderStyleDef, BorderStyleId } from './types';
 
-/** 全部样式 id，顺序 = 界面顺序（todo-70 §2） */
+/** 全部样式 id，顺序 = 界面顺序 */
 const BORDER_STYLE_IDS: readonly BorderStyleId[] = [
   'minimal', 'cameraBar', 'vrcPrint', 'classic', 'glass', 'vrcCard',
   'cute', 'passport', 'post', 'square', 'moments',
@@ -17,7 +17,7 @@ export const BORDER_CATEGORIES: readonly { id: BorderCategory; labelKey: DictKey
   { id: 'social', labelKey: 'border.category.social' },
 ];
 
-// ==== 样式注册 begin（77~80 在此追加，保持 §2 顺序）====
+// 样式注册（保持与 BORDER_STYLE_IDS 顺序一致）
 import { minimalStyle } from './styles/minimal';
 import { cameraBarStyle } from './styles/cameraBar';
 import { vrcPrintStyle } from './styles/vrcPrint';
@@ -42,7 +42,6 @@ const STYLES: BorderStyleDef[] = [
   squareStyle,
   momentsStyle,
 ];
-// ==== 样式注册 end ====
 
 const CATEGORY_ORDER = BORDER_CATEGORIES.map(c => c.id);
 const SORTED: readonly BorderStyleDef[] = [...STYLES].sort((a, b) =>

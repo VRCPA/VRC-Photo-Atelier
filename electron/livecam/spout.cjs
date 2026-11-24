@@ -1,5 +1,5 @@
 /**
- * Spout 收流与帧通道（主进程，todo-92 方案 A：@napolab/texture-bridge@0.18.1 + Electron sharedTexture 零拷贝）
+ * Spout 收流与帧通道（主进程：@napolab/texture-bridge + Electron sharedTexture 零拷贝）
  *
  * - 懒加载原生模块（仅首次 start() 时 require，缺失不影响软件启动）
  * - 零拷贝路径：onSharedTexture → sharedTexture.importSharedTexture → closeNativeHandle → sendSharedTexture

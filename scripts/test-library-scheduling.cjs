@@ -29,7 +29,7 @@ app.whenReady().then(async () => {
     vm.runInContext(main.slice(main.indexOf('function registerProtocols()'), main.indexOf('/* ------------------------------ VRChat 自动导入')), context);
     context.registerProtocols();
     const { createServer } = await require('./import-vite.cjs')();
-    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/**'] } } });
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } } });
     await server.listen();
     // A fixture preload supplies only an object; all page behavior is the real LibraryView.
     const preload = path.resolve('tmp/library-scheduling-preload.cjs');

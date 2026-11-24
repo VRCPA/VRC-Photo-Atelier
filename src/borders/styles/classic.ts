@@ -1,5 +1,5 @@
 /**
- * 古典（todo-77 B）：美术馆卡纸装裱、斜切内缘、双细线、衬线标题与对称卷草花饰、极弱纸纹。
+ * 古典：美术馆卡纸装裱、斜切内缘、双细线、衬线标题与对称卷草花饰、极弱纸纹。
  */
 import { mixHex, withAlpha } from '../draw/color';
 import { drawPhoto } from '../draw/photo';

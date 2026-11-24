@@ -145,7 +145,7 @@ async function main() {
             const { createServer } = await import('vite');
             server = await createServer({
               root,
-              server: { host: '127.0.0.1', port: 5174, strictPort: true, watch: { ignored: ['**/tmp/**', '**/task/**'] } },
+              server: { host: '127.0.0.1', port: 5174, strictPort: true, watch: { ignored: ['**/tmp/**'] } },
             });
             await server.listen();
           } catch (error) {

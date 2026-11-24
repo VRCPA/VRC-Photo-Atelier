@@ -313,7 +313,7 @@ export const ja: Dict = {
   "card.field.note": "メモ",
   "card.field.status": "ステータス",
   "card.field.action": "ボタンの文字",
-  // 纪念边框（todo-70）
+  // 纪念边框
   "border.category.print": "プリント",
   "border.category.modern": "モダン",
   "border.category.memory": "手帳",
@@ -1845,7 +1845,7 @@ export const ja: Dict = {
   'lutExport.ex.optics': 'レンズ補正 / 周辺光量補正 / 粒子',
   'lutExport.ex.light': '光のエフェクト（フレア・光漏れ・光芒・光条・リムライト）',
   'lutExport.ex.quality': '画質補正（アンチエイリアス・バンディング除去）',
-  // 引导手册（todo-30）
+  // 引导手册
   'guide.manual': 'マニュアル',
   'guide.manualTip': 'ガイドを開く (F1)',
   'guide.title': 'ガイド',
@@ -1875,7 +1875,7 @@ export const ja: Dict = {
   'guide.tourLabel': '機能ガイド',
   'guide.announce': '{i} / {n}：{title}',
   'keys.manual': 'ガイド',
-  // 首次提示（todo-38）
+  // 首次提示
   'guide.hint': '各機能の説明とガイドはこちらから見られます。',
   'guide.hintDismiss': 'OK',
   // ---------- このアプリについて ----------
@@ -1906,7 +1906,7 @@ export const ja: Dict = {
   'about.groupContributors': 'コントリビューター',
   'about.contributorsHint': 'アイコンをクリックすると GitHub プロフィールを開きます。',
   'about.openGithubProfile': '@{login} の GitHub を開く',
-  // 隐私遮挡（todo-50）
+  // 隐私遮挡
   'aip.title': 'プライバシー保護',
   'aip.summary': 'AI に送る前に機微な部分を端末内で隠す',
   'aip.desc': 'MCP 経由で AI に送る写真を端末内でどう処理するかを設定します。自動モードでは機微な部分を検出して隠し、画像の送信を見送る場合は色と明るさのデータだけを送ります。',
@@ -2035,7 +2035,7 @@ export const ja: Dict = {
   'export.badgeStyle.frostedDark': 'ダーク磨り',
   'export.badgeStyle.frostedLight': 'ホワイト磨り',
 
-  // ---- 相机推流 / VirtualLens2 模式（todo-90 §12）----
+  // ---- 相机推流 / VirtualLens2 模式 ----
   'top.livecam': 'カメラ配信',
   'top.livecamOnTip': 'カメラ配信中',
   'livecam.settingTitle': 'VirtualLens2 モード',

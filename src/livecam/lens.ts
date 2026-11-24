@@ -14,7 +14,7 @@ function validPositiveRange(min: number, max: number): boolean {
 }
 
 /**
- * 把归一化镜头参数 [0, 1] 格式化为显示文字（todo-90 §7.1、todo-94 §2）：
+ * 把归一化镜头参数 [0, 1] 格式化为显示文字：
  * - 有量程：zoom → "35 mm"；aperture → "f/2.8"（<10 留 1 位小数，≥10 取整）；exposure → "+0.7 EV" / "−1.3 EV" / "0 EV"（负号 U+2212）
  * - 无量程："{round(x*100)}%"
  */

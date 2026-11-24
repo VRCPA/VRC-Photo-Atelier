@@ -40,7 +40,7 @@ try {
     n++;
   }
   check(n === 72, '72 extreme ratio/tilt/gutter combinations stay finite, convex, and non-degenerate');
-  // Include every supplied template automatically when TODO-08 adds the module.
+  // Automatically include every template exported by templates.ts.
   const templates = import.meta.glob<{ COMIC_TEMPLATES?: ComicTemplate[]; templates?: ComicTemplate[] }>('../src/comic/templates.ts', { eager: true });
   let templateCount = 0;
   for (const module of Object.values(templates)) for (const template of module.COMIC_TEMPLATES ?? module.templates ?? []) {

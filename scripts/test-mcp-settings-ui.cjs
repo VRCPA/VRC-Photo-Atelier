@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
       };</script>
       <script type="module" src="/scripts/test-mcp-settings-ui.tsx"></script></body></html>`;
     vite = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false,
-      watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } }, plugins: [{
+      watch: { ignored: ['**/tmp/**'] } }, plugins: [{
       name: 'mcp-settings-fixture', configureServer(server) {
         server.middlewares.use('/__mcp_settings_test', async (_req, res) => {
           res.setHeader('Content-Type', 'text/html'); res.end(await server.transformIndexHtml('/__mcp_settings_test', html));
@@ -37,7 +37,7 @@ app.whenReady().then(async () => {
     const until = async code => { for (let i = 0; i < 250; i++) { if (await run(`!!(${code})`)) return; await pause(20); } throw new Error('UI timeout: ' + code + '\n' + errors.join('\n')); };
     const check = async (code, label) => { assert.ok(await run(code), label); checks.push(label); };
     const click = async selector => { assert.ok(await run(`!!document.querySelector(${JSON.stringify(selector)})`), selector); await run(`document.querySelector(${JSON.stringify(selector)}).click()`); await pause(100); };
-    const dir = path.resolve('task/screenshots/mcp-settings'); fs.mkdirSync(dir, { recursive: true });
+    const dir = path.resolve('tmp/screenshots/mcp-settings'); fs.mkdirSync(dir, { recursive: true });
     const screenshot = async name => { await pause(250); fs.writeFileSync(path.join(dir, name + '.png'), (await win.webContents.capturePage()).toPNG()); };
     await win.loadURL(url);
     await until('window.__mcpSettings && document.querySelectorAll(".mcp-section").length === 6');

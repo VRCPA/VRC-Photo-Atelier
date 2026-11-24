@@ -10,7 +10,7 @@ app.whenReady().then(async () => {
   try {
     protocol.handle('vrcpa', () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="720"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#395363"/><stop offset="1" stop-color="#918a80"/></linearGradient></defs><rect width="1080" height="720" fill="url(#a)"/><circle cx="780" cy="250" r="120" fill="#dfc7a1" opacity=".7"/><path d="M0 550 Q270 250 600 530T1080 430V720H0" fill="#243944" opacity=".8"/></svg>', { headers: { 'Content-Type': 'image/svg+xml' } }));
     const { createServer } = await require('./import-vite.cjs')();
-    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } });
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } } });
     await server.listen();
     win = new BrowserWindow({ show: false, width: 1440, height: 940, webPreferences: { offscreen: true, backgroundThrottling: false } });
     win.webContents.on('console-message', details => { if (details.level === 'error' && !/Folder unavailable|ERR_UNKNOWN_URL_SCHEME/.test(details.message)) errors.push(details.message); });
@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
     const until = async (code, label) => { for (let i = 0; i < 180; i++) { if (await run(`!!(${code})`)) return; await pause(40); } throw new Error('Timeout: ' + label + '\n' + errors.join('\n')); };
     const check = async (code, label) => { assert.ok(await run(`!!(${code})`), label); checks.push(label); };
     const clickText = async text => { await run(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}).click()`); await pause(120); };
-    const captureDir = path.resolve('task/screenshots/workspace-loading'); fs.mkdirSync(captureDir, { recursive: true });
+    const captureDir = path.resolve('tmp/screenshots/workspace-loading'); fs.mkdirSync(captureDir, { recursive: true });
     const capture = async name => fs.writeFileSync(path.join(captureDir, name + '.png'), (await win.webContents.capturePage()).toPNG());
     await win.loadURL(`http://127.0.0.1:${server.httpServer.address().port}/scripts/test-workspace-loading.html`);
     await until('document.querySelector(".library-load-status.is-centered") && window.__vrcpa', 'main shell before first photo');

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * todo-21 第一部分：性能基准脚本
+ * 图库性能基准脚本
  *
  * 通过 Electron 启动真实应用，打开测试相册（由 scripts/gen-test-library.mjs 生成），
  * 记录加载、缩略图、滚动和主进程响应时间，并输出 Markdown 表格。
@@ -14,15 +14,14 @@
  *   --profile <目录>     Electron userData（默认 tmp/bench-profile）
  *   --runs <次数>        每种场景的次数，默认 3
  *   --seconds <秒>       自动滚动测试时长，默认 5
- *   --out-dir <目录>     Markdown 输出目录，默认 task/bench
- *   --label <文字>       写入报表的说明（例如 "改造前基线"）
+ *   --out-dir <目录>     Markdown 输出目录，默认 tmp/bench
+ *   --label <文字>       写入报表的说明
  *   --build              运行前执行 npm run build
  *   --timeout <毫秒>     单次运行的等待上限，默认 300000
  *
  * 说明：
- *  - 本脚本不修改产品代码。测量点优先读取 window.__vrcpaBench（尚未接入时使用 DOM 回退）。
- *  - “主进程事件循环延迟 p95”暂用 renderer → main 的 IPC 往返延迟近似，真实值需要产品代码打点，
- *    需求见报表末尾“待产品代码接入的测量点”。
+ *  - 本脚本不修改产品代码。测量点优先读取 window.__vrcpaBench（不存在时回退至 DOM 检测）。
+ *  - “主进程事件循环延迟 p95”默认用 renderer → main 的 IPC 往返延迟近似。
  */
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -56,7 +55,7 @@ const appRoot = path.resolve(option('app-root', SCRIPT_ROOT));
 const profileDir = path.resolve(option('profile', path.join(SCRIPT_ROOT, 'tmp', 'bench-profile')));
 const runs = Math.max(1, Number(option('runs', '3')) || 3);
 const scrollSeconds = Math.max(2, Number(option('seconds', '5')) || 5);
-const outDir = path.resolve(option('out-dir', path.join(SCRIPT_ROOT, 'task', 'bench')));
+const outDir = path.resolve(option('out-dir', path.join(SCRIPT_ROOT, 'tmp', 'bench')));
 const label = option('label', '');
 const timeoutMs = Math.max(10_000, Number(option('timeout', '300000')) || 300000);
 const doBuild = has('build');
@@ -136,7 +135,7 @@ function seedProfile() {
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
 }
 
-/** 冷启动：删除缩略图 / metadata 的持久缓存（todo-16 / todo-20 的目录名）。 */
+/** 冷启动：删除缩略图与 metadata 的持久缓存目录。 */
 function clearCaches() {
   for (const name of ['thumb-cache', 'meta-cache']) {
     fs.rmSync(path.join(profileDir, name), { recursive: true, force: true });
@@ -537,21 +536,16 @@ async function main() {
     '',
     renderScenario('冷启动（删除 thumb-cache / meta-cache）', results.cold, 'cold'),
     renderScenario('热启动', results.hot, 'hot'),
-    `> 说明：${cacheAvailable ? '当前存在持久缓存目录。' : '当前代码没有 disk 级的 thumb-cache / meta-cache（todo-16 / todo-20 未合并），冷/热启动结果会基本相同。'}`,
+    `> 说明：${cacheAvailable ? '当前存在持久缓存目录。' : '当前未检测到磁盘级 thumb-cache / meta-cache，冷/热启动结果可能接近。'}`,
     '',
   ];
 
   if (!hookSeen) {
     report.push(
-      '### 待产品代码接入的测量点',
+      '### 回退采集说明',
       '',
-      '本次运行使用 DOM 回退采集：全部卡片通过 `.library-count` 文本判断，metadata 完成通过加载状态消失判断。',
-      '建议由对应任务提供以下钩子（不改变现有接口）：',
-      '',
-      '- `window.__vrcpaBench = { version: 1, state: { total, done, errors, cardsRendered, marks: { firstCards, allCards, firstScreenThumbs, metadataDone } } }`',
-      '  - 需要 todo-12 / todo-14 / todo-18 在扫描状态合并时写入；`marks` 使用 `performance.now()`。',
-      '- 主进程事件循环延迟 p95：建议 todo-14 在主进程/索引进程使用 `perf_hooks.monitorEventLoopDelay()`，通过 IPC 暴露；',
-      '  当前表格中的“主进程响应延迟 p95”是 renderer 调用 `vrcpa.getState()` 的往返延迟近似值。',
+      '本次运行未检测到 `window.__vrcpaBench`，使用 DOM 回退采集：全部卡片通过 `.library-count` 文本判断，metadata 完成通过加载状态消失判断。',
+      '主进程响应延迟 p95 使用 renderer 调用 `vrcpa.getState()` 的往返延迟近似值。',
       '',
     );
   }

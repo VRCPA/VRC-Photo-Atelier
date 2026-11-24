@@ -1,4 +1,4 @@
-// 纪念边框纯函数测试（todo-71）：模板、元数据、布局规则、草稿清洗、折行。
+// 纪念边框纯函数测试：模板、元数据、布局规则、草稿清洗、折行。
 require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
@@ -174,7 +174,7 @@ function compose(style, w, h, meta, options = {}) {
   return style.layout(params);
 }
 
-test('layout: every registered style satisfies todo-70 §6 for all test sizes', () => {
+test('layout: every registered style satisfies layout rules for all test sizes', () => {
   const styles = R.listBorderStyles();
   assert.ok(styles.length >= 1);
   for (const style of styles) {

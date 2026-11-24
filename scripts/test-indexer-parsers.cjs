@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * todo-13 测试：PNG 头部解析 + VRChat 摘要解析
+ * PNG 头部解析 + VRChat 摘要解析测试
  *
  * 运行：node scripts/test-indexer-parsers.cjs [--assets <真实照片目录>]
  * 不引入测试框架，输出 PASS/FAIL 列表；任何失败时退出码为 1。
@@ -290,7 +290,7 @@ test('5. 文本块跨越 16KB 边界：先返回 needMore，补读后结果正�
 });
 
 test('6. IDAT 之后的文本块不会被读取（有意的设计）', () => {
-  // todo-11 §3：头部读到第一个 IDAT 仍未找到文本块，就判定“没有 VRChat 信息”。
+  // 头部读到第一个 IDAT 仍未找到文本块，就判定“没有 VRChat 信息”。
   // VRChat / VRCX 总是把文本块写在第一个 IDAT 之前；继续遍历 IDAT 等于读完整个文件，
   // 1 万张会产生数百 GB 的 IO，所以这里明确不读取 IDAT 之后的块。
   const png = buildPng({ after: [iTXt('XML:com.adobe.xmp', xmpElements())] });
@@ -394,12 +394,12 @@ test('8. XMP 使用非默认前缀（ns1/ns2）和属性写法', () => {
 
 /* ─────────────────────────── 9 ─────────────────────────── */
 
-// 默认扫描 task/assets；真实相册可以用 --assets <目录> 指定（例如 --assets I:/Coding/testfolder）。
+// 真实相册可以用 --assets <目录> 指定；未指定时检查 tmp/test-assets（不存在则跳过）。
 const assetsArgIndex = process.argv.indexOf('--assets');
 const assetsDir = path.resolve(
   assetsArgIndex >= 0 && process.argv[assetsArgIndex + 1]
     ? process.argv[assetsArgIndex + 1]
-    : path.join(__dirname, '..', 'task', 'assets'),
+    : path.join(__dirname, '..', 'tmp', 'test-assets'),
 );
 
 /** 只读文件开头 256KB；文本块按设计总在第一个 IDAT 之前。 */

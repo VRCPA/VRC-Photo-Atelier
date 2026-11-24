@@ -4,7 +4,7 @@
  * 只关心第一个 IDAT 之前的内容：IHDR 宽高，以及 VRChat / VRCX 写入的文本块。
  * 不解码图像、不校验 CRC，也不依赖 electron，可直接放进 utilityProcess。
  *
- * 读取策略（todo-11 §3）：
+ * 读取策略：
  *  - 调用方先读文件开头一段（例如 64KB），传给 parsePngHead。
  *  - 当前 buffer 不足以完成下一个块时，返回 needMore，调用方补读后把从偏移 0
  *    开始的完整 buffer 再次传入重新解析（已解析的内容会重新得到，调用方直接使用新结果）。

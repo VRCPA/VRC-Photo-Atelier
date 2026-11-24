@@ -85,16 +85,13 @@
 | `create-release-draft.ps1` | 校验 Windows 与 macOS 安装包，生成校验和并创建 GitHub 发布草稿。 |
 | `licenses-plugin.ts` | 为 Vite 构建产物生成第三方许可证说明。 |
 | `gen-test-library.mjs` | 生成测试图库和清单。 |
-| `gen-test-luts.mjs` | 生成 LUT 验收用的 CUBE 夹具。 |
+| `gen-test-luts.mjs` | 生成 LUT 测试用的 CUBE 夹具。 |
 | `bench-library.cjs` | 记录图库启动、元数据进度和交互性能。 |
-| `bench-thumb-disk.cjs` | 测量大图库当前屏缩略图的磁盘缓存。 |
 | `sandbox.mjs` | 管理隔离的桌面配置目录，支持首次启动、种入模型和 Vite 开发模式。 |
 
-## 预览页 / 截图页
+## 预览页
 
 | 文件 | 作用 |
 |---|---|
 | `preview-layers.html` / `.tsx` | 在 Vite 中预览叠加图层面板。 |
 | `preview-personal-card.html` / `.tsx` | 在 Vite 中预览个人卡片编辑器。 |
-| `capture-todo-19.cjs` / `.html` / `.tsx` | 生成图库加载状态的验收截图。 |
-| `capture-todo-19-10k.cjs` | 截取万张照片图库首屏的占位及缩略图状态。 |

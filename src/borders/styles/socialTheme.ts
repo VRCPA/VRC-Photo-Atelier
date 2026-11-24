@@ -1,6 +1,6 @@
 /**
- * 社交类样式（todo-80）共用配色与首字母头像绘制。
- * 遵守 todo-70 §3 与 todo-80 红线：不使用平台专属色值或 Logo。
+ * 社交类样式共用配色与首字母头像绘制。
+ * 不使用平台专属色值或 Logo。
  */
 import { drawIcon, roundRectPath } from '../draw/shapes';
 import { graphemes } from '../draw/text';

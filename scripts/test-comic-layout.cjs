@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   const timeout = setTimeout(() => { console.error('Layout checks timed out'); app.exit(1); }, 120000);
   try {
     const { createServer } = await require('./import-vite.cjs')();
-    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await server.listen();
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } } }); await server.listen();
     const win = new BrowserWindow({ show: false, width: 1280, height: 900, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
     win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
     const run = async code => { try { return await win.webContents.executeJavaScript(code); } catch (error) { throw new Error(`${code}\n${error}\n${errors.join('\n')}`); } };
@@ -63,7 +63,7 @@ app.whenReady().then(async () => {
     await run('window.__layoutTest.controller().save()');
     await check('(async()=>{const saved=await window.__layoutTest.load();return JSON.stringify(saved.layout)===JSON.stringify(window.__layoutTest.controller().snapshot().project.layout)&&saved.page.gutter===40})()', 'Layout and page edits persist through the production save path');
     await check('window.__layoutTest.exportMatches()', 'PNG pixels match the shared renderer and contain no layout controls');
-    const dir = path.resolve('task/screenshots/comic-layout'); fs.mkdirSync(dir, { recursive: true });
+    const dir = path.resolve('tmp/screenshots/comic-layout'); fs.mkdirSync(dir, { recursive: true });
     await click('.comic-toolbar button[aria-label="模板"]');
     await until('document.querySelector(".comic-start-card")', 'single-panel gallery entry');
     results.push('Template gallery offers a prominent HeroUI single-panel starter');

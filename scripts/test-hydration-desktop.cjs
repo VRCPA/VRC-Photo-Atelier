@@ -179,7 +179,7 @@ app.whenReady().then(async () => {
     assert.equal(usage.thumbnails.unknown.count, 1);
     assert.ok(usage.metadata.count > 0 && usage.metadata.bytes > 0);
     assert.equal(await run('[...document.querySelectorAll(".settings-panel .setting-row")].some(row=>row.textContent.includes("漫画上传或导入的素材") && row.querySelector(".storage-amount")?.textContent.startsWith("1 项 · "))'), true);
-    const screenshots = path.resolve('task/screenshots/storage-settings');
+    const screenshots = path.resolve('tmp/screenshots/storage-settings');
     fs.mkdirSync(screenshots, { recursive: true });
     await pause(420);
     fs.writeFileSync(path.join(screenshots, 'overview.png'), (await win.webContents.capturePage()).toPNG());

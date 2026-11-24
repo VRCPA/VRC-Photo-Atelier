@@ -288,7 +288,7 @@ test('OSC disconnects when the camera namespace is empty, even with built-in ava
     hasZoomNode: true,
   });
 
-  // RT-6: built-in avatar parameters remain available after toggling OSC off.
+  // Built-in avatar parameters remain available after toggling OSC off.
   const oscOffTree = flattenTree({
     FULL_PATH: '/',
     CONTENTS: {
@@ -422,7 +422,7 @@ test('setCamera(true) and setCamera(false) send exact OSC sequence and restore s
   );
 });
 
-test('RT-2 guard: never sends /usercamera/* when VRChat camera is closed (open=false)', async () => {
+test('camera guard: never sends /usercamera/* when VRChat camera is closed (open=false)', async () => {
   // 1) Trying to open when VRChat camera is closed returns vrcCameraClosed and sends ZERO OSC messages
   const closed = makeHarness({
     camera: { mode: 0, streaming: false, open: false, hasModeNode: true, hasStreamingNode: true, hasZoomNode: true },

@@ -1,4 +1,4 @@
-import cubeText from '../task/assets/lut/warm-33.cube?raw';
+import cubeText from '../tmp/fixtures/lut/warm-33.cube?raw';
 import { BUILTIN_PRESETS } from '../src/constants/defaults';
 import { listLuts } from '../src/lut/lutStore';
 import { createAgent, toJpeg, type AgentContext } from '../src/mcp/agent';

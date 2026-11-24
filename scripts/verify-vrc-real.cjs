@@ -4,7 +4,7 @@
  *
  * 用法（Electron 作为运行时，因为前端函数需要 DOMParser）：
  *   node_modules/electron/dist/electron scripts/verify-vrc-real.cjs <照片目录>
- *   或者：npx electron scripts/verify-vrc-real.cjs "I:/Coding/testfolder"
+ *   或者：npx electron scripts/verify-vrc-real.cjs "<照片目录>"
  *
  * 做两件事：
  *  1. Node 侧：parsePngHead + summarizeVrc 读取每个 PNG。
@@ -18,7 +18,7 @@ const { parsePngHead } = require('../electron/indexer/png-head.cjs');
 const { summarizeVrc } = require('../electron/indexer/vrc-summary.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
-const targetDir = path.resolve(process.argv[2] || path.join(ROOT, 'task', 'assets'));
+const targetDir = path.resolve(process.argv[2] || path.join(ROOT, 'tmp', 'test-library'));
 app.setPath('userData', path.join(ROOT, 'tmp', 'vrc-real-profile'));
 app.commandLine.appendSwitch('disable-gpu');
 
@@ -72,7 +72,7 @@ app.whenReady().then(async () => {
     const { createServer } = await require('./import-vite.cjs')();
     server = await createServer({
       root: ROOT,
-      server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } },
+      server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } },
     });
     await server.listen();
     const port = server.httpServer.address().port;

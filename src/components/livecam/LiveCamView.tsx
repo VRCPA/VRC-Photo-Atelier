@@ -22,7 +22,7 @@ import { LiveCamOnboarding } from './LiveCamOnboarding';
 import { LiveCamStageOverlay } from './LiveCamStageOverlay';
 import '../../styles/livecam.css';
 
-/* ---------------- 顶层功能开关守卫（App.tsx 仅调用此 hook，todo-95 §1） ---------------- */
+/* ---------------- 顶层功能开关守卫（App.tsx 仅调用此 hook） ---------------- */
 
 export function useLiveCamFeatureGuard(opts: {
   enabled: boolean;
@@ -199,7 +199,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     [showToast, t],
   );
 
-  // D1：首次操作控制器时的自动接管 / 提示规则
+  // 首次操作控制器时的自动接管 / 提示规则
   const handleFirstInput = useCallback(() => {
     const s = statusRef.current;
     if (s.takeover) return;

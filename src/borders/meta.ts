@@ -1,5 +1,5 @@
 /**
- * 照片元数据 → 纪念边框可用的显示文本（todo-70 §7）。
+ * 照片元数据 → 纪念边框可用的显示文本。
  * 相机字段的清洗沿用 frames/config 的 extractPhotoMeta，不另写一份。
  */
 import { cleanMetaString, extractPhotoMeta, parseTimestamp } from '../engine/frames/config';

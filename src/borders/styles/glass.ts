@@ -1,6 +1,6 @@
 /**
- * 玻璃（todo-78 A）：照片模糊铺满背景、圆角浮起投影、底部二次模糊磨砂胶囊信息条。
- * 遵守 todo-70 §3：不含任何品牌 Logo 或字样。
+ * 玻璃：照片模糊铺满背景、圆角浮起投影、底部二次模糊磨砂胶囊信息条。
+ * 不含任何品牌 Logo 或字样。
  */
 import { isDarkColor } from '../draw/color';
 import { averageColor, drawBlurredCover, drawPhoto } from '../draw/photo';
@@ -22,7 +22,7 @@ const K = {
   sepGap: 1.4,       // 两段文字之间分隔宽
   cornerH: 3.4,      // 左上角小胶囊高
   cornerText: 1.65,  // 左上角小胶囊字号
-  photoRadius: 2.2,  // 照片目标圆角（受 §6.7 2% 短边上限约束）
+  photoRadius: 2.2,  // 照片目标圆角（受 2% 短边上限约束）
 } as const;
 
 function layout(p: LayoutParams): BorderLayout {

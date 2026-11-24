@@ -1,6 +1,6 @@
 # 相机推流开发指南
 
-Windows 桌面版在「设置 → 额外功能 → VirtualLens2 模式」开启入口。VRChat 内需要启用 OSC，并先手动打开游戏相机。Avatar 的 VirtualLens2 和 VRCPA 插件负责机位接管。插件安装包与 Unity 交接文档在 [VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity)。
+Windows 桌面版在「设置 → 额外功能 → VirtualLens2 模式」开启入口。VRChat 内需要启用 OSC，并先手动打开游戏相机。Avatar 的 VirtualLens2 和 VRCPA 插件负责机位接管。插件安装包与 Unity 侧配置说明见 [VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity)。
 
 ## 数据流
 
@@ -76,12 +76,9 @@ $env:VRCPA_TEST_LIVECAM_STRESS_SECONDS = '1800'
 npx electron scripts/test-livecam-desktop.cjs
 ```
 
-## 实测检查点
+## 已知行为与限制
 
-| 检查点 | 结果 |
-|---|---|
-| RT-1、RT-2 | 实机确认 OSCQuery 参数、OSC 关闭时的空树行为、游戏内先开相机的限制，以及快门和推流的设值语义。见 [TODO-91](../task/todo-91.md)。 |
-| RT-3 | 实机确认五轴方向。见 [TODO-94](../task/todo-94.md)。 |
-| RT-4 | 实机确认 `VRCSender1`、3840×2160 共享纹理、色彩与 Streaming 的关闭行为。见 [TODO-92](../task/todo-92.md)。 |
-| RT-5 | 模拟器已覆盖拍照、连拍、两类工作区和关闭自动修图。真实相册路径、分辨率和延迟待 VRChat 复测。 |
-| RT-6 | 本地桌面流程、30 分钟稳定性和 Windows 原生收帧已验证。完整游戏内操作与复原则待 VRChat 实机复验。见 [TODO-101](../task/todo-101.md)。 |
+- VRChat 内置相机未打开时，`/usercamera/*` 会被游戏挂起且 `/usercamera/Zoom` 返回 `"NaN"`；必须先在游戏内打开相机后再开启推流或拍照。
+- 推流 Spout 发送端名为 `VRCSender1`。仅关闭相机（`Mode=0`）不会销毁发送端，关闭推流时需先将 `/usercamera/Streaming` 设为 `false`，再复原 `Mode`。
+- 游戏内关闭 OSC 时，OSCQuery 仍可能返回部分通用 Avatar 参数，需以 `/usercamera/*` 节点是否存在判断 OSC 连接状态。
+- 仅支持 Windows 桌面版（依赖 Spout 共享纹理）。若强制结束进程，无法自动复原，需在游戏内手动恢复相机与 VirtualLens2 状态。

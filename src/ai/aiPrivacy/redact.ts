@@ -1,5 +1,5 @@
 /**
- * AI 隐私遮挡出图管线（todo-50 §4.3 / §4.4、todo-53）：
+ * AI 隐私遮挡出图管线：
  *  - buildAiView：7 步固定决策顺序，失败默认安全（扣图），原 ImageData 永不被修改
  *  - renderPhotoOutput：离屏渲染任意照片当前编辑结果（供漫画与 AI 可见范围对话框使用）
  *  - aiViewContent：生成发给 MCP 客户端的 [text?, image?] 内容数组

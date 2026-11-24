@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   const timer = setTimeout(() => app.exit(1), 90000);
   try {
     const { createServer } = await require('./import-vite.cjs')();
-    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**', '**/task/screenshots/**'] } } }); await server.listen();
+    server = await createServer({ server: { host: '127.0.0.1', port: 0, watch: { ignored: ['**/tmp/**'] } } }); await server.listen();
     const win = new BrowserWindow({ show: false, width: 1280, height: 900, useContentSize: true, webPreferences: { contextIsolation: true, nodeIntegration: false, offscreen: true, backgroundThrottling: false } });
     win.webContents.on('console-message', details => { if (details.level === 'error') errors.push(details.message); });
     const run = code => win.webContents.executeJavaScript(code);
@@ -40,7 +40,7 @@ app.whenReady().then(async () => {
     await check('document.querySelector(".comic-picker-search").value === "Sakura" && document.querySelectorAll(".comic-picker-photo").length === 1', 'Username text input filters the picker');
     await key('A', ['control']); await type('Garden World');
     await check('document.querySelector(".comic-picker-search").value === "Garden World" && document.querySelectorAll(".comic-picker-photo").length === 2', 'World-name search accepts typing and edits');
-    const captureDir = path.resolve('task/screenshots/comic-picker'); fs.mkdirSync(captureDir, { recursive: true });
+    const captureDir = path.resolve('tmp/screenshots/comic-picker'); fs.mkdirSync(captureDir, { recursive: true });
     fs.writeFileSync(path.join(captureDir, 'search-world.png'), (await win.webContents.capturePage()).toPNG());
     // Mouse drag inside the input must never drag/select a panel behind it.
     const inputPoint = await point('.comic-picker-search');

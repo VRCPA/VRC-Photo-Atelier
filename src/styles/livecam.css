@@ -1,4 +1,4 @@
-/* 相机推流 · 页面外壳（todo-95 §8） */
+/* 相机推流 · 页面外壳 */
 .livecam-center { position: relative; display: flex; min-width: 0; min-height: 0; }
 .livecam-canvas-wrap {
   position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden;

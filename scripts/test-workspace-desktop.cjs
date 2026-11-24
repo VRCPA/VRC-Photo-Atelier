@@ -5,7 +5,7 @@ const fs = require('node:fs'), path = require('node:path'), Module = require('no
 const assert = require('node:assert/strict');
 const { performance } = require('node:perf_hooks');
 const args = process.argv.slice(process.argv.findIndex(arg => path.resolve(arg) === __filename) + 1).filter(arg => !arg.startsWith('--'));
-const root = path.resolve(args[0] || 'I:/Coding/testfolder/VRChat');
+const root = path.resolve(args[0] || process.env.VRCPA_TEST_WORKSPACE || 'tmp/test-library');
 const profile = fs.mkdtempSync(path.resolve('tmp/workspace-desktop-'));
 process.env.VRCPA_USER_DATA = profile;
 app.setPath('userData', profile);
@@ -80,7 +80,7 @@ app.whenReady().then(async () => {
     if (process.env.VRCPA_TEST_SLOW_SCAN) {
       await until('document.querySelector(".library-load-status.is-centered [role=progressbar]")', 'centered loading feedback');
       await pause(250);
-      const screenshot = path.resolve('task/screenshots/workspace-loading/desktop-loading.png');
+      const screenshot = path.resolve('tmp/screenshots/workspace-loading/desktop-loading.png');
       fs.mkdirSync(path.dirname(screenshot), { recursive: true });
       fs.writeFileSync(screenshot, (await win.webContents.capturePage()).toPNG());
       assert.ok(await run('!!document.querySelector(".library-load-status.is-centered [role=progressbar]") && window.__vrcpa.photos.length===0'));
@@ -101,7 +101,7 @@ app.whenReady().then(async () => {
       await until(`document.querySelector('.library-actions button') && ![...document.querySelectorAll('.library-actions button')].find(b=>b.textContent.trim()==='刷新').disabled`, 'finished UI');
       await pause(180);
       const ids = await run('window.__vrcpa.photos.slice().sort()');
-      // todo-19 replaces the completion flash with metadata progress while any photo is still pending.
+      // Completion flash is replaced with metadata progress while any photo is still pending.
       const feedback = await run('!!document.querySelector(".library-load-status.is-complete, .library-load-status[data-state=meta], .library-load-status[data-state=meta-error]")');
       observations.push({ pass: i, operation: i === 0 || i >= 8 ? 'startup' : 'refresh', backendCount: completed.at(-1)?.loaded, displayedCount: ids.length, samePhotos: JSON.stringify(ids) === JSON.stringify(expectedIds), feedback });
     }

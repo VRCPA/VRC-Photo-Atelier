@@ -1,5 +1,5 @@
 /**
- * 相机推流主进程汇总模块（todo-91 §5）
+ * 相机推流主进程汇总模块
  * 组装 vrchat-process / oscquery / session / spout / capture，
  * 负责按需轮询、状态深比较推送、OSC 连续 10s 失败清理、退出复原与资源释放。
  */

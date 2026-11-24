@@ -71,4 +71,4 @@ Comic edits activate **More features → Comic Panels**, update the visible edit
 
 ## Development checks
 
-`npx electron scripts/test-comic-mcp.cjs` starts an isolated App and authenticated HTTP MCP server, then tests discovery, editing, shared UI/history, image imports/swaps, invalid input, previews, PNG downloads, persistence and missing assets. Artifacts go to `task/screenshots/comic-mcp/`; test files and profiles stay under the workspace's `tmp/` directory.
+`npx electron scripts/test-comic-mcp.cjs` starts an isolated App and authenticated HTTP MCP server, then tests discovery, editing, shared UI/history, image imports/swaps, invalid input, previews, PNG downloads, persistence and missing assets. Test screenshots, files and profiles stay under the workspace's `tmp/` directory.

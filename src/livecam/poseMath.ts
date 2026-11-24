@@ -54,7 +54,7 @@ export function wrapYaw(yaw: number): number {
 }
 
 /**
- * 计算镜头在 Anchor 坐标系下的三个正交基向量（todo-90 §8.1）。
+ * 计算镜头在 Anchor 坐标系下的三个正交基向量。
  * 零位：镜头在模型视点正前方 1 米处看向模型，forward=(0,0,-1)，right=(-1,0,0)，up=(0,1,0)。
  */
 export function cameraBasis(pose: LivePose): { forward: Vec3; right: Vec3; up: Vec3 } {

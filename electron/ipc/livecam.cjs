@@ -1,5 +1,5 @@
 /**
- * 相机推流（VirtualLens2 模式）IPC 注册（todo-91；92 / 96 在各自标记块内扩展）
+ * 相机推流（VirtualLens2 模式）IPC 注册
  */
 'use strict';
 
@@ -110,7 +110,7 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     if (hasAny) livecam.sendLens(clean);
   });
 
-  // ---- 92 spout ----
+  // ---- Spout 预览 ----
   ipcMain.handle('livecam:previewStart', (event) => {
     checkCaller(event);
     return livecam.previewStart();
@@ -127,7 +127,7 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     livecam.ackFrame(seq);
   });
 
-  // ---- 96 capture ----
+  // ---- 拍照与相册追踪 ----
   ipcMain.handle('livecam:capture', (event, opts) => {
     checkCaller(event);
     if (!opts || typeof opts !== 'object' || typeof opts.track !== 'boolean') {
