@@ -1,0 +1,368 @@
+/**
+ * 相机推流主进程汇总模块（todo-91 §5）
+ * 组装 vrchat-process / oscquery / session / spout / capture，
+ * 负责按需轮询、状态深比较推送、OSC 连续 10s 失败清理、退出复原与资源释放。
+ */
+'use strict';
+
+const { checkVrchatRunning } = require('./vrchat-process.cjs');
+const { discover, readTree, interpret } = require('./oscquery.cjs');
+const { createSession } = require('./session.cjs');
+const { createSpout } = require('./spout.cjs');
+const { createCapture } = require('./capture.cjs');
+
+const STATUS_CHANNEL = 'livecam:status';
+const VRCHAT_POLL_MS = 5000;
+const OSC_POLL_MS = 2000;
+const OSC_LOST_TIMEOUT_MS = 10000;
+
+/**
+ * @param {object} [opts]
+ */
+function createLiveCam(opts = {}) {
+  const platform = opts.platform ?? process.platform;
+  const supported = platform === 'win32';
+  const getWindow = opts.getWindow ?? (() => null);
+  const now = opts.now ?? (() => Date.now());
+  const checkProcess = opts.checkVrchatRunning ?? checkVrchatRunning;
+  const discoverFn = opts.discover ?? discover;
+  const readTreeFn = opts.readTree ?? readTree;
+  const vrchatPollMs = opts.vrchatPollMs ?? VRCHAT_POLL_MS;
+  const oscPollMs = opts.oscPollMs ?? OSC_POLL_MS;
+  const oscLostMs = opts.oscLostMs ?? OSC_LOST_TIMEOUT_MS;
+  const onStatusPush = opts.onStatusPush ?? null;
+
+  let active = false;
+  let disposed = false;
+  let vrchatTimer = null;
+  let oscTimer = null;
+  /** @type {Promise<void> | null} */
+  let processPromise = null;
+  /** @type {Promise<void> | null} */
+  let oscPromise = null;
+  let cachedEndpoint = null;
+  let oscFailSince = null;
+  let lastSentJson = '';
+
+  const checks = {
+    vrchat: 'unknown',
+    osc: 'unknown',
+    vrcCamera: 'unknown',
+    vl2: 'unknown',
+    rig: 'unknown',
+    avatarId: null,
+    controlReadVersion: 0,
+    pose: null,
+    lens: null,
+    lensRanges: null,
+  };
+
+  let spoutStatus = { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null };
+
+  async function readFreshFromOsc() {
+    if (!cachedEndpoint) return null;
+    const map = await readTreeFn(cachedEndpoint.httpUrl);
+    const info = interpret(map);
+    return { osc: info.oscEnabled ? 'ok' : 'fail', ...info };
+  }
+
+  const session = createSession({
+    ...(opts.sessionDeps || {}),
+    now,
+    readCurrent: opts.sessionDeps?.readCurrent ?? readFreshFromOsc,
+    onChange: () => {
+      syncPolling();
+      emitIfChanged();
+    },
+  });
+
+  const spout = (opts.createSpout ?? createSpout)({
+    getWindow,
+    onStatus: (nextSpout) => {
+      if (nextSpout && typeof nextSpout === 'object') {
+        spoutStatus = { ...spoutStatus, ...nextSpout };
+        emitIfChanged();
+      }
+    },
+  });
+  spoutStatus = spout.status();
+
+  let shutterPulse = Promise.resolve();
+  const capture = (opts.createCapture ?? createCapture)({
+    getWorkspace: opts.getWorkspace,
+    getVrcImport: opts.getVrcImport,
+    getPictures: opts.getPictures,
+    isPhoto: opts.isPhoto,
+    importPaths: opts.importPaths,
+    sendCapture: () => {
+      const pulse = session.sendCapture();
+      shutterPulse = pulse.catch(() => {});
+      return pulse;
+    },
+    now,
+  });
+
+  function buildStatus() {
+    const s = session.getState();
+    return {
+      supported,
+      vrchat: checks.vrchat,
+      osc: checks.osc,
+      vrcCamera: checks.vrcCamera,
+      vl2: checks.vl2,
+      rig: checks.rig,
+      avatarId: checks.avatarId,
+      controlReadVersion: checks.controlReadVersion,
+      camera: s.camera,
+      takeover: s.takeover,
+      pose: checks.pose ? { ...checks.pose } : null,
+      lens: checks.lens ? { ...checks.lens } : null,
+      lensRanges: checks.lensRanges ? { ...checks.lensRanges } : null,
+      spout: { ...spoutStatus },
+      error: s.error,
+    };
+  }
+
+  function emitIfChanged() {
+    if (disposed) return;
+    const status = buildStatus();
+    const json = JSON.stringify(status);
+    if (json === lastSentJson) return;
+    lastSentJson = json;
+    if (onStatusPush) {
+      onStatusPush(status);
+      return;
+    }
+    const win = getWindow();
+    if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+      win.webContents.send(STATUS_CHANNEL, status);
+    }
+  }
+
+  function shouldPoll() {
+    return supported && !disposed && (active || session.hasActiveSession());
+  }
+
+  function pollProcess() {
+    if (processPromise) return processPromise;
+    if (!shouldPoll()) return Promise.resolve();
+    processPromise = (async () => {
+      try {
+        const res = await checkProcess();
+        if (!shouldPoll()) return;
+        checks.vrchat = res;
+        emitIfChanged();
+      } finally {
+        processPromise = null;
+      }
+    })();
+    return processPromise;
+  }
+
+  function pollOsc() {
+    if (oscPromise) return oscPromise;
+    if (!shouldPoll()) return Promise.resolve();
+    oscPromise = (async () => {
+      try {
+        if (!cachedEndpoint) {
+          cachedEndpoint = await discoverFn();
+          if (cachedEndpoint) session.setEndpoint(cachedEndpoint);
+        }
+        if (!shouldPoll()) return;
+
+        if (!cachedEndpoint) {
+          handleOscFailure();
+          return;
+        }
+
+        let map;
+        try {
+          map = await readTreeFn(cachedEndpoint.httpUrl);
+        } catch {
+          // HTTP 失败后清缓存并重新发现一次
+          cachedEndpoint = null;
+          session.setEndpoint(null);
+          cachedEndpoint = await discoverFn();
+          if (!shouldPoll()) return;
+          if (!cachedEndpoint) {
+            handleOscFailure();
+            return;
+          }
+          session.setEndpoint(cachedEndpoint);
+          try {
+            map = await readTreeFn(cachedEndpoint.httpUrl);
+          } catch {
+            cachedEndpoint = null;
+            session.setEndpoint(null);
+            handleOscFailure();
+            return;
+          }
+        }
+
+        if (!shouldPoll()) return;
+        const info = interpret(map);
+        if (!info.oscEnabled) {
+          handleOscFailure();
+          return;
+        }
+        oscFailSince = null;
+        checks.osc = 'ok';
+        checks.vrcCamera = info.camera?.open === true ? 'ok' : info.camera?.open === false ? 'fail' : 'unknown';
+        checks.vl2 = info.vl2;
+        checks.rig = info.rig;
+        checks.avatarId = info.avatarId;
+        checks.controlReadVersion++;
+        checks.pose = info.pose;
+        checks.lens = info.lens;
+        checks.lensRanges = info.lensRanges;
+        session.applyPollSnapshot({ osc: 'ok', ...info });
+        emitIfChanged();
+      } finally {
+        oscPromise = null;
+      }
+    })();
+    return oscPromise;
+  }
+
+  function handleOscFailure() {
+    const t = now();
+    if (oscFailSince === null) oscFailSince = t;
+    checks.osc = 'fail';
+    checks.vrcCamera = 'unknown';
+    checks.vl2 = 'unknown';
+    checks.rig = 'unknown';
+    checks.pose = null;
+    checks.lens = null;
+    checks.lensRanges = null;
+    session.applyPollSnapshot({
+      osc: 'fail',
+      vl2: 'unknown',
+      rig: 'unknown',
+      avatarId: checks.avatarId,
+      camera: null,
+      vl2Values: { enable: null, externalPose: null },
+      addresses: {},
+      pose: null,
+      lens: null,
+      lensRanges: null,
+    });
+    if (t - oscFailSince >= oscLostMs && session.hasActiveSession()) {
+      session.onOscLost();
+      void spout.stop();
+      syncPolling();
+    }
+    emitIfChanged();
+  }
+
+  function startPolling() {
+    if (!vrchatTimer) {
+      if (checks.vrchat === 'unknown') checks.vrchat = 'checking';
+      if (checks.osc === 'unknown') checks.osc = 'checking';
+      emitIfChanged();
+      void pollProcess();
+      vrchatTimer = setInterval(() => { void pollProcess(); }, vrchatPollMs);
+      if (typeof vrchatTimer.unref === 'function') vrchatTimer.unref();
+    }
+    if (!oscTimer) {
+      void pollOsc();
+      oscTimer = setInterval(() => { void pollOsc(); }, oscPollMs);
+      if (typeof oscTimer.unref === 'function') oscTimer.unref();
+    }
+  }
+
+  function stopPolling() {
+    if (vrchatTimer) {
+      clearInterval(vrchatTimer);
+      vrchatTimer = null;
+    }
+    if (oscTimer) {
+      clearInterval(oscTimer);
+      oscTimer = null;
+    }
+    if (!session.hasActiveSession()) {
+      session.closeTransport();
+    }
+  }
+
+  function syncPolling() {
+    if (shouldPoll()) startPolling();
+    else stopPolling();
+  }
+
+  async function setActive(next) {
+    if (!supported || disposed) return;
+    active = Boolean(next);
+    syncPolling();
+  }
+
+  async function setCamera(on) {
+    if (!supported) return { ok: false, error: 'unsupported' };
+    if (!on) await shutterPulse;
+    const res = await session.setCamera(on);
+    if (!on && res.ok) await spout.stop();
+    syncPolling();
+    emitIfChanged();
+    return res;
+  }
+
+  async function setTakeover(on) {
+    if (!supported) return { ok: false, error: 'unsupported' };
+    const res = await session.setTakeover(on);
+    syncPolling();
+    emitIfChanged();
+    return res;
+  }
+
+  async function endSession() {
+    if (!supported) return;
+    capture.cancelPending?.();
+    await shutterPulse;
+    await spout.stop().catch(() => {});
+    await session.endSession();
+    syncPolling();
+    emitIfChanged();
+  }
+
+  function sendPose(pose) {
+    if (!supported || disposed) return;
+    session.setPose(pose);
+  }
+
+  function sendLens(patch) {
+    if (!supported || disposed) return;
+    session.setLens(patch);
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    active = false;
+    stopPolling();
+    session.closeTransport();
+    spout.dispose();
+    capture.dispose();
+  }
+
+  return {
+    statusChannel: STATUS_CHANNEL,
+    getStatus: buildStatus,
+    setActive,
+    setCamera,
+    setTakeover,
+    endSession,
+    sendPose,
+    sendLens,
+    previewStart: () => (supported ? spout.start() : Promise.resolve({ ok: false, error: 'unsupported' })),
+    previewStop: () => (supported ? spout.stop() : Promise.resolve()),
+    ackFrame: (seq) => { if (supported && typeof spout.ackFrame === 'function') spout.ackFrame(seq); },
+    capture: (captureOpts) => (supported ? capture.capture(captureOpts) : Promise.resolve({ ok: false, error: 'unsupported' })),
+    awaitShot: (shotId) => (supported ? capture.awaitShot(shotId) : Promise.resolve({ ok: false, error: 'unsupported' })),
+    pollNow: async () => { await Promise.all([pollProcess(), pollOsc()]); },
+    dispose,
+  };
+}
+
+module.exports = {
+  STATUS_CHANNEL,
+  createLiveCam,
+};

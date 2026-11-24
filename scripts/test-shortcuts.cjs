@@ -24,6 +24,7 @@ const ctrlShift = { ...ctrl, shiftKey: true };
 const shift = { shiftKey: true };
 const alt = { altKey: true };
 const more = { moduleMode: 'more' };
+const livecam = { moduleMode: 'livecam' };
 const crop = { activeTool: 'crop' };
 const textField = { targetIsTextField: true };
 const dialog = { dialogOpen: true };
@@ -46,6 +47,16 @@ const cases = [
   ['D in More', 'd', {}, more, action('setModule', true, { mode: 'develop' })],
   ['Shift+G in More', 'G', shift, more, null],
   ['Ctrl+Z in More', 'z', ctrl, more, null],
+  ['F1 in LiveCam', 'F1', {}, livecam, action('openManual')],
+  ['Ctrl+, in LiveCam', ',', ctrl, livecam, action('openSettings')],
+  ['D in LiveCam', 'd', {}, livecam, null],
+  ['G in LiveCam', 'g', {}, livecam, null],
+  ['W in LiveCam', 'w', {}, livecam, null],
+  ['R in LiveCam', 'r', {}, livecam, null],
+  ['Y in LiveCam', 'y', {}, livecam, null],
+  ['Space in LiveCam', ' ', {}, livecam, null],
+  ['Ctrl+S in LiveCam', 's', ctrl, livecam, null],
+  ['Ctrl+Z in LiveCam', 'z', ctrl, livecam, null],
   ['Ctrl+S', 's', ctrl, {}, action('save')],
   ['Meta+S', 's', meta, {}, action('save')],
   ['Ctrl+Shift+S', 'S', ctrlShift, {}, action('saveAll')],

@@ -1,0 +1,49 @@
+{
+  "FULL_PATH": "/",
+  "CONTENTS": {
+    "usercamera": {
+      "FULL_PATH": "/usercamera",
+      "CONTENTS": {
+        "Close": { "FULL_PATH": "/usercamera/Close", "TYPE": "T", "VALUE": [false] },
+        "Capture": { "FULL_PATH": "/usercamera/Capture", "TYPE": "T", "VALUE": [false] },
+        "CaptureDelayed": { "FULL_PATH": "/usercamera/CaptureDelayed", "TYPE": "T", "VALUE": [false] },
+        "Streaming": { "FULL_PATH": "/usercamera/Streaming", "TYPE": "T", "VALUE": [false] },
+        "Mode": { "FULL_PATH": "/usercamera/Mode", "TYPE": "i", "VALUE": [0] },
+        "Zoom": { "FULL_PATH": "/usercamera/Zoom", "TYPE": "f", "VALUE": ["NaN"] },
+        "Exposure": { "FULL_PATH": "/usercamera/Exposure", "TYPE": "f", "VALUE": [0] },
+        "FocalDistance": { "FULL_PATH": "/usercamera/FocalDistance", "TYPE": "f", "VALUE": [2] },
+        "Aperture": { "FULL_PATH": "/usercamera/Aperture", "TYPE": "f", "VALUE": [15] },
+        "Pose": { "FULL_PATH": "/usercamera/Pose", "TYPE": "ffffff", "VALUE": [[0, 0, 0, 0, 0, 0]] }
+      }
+    },
+    "avatar": {
+      "FULL_PATH": "/avatar",
+      "CONTENTS": {
+        "change": { "FULL_PATH": "/avatar/change", "TYPE": "s", "VALUE": ["avtr_00000000-0000-0000-0000-000000000001"] },
+        "parameters": {
+          "FULL_PATH": "/avatar/parameters",
+          "CONTENTS": {
+            "VirtualLens2_Enable": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Enable", "TYPE": "i", "VALUE": [0] },
+            "VirtualLens2_ExternalPose": { "FULL_PATH": "/avatar/parameters/VirtualLens2_ExternalPose", "TYPE": "i", "VALUE": [0] },
+            "VirtualLens2_Zoom": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Zoom", "TYPE": "f", "VALUE": [0.608230352] },
+            "VirtualLens2_Aperture": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Aperture", "TYPE": "f", "VALUE": [0.327268541] },
+            "VirtualLens2_Exposure": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Exposure", "TYPE": "f", "VALUE": [0.5] },
+            "VirtualLens2_Zoom_Min": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Zoom_Min", "TYPE": "f", "VALUE": [12] },
+            "VirtualLens2_Zoom_Max": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Zoom_Max", "TYPE": "f", "VALUE": [300] },
+            "VirtualLens2_Aperture_Min": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Aperture_Min", "TYPE": "f", "VALUE": [1] },
+            "VirtualLens2_Aperture_Max": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Aperture_Max", "TYPE": "f", "VALUE": [22] },
+            "VirtualLens2_Exposure_Range": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Exposure_Range", "TYPE": "f", "VALUE": [3] },
+            "VirtualLens2_Resolution_X": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Resolution_X", "TYPE": "i", "VALUE": [3840] },
+            "VirtualLens2_Resolution_Y": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Resolution_Y", "TYPE": "i", "VALUE": [2160] },
+            "VirtualLens2_Version": { "FULL_PATH": "/avatar/parameters/VirtualLens2_Version", "TYPE": "i", "VALUE": [21204] },
+            "VRCPA_CamX": { "FULL_PATH": "/avatar/parameters/VRCPA_CamX", "TYPE": "f", "VALUE": [0] },
+            "VRCPA_CamY": { "FULL_PATH": "/avatar/parameters/VRCPA_CamY", "TYPE": "f", "VALUE": [0] },
+            "VRCPA_CamZ": { "FULL_PATH": "/avatar/parameters/VRCPA_CamZ", "TYPE": "f", "VALUE": [0] },
+            "VRCPA_CamYaw": { "FULL_PATH": "/avatar/parameters/VRCPA_CamYaw", "TYPE": "f", "VALUE": [0] },
+            "VRCPA_CamPitch": { "FULL_PATH": "/avatar/parameters/VRCPA_CamPitch", "TYPE": "f", "VALUE": [0] }
+          }
+        }
+      }
+    }
+  }
+}

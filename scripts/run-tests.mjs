@@ -21,6 +21,11 @@ const NODE_TESTS = [
   'ipc-channels',
   'light-params',
   'light-plan',
+  'livecam-caps',
+  'livecam-capture',
+  'livecam-frames',
+  'livecam-osc',
+  'livecam-pose',
   'lut-codec',
   'lut-store',
   'mcp-tool-settings',
@@ -51,6 +56,8 @@ const DESKTOP_TESTS = [
   { name: 'indexer', needs: [] },
   { name: 'large-library', needs: ['vite5174'] },
   { name: 'library-scheduling', needs: [] },
+  { name: 'livecam-desktop', needs: ['dist'] },
+  { name: 'livecam-keyboard', needs: ['dist'], script: 'livecam-desktop', args: ['--keyboard-only'] },
   { name: 'lut-engine', needs: [] },
   { name: 'mask-blur', needs: ['vite5174'] },
   { name: 'mcp-lut', needs: [] },
@@ -119,7 +126,7 @@ async function main() {
   let build, server, serverError;
   let passed = 0, failed = 0;
   try {
-    for (const { name, needs } of tests) {
+    for (const { name, needs, script = name, args = [] } of tests) {
       // CI: skipped because pack-indexer launches a packaged Windows build that CI does not produce.
       if (name === 'pack-indexer' && process.env.CI === 'true') {
         console.log(`- ${name}  skipped (CI)`);
@@ -147,7 +154,7 @@ async function main() {
         }
         if (serverError) result = { failure: 'vite failed', output: String(serverError) };
       }
-      result ??= await run(executable, [`scripts/test-${name}.cjs`], desktop ? 300_000 : 120_000);
+      result ??= await run(executable, [`scripts/test-${script}.cjs`, ...args], desktop ? 300_000 : 120_000);
       const seconds = ((performance.now() - start) / 1000).toFixed(1);
       if (result.failure) {
         failed++;

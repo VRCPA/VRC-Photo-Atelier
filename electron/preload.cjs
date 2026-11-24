@@ -2,12 +2,54 @@
  * 预加载：向页面暴露受限的工作目录 API（window.vrcpa）
  * 页面无法直接访问文件系统，只能通过这些方法操作当前工作目录。
  */
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, sharedTexture, webUtils } = require('electron');
 
 function subscribe(channel, cb) {
   const handler = (_event, data) => cb(data);
   ipcRenderer.on(channel, handler);
   return () => ipcRenderer.removeListener(channel, handler);
+}
+
+// ---- 92 spout 帧桥接（仅 win32）：零拷贝 VideoFrame 与 MessageChannelMain 端口转发到主世界 ----
+let liveFrameActive = false;
+if (process.platform === 'win32') {
+  if (sharedTexture && typeof sharedTexture.setSharedTextureReceiver === 'function') {
+    sharedTexture.setSharedTextureReceiver(async ({ importedSharedTexture }, meta) => {
+      const seq = meta && typeof meta.seq === 'number' ? meta.seq : 0;
+      try {
+        const vf = importedSharedTexture.getVideoFrame();
+        if (!liveFrameActive) {
+          vf.close();
+          ipcRenderer.send('livecam:frameAck', seq);
+          return;
+        }
+        window.postMessage(
+          {
+            __vrcpaLiveFrame: 'vf',
+            seq,
+            width: meta && typeof meta.width === 'number' ? meta.width : vf.displayWidth || vf.codedWidth,
+            height: meta && typeof meta.height === 'number' ? meta.height : vf.displayHeight || vf.codedHeight,
+            frame: vf,
+          },
+          '*',
+          [vf],
+        );
+      } catch {
+        ipcRenderer.send('livecam:frameAck', seq);
+      } finally {
+        importedSharedTexture.release();
+      }
+    });
+  }
+  ipcRenderer.on('livecam:framePort', (event) => {
+    const port = event.ports && event.ports[0];
+    if (!port) return;
+    if (!liveFrameActive) {
+      try { port.close(); } catch { /* ignore */ }
+      return;
+    }
+    window.postMessage({ __vrcpaLiveFrame: 'port' }, '*', [port]);
+  });
 }
 
 contextBridge.exposeInMainWorld('vrcpa', {
@@ -104,6 +146,42 @@ contextBridge.exposeInMainWorld('vrcpa', {
     ipcRenderer.on('mcp:status', h);
     return () => ipcRenderer.removeListener('mcp:status', h);
   },
+  ...(process.platform === 'win32'
+    ? {
+        livecam: {
+          getStatus: () => ipcRenderer.invoke('livecam:getStatus'),
+          setActive: (active) => ipcRenderer.invoke('livecam:setActive', active),
+          setCamera: (on) => ipcRenderer.invoke('livecam:setCamera', on),
+          setTakeover: (on) => ipcRenderer.invoke('livecam:setTakeover', on),
+          endSession: () => ipcRenderer.invoke('livecam:endSession'),
+          sendPose: (pose) => ipcRenderer.send('livecam:pose', pose),
+          sendLens: (patch) => ipcRenderer.send('livecam:lens', patch),
+          onStatus: (cb) => subscribe('livecam:status', cb),
+          // ---- 92 spout ----
+          previewStart: () => {
+            liveFrameActive = true;
+            return ipcRenderer.invoke('livecam:previewStart').then(
+              (res) => {
+                if (!res || !res.ok) liveFrameActive = false;
+                return res;
+              },
+              (err) => {
+                liveFrameActive = false;
+                throw err;
+              },
+            );
+          },
+          previewStop: () => {
+            liveFrameActive = false;
+            return ipcRenderer.invoke('livecam:previewStop');
+          },
+          frameAck: (seq) => ipcRenderer.send('livecam:frameAck', seq),
+          // ---- 96 capture ----
+          capture: (opts) => ipcRenderer.invoke('livecam:capture', opts),
+          awaitShot: (shotId) => ipcRenderer.invoke('livecam:awaitShot', shotId),
+        },
+      }
+    : {}),
   pathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file) || null;

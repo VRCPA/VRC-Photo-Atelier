@@ -1,0 +1,129 @@
+/* 相机推流 · 底部操作面板（todo-98）。数值为定稿，不得修改。 */
+.livecam-panel {
+  display: grid;
+  grid-template-columns: 212px 1px minmax(296px, 1fr) minmax(216px, 280px) 1px 292px;
+  column-gap: 14px;
+  height: 192px;
+  padding: 12px 14px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-card);
+  user-select: none;
+}
+.livecam-sep { width: 1px; align-self: stretch; background: var(--hairline); }
+.livecam-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.livecam-block-title {
+  margin: 0; height: 14px; line-height: 14px;
+  font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--fg-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ① 拍摄 */
+.livecam-shoot-main { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
+.livecam-shutter {
+  flex: none; display: grid; place-items: center; width: 60px; height: 60px; padding: 4px;
+  border: 3px solid var(--fg); border-radius: 50%; background: transparent; color: var(--inverse-fg);
+  cursor: pointer; transition: opacity .12s ease-out;
+}
+.livecam-shutter-disc {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  border-radius: 50%; background: var(--fg); transition: transform .12s ease-out;
+}
+.livecam-shutter:not(:disabled):hover .livecam-shutter-disc { transform: scale(.94); }
+.livecam-shutter:not(:disabled):active .livecam-shutter-disc { transform: scale(.86); }
+.livecam-shutter:disabled { opacity: .35; cursor: not-allowed; }
+.livecam-shutter:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.livecam-shutter[data-capturing] { animation: livecam-shutter-ring .6s ease-out; }
+@keyframes livecam-shutter-ring {
+  from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--fg) 45%, transparent); }
+  to { box-shadow: 0 0 0 14px color-mix(in oklab, var(--fg) 0%, transparent); }
+}
+.livecam-shoot-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.livecam-shoot-text strong { font-size: 13px; font-weight: 600; color: var(--fg); }
+.livecam-toggle-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.livecam-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.livecam-toggle-label {
+  min-width: 0; font-size: 12px; line-height: 1.25; color: var(--fg-2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* ② 机位 */
+.livecam-move-pad { display: flex; align-items: center; justify-content: center; gap: 18px; height: 96px; }
+.livecam-move-pad[data-disabled] { opacity: .4; pointer-events: none; }
+.livecam-joystick {
+  position: relative; flex: none; width: 96px; height: 96px; border-radius: 50%;
+  background: var(--fill); border: 1px solid var(--hairline); touch-action: none; cursor: grab;
+}
+.livecam-joystick::before,
+.livecam-joystick::after { content: ''; position: absolute; background: var(--hairline); pointer-events: none; }
+.livecam-joystick::before { left: 50%; top: 12px; bottom: 12px; width: 1px; }
+.livecam-joystick::after { top: 50%; left: 12px; right: 12px; height: 1px; }
+.livecam-joystick-knob {
+  position: absolute; left: 50%; top: 50%; z-index: 1; display: grid; place-items: center;
+  width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
+  background: var(--surface); color: var(--fg-3);
+  box-shadow: 0 0 0 .5px var(--border), var(--shadow-card);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), background-color .12s, color .12s;
+}
+.livecam-joystick[data-active] { cursor: grabbing; }
+.livecam-joystick[data-active] .livecam-joystick-knob {
+  transition: background-color .12s, color .12s; background: var(--accent); color: var(--accent-foreground);
+}
+.livecam-lift { display: flex; flex-direction: column; gap: 4px; }
+.livecam-hold-btn {
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px;
+  background: var(--fill); color: var(--fg-2); cursor: pointer; touch-action: none;
+  transition: background-color .12s, color .12s;
+}
+.livecam-hold-btn:hover { background: var(--fill-2); color: var(--fg); }
+.livecam-hold-btn[data-pressed] { background: var(--accent); color: var(--accent-foreground); }
+.livecam-hold-btn:disabled { opacity: .4; cursor: not-allowed; }
+.livecam-hold-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.livecam-lift .livecam-hold-btn { width: 34px; height: 46px; }
+.livecam-dpad { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); gap: 3px; }
+.livecam-dpad .livecam-hold-btn { width: 30px; height: 30px; }
+.livecam-dpad-up { grid-area: 1 / 2; }
+.livecam-dpad-left { grid-area: 2 / 1; }
+.livecam-dpad-center { grid-area: 2 / 2; display: grid; place-items: center; color: var(--fg-3); }
+.livecam-dpad-right { grid-area: 2 / 3; }
+.livecam-dpad-down { grid-area: 3 / 2; }
+
+/* ③ 镜头 */
+.livecam-lens-list { display: flex; flex-direction: column; min-width: 0; }
+.livecam-lens-list[data-disabled] { opacity: .4; pointer-events: none; }
+
+/* ④ 连接 */
+.livecam-link-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 24px; }
+.livecam-link-actions { display: flex; align-items: center; gap: 2px; }
+.livecam-panel .livecam-mini-btn { height: 24px; min-width: 24px; padding: 0 8px; gap: 4px; font-size: 12px; }
+.livecam-panel .livecam-mini-btn.vrcpa-icon-btn { width: 24px; padding: 0; }
+.livecam-switches { display: flex; gap: 6px; margin-bottom: 2px; }
+.livecam-panel .livecam-switch { flex: 1; min-width: 0; height: 32px; justify-content: flex-start; gap: 6px; padding: 0 10px; }
+.livecam-switch-label { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.livecam-switch-state { margin-left: auto; font-size: 11px; opacity: .7; }
+.livecam-status-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.livecam-status-row, .livecam-status-action { display: flex; align-items: center; gap: 8px; height: 18px; font-size: 12px; }
+.livecam-status-action {
+  width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: inherit; text-align: left; cursor: pointer;
+}
+.livecam-status-action:hover .livecam-status-label { text-decoration: underline; }
+.livecam-status-action:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.livecam-status-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
+.livecam-status-label { flex: 1; min-width: 0; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.livecam-status-value { flex: none; max-width: 55%; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.livecam-status-row[data-state='ok'] .livecam-status-dot { background: var(--success-text); }
+.livecam-status-row[data-state='fail'] .livecam-status-dot { background: var(--danger-text); }
+.livecam-status-row[data-state='fail'] .livecam-status-value { color: var(--danger-text); }
+.livecam-status-row[data-state='checking'] .livecam-status-dot { animation: livecam-pulse 1.2s ease-in-out infinite; }
+.livecam-status-row[data-state='off'] .livecam-status-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-3); }
+@keyframes livecam-pulse { 50% { opacity: .3; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .livecam-shutter[data-capturing],
+  .livecam-status-row[data-state='checking'] .livecam-status-dot { animation: none; }
+  .livecam-joystick-knob { transition: none; }
+}

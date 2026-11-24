@@ -1,4 +1,4 @@
-import { Bot, Cpu, HardDrive, Keyboard, Settings, Wrench } from 'lucide-react';
+import { Bot, Cpu, HardDrive, Keyboard, Settings, Video, Wrench } from 'lucide-react';
 import type { GuideCategory } from '../types';
 
 export const guideSettings: GuideCategory = {
@@ -104,6 +104,60 @@ export const guideSettings: GuideCategory = {
           tips: [
             'Basic people detection is built in and works without any extra downloads.',
             'Always review each model’s upstream license terms yourself before downloading.',
+          ],
+          steps: {},
+        },
+      },
+    },
+    {
+      id: 'settings-livecam',
+      icon: Video,
+      requires: ['desktop'],
+      settingsTab: 'extra',
+      steps: [],
+      text: {
+        zh: {
+          title: '相机推流与遥控拍照',
+          summary: '配合 VirtualLens2 与 VRCPA 插件，在软件里实时预览游戏画面、调色、移动机位并拍照，照片可带着调色直接进入修图。',
+          howTo: [
+            '在「设置 → 额外功能」打开「VirtualLens2 模式」。',
+            '进入「相机推流」，打开「相机」与「预览」，画面出现后即可调色。',
+            '按住右键用 WASD、Q/E 和鼠标移动机位，或使用面板上的摇杆与方向键。',
+            '按快门或 `Space` 拍照；开启「拍照后自动进入修改照片」可直接修图。',
+          ],
+          tips: [
+            '模型需装有 VirtualLens2 与 VRCPA 插件，并开启 OSC。',
+            '关闭相机或退出软件时，会复原 VRChat 相机与 VL2 的原状态。',
+          ],
+          steps: {},
+        },
+        ja: {
+          title: 'カメラ配信とリモート撮影',
+          summary: 'VirtualLens2 と VRCPA プラグインで映像をプレビューし、色調整・カメラ操作・撮影ができます。色調整を引き継いで現像を開けます。',
+          howTo: [
+            '「設定 → 追加機能」で「VirtualLens2 モード」をオンにします。',
+            '「カメラ配信」で「カメラ」と「プレビュー」をオンにして色を調整します。',
+            '右クリックを押しながら WASD・Q/E とマウス、またはパネルのスティックと方向キーで操作。',
+            'シャッターか `Space` で撮影。「撮影後に自動で現像へ進む」で現像を開きます。',
+          ],
+          tips: [
+            'アバターに VirtualLens2 と VRCPA プラグインを入れ、OSC を有効にします。',
+            'カメラをオフにするかアプリを終了すると、VRChat カメラと VL2 の状態が戻ります。',
+          ],
+          steps: {},
+        },
+        en: {
+          title: 'Live Cam and remote capture',
+          summary: 'Use VirtualLens2 and the VRCPA plug-in to preview, grade, move the camera, and take photos in VRChat. Open each shot in Develop with the live grade applied.',
+          howTo: [
+            'Enable "VirtualLens2 Mode" in Settings → Extra features.',
+            'Open Live Cam. Turn on Camera and Preview to start grading.',
+            'Hold the right mouse button and use WASD, Q/E and the mouse, or use the joystick and arrow buttons.',
+            'Press the shutter or `Space` to shoot. Turn on "Open in Develop after capture" to edit the shot.',
+          ],
+          tips: [
+            'Enable OSC and use an avatar with VirtualLens2 and the VRCPA plug-in installed.',
+            'Turning off Camera or quitting the app restores the earlier VRChat camera and VL2 settings.',
           ],
           steps: {},
         },

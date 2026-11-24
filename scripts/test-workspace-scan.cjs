@@ -89,7 +89,8 @@ async function run() {
   const context = {
     app, workspace: root, ArrayBuffer, Buffer,
     registerLutIpc: require('../electron/luts.cjs').registerLutIpc,
-    ...loadIpc('storage'), ...loadIpc('workspace'), ...loadIpc('vrc-import'), ...loadIpc('app'), ...loadIpc('settings'),
+    ...loadIpc('storage'), ...loadIpc('workspace'), ...loadIpc('vrc-import'), ...loadIpc('app'), ...loadIpc('settings'), ...loadIpc('livecam'),
+    livecam: null,
     ipcMain: { handle: (name, callback) => handlers.set(name, callback), on: () => {} },
     config: {}, saveConfig() {}, tr: key => key, safeName: name => name, isDir: () => true, isDirAsync: async () => true,
     isPhoto: options.isPhoto, IMAGE_EXTS: new Set(['.png']), RAW_EXTS: new Set(), SIDECAR_EXT: '.vrcpa',

@@ -80,6 +80,28 @@ export interface RenderOptions {
   view?: ViewInfo;
 }
 
+function histogramFromPixels(pixels: Uint8Array) {
+  const r = new Uint32Array(256);
+  const g = new Uint32Array(256);
+  const b = new Uint32Array(256);
+  const lum = new Uint32Array(256);
+  let hi = 0;
+  let lo = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const rv = pixels[i];
+    const gv = pixels[i + 1];
+    const bv = pixels[i + 2];
+    r[rv]++;
+    g[gv]++;
+    b[bv]++;
+    lum[Math.min(255, Math.round(0.2126 * rv + 0.7152 * gv + 0.0722 * bv))]++;
+    if (rv >= 254 || gv >= 254 || bv >= 254) hi++;
+    if (rv <= 1 && gv <= 1 && bv <= 1) lo++;
+  }
+  const threshold = (pixels.length / 4) * 0.002;
+  return { r, g, b, lum, highlightClipped: hi > threshold, shadowClipped: lo > threshold };
+}
+
 export interface ExportRenderOptions {
   bypass?: boolean;
   splitPos?: number;
@@ -218,6 +240,15 @@ export class WebGLPhotoEngine {
   private basesReady = false;
   private airlight: [number, number, number] = [1, 1, 1];
   private darkRaw: RawMask | null = null;
+  private liveMode = false;
+  private lastAirlightAt = 0;
+  private frameRawTex: Tex | null = null;
+  private liveFrameSurface: OffscreenCanvasRenderingContext2D | null = null;
+  private airlightTex: Tex | null = null;
+  private airlightBuf: Uint8Array | null = null;
+  private liveGuidedOut = new Map<string, GfCoef>();
+  private liveDarkTex: Tex | null = null;
+  private liveGlowTmp: Tex | null = null;
   private skin: GfCoef | null = null;
   private nr: GfCoef | null = null;
   private nrKey = '';
@@ -263,6 +294,8 @@ export class WebGLPhotoEngine {
   private viewTex: Tex | null = null;
   private halfTex: Tex | null = null;
   private histTex: Tex | null = null;
+  private liveHistogramBuffer: WebGLBuffer | null = null;
+  private liveHistogramRead: { sync: WebGLSync; bytes: number } | null = null;
   private lastParams: DevelopParams | null = null;
   private lastOptions: RenderOptions = {};
   private lastView: ViewInfo | null = null;
@@ -442,6 +475,10 @@ export class WebGLPhotoEngine {
   public getWorkSize() {
     return { w: this.imageWidth, h: this.imageHeight };
   }
+  /** 调整实时帧的工作长边上限（例如性能自适应在 1280 / 1920 间切换） */
+  public setMaxWorkDim(dim: number): void {
+    this.maxWorkDim = Math.max(256, Math.min(Math.round(dim), this.maxTex));
+  }
   /** 原图（未调整，工作分辨率）供 AI 推理、取色 */
   public getSourceCanvas(): HTMLCanvasElement {
     return this.sourceCanvas;
@@ -506,6 +543,16 @@ export class WebGLPhotoEngine {
       this.fboCache.set(key, fb);
     }
     return fb;
+  }
+
+  private scaleTexture(source: Tex, target: Tex): void {
+    const gl = this.gl;
+    const read = this.fbo([source]);
+    const draw = this.fbo([target]);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
+    gl.blitFramebuffer(0, 0, source.w, source.h, 0, 0, target.w, target.h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   private unbindUnits() {
@@ -624,6 +671,12 @@ export class WebGLPhotoEngine {
     this.sharpKey = '';
     for (const set of this.gfScratch.values()) set.forEach((t) => this.freeTex(t));
     this.gfScratch.clear();
+    for (const c of this.liveGuidedOut.values()) this.freeCoef(c);
+    this.liveGuidedOut.clear();
+    this.freeTex(this.liveDarkTex);
+    this.liveDarkTex = null;
+    this.freeTex(this.liveGlowTmp);
+    this.liveGlowTmp = null;
 
     // 蒙版分辨率：长边最多 3072
     const ms = Math.min(1, 3072 / Math.max(w, h));
@@ -668,8 +721,218 @@ export class WebGLPhotoEngine {
     this.freeTex(this.lightBaseTex);
     this.lightBaseTex = null;
 
+    this.freeTex(this.frameRawTex);
+    this.freeTex(this.airlightTex);
+    this.freeTex(this.liveDarkTex);
+    this.freeTex(this.liveGlowTmp);
+    for (const c of this.liveGuidedOut.values()) this.freeCoef(c);
+    this.liveGuidedOut.clear();
+    this.frameRawTex = this.airlightTex = this.liveDarkTex = this.liveGlowTmp = null;
+    this.airlightBuf = null;
+    this.liveMode = false;
+    this.lastAirlightAt = 0;
     this.estimateAirlight();
     this.hasImage = true;
+  }
+
+  /**
+   * 实时帧快速路径：尺寸不变时复用源纹理（texSubImage2D），不画 CPU 源画布，只让依赖源图的缓存失效。
+   * 约束：实时模式下不更新 sourceCanvas（CPU 副本）；推流页不调用 samplePixel / sampleSource / autoTone。
+   */
+  public setFrame(image: TexImageSource | { kind: 'rgba8'; data: Uint8Array }, width: number, height: number): void {
+    const gl = this.gl;
+    let rawW = Math.max(16, Math.round(width));
+    let rawH = Math.max(16, Math.round(height));
+    this.origWidth = rawW;
+    const scale = Math.min(1, this.maxWorkDim / Math.max(rawW, rawH));
+    const w = Math.max(16, Math.round(rawW * scale));
+    const h = Math.max(16, Math.round(rawH * scale));
+    if (typeof VideoFrame !== 'undefined' && image instanceof VideoFrame) {
+      // Import the shared frame through a GPU-backed canvas. Uploading the full
+      // VideoFrame directly into an sRGB WebGL texture stalls the 4K stream on D3D11.
+      const surface = this.liveFrameSurface ??= new OffscreenCanvas(w, h).getContext('2d');
+      if (surface) {
+        if (surface.canvas.width !== w || surface.canvas.height !== h) {
+          surface.canvas.width = w;
+          surface.canvas.height = h;
+        }
+        surface.globalCompositeOperation = 'copy';
+        surface.drawImage(image, 0, 0, w, h);
+        image = surface.canvas;
+        rawW = w;
+        rawH = h;
+      }
+    }
+    const sizeChanged = !this.hasImage || !this.srcTex || this.imageWidth !== w || this.imageHeight !== h;
+
+    this.liveMode = true;
+    this.imageWidth = w;
+    this.imageHeight = h;
+
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+
+    if (rawW === w && rawH === h) {
+      if (this.frameRawTex) {
+        this.freeTex(this.frameRawTex);
+        this.frameRawTex = null;
+      }
+      if (sizeChanged) {
+        this.freeTex(this.srcTex);
+        const tex = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        this.uploadFrameTexImage(image, w, h, true);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        this.setFilter(gl.TEXTURE_2D, gl.LINEAR, gl.LINEAR_MIPMAP_LINEAR);
+        this.srcTex = { tex, w, h, id: this.texId++ };
+      } else {
+        gl.bindTexture(gl.TEXTURE_2D, this.srcTex!.tex);
+        this.uploadFrameTexImage(image, w, h, false);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
+    } else {
+      // Use a single GPU blit to scale the incoming texture to the live working size.
+      if (!this.frameRawTex || this.frameRawTex.w !== rawW || this.frameRawTex.h !== rawH) {
+        this.freeTex(this.frameRawTex);
+        const tex = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        this.uploadFrameTexImage(image, rawW, rawH, true);
+        this.setFilter(gl.TEXTURE_2D, gl.LINEAR);
+        this.frameRawTex = { tex, w: rawW, h: rawH, id: this.texId++ };
+      } else {
+        gl.bindTexture(gl.TEXTURE_2D, this.frameRawTex.tex);
+        this.uploadFrameTexImage(image, rawW, rawH, false);
+      }
+      if (sizeChanged) {
+        this.freeTex(this.srcTex);
+        const tex = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        this.setFilter(gl.TEXTURE_2D, gl.LINEAR, gl.LINEAR_MIPMAP_LINEAR);
+        this.srcTex = { tex, w, h, id: this.texId++ };
+      }
+      this.scaleTexture(this.frameRawTex, this.srcTex!);
+      gl.bindTexture(gl.TEXTURE_2D, this.srcTex!.tex);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+
+    if (sizeChanged) {
+      this.resetCachesForNewSize(w, h);
+      this.darkRaw = null;
+      this.lastAirlightAt = 0;
+    } else {
+      // 同尺寸：只让依赖源图的缓存失效，不重建 mask ping/pong、LUT、曲线纹理
+      this.basesReady = false;
+      if (this.skin) {
+        this.freeCoef(this.skin);
+        this.skin = null;
+      }
+      this.nrKey = '';
+      this.chromaKey = '';
+      this.sharpKey = '';
+      this.bokehKey = '';
+      this.localBokehKey = '';
+      this.glowKey = '';
+      if (this.gpuKit) {
+        this.light.reset(this.gpuKit);
+        this.sourceFilter.reset(this.gpuKit);
+      }
+    }
+
+    this.hasImage = true;
+  }
+
+  private isRgbaPixels(
+    image: TexImageSource | { kind: 'rgba8'; data: Uint8Array },
+  ): image is { kind: 'rgba8'; data: Uint8Array } {
+    return typeof image === 'object' && image !== null && 'kind' in image && image.kind === 'rgba8';
+  }
+
+  private uploadFrameTexImage(
+    image: TexImageSource | { kind: 'rgba8'; data: Uint8Array },
+    w: number,
+    h: number,
+    allocate: boolean,
+  ): void {
+    const gl = this.gl;
+    if (this.isRgbaPixels(image)) {
+      if (allocate) gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
+      else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
+    } else {
+      if (allocate) gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    }
+  }
+
+  private resetCachesForNewSize(w: number, h: number): void {
+    const gl = this.gl;
+    this.freeTex(this.packA);
+    this.freeTex(this.packB);
+    this.packA = this.packB = null;
+    this.basesReady = false;
+    this.freeCoef(this.skin);
+    this.skin = null;
+    this.freeCoef(this.nr);
+    this.nr = null;
+    this.nrKey = '';
+    this.freeTex(this.chromaAB);
+    this.chromaAB = null;
+    this.chromaKey = '';
+    this.freeTex(this.sharpTex);
+    this.sharpTex = null;
+    this.freeTex(this.sharpTmp);
+    this.sharpTmp = null;
+    this.sharpKey = '';
+    for (const set of this.gfScratch.values()) set.forEach((t) => this.freeTex(t));
+    this.gfScratch.clear();
+    for (const c of this.liveGuidedOut.values()) this.freeCoef(c);
+    this.liveGuidedOut.clear();
+    this.freeTex(this.liveDarkTex);
+    this.liveDarkTex = null;
+    this.freeTex(this.liveGlowTmp);
+    this.liveGlowTmp = null;
+
+    const ms = Math.min(1, 3072 / Math.max(w, h));
+    this.maskW = Math.max(16, Math.round(w * ms));
+    this.maskH = Math.max(16, Math.round(h * ms));
+    this.freeTex(this.ping);
+    this.freeTex(this.pong);
+    this.ping = this.makeTex(this.maskW, this.maskH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+    this.pong = this.makeTex(this.maskW, this.maskH, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR);
+    if (this.maskArr) gl.deleteTexture(this.maskArr);
+    this.maskArr = null;
+    this.maskLayers = 0;
+    this.maskHasHalo = false;
+    this.maskSigs = [];
+    this.maskHaloScratch?.forEach((tex) => this.freeTex(tex));
+    this.maskHaloScratch = null;
+    this.maskLutKeys = [];
+    for (const c of this.compTex.values()) this.freeTex(c.tex);
+    this.compTex.clear();
+    this.brushCache.clear();
+    for (const t of this.aiRefined.values()) this.freeTex(t);
+    this.aiRefined.clear();
+    this.aiVersion.clear();
+    this.freeTex(this.portraitTex);
+    this.portraitTex = null;
+    this.portraitDirty = true;
+    this.faces = [];
+    this.freeTex(this.bokehTex);
+    this.bokehTex = null;
+    this.freeTex(this.localBokehTex);
+    this.localBokehTex = null;
+    this.localBokehKey = '';
+    this.bokehKey = '';
+    this.bokehLayerKey = '';
+    this.freeTex(this.glowTex);
+    this.glowTex = null;
+    this.glowKey = '';
+    if (this.gpuKit) {
+      this.light.reset(this.gpuKit);
+      this.sourceFilter.reset(this.gpuKit);
+    }
+    this.freeTex(this.lightBaseTex);
+    this.lightBaseTex = null;
   }
 
   /* ============================ 导向滤波 ============================ */
@@ -715,6 +978,7 @@ export class WebGLPhotoEngine {
     refH: number;
     pTex?: Tex;
     minS?: number;
+    reuseKey?: string;
   }): GfCoef {
     const gl = this.gl;
     const src = this.srcTex!;
@@ -723,8 +987,24 @@ export class WebGLPhotoEngine {
     const hl = Math.max(4, Math.ceil(o.refH / s));
     const sigma = o.r / s;
     const [m0, m1, n0, n1, t0, t1] = this.scratch(wl, hl);
-    const A = this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
-    const B = this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    let A: Tex;
+    let B: Tex;
+    if (o.reuseKey) {
+      let cached = this.liveGuidedOut.get(o.reuseKey);
+      if (!cached || cached.A.w !== wl || cached.A.h !== hl) {
+        this.freeCoef(cached ?? null);
+        cached = {
+          A: this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR),
+          B: this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR),
+        };
+        this.liveGuidedOut.set(o.reuseKey, cached);
+      }
+      A = cached.A;
+      B = cached.B;
+    } else {
+      A = this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+      B = this.makeTex(wl, hl, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    }
     const lodP = Math.max(0, Math.log2(src.w / wl));
 
     const prep = this.progs.prep;
@@ -782,10 +1062,38 @@ export class WebGLPhotoEngine {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.sourceCanvas, 0, 0, w, h);
     const px = ctx.getImageData(0, 0, w, h).data;
+    this.computeAirlightFromPixels(px, w, h, true);
+  }
+
+  /** 实时帧用的 GPU 低分辨率回读大气光估计（不依赖 sourceCanvas；最多每 500ms 一次） */
+  private estimateAirlightFromGpu() {
+    if (!this.srcTex) return;
+    const gl = this.gl;
+    const L = 384;
+    const sc = Math.min(1, L / Math.max(this.imageWidth, this.imageHeight));
+    const w = Math.max(8, Math.round(this.imageWidth * sc));
+    const h = Math.max(8, Math.round(this.imageHeight * sc));
+    if (!this.airlightTex || this.airlightTex.w !== w || this.airlightTex.h !== h) {
+      this.freeTex(this.airlightTex);
+      this.airlightTex = this.makeTex(w, h, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+      this.airlightBuf = new Uint8Array(w * h * 4);
+    }
+    const pr = this.progs.present;
+    this.pass(pr, [this.airlightTex], w, h, () => {
+      this.bindTex(pr, 'u_img', this.srcTex!.tex, 0);
+      gl.uniform1i(pr.loc('u_flipY'), 0);
+      gl.uniform1i(pr.loc('u_ss'), 1);
+    });
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, this.airlightBuf!);
+    this.computeAirlightFromPixels(this.airlightBuf!, w, h, true);
+    this.lastAirlightAt = performance.now();
+  }
+
+  private computeAirlightFromPixels(px: ArrayLike<number>, w: number, h: number, srgbInput: boolean) {
     const n = w * h;
     const lin = new Float32Array(n * 3);
     const lut = new Float32Array(256);
-    for (let i = 0; i < 256; i++) lut[i] = srgbToLinear(i / 255);
+    for (let i = 0; i < 256; i++) lut[i] = srgbInput ? srgbToLinear(i / 255) : i / 255;
     const minc = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const r = lut[px[i * 4]];
@@ -847,27 +1155,46 @@ export class WebGLPhotoEngine {
     const H = this.imageHeight;
     const L = this.longEdge;
     const ref = { refW: W, refH: H };
-    const tone = this.guided({ mode: 0, r: 0.03 * L, eps: 0.14, ...ref });
-    const clar = this.guided({ mode: 0, r: 0.011 * L, eps: 0.05, ...ref });
-    const tex = this.guided({ mode: 0, r: Math.max(2.5, 0.0022 * L), eps: 0.012, ...ref });
+    const reuse = this.liveMode;
+    const tone = this.guided({ mode: 0, r: 0.03 * L, eps: 0.14, ...ref, reuseKey: reuse ? 'tone' : undefined });
+    const clar = this.guided({ mode: 0, r: 0.011 * L, eps: 0.05, ...ref, reuseKey: reuse ? 'clar' : undefined });
+    const tex = this.guided({ mode: 0, r: Math.max(2.5, 0.0022 * L), eps: 0.012, ...ref, reuseKey: reuse ? 'tex' : undefined });
     let dark: GfCoef | null = null;
     if (this.darkRaw) {
       const d = this.darkRaw;
-      const dt = this.makeTex(d.width, d.height, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR, d.data);
-      dark = this.guided({ mode: 3, r: 0.02 * L, eps: 0.002, pTex: dt, ...ref });
-      this.freeTex(dt);
+      let dt: Tex;
+      if (reuse) {
+        if (!this.liveDarkTex || this.liveDarkTex.w !== d.width || this.liveDarkTex.h !== d.height) {
+          this.freeTex(this.liveDarkTex);
+          this.liveDarkTex = this.makeTex(d.width, d.height, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR, d.data);
+        } else {
+          gl.bindTexture(gl.TEXTURE_2D, this.liveDarkTex.tex);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, d.width, d.height, gl.RED, gl.UNSIGNED_BYTE, d.data);
+        }
+        dt = this.liveDarkTex;
+      } else {
+        dt = this.makeTex(d.width, d.height, gl.R8, gl.RED, gl.UNSIGNED_BYTE, gl.LINEAR, d.data);
+      }
+      dark = this.guided({ mode: 3, r: 0.02 * L, eps: 0.002, pTex: dt, ...ref, reuseKey: reuse ? 'dark' : undefined });
+      if (!reuse) this.freeTex(dt);
     }
-    // 打包到纹理系数网格（最细的那一级）
+    // 打包到纹理系数网格（最细的那一级；实时帧同尺寸时复用避免每帧重建纹理）
     const pw = tex.A.w;
     const ph = tex.A.h;
-    this.packA = this.makeTex(pw, ph, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
-    this.packB = this.makeTex(pw, ph, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    if (!this.packA || this.packA.w !== pw || this.packA.h !== ph) {
+      this.freeTex(this.packA);
+      this.packA = this.makeTex(pw, ph, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    }
+    if (!this.packB || this.packB.w !== pw || this.packB.h !== ph) {
+      this.freeTex(this.packB);
+      this.packB = this.makeTex(pw, ph, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+    }
     [tone, clar, tex, dark].forEach((c, ch) => {
       if (!c) return;
       this.copyChannel(c.A, this.packA!, ch);
       this.copyChannel(c.B, this.packB!, ch);
     });
-    [tone, clar, tex, dark].forEach((c) => this.freeCoef(c));
+    if (!reuse) [tone, clar, tex, dark].forEach((c) => this.freeCoef(c));
     this.basesReady = true;
   }
 
@@ -1087,6 +1414,43 @@ export class WebGLPhotoEngine {
   private ensureGlow(size: number) {
     const key = size.toFixed(3);
     if (this.glowTex && this.glowKey === key) return;
+    if (this.liveMode) {
+      const gl = this.gl;
+      const sigmaFrac = 0.008 + size * 0.05;
+      const L = this.longEdge;
+      const res = Math.max(96, Math.min(512, Math.round(14 / Math.max(1e-4, sigmaFrac))));
+      const sc = Math.min(1, res / L);
+      const w = Math.max(8, Math.round(this.imageWidth * sc));
+      const h = Math.max(8, Math.round(this.imageHeight * sc));
+      if (!this.glowTex || this.glowTex.w !== w || this.glowTex.h !== h) {
+        this.freeTex(this.glowTex);
+        this.glowTex = this.makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+      }
+      if (!this.liveGlowTmp || this.liveGlowTmp.w !== w || this.liveGlowTmp.h !== h) {
+        this.freeTex(this.liveGlowTmp);
+        this.liveGlowTmp = this.makeTex(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.LINEAR);
+      }
+      const fd = this.progs.fxdown;
+      this.pass(fd, [this.glowTex], w, h, () => {
+        this.bindTex(fd, 'u_src', this.srcTex!.tex, 0);
+        this.bindTex(fd, 'u_mask', this.dummy2D.tex, 1);
+        gl.uniform1f(fd.loc('u_lod'), Math.max(0, Math.log2(1 / sc)));
+        gl.uniform1i(fd.loc('u_mode'), 1);
+      });
+      const sigma = Math.max(0.6, sigmaFrac * Math.max(w, h));
+      const bl = this.progs.blur1;
+      const run = (inp: Tex, out: Tex, hor: boolean) =>
+        this.pass(bl, [out], w, h, () => {
+          this.bindTex(bl, 'u_t0', inp.tex, 0);
+          gl.uniform2f(bl.loc('u_dir'), hor ? 1 / w : 0, hor ? 0 : 1 / h);
+          gl.uniform1f(bl.loc('u_sigma'), sigma);
+          gl.uniform1i(bl.loc('u_radius'), Math.min(48, Math.ceil(sigma * 3)));
+        });
+      run(this.glowTex, this.liveGlowTmp, true);
+      run(this.liveGlowTmp, this.glowTex, false);
+      this.glowKey = key;
+      return;
+    }
     this.freeTex(this.glowTex);
     this.glowTex = this.blurredSource(1, 0.008 + size * 0.05, 512, null);
     this.glowKey = key;
@@ -1472,6 +1836,12 @@ export class WebGLPhotoEngine {
       anyLocal((m) => m.adjustments.clarity) ||
       anyLocal((m) => m.adjustments.texture) ||
       anyLocal((m) => m.adjustments.dehaze));
+    if (this.liveMode && !bake && Math.abs(P.dehaze) > 0.01) {
+      if (!this.darkRaw || performance.now() - this.lastAirlightAt >= 500) {
+        this.estimateAirlightFromGpu();
+        this.basesReady = false;
+      }
+    }
     if (needBases) this.ensureBases();
 
     const hasPortrait = !bake && this.ensurePortrait();
@@ -1802,7 +2172,7 @@ export class WebGLPhotoEngine {
     const ratio = (out.w * view.w) / cw;
     // 超采样像素总量上限约 4000 万，避免低端 GPU 卡顿
     const ssCap = Math.max(1, Math.floor(Math.sqrt(40e6 / Math.max(1, cw * ch))));
-    const ss = Math.max(1, Math.min(6, ssCap, Math.ceil(ratio - 0.05)));
+    const ss = this.liveMode ? 1 : Math.max(1, Math.min(6, ssCap, Math.ceil(ratio - 0.05)));
     const vw = cw * ss;
     const vh = ch * ss;
     const rawLod = Math.log2(ratio / ss) - 0.5;
@@ -2107,19 +2477,8 @@ export class WebGLPhotoEngine {
     return this.canvas;
   }
 
-  public computeHistogram(): {
-    r: Uint32Array;
-    g: Uint32Array;
-    b: Uint32Array;
-    lum: Uint32Array;
-    highlightClipped: boolean;
-    shadowClipped: boolean;
-  } {
-    const r = new Uint32Array(256);
-    const g = new Uint32Array(256);
-    const b = new Uint32Array(256);
-    const lum = new Uint32Array(256);
-    if (!this.lastParams || !this.hasImage) return { r, g, b, lum, highlightClipped: false, shadowClipped: false };
+  public computeHistogram(): ReturnType<typeof histogramFromPixels> {
+    if (!this.lastParams || !this.hasImage) return histogramFromPixels(new Uint8Array(0));
     const gl = this.gl;
     const histOpts = { ignoreCrop: this.lastOptions.ignoreCrop };
     const prep = this.prepare(this.lastParams, histOpts);
@@ -2135,21 +2494,50 @@ export class WebGLPhotoEngine {
     this.developInto(this.histTex, w, h, prep, { x: 0, y: 0, w: 1, h: 1 }, lod, false, histOpts);
     const px = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    let hi = 0;
-    let lo = 0;
-    const n = w * h;
-    for (let i = 0; i < px.length; i += 4) {
-      const rv = px[i];
-      const gv = px[i + 1];
-      const bv = px[i + 2];
-      r[rv]++;
-      g[gv]++;
-      b[bv]++;
-      lum[Math.min(255, Math.round(0.2126 * rv + 0.7152 * gv + 0.0722 * bv))]++;
-      if (rv >= 254 || gv >= 254 || bv >= 254) hi++;
-      if (rv <= 1 && gv <= 1 && bv <= 1) lo++;
+    return histogramFromPixels(px);
+  }
+
+  public requestLiveHistogram(): void {
+    if (!this.liveMode || !this.viewTex || this.liveHistogramRead || this.lastOptions.bypass) return;
+    const gl = this.gl;
+    const buffer = (this.liveHistogramBuffer ??= gl.createBuffer());
+    if (!buffer) return;
+    const scale = Math.min(1, 360 / Math.max(this.viewTex.w, this.viewTex.h));
+    const w = Math.max(1, Math.round(this.viewTex.w * scale));
+    const h = Math.max(1, Math.round(this.viewTex.h * scale));
+    if (!this.histTex || this.histTex.w !== w || this.histTex.h !== h) {
+      this.freeTex(this.histTex);
+      this.histTex = this.makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
     }
-    return { r, g, b, lum, highlightClipped: hi > n * 0.002, shadowClipped: lo > n * 0.002 };
+    this.scaleTexture(this.viewTex, this.histTex);
+    const bytes = w * h * 4;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo([this.histTex]));
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_READ);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    if (sync) {
+      this.liveHistogramRead = { sync, bytes };
+      gl.flush();
+    }
+  }
+
+  public pollLiveHistogram(): ReturnType<typeof histogramFromPixels> | null {
+    const pending = this.liveHistogramRead;
+    if (!pending || !this.liveHistogramBuffer) return null;
+    const gl = this.gl;
+    const status = gl.clientWaitSync(pending.sync, 0, 0);
+    if (status === gl.TIMEOUT_EXPIRED) return null;
+    gl.deleteSync(pending.sync);
+    this.liveHistogramRead = null;
+    if (status === gl.WAIT_FAILED) return null;
+    const pixels = new Uint8Array(pending.bytes);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.liveHistogramBuffer);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    return histogramFromPixels(pixels);
   }
 
   /** 读取画面某点颜色（u,v 为输出 UV） */
@@ -2208,6 +2596,8 @@ export class WebGLPhotoEngine {
       }
       const texs: (Tex | null | undefined)[] = [
         this.srcTex, this.dummy2D, this.maskParamTex, this.packA, this.packB,
+        this.frameRawTex, this.airlightTex, this.liveDarkTex, this.liveGlowTmp,
+        ...[...this.liveGuidedOut.values()].flatMap(c => [c.A, c.B]),
         this.skin?.A, this.skin?.B, this.nr?.A, this.nr?.B, this.chromaAB, this.sharpTex, this.sharpTmp,
         ...(this.maskHaloScratch ?? []), this.ping, this.pong, this.portraitTex,
         this.bokehTex, this.localBokehTex, this.glowTex, this.lightBaseTex, this.viewTex, this.halfTex, this.histTex,
@@ -2227,12 +2617,22 @@ export class WebGLPhotoEngine {
       for (const p of Object.values(this.progs)) gl.deleteProgram(p.program);
       gl.deleteShader(this.vs);
       gl.deleteVertexArray(this.vao);
+      gl.deleteBuffer(this.liveHistogramBuffer);
+      if (this.liveHistogramRead) gl.deleteSync(this.liveHistogramRead.sync);
     }
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     this.fboCache.clear(); this.gfScratch.clear(); this.compTex.clear(); this.brushCache.clear();
     this.aiRefined.clear(); this.aiVersion.clear(); this.overlayTextures.clear(); this.overlayLoading.clear();
     this.lutTextures.clear();
     this.srcTex = this.packA = this.packB = this.chromaAB = this.sharpTex = this.sharpTmp = null;
+    this.frameRawTex = this.airlightTex = this.liveDarkTex = this.liveGlowTmp = null;
+    this.liveHistogramBuffer = this.liveHistogramRead = null;
+    if (this.liveFrameSurface) {
+      this.liveFrameSurface.canvas.width = this.liveFrameSurface.canvas.height = 0;
+      this.liveFrameSurface = null;
+    }
+    this.liveGuidedOut.clear();
+    this.airlightBuf = null;
     this.ping = this.pong = this.portraitTex = this.bokehTex = this.localBokehTex = this.glowTex = this.lightBaseTex = null;
     this.viewTex = this.halfTex = this.histTex = null;
     this.gpuKit = null;

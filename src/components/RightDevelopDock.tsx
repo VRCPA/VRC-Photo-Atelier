@@ -37,15 +37,18 @@ import { DictKey, useT } from '../i18n';
 import { useSettings } from '../settings/settings';
 import { guideAnchor } from '../guide/anchors';
 import { useFieldSetters, useStableCallback } from '../app/hooks/useStableCallback';
+import type { LiveDockRestriction } from '../livecam/caps';
 
 type Tool = 'develop' | 'crop' | 'mask' | 'layers';
 
 interface RightDevelopDockProps {
+  restriction?: LiveDockRestriction;
+  onResetGrade?: () => void;
   openSections?: Record<string, boolean>;
   onChangeOpenSections?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
-  activeOverlayId: string | null;
-  onSelectOverlay: (id: string | null) => void;
-  photo: PhotoItem;
+  activeOverlayId?: string | null;
+  onSelectOverlay?: (id: string | null) => void;
+  photo?: PhotoItem;
   params: DevelopParams;
   onUpdateParams: (patch: Partial<DevelopParams>) => void;
   onCommit: (label: string) => void;
@@ -62,21 +65,21 @@ interface RightDevelopDockProps {
   cursorRgb: { r: number; g: number; b: number } | null;
   activeTool: Tool;
   onChangeActiveTool: (tool: Tool) => void;
-  wbPickerActive: boolean;
-  onToggleWbPicker: () => void;
-  onAutoTone: () => void;
-  onAiPortraitOneClick: () => void;
-  onApplyAspect: (ratio: CropSettings['aspectRatio']) => void;
-  maskPanel: React.ComponentProps<typeof MaskingPanel>;
-  portraitAiStatus: AiStatus;
+  wbPickerActive?: boolean;
+  onToggleWbPicker?: () => void;
+  onAutoTone?: () => void;
+  onAiPortraitOneClick?: () => void;
+  onApplyAspect?: (ratio: CropSettings['aspectRatio']) => void;
+  maskPanel?: React.ComponentProps<typeof MaskingPanel>;
+  portraitAiStatus?: AiStatus;
   /** AI 主体识别状态（背景虚化用） */
-  subjectAiStatus: AiStatus;
+  subjectAiStatus?: AiStatus;
   /** 自动找光源（67 接线；未传时不显示按钮） */
   onLocateLight?: () => void;
   /** 设置 / 取消 X 分割 */
-  onApplyXSplit: (xs: XSplitSettings | null) => void;
+  onApplyXSplit?: (xs: XSplitSettings | null) => void;
   /** 当前输出尺寸（像素，裁剪后） */
-  outSize: { w: number; h: number };
+  outSize?: { w: number; h: number };
 }
 
 const X_RATIOS: XPanelRatio[] = ['auto', '3:4', '4:5', '1:1', '20:17', '9:16'];
@@ -94,9 +97,11 @@ export const DEFAULT_RIGHT_SECTIONS: Record<string, boolean> = {
 };
 
 export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
+  restriction,
+  onResetGrade,
   openSections,
   onChangeOpenSections,
-  activeOverlayId,
+  activeOverlayId = null,
   onSelectOverlay,
   photo,
   params,
@@ -108,17 +113,17 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   cursorRgb,
   activeTool,
   onChangeActiveTool,
-  wbPickerActive,
+  wbPickerActive = false,
   onToggleWbPicker,
   onAutoTone,
   onAiPortraitOneClick,
   onApplyAspect,
   maskPanel,
-  portraitAiStatus,
-  subjectAiStatus,
+  portraitAiStatus = 'idle',
+  subjectAiStatus = 'idle',
   onLocateLight,
   onApplyXSplit,
-  outSize,
+  outSize = { w: 0, h: 0 },
 }) => {
   const t = useT();
   useModels();
@@ -130,6 +135,8 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   const open = openSections ?? localOpen;
   const setOpen = onChangeOpenSections ?? setLocalOpen;
   const toggle = (k: string) => setOpen((p) => ({ ...p, [k]: !p[k] }));
+  const showSection = (k: string) => !restriction?.hiddenSections.includes(k);
+  const showTool = (tool: Tool) => !restriction?.hiddenTools.includes(tool);
 
   /** 面板复位：同时写入历史 */
   const resetPanel = (panel: DictKey, patch: Partial<DevelopParams>) => {
@@ -145,16 +152,20 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
     max: number,
     extra: Partial<React.ComponentProps<typeof ProSlider>> = {}
   ) => (
-    ['eyeBrighten', 'teethWhiten'].includes(key) && !modelInstalled('faceparse') ? <p key={key} className="hint-text">{t(label)}: {t('extra.unavailable')}</p> : <ProSlider
-      key={key}
-      label={t(label)}
-      value={(params[key] as number | undefined) ?? (extra.defaultValue ?? 0)}
-      min={min}
-      max={max}
-      onChange={field(key) as (v: number) => void}
-      onCommit={commit}
-      {...extra}
-    />
+    restriction?.isLocked(key)
+      ? <p key={key} className="hint-text">{t(label)}: {restriction.lockedLabel}</p>
+      : ['eyeBrighten', 'teethWhiten'].includes(key) && !modelInstalled('faceparse')
+        ? <p key={key} className="hint-text">{t(label)}: {t('extra.unavailable')}</p>
+        : <ProSlider
+          key={key}
+          label={t(label)}
+          value={(params[key] as number | undefined) ?? (extra.defaultValue ?? 0)}
+          min={min}
+          max={max}
+          onChange={field(key) as (v: number) => void}
+          onCommit={commit}
+          {...extra}
+        />
   );
 
   const on = (key: keyof DevelopParams) => ((params[key] as number | undefined) ?? 0) > 0;
@@ -163,11 +174,32 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   const crop = params.crop;
   const xs = crop.aspectRatio === 'x' ? crop.xSplit ?? null : null;
   const setXs = (patch: Partial<XSplitSettings>) =>
-    onApplyXSplit({ count: xs?.count ?? 3, ratio: xs?.ratio ?? 'auto', ...patch });
+    onApplyXSplit?.({ count: xs?.count ?? 3, ratio: xs?.ratio ?? 'auto', ...patch });
   const setCrop = (patch: Partial<CropSettings>, label: DictKey) => {
     onUpdateParams({ crop: { ...crop, ...patch } });
     onCommit(t(label));
   };
+
+  const allToolOptions: Array<React.ComponentProps<typeof Segmented<Tool>>['options'][number]> = [
+    { id: 'develop', icon: <Sliders size={14} />, label: t('tool.edit'), tip: t('tool.editTip') },
+    { id: 'crop', icon: <Crop size={14} />, label: t('tool.crop'), tip: t('tool.cropTip') },
+    {
+      id: 'mask',
+      icon: <Layers size={14} />,
+      label: (
+        <>
+          {t('tool.mask')}
+          {params.masks.length > 0 && <span className="count-pill is-accent">{params.masks.length}</span>}
+        </>
+      ),
+      ariaLabel: t('tool.mask'),
+      tip: t('tool.maskTip'),
+    },
+    { id: 'layers', icon: <Layers size={14} />, label: t('layers.title'), tip: t('layers.hint') },
+  ];
+  const visibleToolOptions = restriction
+    ? allToolOptions.filter((opt) => !restriction.hiddenTools.includes(opt.id))
+    : allToolOptions;
 
   return (
     <aside className="side-panel right-panel" aria-label={t('top.develop')} {...guideAnchor('dock')}>
@@ -180,62 +212,59 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
       />
 
       <div className="dock-toolbar">
-        <Segmented<Tool>
-          guideId="dock-tools"
-          ariaLabel={t('top.develop')}
-          value={activeTool}
-          onChange={(v) => onChangeActiveTool(v)}
-          size="sm"
-          options={[
-            { id: 'develop', icon: <Sliders size={14} />, label: t('tool.edit'), tip: t('tool.editTip') },
-            { id: 'crop', icon: <Crop size={14} />, label: t('tool.crop'), tip: t('tool.cropTip') },
-            {
-              id: 'mask',
-              icon: <Layers size={14} />,
-              label: (
-                <>
-                  {t('tool.mask')}
-                  {params.masks.length > 0 && <span className="count-pill is-accent">{params.masks.length}</span>}
-                </>
-              ),
-              ariaLabel: t('tool.mask'),
-              tip: t('tool.maskTip'),
-            },
-            { id: 'layers', icon: <Layers size={14} />, label: t('layers.title'), tip: t('layers.hint') },
-          ]}
-        />
-        <div className="dock-quick-actions" style={{ display: activeTool === 'layers' ? 'none' : undefined }}>
-          <Tip tip={autoStyle === 'vrchat' ? t('tool.autoTipVrc') : t('tool.autoTip')}>
-            <Button {...guideAnchor('dock-auto')} size="sm" variant="secondary" className="grow" onPress={onAutoTone}>
-              <Wand2 size={14} />
-              {t('tool.auto')}
-            </Button>
-          </Tip>
-          <Tip tip={t('tool.aiPortraitTip')}>
-            <Button {...guideAnchor('dock-ai-portrait')} size="sm" variant="secondary" className="grow ai-btn" onPress={onAiPortraitOneClick}>
-              <Sparkles size={14} />
-              {t('tool.aiPortrait')}
-            </Button>
-          </Tip>
-          <span style={{ display: 'contents' }} {...guideAnchor('dock-wb-picker')}>
-            <IconButton
-              icon={<Droplet size={14} />}
-              label={t('tool.wbTip')}
-              variant="secondary"
-              isActive={wbPickerActive}
-              onPress={onToggleWbPicker}
-            />
-          </span>
-        </div>
+        {visibleToolOptions.length > 1 && (
+          <Segmented<Tool>
+            guideId="dock-tools"
+            ariaLabel={t('top.develop')}
+            value={activeTool}
+            onChange={(v) => onChangeActiveTool(v)}
+            size="sm"
+            options={visibleToolOptions}
+          />
+        )}
+        {restriction?.quickActions === 'resetOnly' ? (
+          <div className="dock-quick-actions">
+            <Tip tip={t('livecam.resetGradeTip')}>
+              <Button size="sm" variant="secondary" className="grow" onPress={() => onResetGrade?.()}>
+                <RotateCcw size={14} />
+                {t('livecam.resetGrade')}
+              </Button>
+            </Tip>
+          </div>
+        ) : (
+          <div className="dock-quick-actions" style={{ display: activeTool === 'layers' ? 'none' : undefined }}>
+            <Tip tip={autoStyle === 'vrchat' ? t('tool.autoTipVrc') : t('tool.autoTip')}>
+              <Button {...guideAnchor('dock-auto')} size="sm" variant="secondary" className="grow" onPress={() => onAutoTone?.()}>
+                <Wand2 size={14} />
+                {t('tool.auto')}
+              </Button>
+            </Tip>
+            <Tip tip={t('tool.aiPortraitTip')}>
+              <Button {...guideAnchor('dock-ai-portrait')} size="sm" variant="secondary" className="grow ai-btn" onPress={() => onAiPortraitOneClick?.()}>
+                <Sparkles size={14} />
+                {t('tool.aiPortrait')}
+              </Button>
+            </Tip>
+            <span style={{ display: 'contents' }} {...guideAnchor('dock-wb-picker')}>
+              <IconButton
+                icon={<Droplet size={14} />}
+                label={t('tool.wbTip')}
+                variant="secondary"
+                isActive={wbPickerActive}
+                onPress={() => onToggleWbPicker?.()}
+              />
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="dock-scroll">
-        {activeTool === 'crop' && (
+        {activeTool === 'crop' && showTool('crop') && (
           <PanelSection
             guideId="dock-crop"
             title={t('crop.title')}
             icon={<Crop size={14} className="accent-icon" />}
-            onReset={() => onApplyAspect('original')}
+            onReset={() => onApplyAspect?.('original')}
             resetLabel={t('common.reset')}
           >
             <div className="aspect-grid" role="radiogroup" aria-label={t('crop.title')} {...guideAnchor('dock-crop-aspect')}>
@@ -246,7 +275,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                   role="radio"
                   aria-checked={crop.aspectRatio === key}
                   className={`chip-btn ${crop.aspectRatio === key ? 'is-active' : ''}`}
-                  onClick={() => onApplyAspect(key)}
+                  onClick={() => onApplyAspect?.(key)}
                 >
                   {key === 'original' ? t('crop.original') : key === 'free' ? t('crop.free') : key}
                 </button>
@@ -292,7 +321,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 <Toggle
                   ariaLabel={t('crop.xSplit')}
                   isSelected={!!xs}
-                  onChange={(on) => onApplyXSplit(on ? { count: crop.xSplit?.count ?? 3, ratio: crop.xSplit?.ratio ?? 'auto' } : null)}
+                  onChange={(on) => onApplyXSplit?.(on ? { count: crop.xSplit?.count ?? 3, ratio: crop.xSplit?.ratio ?? 'auto' } : null)}
                 />
               </SettingRow>
               {xs && (
@@ -355,19 +384,19 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
           </PanelSection>
         )}
 
-        {activeTool === 'mask' && (
+        {activeTool === 'mask' && showTool('mask') && maskPanel && (
           <PanelSection title={t('panel.masking')} icon={<Layers size={14} className="accent-icon" />}>
             <MaskingPanel {...maskPanel} />
           </PanelSection>
         )}
 
-        {activeTool === 'layers' && <PanelSection title={t('layers.title')} icon={<Layers size={14} />}>
+        {activeTool === 'layers' && showTool('layers') && photo && <PanelSection title={t('layers.title')} icon={<Layers size={14} />}>
           <LayersPanel key={photo.id} layers={params.overlays ?? []} masks={params.masks} selectedId={activeOverlayId}
-            onSelect={onSelectOverlay} onChange={overlays => onUpdateParams({ overlays })} onCommit={onCommit} outSize={outSize} photo={photo} />
+            onSelect={(id) => onSelectOverlay?.(id)} onChange={overlays => onUpdateParams({ overlays })} onCommit={onCommit} outSize={outSize} photo={photo} />
         </PanelSection>}
         {activeTool !== 'mask' && activeTool !== 'layers' && (
           <>
-            <PanelSection
+            {showSection('basic') && <PanelSection
               guideId="dock-sec-basic"
               title={t('panel.basic')}
               open={open.basic}
@@ -407,9 +436,9 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               {S('dehaze', 'basic.dehaze', -100, 100)}
               {S('vibrance', 'basic.vibrance', -100, 100)}
               {S('saturation', 'basic.saturation', -100, 100)}
-            </PanelSection>
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('portrait') && <PanelSection
               guideId="dock-sec-portrait"
               title={t('panel.portrait')}
               icon={<UserCheck size={14} className="portrait-icon" />}
@@ -450,9 +479,9 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               {S('faceSlim', 'portrait.faceSlim', 0, 100)}
               {S('eyeBrighten', 'portrait.eyeBrighten', 0, 100)}
               {S('teethWhiten', 'portrait.teethWhiten', 0, 100)}
-            </PanelSection>
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('curve') && <PanelSection
               guideId="dock-sec-curve"
               title={t('panel.curve')}
               open={open.curve}
@@ -474,10 +503,12 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 })
               }
             >
-              <ToneCurveEditor curve={params.toneCurve} onChange={field('toneCurve')} onCommit={commit} />
-            </PanelSection>
+              {restriction?.isLocked('toneCurve')
+                ? <p className="hint-text">{t('panel.curve')}: {restriction.lockedLabel}</p>
+                : <ToneCurveEditor curve={params.toneCurve} onChange={field('toneCurve')} onCommit={commit} />}
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('hsl') && <PanelSection
               guideId="dock-sec-hsl"
               title={t('panel.hsl')}
               open={open.hsl}
@@ -485,10 +516,12 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               resetLabel={t('common.resetPanel', { panel: t('panel.hsl') })}
               onReset={() => resetPanel('panel.hsl', { hsl: createDefaultHSL() })}
             >
-              <HslMixer hsl={params.hsl} onChange={field('hsl')} onCommit={commit} />
-            </PanelSection>
+              {restriction?.isLocked('hsl')
+                ? <p className="hint-text">{t('panel.hsl')}: {restriction.lockedLabel}</p>
+                : <HslMixer hsl={params.hsl} onChange={field('hsl')} onCommit={commit} />}
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('grading') && <PanelSection
               guideId="dock-sec-grading"
               title={t('panel.grading')}
               open={open.grading}
@@ -507,15 +540,17 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 })
               }
             >
-              <ColorWheels grading={params.colorGrading} onChange={field('colorGrading')} onCommit={commit} />
-            </PanelSection>
+              {restriction?.isLocked('colorGrading')
+                ? <p className="hint-text">{t('panel.grading')}: {restriction.lockedLabel}</p>
+                : <ColorWheels grading={params.colorGrading} onChange={field('colorGrading')} onCommit={commit} />}
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('fx') && <PanelSection
               guideId="dock-sec-fx"
               title={t('panel.fx')}
               icon={<Aperture size={14} />}
               badge={
-                (params.bgBlur ?? 0) > 0 && subjectAiStatus === 'loading' ? (
+                restriction?.isLocked('bgBlur') ? null : (params.bgBlur ?? 0) > 0 && subjectAiStatus === 'loading' ? (
                   <Chip size="sm" variant="soft" color="accent">
                     {t('fx.detecting')}
                   </Chip>
@@ -530,35 +565,43 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               resetLabel={t('common.resetPanel', { panel: t('panel.fx') })}
               onReset={() => resetPanel('panel.fx', { bgBlur: 0, glowSoft: 0, glowBloom: 0, glowSize: 50, bokehShape: 'circle', bokehHighlights: 0 })}
             >
-              {modelInstalled('subject') ? S('bgBlur', 'fx.bgBlur', 0, 100) : <p className="hint-text">{t('fx.bgBlur')}: {t('extra.unavailable')}</p>}
-              {(params.bgBlur ?? 0) > 0 && <p className="hint-text">{t('fx.bgHint')}</p>}
-              {modelInstalled('subject') && (params.bgBlur ?? 0) > 0 && (
+              {restriction?.isLocked('bgBlur')
+                ? <p className="hint-text">{t('fx.bgBlur')}: {restriction.lockedLabel}</p>
+                : modelInstalled('subject')
+                  ? S('bgBlur', 'fx.bgBlur', 0, 100)
+                  : <p className="hint-text">{t('fx.bgBlur')}: {t('extra.unavailable')}</p>}
+              {!restriction?.isLocked('bgBlur') && (params.bgBlur ?? 0) > 0 && <p className="hint-text">{t('fx.bgHint')}</p>}
+              {!restriction?.isLocked('bgBlur') && modelInstalled('subject') && (params.bgBlur ?? 0) > 0 && (
                 <>
                   <SubTitle>{t('fx.bokeh')}</SubTitle>
-                  <Segmented<DevelopParams['bokehShape']>
-                    ariaLabel={t('fx.bokehShape')}
-                    value={params.bokehShape ?? 'circle'}
-                    onChange={(v) => {
-                      onUpdateParams({ bokehShape: v });
-                      onCommit(t('fx.bokehShape'));
-                    }}
-                    size="sm"
-                    className="light-seg"
-                    options={[
-                      { id: 'circle', icon: <Circle size={13} />, label: t('fx.bokehCircle') },
-                      { id: 'hexagon', icon: <Hexagon size={13} />, label: t('fx.bokehHexagon') },
-                      { id: 'heart', icon: <Heart size={13} />, label: t('fx.bokehHeart') },
-                    ]}
-                  />
+                  {restriction?.isLocked('bokehShape') ? (
+                    <p className="hint-text">{t('fx.bokehShape')}: {restriction.lockedLabel}</p>
+                  ) : (
+                    <Segmented<DevelopParams['bokehShape']>
+                      ariaLabel={t('fx.bokehShape')}
+                      value={params.bokehShape ?? 'circle'}
+                      onChange={(v) => {
+                        onUpdateParams({ bokehShape: v });
+                        onCommit(t('fx.bokehShape'));
+                      }}
+                      size="sm"
+                      className="light-seg"
+                      options={[
+                        { id: 'circle', icon: <Circle size={13} />, label: t('fx.bokehCircle') },
+                        { id: 'hexagon', icon: <Hexagon size={13} />, label: t('fx.bokehHexagon') },
+                        { id: 'heart', icon: <Heart size={13} />, label: t('fx.bokehHeart') },
+                      ]}
+                    />
+                  )}
                   {S('bokehHighlights', 'fx.bokehHighlights', 0, 100)}
                 </>
               )}
               {S('glowSoft', 'fx.glowSoft', 0, 100)}
               {S('glowBloom', 'fx.glowBloom', 0, 100)}
               {S('glowSize', 'fx.glowSize', 0, 100, { defaultValue: 50 })}
-            </PanelSection>
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('light') && <PanelSection
               guideId="dock-sec-light"
               title={t('panel.light')}
               icon={<Sun size={14} />}
@@ -682,9 +725,9 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                   )}
                 </>
               )}
-            </PanelSection>
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('detail') && <PanelSection
               guideId="dock-sec-detail"
               title={t('panel.detail')}
               open={open.detail}
@@ -715,29 +758,31 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               {S('noiseColor', 'detail.color', 0, 100)}
               <SubTitle
                 action={
-                  <Tip tip={t('detail.qualityFixTip')}>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="panel-subtitle-action"
-                      onPress={() => {
-                        onUpdateParams({ ...QUALITY_FIX_PRESET });
-                        onCommit(t('history.qualityFix'));
-                      }}
-                    >
-                      <Wand2 size={13} />
-                      {t('detail.qualityFix')}
-                    </Button>
-                  </Tip>
+                  restriction?.isLocked('antialias') && restriction?.isLocked('deband') ? undefined : (
+                    <Tip tip={t('detail.qualityFixTip')}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="panel-subtitle-action"
+                        onPress={() => {
+                          onUpdateParams({ ...QUALITY_FIX_PRESET });
+                          onCommit(t('history.qualityFix'));
+                        }}
+                      >
+                        <Wand2 size={13} />
+                        {t('detail.qualityFix')}
+                      </Button>
+                    </Tip>
+                  )
                 }
               >
                 {t('detail.quality')}
               </SubTitle>
               {S('antialias', 'detail.antialias', 0, 100)}
               {S('deband', 'detail.deband', 0, 100)}
-            </PanelSection>
+            </PanelSection>}
 
-            <PanelSection
+            {showSection('effects') && <PanelSection
               guideId="dock-sec-effects"
               title={t('panel.effects')}
               open={open.effects}
@@ -773,7 +818,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
               {S('lensDistortion', 'effects.distortion', -100, 100)}
               {S('lensVignette', 'effects.lensVignette', -100, 100)}
               {S('chromaticAberration', 'effects.ca', -100, 100)}
-            </PanelSection>
+            </PanelSection>}
           </>
         )}
       </div>

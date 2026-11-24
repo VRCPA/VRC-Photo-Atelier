@@ -4,9 +4,14 @@ import { Check, Download, ExternalLink, Loader2, ShieldCheck, Trash2 } from 'luc
 import { vrcpa, OptionalModelStatus } from '../workspace/bridge';
 import { refreshModels, useModels } from '../ai/optionalModels';
 import { useT, DictKey } from '../i18n';
+import { SettingRow, Toggle } from './ui';
+import { updateSettings, useSettings } from '../settings/settings';
+import { guideAnchor } from '../guide/anchors';
 
 export function ExtraFeaturesPanel() {
   const t = useT();
+  const s = useSettings();
+  const liveSupported = !!vrcpa?.livecam;
   const models = useModels();
   const [error, setError] = useState('');
   const [verifying, setVerifying] = useState(false);
@@ -42,6 +47,25 @@ export function ExtraFeaturesPanel() {
 
   return (
     <div className="extra-panel">
+      <section className="settings-group extra-livecam" {...guideAnchor('settings-livecam')}>
+        <SettingRow
+          label={t('livecam.settingTitle')}
+          description={
+            <>
+              {t('livecam.settingDesc')}
+              {!liveSupported && <span className="extra-livecam-note">{t('livecam.settingWinOnly')}</span>}
+            </>
+          }
+          disabled={!liveSupported}
+        >
+          <Toggle
+            ariaLabel={t('livecam.settingTitle')}
+            isSelected={liveSupported && s.livecam.enabled}
+            isDisabled={!liveSupported}
+            onChange={(enabled) => updateSettings({ livecam: { ...s.livecam, enabled } })}
+          />
+        </SettingRow>
+      </section>
       <div className="extra-header">
         <p className="settings-group-hint extra-intro">{t('extra.intro')}</p>
         {vrcpa?.modelVerify && hasInstalled && (

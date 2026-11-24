@@ -3548,6 +3548,14 @@ html.light .library-card-tag {
 .extra-verify-btn {
   flex-shrink: 0;
 }
+.extra-livecam {
+  margin-bottom: 6px;
+}
+.extra-livecam-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--warning-text);
+}
 .extra-model-list {
   display: flex;
   flex-direction: column;

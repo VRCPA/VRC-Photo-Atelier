@@ -76,6 +76,34 @@ async function sync(importer, workspace) {
   return until(() => !importer.state().progress && importer.state().last);
 }
 
+test('looks up a completed transfer with original path casing and waits for the current sync', async t => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const { source, workspace, dest, open } = await fixture(t, {
+    describeEntry: async file => { await gate; return { rel: path.basename(file) }; },
+  });
+  const file = await savePhoto(source, 'MiXeD/Camera.png', 'original camera bytes');
+  await savePhoto(dest, 'MiXeD/Camera.png', 'another photo');
+  const importer = await open();
+  await configure(importer, workspace);
+  await importer.whenIdle(workspace);
+  assert.equal(await importer.resolveImported(workspace, file), null);
+  let idle = false;
+  try {
+    assert.ok(importer.sync(workspace).progress);
+    const completion = importer.whenIdle(workspace).then(() => { idle = true; });
+    await delay(25);
+    assert.equal(idle, false);
+    release();
+    await completion;
+    assert.equal(idle, true);
+    assert.equal(await importer.resolveImported(workspace, file), 'VRC_Photos/MiXeD/Camera (1).png');
+    assert.equal(await importer.resolveImported(workspace, path.join(dest, 'MiXeD/Camera.png')), null);
+  } finally {
+    release();
+  }
+});
+
 test('confirmed copies preserve paths, avoid overwrites, and honor target deletions after restart', async t => {
   const { source, workspace, dest, entries, open, close } = await fixture(t);
   const photo = await savePhoto(source, '2026-11/camera.png');

@@ -132,3 +132,43 @@ export function sourceToOutput(
   const ch = ignoreCrop ? 1 : crop.h;
   return { x: (ox - cx) / cw, y: (oy - cy) / ch };
 }
+
+export interface RectLike {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface ViewportView {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  canvasW: number;
+  canvasH: number;
+}
+
+/** 计算等比居中适应容器的显示尺寸（至少 1×1） */
+export function fitContainSize(containerW: number, containerH: number, contentW: number, contentH: number): { w: number; h: number } {
+  const cw = Math.max(1, containerW);
+  const ch = Math.max(1, containerH);
+  const iw = Math.max(1, contentW);
+  const ih = Math.max(1, contentH);
+  const fit = Math.min(cw / iw, ch / ih);
+  return { w: Math.max(1, Math.round(iw * fit)), h: Math.max(1, Math.round(ih * fit)) };
+}
+
+/** 计算可见画布相对舞台的归一化视图与像素尺寸（修图页与推流页共用） */
+export function computeViewportView(canvasRect: RectLike, stageRect: RectLike, dpr: number): ViewportView | undefined {
+  if (stageRect.width < 1 || stageRect.height < 1) return undefined;
+  const scale = dpr || 1;
+  return {
+    x: (canvasRect.left - stageRect.left) / stageRect.width,
+    y: (canvasRect.top - stageRect.top) / stageRect.height,
+    w: canvasRect.width / stageRect.width,
+    h: canvasRect.height / stageRect.height,
+    canvasW: Math.round(canvasRect.width * scale),
+    canvasH: Math.round(canvasRect.height * scale),
+  };
+}

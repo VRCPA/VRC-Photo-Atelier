@@ -16,6 +16,7 @@ const { registerWorkspaceIpc } = require('./ipc/workspace.cjs');
 const { registerVrcImportIpc } = require('./ipc/vrc-import.cjs');
 const { registerAppIpc } = require('./ipc/app.cjs');
 const { registerSettingsIpc } = require('./ipc/settings.cjs');
+const { registerLiveCamIpc } = require('./ipc/livecam.cjs');
 const { createVrcImport, guessAlbum, TARGET: VRC_IMPORT_DIR } = require('./vrc-import.cjs');
 
 const BRAND = require('./brand.json');
@@ -444,6 +445,8 @@ function sendVrcImport(root, channel, value) {
  * @property {(id: number) => McpPending | undefined} takeMcpPending
  */
 
+let livecam = null;
+
 function registerIpc() {
   registerLutIpc(ipcMain, app);
   /** @type {IpcContext} */
@@ -501,10 +504,11 @@ function registerIpc() {
     },
   };
   const getCacheCleanup = registerStorageIpc(ipcMain, ctx);
-  const hasActiveScans = registerWorkspaceIpc(ipcMain, ctx);
+  const { hasActiveScans, importPaths } = registerWorkspaceIpc(ipcMain, ctx);
   registerVrcImportIpc(ipcMain, ctx);
   registerAppIpc(ipcMain, ctx);
   registerSettingsIpc(ipcMain, ctx);
+  livecam = registerLiveCamIpc(ipcMain, ctx, importPaths);
 }
 
 /* ------------------------------ 窗口 ------------------------------ */
@@ -660,6 +664,12 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', event => {
     if (cacheFlushed) return;
     event.preventDefault(); cancelMetadata();
-    Promise.allSettled([indexer.dispose(), vrcImport.close()]).finally(() => { cacheFlushed = true; app.quit(); });
+    const stopLivecam = livecam
+      ? Promise.race([
+          Promise.resolve(livecam.endSession()).catch(() => {}).finally(() => livecam.dispose()),
+          new Promise(resolve => setTimeout(resolve, 300)),
+        ])
+      : Promise.resolve();
+    Promise.allSettled([indexer.dispose(), vrcImport.close(), stopLivecam]).finally(() => { cacheFlushed = true; app.quit(); });
   });
 }

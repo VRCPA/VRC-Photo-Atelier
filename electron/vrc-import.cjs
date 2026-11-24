@@ -153,6 +153,7 @@ function createVrcImport({ dbPath, detectSource, isPhoto, describeEntry, onEntri
         report=CASE WHEN ? = 0 THEN profiles.report ELSE NULL END`),
       report: db.prepare('UPDATE profiles SET report = ? WHERE workspace = ? AND source = ?'),
       handled: db.prepare('SELECT 1 FROM transfers WHERE workspace = ? AND source = ? AND rel = ? AND size = ? AND done = 1'),
+      imported: db.prepare('SELECT dest FROM transfers WHERE workspace = ? AND source = ? AND rel = ? AND size = ? AND done = 1'),
       saveTransfer: db.prepare('INSERT OR REPLACE INTO transfers VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
       pending: db.prepare('SELECT rel, size, dest, dest_key, temp FROM transfers WHERE workspace = ? AND source = ? AND done = 0'),
       reserved: db.prepare('SELECT 1 FROM transfers WHERE workspace = ? AND source = ? AND dest_key = ? AND rel != ? AND done = 1 LIMIT 1'),
@@ -391,6 +392,7 @@ function createVrcImport({ dbPath, detectSource, isPhoto, describeEntry, onEntri
         notify(session);
       }
     });
+    job.done = tail;
   }
 
   async function activate(workspace, isStillOpen) {
@@ -468,6 +470,22 @@ function createVrcImport({ dbPath, detectSource, isPhoto, describeEntry, onEntri
       const session = required(workspace);
       launch(session);
       return state(session);
+    },
+    whenIdle(workspace) {
+      return (current?.workspace === workspace && current.job?.done) || Promise.resolve();
+    },
+    async resolveImported(workspace, sourceFile) {
+      const session = current?.workspace === workspace ? current : null;
+      const source = session?.profile?.source;
+      if (!source || !contains(source, sourceFile) || samePath(source, sourceFile)) return null;
+      const sourceRel = relative(source, sourceFile);
+      const info = await lstat(sourceFile);
+      if (!info?.isFile() || session !== current || session.profile?.source !== source) return null;
+      const row = database().imported.get(session.id, key(source), key(sourceRel), info.size);
+      if (!row) return null;
+      const dir = await targetDirectory(session.root, sourceRel, false).catch(() => null);
+      if (!dir || !(await lstat(path.join(dir, row.dest)))?.isFile()) return null;
+      return relative(session.root, path.join(dir, row.dest));
     },
     resume() {
       if (current?.profile?.enabled && intervals.has(current.profile.frequency)) launch(current);

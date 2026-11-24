@@ -1,0 +1,567 @@
+/**
+ * 相机 / 接管状态机、快照复原、位姿与镜头发送（todo-91 §4）
+ * OSC 默认地址唯一来源（todo-90 §7.1、§19）。
+ */
+'use strict';
+
+const dgram = require('node:dgram');
+const { encodeMessage, int, float, bool } = require('./osc-codec.cjs');
+
+/** 默认 OSC 地址常量（唯一来源；实际发送优先用 OSCQuery 读到的地址） */
+const OSC_ADDR = Object.freeze({
+  cameraMode: '/usercamera/Mode',
+  cameraStreaming: '/usercamera/Streaming',
+  cameraCapture: '/usercamera/Capture',
+  cameraZoom: '/usercamera/Zoom',
+  vl2Enable: '/avatar/parameters/VirtualLens2_Enable',
+  vl2ExternalPose: '/avatar/parameters/VirtualLens2_ExternalPose',
+  vl2Zoom: '/avatar/parameters/VirtualLens2_Zoom',
+  vl2Aperture: '/avatar/parameters/VirtualLens2_Aperture',
+  vl2Exposure: '/avatar/parameters/VirtualLens2_Exposure',
+  vl2ZoomMin: '/avatar/parameters/VirtualLens2_Zoom_Min',
+  vl2ZoomMax: '/avatar/parameters/VirtualLens2_Zoom_Max',
+  vl2ApertureMin: '/avatar/parameters/VirtualLens2_Aperture_Min',
+  vl2ApertureMax: '/avatar/parameters/VirtualLens2_Aperture_Max',
+  vl2ExposureRange: '/avatar/parameters/VirtualLens2_Exposure_Range',
+  camX: '/avatar/parameters/VRCPA_CamX',
+  camY: '/avatar/parameters/VRCPA_CamY',
+  camZ: '/avatar/parameters/VRCPA_CamZ',
+  camYaw: '/avatar/parameters/VRCPA_CamYaw',
+  camPitch: '/avatar/parameters/VRCPA_CamPitch',
+  avatarChange: '/avatar/change',
+});
+
+const POSE_KEYS = [
+  ['x', 'camX'],
+  ['y', 'camY'],
+  ['z', 'camZ'],
+  ['yaw', 'camYaw'],
+  ['pitch', 'camPitch'],
+];
+
+const LENS_KEYS = [
+  ['zoom', 'vl2Zoom'],
+  ['aperture', 'vl2Aperture'],
+  ['exposure', 'vl2Exposure'],
+];
+
+const EPS = 1e-4;
+const ZERO_POSE = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function defaultSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * 创建懒初始化 UDP4 发送端。
+ */
+function createUdpTransport(getEndpoint) {
+  let socket = null;
+
+  function ensureSocket() {
+    if (!socket) {
+      socket = dgram.createSocket('udp4');
+      socket.on('error', () => { /* send callback reports errors */ });
+      if (typeof socket.unref === 'function') socket.unref();
+    }
+    return socket;
+  }
+
+  function send(address, args) {
+    const ep = getEndpoint();
+    if (!ep || !ep.oscHost || !ep.oscPort) {
+      return Promise.reject(new Error('No OSC endpoint'));
+    }
+    const buf = encodeMessage(address, args);
+    const sock = ensureSocket();
+    return new Promise((resolve, reject) => {
+      sock.send(buf, ep.oscPort, ep.oscHost, (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+  }
+
+  function close() {
+    if (!socket) return;
+    try { socket.close(); } catch { /* ignore */ }
+    socket = null;
+  }
+
+  return { send, close };
+}
+
+/**
+ * 创建相机会话状态机。
+ * @param {object} [deps]
+ */
+function createSession(deps = {}) {
+  const sleep = deps.sleep ?? defaultSleep;
+  const now = deps.now ?? (() => Date.now());
+  const modeToStreamDelayMs = deps.modeToStreamDelayMs ?? 300;
+  const streamOffToModeDelayMs = deps.streamOffToModeDelayMs ?? 80;
+  const verifyTimeoutMs = deps.verifyTimeoutMs ?? 2000;
+  const verifyPollMs = deps.verifyPollMs ?? 200;
+  const capturePulseMs = deps.capturePulseMs ?? 100; // RT-2 实测确认：true → 100ms → false 稳定拍 1 张
+  const readCurrent = deps.readCurrent ?? null;
+  const onChange = deps.onChange ?? (() => {});
+
+  let endpoint = deps.endpoint ?? null;
+  const udp = deps.transport ? null : createUdpTransport(() => endpoint);
+  const transport = deps.transport ?? udp;
+
+  let camera = 'off'; // 'off' | 'opening' | 'on' | 'closing'
+  let takeover = false;
+  let error = null;
+  let busy = false;
+  let opPromise = null;
+
+  /** @type {{ mode: number, streaming: boolean, vl2Enable: number, externalPose: number, hasCamera: boolean } | null} */
+  let snapshot = null;
+
+  let pollState = {
+    osc: 'unknown',
+    vl2: 'unknown',
+    rig: 'unknown',
+    avatarId: null,
+    camera: null,
+    vl2Values: { enable: null, externalPose: null },
+    addresses: {},
+    pose: null,
+    lens: null,
+    lensRanges: null,
+  };
+
+  let lastPose = { ...ZERO_POSE };
+  let userMovedPose = false;
+  /** @type {Record<string, number> | null} */
+  let sentPose = null;
+  /** @type {Record<string, number>} */
+  let sentLens = {};
+
+  function addrOf(key) {
+    return pollState.addresses?.[key] || OSC_ADDR[key];
+  }
+
+  async function sendOne(key, args) {
+    try {
+      await transport.send(addrOf(key), args);
+      return true;
+    } catch {
+      error = 'oscUnavailable';
+      onChange();
+      return false;
+    }
+  }
+
+  async function sendAllPose(pose) {
+    const nextSent = sentPose ? { ...sentPose } : {};
+    for (const [axis, key] of POSE_KEYS) {
+      const v = clamp(pose[axis], -1, 1);
+      const ok = await sendOne(key, [float(v)]);
+      if (!ok) return false;
+      nextSent[axis] = v;
+    }
+    sentPose = nextSent;
+    return true;
+  }
+
+  function applyPollSnapshot(next) {
+    const prevAvatarId = pollState.avatarId;
+    pollState = {
+      ...pollState,
+      ...next,
+      addresses: { ...(next.addresses || {}) },
+    };
+
+    if (next.pose && !userMovedPose && !prevAvatarId) {
+      lastPose = { ...next.pose };
+    }
+
+    const avatarChanged = Boolean(prevAvatarId && next.avatarId && next.avatarId !== prevAvatarId);
+    if (avatarChanged) {
+      takeover = false;
+      sentPose = null;
+      sentLens = {};
+      if (next.pose) {
+        lastPose = { ...next.pose };
+        userMovedPose = false;
+      }
+      onChange();
+      // 相机开着且新模型齐全时自动重新接管（todo-90 §7.3）
+      if (camera === 'on' && next.osc === 'ok' && next.vl2 === 'ok' && next.rig === 'ok' && !busy) {
+        void reTakeoverOnAvatarChange();
+      }
+    }
+  }
+
+  async function reTakeoverOnAvatarChange() {
+    if (busy || camera !== 'on' || pollState.vl2 !== 'ok' || pollState.rig !== 'ok') return;
+    busy = true;
+    const p = (async () => {
+      try {
+        if (!(await sendAllPose(lastPose))) return;
+        if (!(await sendOne('vl2Enable', [int(1)]))) return;
+        if (!(await sendOne('vl2ExternalPose', [int(1)]))) return;
+        takeover = true;
+        onChange();
+      } finally {
+        busy = false;
+        opPromise = null;
+      }
+    })();
+    opPromise = p;
+    await p;
+  }
+
+  function setEndpoint(ep) {
+    endpoint = ep;
+  }
+
+  function closeTransport() {
+    if (udp) udp.close();
+    else if (typeof transport.close === 'function') transport.close();
+  }
+
+  function hasActiveSession() {
+    return camera !== 'off' || takeover;
+  }
+
+  function getState() {
+    return {
+      camera,
+      takeover,
+      error,
+      busy,
+      lastPose: { ...lastPose },
+    };
+  }
+
+  function onOscLost() {
+    snapshot = null;
+    camera = 'off';
+    takeover = false;
+    sentPose = null;
+    sentLens = {};
+    onChange();
+  }
+
+  async function readFresh() {
+    if (!readCurrent) return pollState;
+    try {
+      const fresh = await readCurrent();
+      if (fresh) {
+        pollState = {
+          ...pollState,
+          ...fresh,
+          addresses: { ...(fresh.addresses || pollState.addresses || {}) },
+        };
+      }
+    } catch {
+      /* 读失败沿用现有 pollState */
+    }
+    return pollState;
+  }
+
+  function ensureSnapshot(state, includeCamera) {
+    const mode = state.camera?.mode ?? 0;
+    const streaming = state.camera?.streaming ?? false;
+    const vl2Enable = state.vl2Values?.enable ?? 0;
+    const externalPose = state.vl2Values?.externalPose ?? 0;
+    if (!snapshot) {
+      snapshot = { mode, streaming, vl2Enable, externalPose, hasCamera: includeCamera };
+    } else if (includeCamera && !snapshot.hasCamera) {
+      snapshot.mode = mode;
+      snapshot.streaming = streaming;
+      snapshot.hasCamera = true;
+    }
+  }
+
+  async function runSerial(fn) {
+    if (busy) return { ok: false, error: 'busy' };
+    busy = true;
+    const p = (async () => {
+      try {
+        return await fn();
+      } finally {
+        busy = false;
+        opPromise = null;
+      }
+    })();
+    opPromise = p;
+    return p;
+  }
+
+  async function setCamera(on) {
+    if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
+    if (on) {
+      return runSerial(async () => {
+        if (camera === 'on') return { ok: true };
+        if (pollState.osc !== 'ok') {
+          error = 'oscUnavailable';
+          onChange();
+          return { ok: false, error: 'oscUnavailable' };
+        }
+        const fresh = await readFresh();
+        if (fresh.osc !== 'ok') {
+          error = 'oscUnavailable';
+          onChange();
+          return { ok: false, error };
+        }
+        // RT-2 实测门禁：VRChat 内置相机未打开时绝不发 /usercamera/* 指令（避免挂起缓存）
+        if (fresh.camera?.open === false) {
+          error = 'vrcCameraClosed';
+          onChange();
+          return { ok: false, error: 'vrcCameraClosed' };
+        }
+
+        camera = 'opening';
+        error = null;
+        onChange();
+
+        ensureSnapshot(fresh, true);
+
+        // 1. 先发 5 轴位姿
+        if (!(await sendAllPose(lastPose))) {
+          camera = 'off';
+          onChange();
+          return { ok: false, error: 'oscUnavailable' };
+        }
+
+        // 2. vl2 && rig 齐全时接管
+        if (fresh.vl2 === 'ok' && fresh.rig === 'ok') {
+          if (!(await sendOne('vl2Enable', [int(1)]))) {
+            camera = 'off';
+            onChange();
+            return { ok: false, error: 'oscUnavailable' };
+          }
+          if (!(await sendOne('vl2ExternalPose', [int(1)]))) {
+            camera = 'off';
+            onChange();
+            return { ok: false, error: 'oscUnavailable' };
+          }
+          takeover = true;
+        }
+
+        // 3. Mode=2 → 等待 → Streaming=true
+        if (!(await sendOne('cameraMode', [int(2)]))) {
+          camera = 'off';
+          onChange();
+          return { ok: false, error: 'oscUnavailable' };
+        }
+        if (modeToStreamDelayMs > 0) await sleep(modeToStreamDelayMs);
+        if (!(await sendOne('cameraStreaming', [bool(true)]))) {
+          camera = 'off';
+          onChange();
+          return { ok: false, error: 'oscUnavailable' };
+        }
+
+        // 4. 2 秒内读回 Mode 校验（仅当树里有该节点且值不符时标记 cameraNoResponse，不自动回滚）
+        if (readCurrent) {
+          const deadline = now() + verifyTimeoutMs;
+          let mismatched = false;
+          while (true) {
+            const check = await readFresh();
+            const hasMode = Boolean(check.camera?.hasModeNode);
+            const modeVal = check.camera?.mode;
+            if (!hasMode || modeVal === null || modeVal === 2) {
+              mismatched = false;
+              break;
+            }
+            mismatched = true;
+            if (now() >= deadline) break;
+            await sleep(Math.min(verifyPollMs, Math.max(0, deadline - now())));
+          }
+          if (mismatched) error = 'cameraNoResponse';
+        }
+
+        camera = 'on';
+        onChange();
+        return { ok: true };
+      });
+    }
+
+    // 关相机
+    return runSerial(async () => {
+      if (camera === 'off' && !takeover) {
+        snapshot = null;
+        return { ok: true };
+      }
+      camera = 'closing';
+      error = null;
+      onChange();
+
+      const snap = snapshot ?? { mode: 1, streaming: false, vl2Enable: 0, externalPose: 0, hasCamera: true };
+      const fresh = await readFresh();
+      // RT-2 & RT-4 实测双保护：
+      // 1) 若用户已在游戏里手动把相机关闭（open === false），绝不补发 /usercamera/*，避免 VRChat 缓存关机指令导致下次点开相机被秒关；
+      // 2) 若相机仍开着，先复原 Streaming（确保关闭 VRCSender1），等待 80ms 再复原 Mode。
+      if (fresh.osc === 'ok') {
+        if (fresh.camera?.open !== false) {
+          await sendOne('cameraStreaming', [bool(snap.streaming)]);
+          if (streamOffToModeDelayMs > 0) await sleep(streamOffToModeDelayMs);
+          await sendOne('cameraMode', [int(snap.mode)]);
+        }
+        await sendOne('vl2ExternalPose', [int(0)]);
+        await sendOne('vl2Enable', [int(snap.vl2Enable)]);
+      }
+
+      snapshot = null;
+      takeover = false;
+      camera = 'off';
+      onChange();
+      return { ok: true };
+    });
+  }
+
+  async function setTakeover(on) {
+    if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
+    if (on) {
+      return runSerial(async () => {
+        if (pollState.osc !== 'ok') {
+          error = 'oscUnavailable';
+          onChange();
+          return { ok: false, error: 'oscUnavailable' };
+        }
+        if (pollState.vl2 !== 'ok') {
+          error = 'noVl2';
+          onChange();
+          return { ok: false, error: 'noVl2' };
+        }
+        if (pollState.rig !== 'ok') {
+          error = 'noRig';
+          onChange();
+          return { ok: false, error: 'noRig' };
+        }
+        if (takeover) return { ok: true };
+
+        error = null;
+        const fresh = await readFresh();
+        if (fresh.osc !== 'ok') {
+          error = 'oscUnavailable';
+          onChange();
+          return { ok: false, error };
+        }
+        if (camera === 'off') ensureSnapshot(fresh, false);
+
+        if (!(await sendAllPose(lastPose))) {
+          return { ok: false, error: 'oscUnavailable' };
+        }
+        if (!(await sendOne('vl2Enable', [int(1)]))) {
+          return { ok: false, error: 'oscUnavailable' };
+        }
+        if (!(await sendOne('vl2ExternalPose', [int(1)]))) {
+          return { ok: false, error: 'oscUnavailable' };
+        }
+        takeover = true;
+        onChange();
+        return { ok: true };
+      });
+    }
+
+    // 关接管
+    return runSerial(async () => {
+      if (!takeover) return { ok: true };
+      error = null;
+      await sendOne('vl2ExternalPose', [int(0)]);
+      if (camera === 'off') {
+        const snap = snapshot;
+        await sendOne('vl2Enable', [int(snap ? snap.vl2Enable : 0)]);
+        snapshot = null;
+      }
+      takeover = false;
+      onChange();
+      return { ok: true };
+    });
+  }
+
+  async function endSession() {
+    if (opPromise) {
+      try { await opPromise; } catch { /* ignore */ }
+    }
+    if (camera !== 'off') {
+      await setCamera(false);
+    } else if (takeover) {
+      await setTakeover(false);
+    } else {
+      snapshot = null;
+    }
+    sentPose = null;
+    sentLens = {};
+  }
+
+  function setPose(pose) {
+    if (!pose || typeof pose !== 'object') return false;
+    const next = {};
+    for (const [axis] of POSE_KEYS) {
+      const v = pose[axis];
+      if (typeof v !== 'number' || !Number.isFinite(v)) return false;
+      next[axis] = clamp(v, -1, 1);
+    }
+    lastPose = next;
+    userMovedPose = true;
+    const prev = sentPose;
+    const nextSent = prev ? { ...prev } : {};
+    for (const [axis, key] of POSE_KEYS) {
+      const v = next[axis];
+      if (prev && Math.abs(v - prev[axis]) < EPS) continue;
+      nextSent[axis] = v;
+      void sendOne(key, [float(v)]);
+    }
+    sentPose = nextSent;
+    return true;
+  }
+
+  function setLens(patch) {
+    if (!patch || typeof patch !== 'object') return false;
+    let sentAny = false;
+    for (const [field, key] of LENS_KEYS) {
+      if (!(field in patch) || patch[field] === undefined) continue;
+      const v = patch[field];
+      if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+      const clamped = clamp(v, 0, 1);
+      if (sentLens[field] !== undefined && Math.abs(clamped - sentLens[field]) < EPS) continue;
+      sentLens[field] = clamped;
+      sentAny = true;
+      void sendOne(key, [float(clamped)]);
+    }
+    return sentAny;
+  }
+
+  /**
+   * 触发 VRChat 快门（RT-2 实测：发 true，100ms 后发 false，稳定拍 1 张照片）。
+   */
+  async function sendCapture() {
+    if (pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+    if (pollState.camera?.open === false) return { ok: false, error: 'vrcCameraClosed' };
+    const ok1 = await sendOne('cameraCapture', [bool(true)]);
+    if (!ok1) return { ok: false, error: 'oscUnavailable' };
+    if (capturePulseMs > 0) await sleep(capturePulseMs);
+    await sendOne('cameraCapture', [bool(false)]);
+    return { ok: true };
+  }
+
+  return {
+    setEndpoint,
+    applyPollSnapshot,
+    onOscLost,
+    hasActiveSession,
+    getState,
+    setCamera,
+    setTakeover,
+    endSession,
+    setPose,
+    setLens,
+    sendCapture,
+    closeTransport,
+  };
+}
+
+module.exports = {
+  OSC_ADDR,
+  createSession,
+};

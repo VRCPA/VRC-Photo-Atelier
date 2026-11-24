@@ -1,0 +1,18 @@
+/* 相机推流 · 页面外壳（todo-95 §8） */
+.livecam-center { position: relative; display: flex; min-width: 0; min-height: 0; }
+.livecam-canvas-wrap {
+  position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden;
+  border-radius: 18px; background: var(--canvas); cursor: default; touch-action: none;
+}
+.livecam-canvas-wrap[data-locked] { cursor: none; }
+.livecam-canvas { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; display: block; }
+.livecam-side-slot { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.livecam-side-slot > .side-panel { flex: 1; min-height: 0; }
+.livecam-workspace .is-live-disabled { opacity: .45; pointer-events: none; transition: opacity .16s ease-out; }
+.livecam-tab-dot {
+  display: inline-block; width: 6px; height: 6px; margin-left: 4px; border-radius: 50%;
+  background: var(--danger-text); box-shadow: 0 0 0 2px color-mix(in oklab, var(--danger-text) 22%, transparent);
+  animation: livecam-dot 1.6s ease-in-out infinite;
+}
+@keyframes livecam-dot { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .livecam-tab-dot { animation: none; } }

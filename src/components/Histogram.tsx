@@ -14,7 +14,7 @@ interface HistogramProps {
   };
   showClipping: boolean;
   onToggleClipping: () => void;
-  photo: PhotoItem;
+  photo?: PhotoItem;
   cursorRgb: { r: number; g: number; b: number } | null;
 }
 
@@ -128,25 +128,27 @@ export const Histogram: React.FC<HistogramProps> = ({
         </div>
       </div>
 
-      <div className="exif-bar">
-        {cursorRgb ? (
-          <div className="rgb-readout">
-            <span className="rgb-r">R: {Math.round((cursorRgb.r / 255) * 100)}%</span>
-            <span className="rgb-g">G: {Math.round((cursorRgb.g / 255) * 100)}%</span>
-            <span className="rgb-b">B: {Math.round((cursorRgb.b / 255) * 100)}%</span>
-            <span className="rgb-raw">
-              ({cursorRgb.r}, {cursorRgb.g}, {cursorRgb.b})
-            </span>
-          </div>
-        ) : (
-          <div className="exif-items">
-            <span>ISO {photo.meta.iso}</span>
-            <span>{photo.meta.focalLength}</span>
-            <span>{photo.meta.aperture}</span>
-            <span>{photo.meta.shutter}</span>
-          </div>
-        )}
-      </div>
+      {(cursorRgb || photo) && (
+        <div className="exif-bar">
+          {cursorRgb ? (
+            <div className="rgb-readout">
+              <span className="rgb-r">R: {Math.round((cursorRgb.r / 255) * 100)}%</span>
+              <span className="rgb-g">G: {Math.round((cursorRgb.g / 255) * 100)}%</span>
+              <span className="rgb-b">B: {Math.round((cursorRgb.b / 255) * 100)}%</span>
+              <span className="rgb-raw">
+                ({cursorRgb.r}, {cursorRgb.g}, {cursorRgb.b})
+              </span>
+            </div>
+          ) : photo ? (
+            <div className="exif-items">
+              <span>ISO {photo.meta.iso}</span>
+              <span>{photo.meta.focalLength}</span>
+              <span>{photo.meta.aperture}</span>
+              <span>{photo.meta.shutter}</span>
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 };

@@ -1,0 +1,92 @@
+import { useSyncExternalStore } from 'react';
+import { vrcpa } from '../workspace/bridge';
+import {
+  EMPTY_LIVECAM_STATUS,
+  type LiveCamResult,
+  type LiveCamStatus,
+  type LiveLens,
+  type LivePose,
+} from './types';
+
+let currentStatus: LiveCamStatus = EMPTY_LIVECAM_STATUS;
+const listeners = new Set<() => void>();
+let unsubBridge: (() => void) | null = null;
+let subscribed = false;
+
+function notify() {
+  for (const l of listeners) l();
+}
+
+function startBridgeSubscription() {
+  if (subscribed) return;
+  const api = vrcpa?.livecam;
+  if (!api) return;
+  subscribed = true;
+  unsubBridge = api.onStatus((next) => {
+    currentStatus = next;
+    notify();
+  });
+  void api
+    .getStatus()
+    .then((initial) => {
+      if (!subscribed) return;
+      currentStatus = initial;
+      notify();
+    })
+    .catch(() => {});
+}
+
+function stopBridgeSubscription() {
+  if (!subscribed) return;
+  subscribed = false;
+  unsubBridge?.();
+  unsubBridge = null;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (listeners.size === 1) startBridgeSubscription();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) stopBridgeSubscription();
+  };
+}
+
+function getSnapshot(): LiveCamStatus {
+  return vrcpa?.livecam ? currentStatus : EMPTY_LIVECAM_STATUS;
+}
+
+export function useLiveCamStatus(): LiveCamStatus {
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+const UNSUPPORTED: LiveCamResult = { ok: false, error: 'unsupported' };
+
+export const liveCamActions = {
+  setActive(active: boolean): Promise<void> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve();
+    return api.setActive(active);
+  },
+  setCamera(on: boolean): Promise<LiveCamResult> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve(UNSUPPORTED);
+    return api.setCamera(on);
+  },
+  setTakeover(on: boolean): Promise<LiveCamResult> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve(UNSUPPORTED);
+    return api.setTakeover(on);
+  },
+  endSession(): Promise<void> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve();
+    return api.endSession();
+  },
+  sendPose(pose: LivePose): void {
+    vrcpa?.livecam?.sendPose(pose);
+  },
+  sendLens(patch: Partial<LiveLens>): void {
+    vrcpa?.livecam?.sendLens(patch);
+  },
+};

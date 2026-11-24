@@ -6,6 +6,7 @@ import { getAiMask, isAiCached } from '../../ai/segmentation';
 import type { AiStatus } from '../../components/MaskingPanel';
 import { sanitizeParams } from '../../constants/defaults';
 import { computeAutoTone, computeVrcAuto } from '../../engine/autoTone';
+import { computeViewportView } from '../../engine/geometry';
 import { loadPhotoSource } from '../../engine/imageLoader';
 import { WebGLPhotoEngine } from '../../engine/WebGLEngine';
 import { getLocale, t } from '../../i18n';
@@ -250,18 +251,7 @@ export function useDevelopEngine({
     const canvas = glCanvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage) return undefined;
-    const c = canvas.getBoundingClientRect();
-    const s0 = stage.getBoundingClientRect();
-    if (s0.width < 1 || s0.height < 1) return undefined;
-    const d = window.devicePixelRatio || 1;
-    return {
-      x: (c.left - s0.left) / s0.width,
-      y: (c.top - s0.top) / s0.height,
-      w: c.width / s0.width,
-      h: c.height / s0.height,
-      canvasW: Math.round(c.width * d),
-      canvasH: Math.round(c.height * d),
-    };
+    return computeViewportView(canvas.getBoundingClientRect(), stage.getBoundingClientRect(), window.devicePixelRatio || 1);
   }, []);
 
   // 视口渲染：参数、缩放、平移、窗口尺寸任一变化都重新渲染可见区域

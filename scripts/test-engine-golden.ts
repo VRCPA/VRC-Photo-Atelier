@@ -83,6 +83,33 @@ async function run() {
       }
       if (trial) samples.push(+(performance.now() - start).toFixed(1));
     }
+    // Live preview uses a GPU canvas for a VideoFrame and a fenced histogram read.
+    const liveSource = document.createElement('canvas');
+    liveSource.width = 512;
+    liveSource.height = 256;
+    const liveCtx = liveSource.getContext('2d')!;
+    liveCtx.fillStyle = 'rgb(64, 128, 192)';
+    liveCtx.fillRect(0, 0, 512, 128);
+    liveCtx.fillStyle = 'rgb(220, 20, 32)';
+    liveCtx.fillRect(0, 128, 512, 128);
+    engine.setMaxWorkDim(256);
+    const frame = new VideoFrame(liveSource, { timestamp: 0 });
+    try { engine.setFrame(frame, 512, 256); } finally { frame.close(); }
+    engine.render(base, { view: { x: 0, y: 0, w: 1, h: 1, canvasW: 128, canvasH: 64 } });
+    engine.requestLiveHistogram();
+    let histogram = engine.pollLiveHistogram();
+    for (let i = 0; !histogram && i < 30; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      histogram = engine.pollLiveHistogram();
+    }
+    const rgb = engine.samplePixel(0.5, 0.25);
+    for (const [channel, expected] of Object.entries({ r: 64, g: 128, b: 192 }) as [keyof typeof rgb, number][]) {
+      if (Math.abs(rgb[channel] - expected) > 3 ||
+        !histogram || histogram[channel].slice(expected - 3, expected + 4).reduce((sum, n) => sum + n, 0) !== 128 * 32) {
+        throw new Error(`Unexpected live preview or histogram for ${channel}: ${JSON.stringify(rgb)}`);
+      }
+    }
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error in the live preview path');
     return { renderer, hashes, samples, fingerprint: await sha256(new TextEncoder().encode(JSON.stringify(hashes))) };
   } finally {
     engine.dispose();

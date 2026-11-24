@@ -15,6 +15,7 @@ import {
   Sliders,
   Undo2,
   Upload,
+  Video,
   ZoomIn,
   ZoomOut,
   Bot,
@@ -39,6 +40,8 @@ export interface TopBarProps {
   openManual: (topicId?: string) => void;
   moduleMode: ModuleMode;
   setModuleMode: Dispatch<SetStateAction<ModuleMode>>;
+  liveCamEnabled: boolean;
+  liveCamOn: boolean;
   currentPhoto: PhotoItem;
   handleUndo: () => void;
   handleRedo: () => void;
@@ -76,6 +79,8 @@ export const TopBar: FC<TopBarProps> = ({
   openManual,
   moduleMode,
   setModuleMode,
+  liveCamEnabled,
+  liveCamOn,
   currentPhoto,
   handleUndo,
   handleRedo,
@@ -136,11 +141,17 @@ export const TopBar: FC<TopBarProps> = ({
     <Tabs
       {...guideAnchor('top-modules')}
       selectedKey={moduleMode}
-      onSelectionChange={(k) => { if (k === 'library' || k === 'develop' || k === 'more') setModuleMode(k); }}
+      onSelectionChange={(k) => { if (k === 'library' || k === 'develop' || k === 'livecam' || k === 'more') setModuleMode(k); }}
       className="module-tabs"
     >
       <Tabs.ListContainer>
-        <Tabs.List aria-label={`${t('top.library')} / ${t('top.develop')} / ${t('top.more')}`}>
+        <Tabs.List
+          aria-label={
+            liveCamEnabled
+              ? `${t('top.library')} / ${t('top.develop')} / ${t('top.livecam')} / ${t('top.more')}`
+              : `${t('top.library')} / ${t('top.develop')} / ${t('top.more')}`
+          }
+        >
           <Tabs.Tab id="library">
             <Grid size={14} />
             {t('top.library')}
@@ -151,6 +162,14 @@ export const TopBar: FC<TopBarProps> = ({
             {t('top.develop')}
             <Tabs.Indicator />
           </Tabs.Tab>
+          {liveCamEnabled && (
+            <Tabs.Tab id="livecam" {...guideAnchor('top-livecam')}>
+              <Video size={14} />
+              {t('top.livecam')}
+              {liveCamOn && <span className="livecam-tab-dot" aria-label={t('top.livecamOnTip')} />}
+              <Tabs.Indicator />
+            </Tabs.Tab>
+          )}
           <Tabs.Tab id="more">
             <LayoutGrid size={14} />
             {t('top.more')}
@@ -160,7 +179,7 @@ export const TopBar: FC<TopBarProps> = ({
       </Tabs.ListContainer>
     </Tabs>
 
-    {moduleMode !== 'more' && <div className="topbar-center toolbar-pill">
+    {moduleMode !== 'more' && moduleMode !== 'livecam' && <div className="topbar-center toolbar-pill">
       <span style={{ display: 'contents' }} {...guideAnchor('top-history')}>
         <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
         <IconButton
@@ -229,7 +248,7 @@ export const TopBar: FC<TopBarProps> = ({
     </div>}
 
     <div className="topbar-actions">
-      {moduleMode !== 'more' && <>
+      {moduleMode !== 'more' && moduleMode !== 'livecam' && <>
       {lastAutoSave && vrcpa && settings.autoSaveEnabled && (
         <span className="autosave-note" aria-live="polite">
           {t('top.autoSaved', { time: lastAutoSave })}

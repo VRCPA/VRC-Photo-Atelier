@@ -1,4 +1,5 @@
 import { useModels } from './ai/optionalModels';
+import { LiveCamView, useLiveCamFeatureGuard } from './components/livecam/LiveCamView';
 import { MoreFeaturesView } from './components/more/MoreFeaturesView';
 import { OverlayHandles } from './components/OverlayHandles';
 import { LightSourceHandle } from './components/LightSourceHandle';
@@ -25,7 +26,6 @@ import {
   presetName,
   cloneParams,
   createDefaultParams,
-  sanitizeParams,
 } from './constants/defaults';
 import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams,
   type LutImportSummary } from './lut/lutStore';
@@ -59,6 +59,7 @@ import { startGuide, stopGuide } from './guide/store';
 import type { SettingsTabKey } from './guide/types';
 import { ManualDialog } from './components/guide/ManualDialog';
 import { TopBar } from './app/TopBar';
+import { mergePresetParams } from './develop/presets';
 import { savePhotoEdits, useAutoSave } from './app/hooks/useAutoSave';
 import { useCanvasInteraction } from './app/hooks/useCanvasInteraction';
 import { useStableCallback } from './app/hooks/useStableCallback';
@@ -67,6 +68,7 @@ import { useExportActions } from './app/hooks/useExportActions';
 import { useKeyboardShortcuts } from './app/hooks/useKeyboardShortcuts';
 import { useViewport } from './app/hooks/useViewport';
 import { useWorkspaceHydration, useWorkspaceSession } from './app/hooks/useWorkspaceSession';
+import { useLiveCamCapture } from './app/hooks/useLiveCamCapture';
 import { commitHistory, jumpHistory, newHistoryStamp } from './develop/history';
 import type { DragMode } from './develop/dragMode';
 import { createPhotoStore, usePhotos, type PhotoStore } from './state/photoStore';
@@ -187,6 +189,9 @@ export const App: React.FC = () => {
     lastToast.current = toast(msg, { timeout: 2800, ...opts });
   }, []);
 
+  const liveCamEnabled = settings.livecam.enabled && !!vrcpa?.livecam;
+  const { liveCamOn } = useLiveCamFeatureGuard({ enabled: liveCamEnabled, moduleMode, setModuleMode, showToast });
+
   const { metadataEdits, hydrationError, ensureHydrated } = useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, showToast });
 
   const savePhotos = useCallback(
@@ -218,7 +223,7 @@ export const App: React.FC = () => {
 
   const {
     workspace, wsReady, wsBusy, wsError, recentWs, setRecentWs, workspaceLoad, metaProgress, vrcAsk, vrcImportState,
-    loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, answerVrcFolder,
+    loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, addEntriesToGallery, answerVrcFolder,
   } = useWorkspaceSession({
     photoStore, photos, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
     showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings,
@@ -236,7 +241,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (moduleMode === 'develop') return;
-    if (moduleMode === 'more') setPresetCategory('all');
+    if (moduleMode === 'more' || moduleMode === 'livecam') setPresetCategory('all');
     setBypassPreview(false);
     setAltDown(false);
     setSpaceDown(false);
@@ -348,16 +353,7 @@ export const App: React.FC = () => {
   }, [handleUpdateParams, handleCommitHistory, showToast]);
 
   const handleApplyPreset = (preset: PresetItem, notify = true) => {
-    const merged = sanitizeParams({
-      ...createDefaultParams(),
-      ...cloneParams(preset.params),
-      crop: cloneParams(params.crop),
-      masks: params.masks,
-      overlays: params.overlays,
-      activePresetId: preset.id,
-      presetIntensity: params.presetIntensity,
-    });
-    merged.masks = params.masks;
+    const merged = mergePresetParams(params, preset);
     try { ensureLutAssets(merged, engineRef.current); }
     catch (error) { console.warn('Could not upload preset LUT', error); }
     handleUpdateParams(merged);
@@ -399,8 +395,8 @@ export const App: React.FC = () => {
     }).catch(error => showToast(t('toast.deleteFailed', { err: (error as Error).message })));
   };
 
-  const handleSaveCustomPreset = (name: string) => {
-    const p = cloneParams(params);
+  const handleSaveCustomPreset = (name: string, fromParams?: DevelopParams) => {
+    const p = cloneParams(fromParams ?? params);
     const custom: PresetItem = {
       id: `custom-${Date.now()}`,
       name,
@@ -637,6 +633,7 @@ export const App: React.FC = () => {
     setModuleMode('develop');
   };
   const stableOpenPhotoInDevelop = useStableCallback(openPhotoInDevelop);
+  const onLiveShutter = useLiveCamCapture({ workspace, photoStore, addEntriesToGallery, ensureHydrated, openPhotoInDevelop: stableOpenPhotoInDevelop, showToast });
 
   const openManual = (topicId?: string) => {
     if (!studioVisible) return;
@@ -909,9 +906,9 @@ export const App: React.FC = () => {
   return (
     <div
       className={`vrcpa-shell is-${moduleMode}`}
-      onDragOver={(e) => { if (moduleMode !== 'more') e.preventDefault(); }}
+      onDragOver={(e) => { if (moduleMode !== 'more' && moduleMode !== 'livecam') e.preventDefault(); }}
       onDrop={(e) => {
-        if (moduleMode === 'more') return;
+        if (moduleMode === 'more' || moduleMode === 'livecam') return;
         e.preventDefault();
         handleDrop(e.dataTransfer.files);
       }}
@@ -942,6 +939,8 @@ export const App: React.FC = () => {
         openManual={openManual}
         moduleMode={moduleMode}
         setModuleMode={setModuleMode}
+        liveCamEnabled={liveCamEnabled}
+        liveCamOn={liveCamOn}
         currentPhoto={currentPhoto}
         handleUndo={handleUndo}
         handleRedo={handleRedo}
@@ -973,7 +972,24 @@ export const App: React.FC = () => {
 
       <MoreFeaturesView photos={photos} active={moduleMode === 'more'} onEditPhoto={stableOpenPhotoInDevelop} getPhotos={photoStore.get} />
 
-      {moduleMode !== 'more' && <>
+      {moduleMode === 'livecam' && (
+        <LiveCamView
+          onShutter={onLiveShutter}
+          presets={presets}
+          missingLut={null}
+          onSaveCustomPreset={handleSaveCustomPreset}
+          onImportLutFiles={onImportLutFiles}
+          onDeleteLutPreset={onDeleteLutPreset}
+          showToast={showToast}
+          openManual={openManual}
+          openSettings={(tab) => {
+            setSettingsTab(tab);
+            setSettingsOpen(true);
+          }}
+        />
+      )}
+
+      {moduleMode !== 'more' && moduleMode !== 'livecam' && <>
       <div className="studio-main-workspace">
         <LeftSidebar
           openSections={leftSections}

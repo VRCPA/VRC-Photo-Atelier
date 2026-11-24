@@ -100,6 +100,7 @@ interface WorkspaceSession {
   markScanPhotoRemoved: (id: string) => void;
   retryMeta: (rels: string[]) => void;
   addEntries: (entries: WorkspaceEntry[]) => void;
+  addEntriesToGallery: (workspace: string, entries: WorkspaceEntry[]) => void;
   answerVrcFolder: (ok: boolean) => void;
 }
 
@@ -492,6 +493,6 @@ export function useWorkspaceSession({
 
   return {
     workspace, wsReady, wsBusy, wsError, recentWs, setRecentWs, workspaceLoad, metaProgress, vrcAsk, vrcImportState,
-    loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, answerVrcFolder,
+    loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, addEntriesToGallery, answerVrcFolder,
   };
 }

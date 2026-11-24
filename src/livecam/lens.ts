@@ -1,0 +1,57 @@
+import type { LiveLensRanges } from './types';
+
+export type LensKind = 'zoom' | 'aperture' | 'exposure';
+
+const MINUS_SIGN = '\u2212';
+
+function clamp01(x: number): number {
+  if (!Number.isFinite(x)) return 0;
+  return Math.max(0, Math.min(1, x));
+}
+
+function validPositiveRange(min: number, max: number): boolean {
+  return Number.isFinite(min) && Number.isFinite(max) && min > 0 && max > min;
+}
+
+/**
+ * 把归一化镜头参数 [0, 1] 格式化为显示文字（todo-90 §7.1、todo-94 §2）：
+ * - 有量程：zoom → "35 mm"；aperture → "f/2.8"（<10 留 1 位小数，≥10 取整）；exposure → "+0.7 EV" / "−1.3 EV" / "0 EV"（负号 U+2212）
+ * - 无量程："{round(x*100)}%"
+ */
+export function lensDisplay(kind: LensKind, x: number, ranges: LiveLensRanges | null): string {
+  const t = clamp01(x);
+  if (!ranges) return `${Math.round(t * 100)}%`;
+
+  if (kind === 'zoom') {
+    if (!validPositiveRange(ranges.zoomMin, ranges.zoomMax)) return `${Math.round(t * 100)}%`;
+    const mm = ranges.zoomMin * Math.pow(ranges.zoomMax / ranges.zoomMin, t);
+    return `${Math.round(mm)} mm`;
+  }
+
+  if (kind === 'aperture') {
+    if (!validPositiveRange(ranges.apertureMin, ranges.apertureMax)) return `${Math.round(t * 100)}%`;
+    const fNum = ranges.apertureMin * Math.pow(ranges.apertureMax / ranges.apertureMin, t);
+    const rounded = Math.round(fNum * 10) / 10;
+    return rounded < 10 ? `f/${rounded.toFixed(1)}` : `f/${Math.round(fNum)}`;
+  }
+
+  if (!Number.isFinite(ranges.exposureRange) || ranges.exposureRange <= 0) {
+    return `${Math.round(t * 100)}%`;
+  }
+  const ev = (2 * t - 1) * ranges.exposureRange;
+  const rounded = Math.round(ev * 10) / 10;
+  if (rounded === 0) return '0 EV';
+  if (rounded > 0) return `+${rounded.toFixed(1)} EV`;
+  return `${MINUS_SIGN}${Math.abs(rounded).toFixed(1)} EV`;
+}
+
+/** 归一化 0..1 → ProSlider 整数 0..100 */
+export function lensToSlider(x: number): number {
+  return Math.round(clamp01(x) * 100);
+}
+
+/** ProSlider 整数 0..100 → 归一化 0..1 */
+export function lensFromSlider(s: number): number {
+  if (!Number.isFinite(s)) return 0;
+  return Math.max(0, Math.min(100, s)) / 100;
+}

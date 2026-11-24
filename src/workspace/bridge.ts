@@ -1,5 +1,13 @@
 import type { PhotoMetaPatch, WorkspaceEntry } from '../types/editor';
 import type { LutAssetPayload } from '../lut/types';
+import type {
+  LiveAwaitResult,
+  LiveCamResult,
+  LiveCamStatus,
+  LiveLens,
+  LivePose,
+  LiveShotResult,
+} from '../livecam/types';
 
 export interface GalleryVisible {
   generation: number;
@@ -178,8 +186,30 @@ export type UpdateCheckResult =
     }
   | { status: 'error'; currentVersion: string; releasesUrl: string; message: string };
 
+export interface LiveCamBridge {
+  getStatus(): Promise<LiveCamStatus>;
+  /** 页面可见或会话进行中时为 true；为 false 且无会话时主进程停止轮询 */
+  setActive(active: boolean): Promise<void>;
+  setCamera(on: boolean): Promise<LiveCamResult>;
+  setTakeover(on: boolean): Promise<LiveCamResult>;
+  /** 结束会话并复原（关闭 VirtualLens2 模式时调用） */
+  endSession(): Promise<void>;
+  sendPose(pose: LivePose): void;            // fire-and-forget
+  sendLens(patch: Partial<LiveLens>): void;  // fire-and-forget
+  onStatus(cb: (s: LiveCamStatus) => void): () => void;
+  // ---- 92 ----
+  previewStart(): Promise<LiveCamResult>;
+  previewStop(): Promise<void>;
+  /** 仅允许 src/livecam/frameSource.ts 调用：通知主进程帧已释放（背压） */
+  frameAck(seq: number): void;
+  // ---- 96 ----
+  capture(opts: { track: boolean }): Promise<LiveShotResult>;
+  awaitShot(shotId: string): Promise<LiveAwaitResult>;
+}
+
 export interface VrcpaBridge {
   vrcImport?: VrcImportBridge;
+  livecam?: LiveCamBridge;
   lutList?: () => Promise<Array<{ id: string; name: string; size: number; importedAt: number }>>;
   lutRead?: (id: string) => Promise<(LutAssetPayload & { importedAt: number }) | null>;
   lutSave?: (req: { id: string; payload: LutAssetPayload }) => Promise<void>;

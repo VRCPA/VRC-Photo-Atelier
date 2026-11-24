@@ -8,7 +8,10 @@ import { IconButton, PanelSection } from './ui';
 import { DictKey, useT } from '../i18n';
 import { guideAnchor } from '../guide/anchors';
 
+type LeftSectionKey = 'presets' | 'snapshots' | 'history';
+
 interface LeftSidebarProps {
+  visibleSections?: LeftSectionKey[];
   openSections?: Record<string, boolean>;
   onChangeOpenSections?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   activeCategory: string;
@@ -19,14 +22,14 @@ interface LeftSidebarProps {
   onApplyPreset: (preset: PresetItem) => void;
   onChangePresetIntensity: (val: number) => void;
   onSaveCustomPreset: (name: string) => void;
-  snapshots: SnapshotItem[];
-  onCreateSnapshot: () => void;
-  onApplySnapshot: (snap: SnapshotItem) => void;
-  onDeleteSnapshot: (id: string) => void;
-  history: HistoryEntry[];
-  historyIndex: number;
-  onJumpHistory: (index: number) => void;
-  onResetAll: () => void;
+  snapshots?: SnapshotItem[];
+  onCreateSnapshot?: () => void;
+  onApplySnapshot?: (snap: SnapshotItem) => void;
+  onDeleteSnapshot?: (id: string) => void;
+  history?: HistoryEntry[];
+  historyIndex?: number;
+  onJumpHistory?: (index: number) => void;
+  onResetAll?: () => void;
   onImportLutFiles: (files: File[], opts: { apply: boolean }) => Promise<unknown>;
   onDeleteLutPreset: (id: string) => void;
   missingLut: { name: string } | null;
@@ -48,6 +51,7 @@ const CATEGORIES: Array<{ key: string; label: DictKey }> = [
 export const DEFAULT_LEFT_SECTIONS: Record<string, boolean> = { presets: true, snapshots: true, history: true };
 
 const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
+  visibleSections,
   openSections,
   onChangeOpenSections,
   activeCategory,
@@ -58,18 +62,19 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
   onApplyPreset,
   onChangePresetIntensity,
   onSaveCustomPreset,
-  snapshots,
+  snapshots = [],
   onCreateSnapshot,
   onApplySnapshot,
   onDeleteSnapshot,
-  history,
-  historyIndex,
+  history = [],
+  historyIndex = 0,
   onJumpHistory,
   onResetAll,
   onImportLutFiles,
   onDeleteLutPreset,
   missingLut,
 }) => {
+  const showSection = (k: LeftSectionKey) => !visibleSections || visibleSections.includes(k);
   const t = useT();
   const asideRef = useRef<HTMLElement>(null);
   const lutInputRef = useRef<HTMLInputElement>(null);
@@ -130,7 +135,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
           if (files.length) void onImportLutFiles(files, { apply: false });
         }}
       />
-      <PanelSection
+      {showSection('presets') && <PanelSection
         guideId="left-presets"
         title={t('left.presets')}
         icon={<Sparkles size={14} className="accent-icon" />}
@@ -251,9 +256,9 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
             ),
           )}
         </ScrollShadow>
-      </PanelSection>
+      </PanelSection>}
 
-      <PanelSection
+      {showSection('snapshots') && <PanelSection
         guideId="left-snapshots"
         title={t('left.snapshots')}
         icon={<BookmarkPlus size={14} />}
@@ -262,7 +267,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
         onToggle={() => toggle('snapshots')}
         className="left-sec-snapshots"
         bodyClassName="left-sec-body"
-        action={<IconButton icon={<Plus size={14} />} label={t('left.newSnapshotTip')} onPress={onCreateSnapshot} />}
+        action={<IconButton icon={<Plus size={14} />} label={t('left.newSnapshotTip')} onPress={() => onCreateSnapshot?.()} />}
       >
         {snapshots.length === 0 ? (
           <div className="empty-hint">{t('left.noSnapshots')}</div>
@@ -270,22 +275,22 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
           <ScrollShadow size={24} className="snapshot-list">
             {snapshots.map((snap) => (
               <div key={snap.id} className="list-row snapshot-row">
-                <button type="button" className="list-row-main" onClick={() => onApplySnapshot(snap)}>
+                <button type="button" className="list-row-main" onClick={() => onApplySnapshot?.(snap)}>
                   {snap.name}
                 </button>
                 <IconButton
                   icon={<Trash2 size={13} />}
                   label={t('left.deleteSnapshot')}
                   className="danger-hover"
-                  onPress={() => onDeleteSnapshot(snap.id)}
+                  onPress={() => onDeleteSnapshot?.(snap.id)}
                 />
               </div>
             ))}
           </ScrollShadow>
         )}
-      </PanelSection>
+      </PanelSection>}
 
-      <PanelSection
+      {showSection('history') && <PanelSection
         guideId="left-history"
         title={t('left.history')}
         icon={<History size={14} />}
@@ -307,7 +312,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
                 type="button"
                 aria-current={isCurrent ? 'step' : undefined}
                 className={`history-item ${isCurrent ? 'is-current' : ''} ${realIdx > historyIndex ? 'is-future' : ''}`}
-                onClick={() => onJumpHistory(realIdx)}
+                onClick={() => onJumpHistory?.(realIdx)}
               >
                 <span className="history-label">{entry.label}</span>
                 {entry.timestamp && (
@@ -319,7 +324,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
             );
           })}
         </ScrollShadow>
-      </PanelSection>
+      </PanelSection>}
     </aside>
   );
 };

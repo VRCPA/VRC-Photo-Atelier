@@ -1,0 +1,150 @@
+/**
+ * 相机推流（VirtualLens2 模式）IPC 注册（todo-91；92 / 96 在各自标记块内扩展）
+ */
+'use strict';
+
+const { app, BrowserWindow } = require('electron');
+const { createLiveCam } = require('../livecam/index.cjs');
+
+function isMainFrame(event) {
+  return Boolean(event && event.sender && event.senderFrame === event.sender.mainFrame);
+}
+
+function registerLiveCamIpc(ipcMain, ctx, importPaths) {
+  let activeWindow = null;
+
+  const rememberWindow = (event) => {
+    if (!event || !event.sender || !BrowserWindow || typeof BrowserWindow.fromWebContents !== 'function') return;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) activeWindow = win;
+  };
+
+  const getPrimaryWindow = () => {
+    if (activeWindow && !activeWindow.isDestroyed()) return activeWindow;
+    if (!BrowserWindow || typeof BrowserWindow.getAllWindows !== 'function') return null;
+    const wins = BrowserWindow.getAllWindows().filter((w) => w && !w.isDestroyed());
+    return (
+      wins.find((w) => {
+        try {
+          const url = w.webContents?.getURL?.() || '';
+          return Boolean(url) && !url.startsWith('file:');
+        } catch {
+          return false;
+        }
+      }) ||
+      wins[0] ||
+      null
+    );
+  };
+
+  const livecam = createLiveCam({
+    getWindow: getPrimaryWindow,
+    getWorkspace: () => ctx?.getWorkspace?.() ?? null,
+    getVrcImport: () => ctx?.getVrcImport?.() ?? null,
+    getPictures: () => app.getPath('pictures'),
+    isPhoto: ctx?.isPhoto,
+    importPaths,
+  });
+
+  const checkCaller = (event) => {
+    if (ctx && typeof ctx.storageCaller === 'function') ctx.storageCaller(event);
+    else if (!isMainFrame(event)) throw new Error('Forbidden');
+    rememberWindow(event);
+  };
+
+  ipcMain.handle('livecam:getStatus', (event) => {
+    checkCaller(event);
+    return livecam.getStatus();
+  });
+
+  ipcMain.handle('livecam:setActive', async (event, active) => {
+    checkCaller(event);
+    if (typeof active !== 'boolean') return;
+    await livecam.setActive(active);
+  });
+
+  ipcMain.handle('livecam:setCamera', async (event, on) => {
+    checkCaller(event);
+    if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
+    return livecam.setCamera(on);
+  });
+
+  ipcMain.handle('livecam:setTakeover', async (event, on) => {
+    checkCaller(event);
+    if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
+    return livecam.setTakeover(on);
+  });
+
+  ipcMain.handle('livecam:endSession', async (event) => {
+    checkCaller(event);
+    await livecam.endSession();
+  });
+
+  ipcMain.on('livecam:pose', (event, pose) => {
+    if (!isMainFrame(event) || !pose || typeof pose !== 'object') return;
+    try { checkCaller(event); } catch { return; }
+    const { x, y, z, yaw, pitch } = pose;
+    if (
+      typeof x !== 'number' || !Number.isFinite(x) ||
+      typeof y !== 'number' || !Number.isFinite(y) ||
+      typeof z !== 'number' || !Number.isFinite(z) ||
+      typeof yaw !== 'number' || !Number.isFinite(yaw) ||
+      typeof pitch !== 'number' || !Number.isFinite(pitch)
+    ) {
+      return;
+    }
+    livecam.sendPose({ x, y, z, yaw, pitch });
+  });
+
+  ipcMain.on('livecam:lens', (event, patch) => {
+    if (!isMainFrame(event) || !patch || typeof patch !== 'object') return;
+    try { checkCaller(event); } catch { return; }
+    const clean = {};
+    let hasAny = false;
+    for (const k of ['zoom', 'aperture', 'exposure']) {
+      if (patch[k] === undefined) continue;
+      if (typeof patch[k] !== 'number' || !Number.isFinite(patch[k])) return;
+      clean[k] = patch[k];
+      hasAny = true;
+    }
+    if (hasAny) livecam.sendLens(clean);
+  });
+
+  // ---- 92 spout ----
+  ipcMain.handle('livecam:previewStart', (event) => {
+    checkCaller(event);
+    return livecam.previewStart();
+  });
+
+  ipcMain.handle('livecam:previewStop', async (event) => {
+    checkCaller(event);
+    await livecam.previewStop();
+  });
+
+  ipcMain.on('livecam:frameAck', (event, seq) => {
+    if (!isMainFrame(event) || typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) return;
+    try { checkCaller(event); } catch { return; }
+    livecam.ackFrame(seq);
+  });
+
+  // ---- 96 capture ----
+  ipcMain.handle('livecam:capture', (event, opts) => {
+    checkCaller(event);
+    if (!opts || typeof opts !== 'object' || typeof opts.track !== 'boolean') {
+      return { ok: false, error: 'importFailed' };
+    }
+    return livecam.capture({ track: opts.track });
+  });
+
+  ipcMain.handle('livecam:awaitShot', (event, shotId) => {
+    checkCaller(event);
+    if (typeof shotId !== 'string' || !shotId || shotId.length > 64) {
+      return { ok: false, error: 'shotTimeout' };
+    }
+    return livecam.awaitShot(shotId);
+  });
+
+  return livecam;
+}
+
+module.exports = { registerLiveCamIpc };

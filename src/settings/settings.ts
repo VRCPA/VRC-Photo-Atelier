@@ -42,6 +42,17 @@ export interface ShadowbanSettings {
   /** 仅 compat：OpenAI 兼容接口地址（如 Ollama） */
   baseUrl: string;
 }
+export interface LiveCamSettings {
+  /** 设置 → 额外功能 → VirtualLens2 模式 */
+  enabled: boolean;
+  /** 首次引导弹窗是否已看过 */
+  onboardingSeen: boolean;
+  /** 拍照后自动进入修改照片 */
+  autoEdit: boolean;
+  /** 机位移动速度（米/秒，0.1 ~ 10） */
+  moveSpeed: number;
+}
+export const DEFAULT_LIVECAM: LiveCamSettings = { enabled: false, onboardingSeen: false, autoEdit: true, moveSpeed: 1 };
 export const MCP_DEFAULT_PORT = 39517;
 
 export type Locale = 'en' | 'zh' | 'ja';
@@ -98,6 +109,8 @@ export interface AppSettings {
   /** AI 接入（MCP）。consentVersion 低于当前协议版本时视为未同意，主进程不会启动服务 */
   mcp: McpSettings;
   shadowban: ShadowbanSettings;
+  /** 相机推流（VirtualLens2 模式） */
+  livecam: LiveCamSettings;
   export: ExportSettings;
 }
 
@@ -137,10 +150,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   historyLimit: 60,
   autoStyle: 'vrchat',
   libraryMode: 'standard',
-    vrcInfoCollapsed: false,
-    tags: [],
-    mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null, privacy: DEFAULT_AI_PRIVACY },
-    shadowban: { enabled: false, provider: 'anthropic', model: '', baseUrl: '' },
+  vrcInfoCollapsed: false,
+  tags: [],
+  mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null, privacy: DEFAULT_AI_PRIVACY },
+  shadowban: { enabled: false, provider: 'anthropic', model: '', baseUrl: '' },
+  livecam: DEFAULT_LIVECAM,
   export: DEFAULT_EXPORT,
 };
 
@@ -216,6 +230,12 @@ export function sanitizeSettings(input: any): AppSettings {
       provider: pick(s.shadowban?.provider, AI_PROVIDERS, 'anthropic'),
       model: str(s.shadowban?.model, '', 120).trim(),
       baseUrl: str(s.shadowban?.baseUrl, '', 300).trim(),
+    },
+    livecam: {
+      enabled: bool(s.livecam?.enabled, DEFAULT_LIVECAM.enabled),
+      onboardingSeen: bool(s.livecam?.onboardingSeen, DEFAULT_LIVECAM.onboardingSeen),
+      autoEdit: bool(s.livecam?.autoEdit, DEFAULT_LIVECAM.autoEdit),
+      moveSpeed: num(s.livecam?.moveSpeed, 0.1, 10, DEFAULT_LIVECAM.moveSpeed),
     },
     export: {
       location: pick(e.location, ['workspace', 'custom', 'ask'] as const, d.location),

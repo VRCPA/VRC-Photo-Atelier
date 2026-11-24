@@ -90,6 +90,14 @@ export const GUIDE_ANCHORS = [
   'border-stamp',
   'border-export',
   'comic-template-start',
+  'settings-livecam',
+  'top-livecam',
+  'livecam-stage',
+  'livecam-panel',
+  'livecam-shutter',
+  'livecam-move',
+  'livecam-lens',
+  'livecam-link',
 ] as const;
 
 export type GuideAnchorId = typeof GUIDE_ANCHORS[number];

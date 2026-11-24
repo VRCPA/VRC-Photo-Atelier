@@ -43,6 +43,8 @@ export function resolveShortcut(e: ShortcutKey, ctx: ShortcutContext): ResolvedS
   const ctrl = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
   if (ctrl && e.key === ',') return resolved({ type: 'openSettings' });
+  // Live Cam owns WASD/Space and blocks global single-key shortcuts (including G/D).
+  if (ctx.moduleMode === 'livecam') return null;
   if (!ctrl && !e.altKey && !e.shiftKey && (k === 'g' || k === 'd')) {
     return resolved({ type: 'setModule', mode: k === 'g' ? 'library' : 'develop' });
   }

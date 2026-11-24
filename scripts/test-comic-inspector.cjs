@@ -19,6 +19,10 @@ function checkPermissions() {
   installAppPermissions(contents, null);
   assert.equal(request('local-fonts'), true);
   assert.equal(request('clipboard-sanitized-write'), true);
+  assert.equal(request('pointerLock'), true);
+  assert.equal(request('pointerLock', undefined, false), false);
+  assert.equal(request('pointerLock', undefined, true, {}), false);
+  assert.equal(request('pointerLock', 'https://example.com'), false);
   for (const permission of ['clipboard-read', 'media', 'geolocation', 'notifications']) assert.equal(request(permission), false);
   for (const url of ['https://example.com', 'app://foreign/index.html', 'app://local.evil/index.html', 'app://user@local/index.html', 'invalid']) assert.equal(request('local-fonts', url), false);
   assert.equal(request('local-fonts', undefined, false), false);

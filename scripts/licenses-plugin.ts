@@ -14,6 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const FALLBACK: Record<string, string> = {
   'onnxruntime-web': 'licenses/onnxruntime-LICENSE.txt',
   '@mediapipe/tasks-vision': 'licenses/Apache-2.0.txt',
+  '@napolab/texture-bridge': 'licenses/texture-bridge-LICENSE.txt',
 };
 /** 通过复制 wasm 进入产物、不一定出现在模块图里的包 */
 const ALWAYS = ['onnxruntime-web', '@mediapipe/tasks-vision'];

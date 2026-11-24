@@ -1,7 +1,7 @@
 import type { LutAssetPayload } from '../lut/types';
 
 /** Top-level application modules; feature editors own their local tools and history. */
-export type ModuleMode = 'library' | 'develop' | 'more';
+export type ModuleMode = 'library' | 'develop' | 'livecam' | 'more';
 
 export type HSLColorBand =
   | 'red'

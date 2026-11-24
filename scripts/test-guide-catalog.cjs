@@ -51,6 +51,7 @@ const expectedCatalog = {
   settings: [
     ['settings-general', undefined, 'general'],
     ['settings-extra', 'desktop', 'extra'],
+    ['settings-livecam', 'desktop', 'extra'],
     ['settings-mcp', 'desktop', 'mcp'],
     ['settings-storage', 'desktop', 'storage'],
     ['settings-shortcuts', undefined, 'shortcuts'],

@@ -64,7 +64,8 @@
       "dist/models/**",
       "electron/brand.json",
       "electron/mcp-stdio.cjs",
-      "electron/indexer/**"
+      "electron/indexer/**",
+      "node_modules/@napolab/texture-bridge*/**"
     ],
     "npmRebuild": false,
     "win": {
@@ -122,6 +123,7 @@
     }
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.8.0"
+    "@anthropic-ai/sdk": "^1.8.0",
+    "@napolab/texture-bridge": "0.18.1"
   }
 }

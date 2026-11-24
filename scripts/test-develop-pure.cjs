@@ -1,10 +1,11 @@
 require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createDefaultParams } = require('../src/constants/defaults.ts');
+const { createDefaultParams, cloneParams, sanitizeParams } = require('../src/constants/defaults.ts');
 const { dragAngle, dragCropRect, straightenFromDrag } = require('../src/develop/cropDrag.ts');
 const { commitHistory, HISTORY_LIMIT, jumpHistory, newHistoryStamp } = require('../src/develop/history.ts');
 const { dragMaskShape, extendBrushStroke } = require('../src/develop/maskDrag.ts');
+const { mergePresetParams } = require('../src/develop/presets.ts');
 
 // 参照：App.tsx 2026-11-19 handleDragMove 原文，禁止随被测实现修改。
 function referenceCrop(dragMode, c0, du, dv) {
@@ -192,4 +193,66 @@ test('drag angles use the visible canvas center', () => {
   assert.equal(dragAngle(0.5, 0.5, 100, 100), 0);
   assert.equal(dragAngle(1, 0.5, 100, 100), 0);
   assert.equal(dragAngle(0.5, 1, 100, 100), Math.PI / 2);
+});
+
+// 参照：App.tsx 2026-11-24 handleApplyPreset 原文，禁止随被测实现修改。
+function referenceMergePreset(params, preset) {
+  const merged = sanitizeParams({
+    ...createDefaultParams(),
+    ...cloneParams(preset.params),
+    crop: cloneParams(params.crop),
+    masks: params.masks,
+    overlays: params.overlays,
+    activePresetId: preset.id,
+    presetIntensity: params.presetIntensity,
+  });
+  merged.masks = params.masks;
+  return merged;
+}
+
+test('mergePresetParams matches App.tsx 2026-11-24 handleApplyPreset across typical and random inputs', () => {
+  const random = rng(93);
+  const masks = [{ id: 'm1', name: 'Mask 1', enabled: true, inverted: false, amount: 80, components: [], adjustments: {} }];
+  const overlays = [{ id: 'ov1', name: 'T', kind: 'text', visible: true, locked: false, x: 0.2, y: 0.2, w: 0.3, h: 0.1, rotation: 0, opacity: 100, behindMaskId: null, text: 'hi', fontFamily: 'Inter', fontSize: 5, bold: false, vertical: false, align: 'left', color: '#ffffff', fill: '#000000', stroke: '#000000', strokeWidth: 0 }];
+
+  for (let i = 0; i < 40; i++) {
+    const current = {
+      ...createDefaultParams(),
+      exposure: (random() - 0.5) * 4,
+      contrast: Math.round((random() - 0.5) * 100),
+      presetIntensity: Math.round(random() * 100),
+      crop: {
+        ...createDefaultParams().crop,
+        aspectRatio: i % 2 === 0 ? '16:9' : 'free',
+        x: random() * 0.2,
+        y: random() * 0.2,
+        w: 0.5 + random() * 0.3,
+        h: 0.5 + random() * 0.3,
+        rotate90: [0, 90, 180, 270][i % 4],
+      },
+      masks: i % 3 === 0 ? masks : [],
+      overlays: i % 2 === 0 ? overlays : [],
+    };
+    const preset = {
+      id: `preset-${i}`,
+      name: `Preset ${i}`,
+      category: i % 4 === 0 ? 'lut' : 'film',
+      categoryLabel: 'Film',
+      description: 'Test',
+      params: {
+        temp: Math.round((random() - 0.5) * 80),
+        exposure: (random() - 0.5) * 2,
+        saturation: Math.round((random() - 0.5) * 60),
+        lut: i % 4 === 0 ? { id: 'lut-0123456789abcdef', name: 'Film', size: 17 } : null,
+        // Preset-provided crop/masks/overlays must be overridden by current
+        crop: createDefaultParams().crop,
+        masks: [],
+      },
+    };
+    const actual = mergePresetParams(current, preset);
+    const expected = referenceMergePreset(current, preset);
+    assert.deepEqual(actual, expected);
+    assert.equal(actual.masks, current.masks, 'masks reference preserved');
+    assert.notEqual(actual.crop, current.crop, 'crop cloned');
+  }
 });

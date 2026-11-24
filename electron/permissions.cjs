@@ -1,6 +1,6 @@
-/** Font discovery and clipboard writes belong to the trusted app's top-level page. */
+/** Allow app permissions only for the trusted window's top-level page. */
 function installAppPermissions(contents, devUrl) {
-  const allowed = new Set(['local-fonts', 'clipboard-sanitized-write']);
+  const allowed = new Set(['local-fonts', 'clipboard-sanitized-write', 'pointerLock']);
   const trusted = (requester, permission, url, isMainFrame) => {
     if (requester !== contents || !isMainFrame || !allowed.has(permission)) return false;
     try {

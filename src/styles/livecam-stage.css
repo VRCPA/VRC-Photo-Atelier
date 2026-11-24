@@ -1,0 +1,75 @@
+/* 相机推流 · 画布覆盖层与首次引导（todo-99）。数值为定稿，不得修改。 */
+.livecam-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+
+.livecam-stage-card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: min(360px, calc(100% - 48px)); padding: 22px 22px 18px; text-align: center;
+  border-radius: 18px; background: var(--glass-strong); border: 1px solid var(--hairline); box-shadow: var(--shadow-float);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  pointer-events: auto;
+}
+.livecam-stage-card-icon {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
+  background: var(--fill); color: var(--fg-2);
+}
+.livecam-stage-card-icon[data-tone='warn'] {
+  background: color-mix(in oklab, var(--warning-text) 14%, transparent); color: var(--warning-text);
+}
+.livecam-stage-card-title { margin: 2px 0 0; font-size: 15px; font-weight: 650; color: var(--fg); }
+.livecam-stage-card-desc { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-2); }
+.livecam-stage-card-actions { display: flex; gap: 8px; margin-top: 6px; }
+
+.livecam-hud-pill {
+  position: absolute; display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; max-width: calc(100% - 24px); padding: 0 10px; overflow: hidden;
+  border-radius: 999px; background: var(--glass-hud); border: 1px solid var(--hairline);
+  color: var(--fg-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.livecam-hud-info { left: 12px; top: 12px; }
+.livecam-hud-actions { position: absolute; right: 12px; top: 12px; pointer-events: auto; }
+.livecam-hud-hint { left: 50%; bottom: 12px; transform: translateX(-50%); }
+.livecam-hud-hint[data-tone='warn'] { color: var(--warning-text); }
+.livecam-hud-hint[data-tone='active'] { background: var(--inverse-bg); color: var(--inverse-fg); border-color: transparent; }
+
+.livecam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: livecam-flash .22s ease-out; }
+@keyframes livecam-flash { from { opacity: .85; } to { opacity: 0; } }
+
+/* 首次引导 */
+.livecam-onb .livecam-onb-icon { background: color-mix(in oklab, var(--accent) 16%, transparent); color: var(--accent); }
+.livecam-onb-body { display: flex; flex-direction: column; gap: 16px; }
+.livecam-onb-hero { display: flex; flex-direction: column; gap: 6px; }
+.livecam-onb-heading { margin: 0; font-size: 15px; font-weight: 650; color: var(--fg); }
+.livecam-onb-lead { margin: 0; font-size: 13px; line-height: 1.6; color: var(--fg-2); }
+.livecam-onb-reqs { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.livecam-onb-req {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: start; column-gap: 12px;
+  padding: 12px; border-radius: 14px; background: var(--group); border: 1px solid var(--hairline);
+}
+.livecam-onb-num {
+  display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--fill); color: var(--fg-2); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.livecam-onb-req[data-state='ok'] .livecam-onb-num {
+  background: color-mix(in oklab, var(--success-text) 16%, transparent); color: var(--success-text);
+}
+.livecam-onb-req-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.livecam-onb-req-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.livecam-onb-req-title strong { font-size: 13px; font-weight: 600; color: var(--fg); }
+.livecam-onb-req-text p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--fg-2); }
+.livecam-onb-link { align-self: center; gap: 4px; white-space: nowrap; text-decoration: none; }
+.livecam-onb-subtitle { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--fg-3); }
+.livecam-onb-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.livecam-onb-step { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.livecam-onb-step-icon {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px;
+  background: var(--fill); color: var(--fg);
+}
+.livecam-onb-step-label { font-size: 12px; line-height: 1.35; color: var(--fg-2); }
+.livecam-onb-step-arrow { position: absolute; top: 11px; right: -11px; color: var(--fg-3); }
+.livecam-onb-note { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--fg-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .livecam-flash { display: none; }
+}

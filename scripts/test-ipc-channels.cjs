@@ -17,6 +17,15 @@ const EXPECTED_HANDLED = [
   'dialog:chooseDir',
   'export:write',
   'fonts:list',
+  'livecam:awaitShot',
+  'livecam:capture',
+  'livecam:endSession',
+  'livecam:getStatus',
+  'livecam:previewStart',
+  'livecam:previewStop',
+  'livecam:setActive',
+  'livecam:setCamera',
+  'livecam:setTakeover',
   'luts:list',
   'luts:read',
   'luts:remove',
@@ -59,12 +68,17 @@ const EXPECTED_HANDLED = [
 
 const EXPECTED_ON = [
   'gallery:visible',
+  'livecam:frameAck',
+  'livecam:lens',
+  'livecam:pose',
   'meta:retry',
   'thumbnail:done',
 ];
 
 const EXPECTED_LISTENED = [
   'app:requestClose',
+  'livecam:framePort',
+  'livecam:status',
   'mcp:call',
   'mcp:status',
   'meta:patches',

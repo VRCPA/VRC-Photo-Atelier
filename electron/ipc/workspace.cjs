@@ -65,8 +65,6 @@ function registerWorkspaceIpc(ipcMain, ctx) {
   /** fs.existsSync 的异步版：任何 stat 失败都视为不存在 */
   const pathExists = (p) => fs.promises.stat(p).then(() => true, () => false);
 
-  const toRel = (abs) => path.relative(ctx.getWorkspace(), abs).split(path.sep).join('/');
-
   async function scanWorkspace() {
     if (!ctx.getWorkspace()) return [];
     const entries = [];
@@ -78,10 +76,9 @@ function registerWorkspaceIpc(ipcMain, ctx) {
   }
 
   /** 复制文件到工作目录根目录（重名自动加序号；已在工作目录内则不复制） */
-  async function importPaths(paths) {
-    if (!ctx.getWorkspace()) throw new Error(ctx.tr('noWs'));
+  async function importPaths(paths, root = ctx.getWorkspace()) {
+    if (!root || ctx.getWorkspace() !== root) throw new Error(ctx.tr('noWs'));
     const results = [];
-    const root = ctx.getWorkspace();
     const directoryNames = new Map();
     const discoverImported = async abs => {
       const dir = path.dirname(abs);
@@ -100,21 +97,23 @@ function registerWorkspaceIpc(ipcMain, ctx) {
       if (st.isDirectory()) {
         // 拖入文件夹：导入其中的照片（不递归子文件夹）
         const items = await fs.promises.readdir(abs);
-        results.push(...(await importPaths(items.filter(ctx.isPhoto).map((n) => path.join(abs, n)))));
+        results.push(...(await importPaths(items.filter(ctx.isPhoto).map((n) => path.join(abs, n)), root)));
         continue;
       }
       if (!ctx.isPhoto(abs)) continue;
-      if (ctx.resolveInWorkspace(toRel(abs)) === abs && !toRel(abs).startsWith('..')) {
+      const rel = path.relative(root, abs).split(path.sep).join('/');
+      if (ctx.getWorkspace() !== root) throw new Error(ctx.tr('noWs'));
+      if (ctx.resolveInWorkspace(rel) === abs && !rel.startsWith('..')) {
         results.push(await discoverImported(abs));
         continue;
       }
       const ext = path.extname(abs);
       const base = path.basename(abs, ext);
-      let dest = path.join(ctx.getWorkspace(), base + ext);
+      let dest = path.join(root, base + ext);
       for (let i = 1; await pathExists(dest); i++) {
         const ds = await fs.promises.stat(dest);
         if (ds.size === st.size) break; // 同名同大小视为已导入
-        dest = path.join(ctx.getWorkspace(), `${base} (${i})${ext}`);
+        dest = path.join(root, `${base} (${i})${ext}`);
       }
       if (!(await pathExists(dest))) await fs.promises.copyFile(abs, dest, fs.constants.COPYFILE_EXCL);
       directoryNames.get(path.dirname(dest))?.add(path.basename(dest));
@@ -344,7 +343,7 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     else shell.openPath(ctx.getWorkspace());
   });
 
-  return () => scans.size > 0;
+  return { hasActiveScans: () => scans.size > 0, importPaths };
 }
 
 module.exports = { registerWorkspaceIpc };

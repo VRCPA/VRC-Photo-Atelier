@@ -35,6 +35,7 @@ The models are loaded as data files at run time. The project's GPL does not repl
 |---|---|
 | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (`public/ort/`) | MIT, Copyright (c) Microsoft Corporation. Full text: `licenses/onnxruntime-LICENSE.txt` |
 | [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) (`public/mediapipe/`) | Apache License 2.0, Copyright Google LLC. Full text: `licenses/Apache-2.0.txt` |
+| [@napolab/texture-bridge](https://github.com/naporin0624/electron-texture-bridge) (incorporating [Spout2 / SpoutDX](https://github.com/leadedge/Spout2)) | MIT (`@napolab/texture-bridge`) and BSD-2-Clause (Spout2 / SpoutDX, Copyright (c) 2014-2024 Lynn Jarvis). Full text: `licenses/texture-bridge-LICENSE.txt` |
 
 ## Other open-source packages
 
