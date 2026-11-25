@@ -73,15 +73,15 @@
 }
 
 .brand-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 30px;
   height: 30px;
   flex: none;
-  border-radius: 9px;
-  background: var(--inverse-bg);
-  color: var(--inverse-fg);
+  background: center / contain no-repeat url("../../build/icon_2.png");
+}
+
+[data-theme="light"] .brand-logo {
+  background-image: url("../../build/icon.png");
 }
 
 .brand-titles {

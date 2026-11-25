@@ -1,5 +1,6 @@
 import React, { useId, useRef, useEffect } from 'react';
 import { useT } from '../i18n';
+import { Tip, TipTrigger } from './ui';
 
 interface ProSliderProps {
   label: string;
@@ -62,57 +63,59 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
   const isModified = Math.abs(value - defaultValue) > (step < 1 ? 0.005 : 0.1);
 
   return (
-    <div className="pro-slider-row" onDoubleClick={handleReset} title={t('common.dblReset')}>
-      <div className="pro-slider-header">
-        <label htmlFor={id} className={`pro-slider-label ${isModified ? 'is-modified' : ''}`}>
-          {label}
-        </label>
-        <span
-          className={`pro-slider-value ${isModified ? 'is-modified' : ''}`}
-          aria-live="off"
-        >
-          {formatted}
-        </span>
-      </div>
-      <div className="pro-slider-track-wrap">
-        <input
-          ref={inputRef}
-          id={id}
-          type="range"
-          className={`pro-range-input ${trackGradient ? 'has-custom-gradient' : ''} ${zero > 0 ? 'is-bipolar' : ''}`}
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          aria-valuetext={`${label} ${formatted}`}
-          style={
-            {
-              '--attr-min': min,
-              '--attr-max': max,
-              '--control-value': value,
-              '--zero': `${zero}%`,
-              ...(trackGradient ? { '--custom-track-bg': trackGradient } : {}),
-              ...(accentColor ? { '--slider-fill-color': accentColor } : {}),
-            } as React.CSSProperties
-          }
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            e.currentTarget.style.setProperty('--control-value', String(v));
-            onChange(v);
-          }}
-          onPointerUp={(e) => {
-            const v = parseFloat((e.currentTarget as HTMLInputElement).value);
-            onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
-          }}
-          onKeyUp={(e) => {
-            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+    <Tip tip={t('common.dblReset')} placement="top">
+      <TipTrigger as="div" className="pro-slider-row" tabIndex={-1} onDoubleClick={handleReset}>
+        <div className="pro-slider-header">
+          <label htmlFor={id} className={`pro-slider-label ${isModified ? 'is-modified' : ''}`}>
+            {label}
+          </label>
+          <span
+            className={`pro-slider-value ${isModified ? 'is-modified' : ''}`}
+            aria-live="off"
+          >
+            {formatted}
+          </span>
+        </div>
+        <div className="pro-slider-track-wrap">
+          <input
+            ref={inputRef}
+            id={id}
+            type="range"
+            className={`pro-range-input ${trackGradient ? 'has-custom-gradient' : ''} ${zero > 0 ? 'is-bipolar' : ''}`}
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            aria-valuetext={`${label} ${formatted}`}
+            style={
+              {
+                '--attr-min': min,
+                '--attr-max': max,
+                '--control-value': value,
+                '--zero': `${zero}%`,
+                ...(trackGradient ? { '--custom-track-bg': trackGradient } : {}),
+                ...(accentColor ? { '--slider-fill-color': accentColor } : {}),
+              } as React.CSSProperties
+            }
+            onChange={(e) => {
+              const v = parseFloat(e.target.value);
+              e.currentTarget.style.setProperty('--control-value', String(v));
+              onChange(v);
+            }}
+            onPointerUp={(e) => {
               const v = parseFloat((e.currentTarget as HTMLInputElement).value);
               onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
-            }
-          }}
-        />
-      </div>
-    </div>
+            }}
+            onKeyUp={(e) => {
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+                const v = parseFloat((e.currentTarget as HTMLInputElement).value);
+                onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
+              }
+            }}
+          />
+        </div>
+      </TipTrigger>
+    </Tip>
   );
 };
 

@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: 212px 1px minmax(296px, 1fr) minmax(216px, 280px) 1px 292px;
   column-gap: 14px;
-  height: 192px;
+  min-height: 192px;
   padding: 12px 14px;
   flex-shrink: 0;
   overflow: hidden;
@@ -48,6 +48,12 @@
 .livecam-toggle-label {
   min-width: 0; font-size: 12px; line-height: 1.25; color: var(--fg-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.livecam-toggle-row:focus { outline: none; }
+.livecam-toggle-row:has(> .vrcpa-switch[data-disabled]) > .livecam-toggle-label { color: var(--fg-3); }
+.livecam-toggle-row > .vrcpa-switch[data-disabled] {
+  --switch-control-bg-checked: var(--switch-control-bg);
+  --switch-control-bg-checked-hover: var(--switch-control-bg-hover);
 }
 
 /* ② 机位 */

@@ -21,7 +21,7 @@ import type { GuideAnchorId } from '../guide/anchors';
 
 type Placement = 'top' | 'bottom' | 'left' | 'right';
 
-/** 悬停提示。子元素必须是 HeroUI/React Aria 的可聚焦组件（Button、ToggleButton 等） */
+/** 悬停提示。使用 HeroUI/React Aria 的控件，或用 TipTrigger 接入原生元素。 */
 export const Tip: React.FC<{ tip?: React.ReactNode; placement?: Placement; children: React.ReactElement }> = ({
   tip,
   placement = 'bottom',
@@ -37,6 +37,22 @@ export const Tip: React.FC<{ tip?: React.ReactNode; placement?: Placement; child
     </Tooltip>
   );
 };
+
+type TipTriggerTag = 'button' | 'div' | 'li';
+
+/** 保留控件现有样式和拖拽、长按等事件，并接入 HeroUI Tooltip。 */
+export function TipTrigger<Tag extends TipTriggerTag>({
+  as, className, ...props
+}: { as: Tag } & React.ComponentPropsWithoutRef<Tag>) {
+  const domProps = props as React.HTMLAttributes<HTMLElement>;
+  return (
+    <Tooltip.Trigger
+      {...domProps}
+      role={domProps.role}
+      render={(triggerProps) => React.createElement(as, { ...triggerProps, className })}
+    />
+  );
+}
 
 type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'outline' | 'danger' | 'danger-soft';
 

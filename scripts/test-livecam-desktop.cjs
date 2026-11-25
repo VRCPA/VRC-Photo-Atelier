@@ -99,6 +99,24 @@ async function main() {
       assert.fail(`Timed out waiting for ${label}\n${errors.join('\n')}`);
     };
     const click = (selector) => run(`document.querySelector(${JSON.stringify(selector)}).click(); true`);
+    const hoverTooltip = async (selector, text) => {
+      const point = await run(`(() => {
+        const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      })()`);
+      const debug = win.webContents.debugger;
+      debug.attach('1.3');
+      const move = (position) => debug.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...position });
+      try {
+        await move({ x: 1, y: 1 });
+        await move(point);
+        await until(`[...document.querySelectorAll('.vrcpa-tooltip[role="tooltip"]')]
+          .some(tooltip => tooltip.textContent.includes(${JSON.stringify(text)}))`, `HeroUI tooltip for ${selector}`, 3000);
+      } finally {
+        await move({ x: 1, y: 1 });
+        debug.detach();
+      }
+    };
     const clickButton = (scope, label) => run(`
       [...document.querySelectorAll(${JSON.stringify(scope + ' button')})]
         .find(button => button.textContent.trim() === ${JSON.stringify(label)}).click(); true
@@ -111,6 +129,8 @@ async function main() {
     const gear = '[data-guide="top-settings"] button';
     const tab = '[data-guide="top-livecam"]';
     const shutter = '[data-guide="livecam-shutter"]';
+    const worldLock = '.livecam-block-shoot input[role="switch"][aria-label="世界锁定"]';
+    const worldLockTrack = '.livecam-block-shoot .livecam-toggle-row:last-child .switch__control';
     const preview = '.livecam-switches button:nth-of-type(2)';
     const camera = '.livecam-switches button:nth-of-type(1)';
     const cameraMessages = new Set([OSC_ADDR.cameraMode, OSC_ADDR.cameraStreaming, OSC_ADDR.vl2Enable, OSC_ADDR.vl2ExternalPose]);
@@ -176,6 +196,8 @@ async function main() {
         return image?.naturalWidth === 457 && image.nextElementSibling?.textContent.includes('Enabled') &&
           card.scrollHeight <= card.clientHeight + 1;
       })()`, 'OSC menu image and instructions');
+      assert.ok(await run(`!!document.querySelector('${worldLock}:disabled')`), 'world lock stays visible when OSC is disconnected');
+      await hoverTooltip('.livecam-status-row[data-state=fail] button', 'Enabled');
       await clickButton('.livecam-stage-card[data-kind=osc]', '安装说明');
       await until('document.querySelector(".livecam-onb")', 'OSC card opens installation guide');
       await click('.livecam-onb [data-slot=modal-close-trigger]');
@@ -210,6 +232,7 @@ async function main() {
         const card = document.querySelector('.livecam-stage-card');
         return card.scrollHeight <= card.clientHeight + 1;
       })()`), true, 'camera guide fits in the stage');
+      await hoverTooltip(shutter, '先打开相机');
       fake.state.toggleCameraOpen();
       await until('(await window.vrcpa.livecam.getStatus()).vrcCamera === "ok"', 'VRChat camera opened');
     }
@@ -225,18 +248,40 @@ async function main() {
       await close();
       return;
     }
+    const nativeHints = await run(`[...document.querySelectorAll('.livecam-panel [title], .livecam-overlay [title]')]
+      .map(element => element.title).filter(Boolean)`);
+    assert.deepEqual(nativeHints, [], 'Live Cam controls have no native tooltip text');
+    await hoverTooltip('.livecam-toggle-row:first-child .switch__control', '新照片会带着当前调色');
+    await hoverTooltip('.livecam-joystick', '移动摇杆');
+    await hoverTooltip('.livecam-dpad-up', '抬头');
+    await hoverTooltip('.livecam-lens-list .pro-slider-row', '双击复位');
+    await hoverTooltip('.livecam-hud-actions button', '按住查看未调色的画面');
     const rollRow = `.livecam-move-sliders .pro-slider-row:nth-child(2)`;
     const rollInput = `${rollRow} input`;
     assert.equal(await run(`!!document.querySelector('${rollInput}')`), false, 'legacy five-axis rig');
-    const worldLock = '.livecam-link-actions button[aria-pressed]';
-    assert.equal(await run(`!!document.querySelector('${worldLock}')`), false, 'legacy rig has no world lock button');
+    assert.equal(await run(`(() => {
+      const input = document.querySelector('${worldLock}');
+      const row = input?.closest('.livecam-toggle-row');
+      const vl2 = row?.previousElementSibling;
+      if (!input?.disabled || !vl2?.querySelector('input[aria-label="VL2 跟随 VRCPA 机位"]')) return false;
+      const track = row.querySelector('.switch__control').getBoundingClientRect();
+      const vl2Track = vl2.querySelector('.switch__control').getBoundingClientRect();
+      const labelColor = element => getComputedStyle(element.querySelector('.livecam-toggle-label')).color;
+      row.focus();
+      const borderless = getComputedStyle(row).outlineStyle === 'none' && !row.querySelector('button, svg');
+      row.blur();
+      return borderless && labelColor(row) !== labelColor(vl2) &&
+        track.width > 0 && track.width === vl2Track.width && track.right === vl2Track.right &&
+        track.bottom < row.closest('.livecam-panel').getBoundingClientRect().bottom;
+    })()`), true, 'disabled world lock matches the VL2 switch layout and dims without decoration');
+    await hoverTooltip(worldLockTrack, '不支持世界锁定');
     fakeOptions.roll = true;
     fakeOptions.worldLock = true;
     await until(`document.querySelector('${rollInput}')`, 'roll control on the updated rig');
-    await until(`document.querySelector('${worldLock}[aria-pressed=false]')`, 'world lock supported');
+    await until(`document.querySelector('${worldLock}:enabled:not(:checked)')`, 'world lock supported');
     const worldLockOffset = messages.length;
-    await clickButton('.livecam-link-actions', '世界锁定');
-    await until(`document.querySelector('${worldLock}[aria-pressed=true]')`, 'world lock confirmed');
+    await click(worldLock);
+    await until(`document.querySelector('${worldLock}:checked')`, 'world lock confirmed');
     const rollOffset = messages.length;
     await run(`(() => {
       const input = document.querySelector('${rollInput}');
@@ -247,14 +292,14 @@ async function main() {
     assert.deepEqual(messages.slice(rollOffset).filter(([address]) => address.includes('VRCPA_Cam')), [[OSC_ADDR.camRoll, 0.5]]);
     await run(`document.querySelector('${rollRow}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); true`);
     await until('(await window.vrcpa.livecam.getStatus()).pose?.roll === 0', 'roll reset sent');
-    await clickButton('.livecam-link-actions', '世界锁定');
-    await until(`document.querySelector('${worldLock}[aria-pressed=false]')`, 'world lock released');
+    await click(worldLock);
+    await until(`document.querySelector('${worldLock}:not(:checked)')`, 'world lock released');
     assert.deepEqual(messages.slice(worldLockOffset).filter(([address]) => address === OSC_ADDR.anchorWorldLock),
       [[OSC_ADDR.anchorWorldLock, 1], [OSC_ADDR.anchorWorldLock, 0]]);
     fakeOptions.roll = false;
     fakeOptions.worldLock = false;
     await until(`!document.querySelector('${rollInput}')`, 'legacy rig hides the roll control');
-    await until(`!document.querySelector('${worldLock}')`, 'legacy rig hides the world lock control');
+    await until(`document.querySelector('${worldLock}:disabled')`, 'legacy rig disables the world lock control again');
 
     await click(preview);
     await until(`!(${frame}) && document.querySelectorAll(".livecam-side-slot[inert]").length === 2`, 'preview paused');

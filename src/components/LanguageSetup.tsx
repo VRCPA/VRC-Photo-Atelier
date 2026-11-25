@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Card, Radio, RadioGroup } from '@heroui/react';
-import { Aperture, ArrowLeft, ArrowRight, Languages, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Languages, Plus } from 'lucide-react';
 import { Locale, updateSettings } from '../settings/settings';
 import { LOCALES, LOCALE_TAG, setPreviewLocale } from '../i18n';
 import { en } from '../i18n/en';
 import { zh } from '../i18n/zh';
 import { ja } from '../i18n/ja';
+import { AppLogo } from './AppLogo';
 import { ExtraFeaturesPanel } from './ExtraFeaturesPanel';
 import { useModels } from '../ai/optionalModels';
 import { APP_NAME } from '../constants/brand';
@@ -37,9 +38,7 @@ export const LanguageSetup: React.FC = () => {
       <div className="window-drag-strip" />
       <Card className={`welcome-card ${step === 'extra' ? 'extra-onboarding-card' : 'lang-card'}`}>
         <Card.Header className="welcome-brand">
-          <div className="brand-logo welcome-logo">
-            <Aperture size={26} />
-          </div>
+          <AppLogo className="welcome-logo" />
           <div className="welcome-brand-text">
             <Card.Title className="welcome-title">{APP_NAME}</Card.Title>
             <Card.Description>

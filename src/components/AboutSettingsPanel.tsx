@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Button, Card, Chip, Link, Spinner } from '@heroui/react';
-import { Aperture, ArrowUpRight, Check, Copy, ExternalLink, Lock, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Check, Copy, ExternalLink, Lock, RefreshCw } from 'lucide-react';
 import { ABOUT_META, APP_INFO, checkForUpdates } from '../about/aboutMeta';
 import type { UpdateCheckResult } from '../workspace/bridge';
 import { useT } from '../i18n';
+import { AppLogo } from './AppLogo';
 import { IconButton, SettingRow, Tip } from './ui';
 
 const GitHubMark: React.FC<{ size?: number }> = ({ size = 16 }) => (
@@ -138,9 +139,7 @@ export const AboutSettingsPanel: React.FC = () => {
       <Card className="about-hero">
         <Card.Header className="about-hero-header">
           <div className="about-hero-brand">
-            <div className="brand-logo about-hero-logo" aria-hidden="true">
-              <Aperture size={20} />
-            </div>
+            <AppLogo className="about-hero-logo" />
             <Card.Title className="about-hero-title">{APP_INFO.name}</Card.Title>
           </div>
           <div className="about-hero-badges">

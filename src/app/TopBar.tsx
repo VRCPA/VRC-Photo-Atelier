@@ -1,6 +1,5 @@
 import type { Dispatch, FC, RefObject, SetStateAction } from 'react';
 import {
-  Aperture,
   BookOpen,
   Columns,
   Download,
@@ -21,6 +20,7 @@ import {
   Bot,
 } from 'lucide-react';
 import { Button, Tabs } from '@heroui/react';
+import { AppLogo } from '../components/AppLogo';
 import { ManualHint } from '../components/guide/ManualHint';
 import { IconButton, Tip } from '../components/ui';
 import { guideAnchor } from '../guide/anchors';
@@ -111,9 +111,7 @@ export const TopBar: FC<TopBarProps> = ({
 }) => (
   <header className="topbar">
     <div className="topbar-brand">
-      <div className="brand-logo">
-        <Aperture size={17} />
-      </div>
+      <AppLogo />
       <div className="brand-titles">
         <span className="brand-main">{APP_NAME}</span>
         {workspace ? (

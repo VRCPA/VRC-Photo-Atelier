@@ -58,7 +58,6 @@
 .welcome-logo {
   width: 48px;
   height: 48px;
-  border-radius: 14px;
 }
 .welcome-title {
   font-size: 22px;
@@ -980,7 +979,6 @@
 .about-hero-logo {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
 }
 .about-hero-title {
   margin: 0;

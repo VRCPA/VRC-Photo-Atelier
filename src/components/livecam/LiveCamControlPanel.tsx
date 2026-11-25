@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
 import {
   Camera, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsDown, ChevronsUp,
-  CircleHelp, Eye, EyeOff, Focus, Loader2, LocateFixed, Lock, LockOpen, Video, VideoOff,
+  CircleHelp, Eye, EyeOff, Focus, Loader2, LocateFixed, Video, VideoOff,
 } from 'lucide-react';
 import { ProSlider } from '../ProSlider';
-import { IconButton, Tip, Toggle } from '../ui';
+import { IconButton, Tip, TipTrigger, Toggle } from '../ui';
 import { guideAnchor } from '../../guide/anchors';
 import { useT, type DictKey } from '../../i18n';
 import { lensDisplay, lensFromSlider, lensToSlider } from '../../livecam/lens';
@@ -55,6 +55,9 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
   const roll = usePoseRoll();
   const cameraOn = s.camera === 'on' || s.camera === 'opening';
   const shutterTip = !p.canCapture ? 'livecam.shutterNeedCamera' : p.shutterBusy ? 'livecam.err.captureCooldown' : 'livecam.shutterTip';
+  const worldLockSupported = s.worldLocked !== null && !!p.onWorldLockChange;
+  const worldLockTip = s.osc !== 'ok' ? 'livecam.err.oscUnavailable'
+    : worldLockSupported ? 'livecam.worldLockTip' : 'livecam.err.noWorldLock';
   const rows = statusRows(s, t);
   return (
     <footer className="livecam-panel" aria-label={t('top.livecam')} {...guideAnchor('livecam-panel')}>
@@ -62,37 +65,54 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
       <section className="livecam-block livecam-block-shoot" aria-label={t('livecam.block.shoot')}>
         <h3 className="livecam-block-title">{t('livecam.block.shoot')}</h3>
         <div className="livecam-shoot-main">
-          <button
-            type="button"
-            className="livecam-shutter"
-            data-capturing={p.capturing || undefined}
-            disabled={!p.canCapture || p.shutterBusy}
-            aria-label={t('livecam.shutter')}
-            title={t(shutterTip)}
-            onClick={p.onCapture}
-            {...guideAnchor('livecam-shutter')}
-          >
-            <span className="livecam-shutter-disc"><Camera size={20} /></span>
-          </button>
+          <Tip tip={t(shutterTip)} placement="top">
+            <TipTrigger
+              as="button"
+              type="button"
+              className="livecam-shutter"
+              data-capturing={p.capturing || undefined}
+              disabled={!p.canCapture || p.shutterBusy}
+              aria-label={t('livecam.shutter')}
+              onClick={p.onCapture}
+              {...guideAnchor('livecam-shutter')}
+            >
+              <span className="livecam-shutter-disc"><Camera size={20} /></span>
+            </TipTrigger>
+          </Tip>
           <div className="livecam-shoot-text">
             <strong>{t('livecam.shutter')}</strong>
             <kbd className="vrcpa-kbd">Space</kbd>
           </div>
         </div>
         <div className="livecam-toggle-list">
-          <div className="livecam-toggle-row" title={t('livecam.autoEditTip')}>
-            <span className="livecam-toggle-label">{t('livecam.autoEdit')}</span>
-            <Toggle ariaLabel={t('livecam.autoEdit')} isSelected={p.autoEdit} onChange={p.onAutoEditChange} />
-          </div>
-          <div className="livecam-toggle-row" title={t('livecam.takeoverTip')}>
-            <span className="livecam-toggle-label">{t('livecam.takeover')}</span>
-            <Toggle
-              ariaLabel={t('livecam.takeover')}
-              isSelected={s.takeover}
-              isDisabled={p.takeoverBusy || s.vl2 !== 'ok' || s.rig !== 'ok'}
-              onChange={p.onTakeoverChange}
-            />
-          </div>
+          <Tip tip={t('livecam.autoEditTip')} placement="top">
+            <TipTrigger as="div" className="livecam-toggle-row" tabIndex={-1}>
+              <span className="livecam-toggle-label">{t('livecam.autoEdit')}</span>
+              <Toggle ariaLabel={t('livecam.autoEdit')} isSelected={p.autoEdit} onChange={p.onAutoEditChange} />
+            </TipTrigger>
+          </Tip>
+          <Tip tip={t('livecam.takeoverTip')} placement="top">
+            <TipTrigger as="div" className="livecam-toggle-row" tabIndex={-1}>
+              <span className="livecam-toggle-label">{t('livecam.takeover')}</span>
+              <Toggle
+                ariaLabel={t('livecam.takeover')}
+                isSelected={s.takeover}
+                isDisabled={p.takeoverBusy || s.vl2 !== 'ok' || s.rig !== 'ok'}
+                onChange={p.onTakeoverChange}
+              />
+            </TipTrigger>
+          </Tip>
+          <Tip tip={t(worldLockTip)} placement="top">
+            <TipTrigger as="div" className="livecam-toggle-row" tabIndex={-1}>
+              <span className="livecam-toggle-label">{t('livecam.worldLock')}</span>
+              <Toggle
+                ariaLabel={t('livecam.worldLock')}
+                isSelected={s.worldLocked === true}
+                isDisabled={!worldLockSupported || s.osc !== 'ok' || p.worldLockBusy}
+                onChange={(on) => p.onWorldLockChange?.(on)}
+              />
+            </TipTrigger>
+          </Tip>
         </div>
       </section>
 
@@ -168,31 +188,17 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
         <div className="livecam-link-head">
           <h3 className="livecam-block-title">{t('livecam.block.link')}</h3>
           <div className="livecam-link-actions">
-            {s.worldLocked !== null && p.onWorldLockChange && (
-              <Tip tip={t('livecam.worldLockTip')}>
-                <Button
-                  size="sm" variant="ghost"
-                  className={`livecam-mini-btn vrcpa-toggle-btn ${s.worldLocked ? 'is-active' : ''}`}
-                  aria-pressed={s.worldLocked}
-                  isDisabled={p.worldLockBusy || s.osc !== 'ok'}
-                  onPress={() => p.onWorldLockChange?.(!s.worldLocked)}
-                >
-                  {p.worldLockBusy ? <Loader2 size={13} className="spin" /> : s.worldLocked ? <Lock size={13} /> : <LockOpen size={13} />}
-                  {t('livecam.worldLock')}
-                </Button>
-              </Tip>
-            )}
-            <Tip tip={t(s.worldLocked ? 'livecam.resetPoseLockedTip' : 'livecam.resetPoseTip')}>
+            <Tip tip={t(s.worldLocked ? 'livecam.resetPoseLockedTip' : 'livecam.resetPoseTip')} placement="top">
               <Button size="sm" variant="ghost" className="livecam-mini-btn" isDisabled={s.rig !== 'ok'} onPress={p.onResetPose}>
                 <LocateFixed size={13} />
                 {t('livecam.resetPose')}
               </Button>
             </Tip>
-            <IconButton icon={<CircleHelp size={14} />} label={t('livecam.help')} className="livecam-mini-btn" onPress={p.onOpenHelp} />
+            <IconButton icon={<CircleHelp size={14} />} label={t('livecam.help')} className="livecam-mini-btn" placement="top" onPress={p.onOpenHelp} />
           </div>
         </div>
         <div className="livecam-switches">
-          <Tip tip={t('livecam.cameraTip')}>
+          <Tip tip={t('livecam.cameraTip')} placement="top">
             <Button
               size="sm"
               variant="secondary"
@@ -206,7 +212,7 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
               <span className="livecam-switch-state">{cameraOn ? t('livecam.on') : t('livecam.off')}</span>
             </Button>
           </Tip>
-          <Tip tip={t('livecam.previewTip')}>
+          <Tip tip={t('livecam.previewTip')} placement="top">
             <Button
               size="sm"
               variant="secondary"
@@ -229,10 +235,12 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
                 <span className="livecam-status-value">{r.value}</span>
               </>
             );
-            return (
-              <li key={r.key} className="livecam-status-row" data-state={r.state} title={r.hint}>
-                {r.state === 'fail' ? (
-                  <button
+            const rowProps = { className: 'livecam-status-row', 'data-state': r.state };
+            if (r.state === 'fail') return (
+              <li key={r.key} {...rowProps}>
+                <Tip tip={r.hint} placement="top">
+                  <TipTrigger
+                    as="button"
                     type="button"
                     className="livecam-status-action"
                     aria-label={`${r.label} · ${r.value} · ${t('livecam.help')}`}
@@ -240,10 +248,16 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
                     onClick={p.onOpenHelp}
                   >
                     {content}
-                  </button>
-                ) : content}
+                  </TipTrigger>
+                </Tip>
               </li>
             );
+            if (r.hint) return (
+              <Tip key={r.key} tip={r.hint} placement="top">
+                <TipTrigger as="li" {...rowProps} tabIndex={-1}>{content}</TipTrigger>
+              </Tip>
+            );
+            return <li key={r.key} {...rowProps}>{content}</li>;
           })}
         </ul>
       </section>
@@ -308,23 +322,25 @@ function HoldButton({ className, label, disabled, onHold, children }: {
     };
   }, []);
   return (
-    <button
-      type="button"
-      className={className}
-      data-pressed={pressed || undefined}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-      onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); set(true); }}
-      onPointerUp={() => set(false)}
-      onPointerCancel={() => set(false)}
-      onLostPointerCapture={() => set(false)}
-      onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); set(true); } }}
-      onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); set(false); } }}
-      onBlur={() => set(false)}
-    >
-      {children}
-    </button>
+    <Tip tip={label} placement="top">
+      <TipTrigger
+        as="button"
+        type="button"
+        className={className}
+        data-pressed={pressed || undefined}
+        disabled={disabled}
+        aria-label={label}
+        onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); set(true); }}
+        onPointerUp={() => set(false)}
+        onPointerCancel={() => set(false)}
+        onLostPointerCapture={() => set(false)}
+        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); set(true); } }}
+        onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); set(false); } }}
+        onBlur={() => set(false)}
+      >
+        {children}
+      </TipTrigger>
+    </Tip>
   );
 }
 

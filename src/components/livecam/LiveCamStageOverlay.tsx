@@ -4,6 +4,7 @@ import cameraMenuImage from '../../../hint_img/menu_camera.jpg';
 import oscMenuImage from '../../../hint_img/quickmenu_OSC.jpg';
 import { useT } from '../../i18n';
 import type { LiveCamStatus } from '../../livecam/types';
+import { Tip, TipTrigger } from '../ui';
 import '../../styles/livecam-stage.css';
 
 export interface LiveCamStageOverlayProps {
@@ -92,24 +93,25 @@ export function LiveCamStageOverlay({
             {[sender, `${width}×${height}`, `${Math.round(fps)} fps`].filter(Boolean).join(' · ')}
           </span>
           <div className="livecam-hud-actions">
-            <button type="button" className={`button button--sm button--secondary vrcpa-toggle-btn ${bypass ? 'is-active' : ''}`}
-              title={t('livecam.stage.originalTip')}
-              onPointerDown={(event) => { if (event.button === 0) onBypassChange(true); }}
-              onPointerUp={() => onBypassChange(false)}
-              onPointerLeave={() => onBypassChange(false)}
-              onPointerCancel={() => onBypassChange(false)}
-              onKeyDown={(event) => {
-                if (event.key !== ' ' && event.key !== 'Enter') return;
-                event.preventDefault();
-                event.stopPropagation();
-                onBypassChange(true);
-              }}
-              onKeyUp={(event) => {
-                if (event.key === ' ' || event.key === 'Enter') onBypassChange(false);
-              }}
-              onBlur={() => onBypassChange(false)}>
-              <Eye size={14} /> <span>{t('livecam.stage.original')}</span>
-            </button>
+            <Tip tip={t('livecam.stage.originalTip')}>
+              <TipTrigger as="button" type="button" className={`button button--sm button--secondary vrcpa-toggle-btn ${bypass ? 'is-active' : ''}`}
+                onPointerDown={(event) => { if (event.button === 0) onBypassChange(true); }}
+                onPointerUp={() => onBypassChange(false)}
+                onPointerLeave={() => onBypassChange(false)}
+                onPointerCancel={() => onBypassChange(false)}
+                onKeyDown={(event) => {
+                  if (event.key !== ' ' && event.key !== 'Enter') return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onBypassChange(true);
+                }}
+                onKeyUp={(event) => {
+                  if (event.key === ' ' || event.key === 'Enter') onBypassChange(false);
+                }}
+                onBlur={() => onBypassChange(false)}>
+                <Eye size={14} /> <span>{t('livecam.stage.original')}</span>
+              </TipTrigger>
+            </Tip>
           </div>
         </>
       )}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button, Card, Kbd } from '@heroui/react';
-import { Aperture, FolderOpen, FolderPlus, Loader2, Settings2, X } from 'lucide-react';
+import { FolderOpen, FolderPlus, Loader2, Settings2, X } from 'lucide-react';
+import { AppLogo } from './AppLogo';
 import { IconButton } from './ui';
 import { SIDECAR_EXT } from '../workspace/workspace';
 import { useT } from '../i18n';
@@ -31,9 +32,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, erro
       </div>
       <Card className="welcome-card">
         <Card.Header className="welcome-brand">
-          <div className="brand-logo welcome-logo">
-            <Aperture size={26} />
-          </div>
+          <AppLogo className="welcome-logo" />
           <div>
             <Card.Title className="welcome-title">{APP_NAME}</Card.Title>
             <Card.Description>{t('welcome.subtitle')}</Card.Description>
