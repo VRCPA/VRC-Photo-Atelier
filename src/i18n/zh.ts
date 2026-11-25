@@ -270,6 +270,9 @@ export const zh: Dict = {
   "extra.verifying": "正在校验…",
   "extra.verifyOk": "已校验 {count} 组模型，文件完整无误",
   "extra.verifyFailed": "{count} 组模型校验失败，已停用，请重新下载",
+  "extra.gpu": "GPU 加速",
+  "extra.gpuDesc": "用显卡计算主体/背景蒙版，通常快很多，CPU 占用也更低。其他 AI 功能在 CPU 上更快或更可靠，仍用 CPU。显卡不支持或出错时自动改用 CPU。",
+  "extra.gpuUnsupported": "当前显卡或驱动不支持 WebGPU，将使用 CPU。",
 
 "mask.blurSec": "景深虚化",
 "mask.blur": "虚化强度",

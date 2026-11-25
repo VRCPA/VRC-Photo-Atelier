@@ -49,6 +49,11 @@
     "appId": "io.github.sukiromu52.vrcphotoatelier",
     "productName": "VRC Photo Atelier",
     "executableName": "VRCPA",
+    "electronLanguages": [
+      "en-US",
+      "ja",
+      "zh-CN"
+    ],
     "directories": {
       "output": "release",
       "buildResources": "build"

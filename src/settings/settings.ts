@@ -106,6 +106,8 @@ export interface AppSettings {
   vrcInfoCollapsed: boolean;
   /** 自定义标签（照片里只存 id） */
   tags: TagDef[];
+  /** GPU 加速：主体/背景蒙版模型用显卡（WebGPU）推理；不支持或出错时自动改用 CPU */
+  aiGpu: boolean;
   /** AI 接入（MCP）。consentVersion 低于当前协议版本时视为未同意，主进程不会启动服务 */
   mcp: McpSettings;
   shadowban: ShadowbanSettings;
@@ -152,6 +154,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   libraryMode: 'standard',
   vrcInfoCollapsed: false,
   tags: [],
+  aiGpu: true,
   mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null, privacy: DEFAULT_AI_PRIVACY },
   shadowban: { enabled: false, provider: 'anthropic', model: '', baseUrl: '' },
   livecam: DEFAULT_LIVECAM,
@@ -224,6 +227,7 @@ export function sanitizeSettings(input: any): AppSettings {
     autoStyle: pick(s.autoStyle, ['vrchat', 'standard'] as const, 'vrchat'),
     libraryMode: pick(s.libraryMode, ['standard', 'vrchat'] as const, DEFAULT_SETTINGS.libraryMode),
     tags: sanitizeTags(s.tags),
+    aiGpu: bool(s.aiGpu, DEFAULT_SETTINGS.aiGpu),
     mcp: sanitizeMcp(s.mcp),
     shadowban: {
       enabled: bool(s.shadowban?.enabled, false),

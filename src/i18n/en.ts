@@ -271,6 +271,9 @@ export const en = {
   "extra.verifying": "Verifying…",
   "extra.verifyOk": "Verified {count} model(s). All files are intact.",
   "extra.verifyFailed": "{count} model(s) failed verification and were disabled. Please re-download.",
+  "extra.gpu": "GPU acceleration",
+  "extra.gpuDesc": "Runs subject and background masks on the graphics card. Usually much faster and lighter on the CPU. Other AI features keep using the CPU, where they are faster or more reliable. If the GPU isn’t supported or an error occurs, the CPU is used automatically.",
+  "extra.gpuUnsupported": "Your graphics card or driver doesn’t support WebGPU, so the CPU is used.",
 
 "mask.blurSec": "Depth blur",
 "mask.blur": "Blur amount",

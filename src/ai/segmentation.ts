@@ -11,13 +11,22 @@ import { vrcpa } from '../workspace/bridge';
 import type { AiMaskKind } from '../types/editor';
 import type { FaceGeometry, RawMask } from '../engine/WebGLEngine';
 import { t } from '../i18n';
+import { getSettings, subscribeSettings } from '../settings/settings';
+import { webGpuAvailable } from './gpuSupport';
 
 /* --------------------------- ORT worker RPC --------------------------- */
 
-let worker: Worker | null = null;
-let rpcId = 1;
-/** 崩溃次数：第一次崩溃后改用单线程 WASM（内存占用更低、兼容性更好） */
-let crashCount = 0;
+/** 推理后端：CPU（多线程 WASM）或 GPU 加速（WebGPU），各用一个独立 worker */
+type Backend = 'cpu' | 'gpu';
+
+/**
+ * 开启 GPU 加速后用 GPU 的模型。实测（RTX 4080 SUPER，WebGPU，onnxruntime-web 1.22）：
+ *  - subject（RMBG-1.4 FP32）：CPU ≈1700ms → GPU ≈60ms，输出与 CPU 一致（最大差 1e-5）
+ *  - scene / faceparse（INT8 量化）：GPU 反而慢 2~3 倍，且 scene 输出完全错误 → 保持 CPU
+ * 隐私遮挡检测（censor / rating）始终用 CPU：它按分数阈值判断，结果不应随显卡变化。
+ * 新增或更换模型时，先对比 CPU / GPU 的速度和输出再加入这里。
+ */
+const GPU_MODELS = new Set(['subject']);
 
 interface PendingReq {
   resolve: (v: { data: Float32Array; dims: number[] }) => void;
@@ -27,30 +36,66 @@ interface PendingReq {
   dims: number[];
   retries: number;
 }
-const pending = new Map<number, PendingReq>();
+
+interface WorkerSlot {
+  backend: Backend;
+  worker: Worker | null;
+  pending: Map<number, PendingReq>;
+  idleTimer: ReturnType<typeof setTimeout> | null;
+}
+
+const slots: Record<Backend, WorkerSlot> = {
+  cpu: { backend: 'cpu', worker: null, pending: new Map(), idleTimer: null },
+  gpu: { backend: 'gpu', worker: null, pending: new Map(), idleTimer: null },
+};
+let rpcId = 1;
+/** CPU worker 崩溃次数：第一次崩溃后改用单线程 WASM（内存占用更低、兼容性更好） */
+let crashCount = 0;
+/** GPU 推理出错的模型：改用 CPU，直到用户重新开启 GPU 加速或重启软件 */
+const gpuFailed = new Set<string>();
+/** GPU worker 崩溃过（驱动问题、显存不足等）：所有模型改用 CPU，条件同上 */
+let gpuBroken = false;
 
 /**
  * 闲置回收：onnxruntime 的 WASM 堆只增不减（release() 不会把内存还给系统），
- * 加载主体模型后会常驻约 700MB。AI 闲置一段时间后直接结束 worker 归还内存，
+ * 加载主体模型后会常驻约 700MB。AI 闲置一段时间后直接结束 worker 归还内存（GPU worker 同时归还显存），
  * 下次推理时再懒加载。已算出的蒙版缓存在主线程，不受影响。
  */
 const WORKER_IDLE_MS = 60 * 1000;
-let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
-function cancelIdleRelease() {
-  if (idleTimer) clearTimeout(idleTimer);
-  idleTimer = null;
+function cancelIdleRelease(slot: WorkerSlot) {
+  if (slot.idleTimer) clearTimeout(slot.idleTimer);
+  slot.idleTimer = null;
 }
 
-function scheduleIdleRelease() {
-  cancelIdleRelease();
-  idleTimer = setTimeout(() => {
-    idleTimer = null;
-    if (!worker || pending.size > 0) return;
-    worker.terminate();
-    worker = null;
-  }, WORKER_IDLE_MS);
+function releaseIfIdle(slot: WorkerSlot) {
+  cancelIdleRelease(slot);
+  if (!slot.worker || slot.pending.size > 0) return;
+  slot.worker.terminate();
+  slot.worker = null;
 }
+
+function scheduleIdleRelease(slot: WorkerSlot) {
+  cancelIdleRelease(slot);
+  // 已关闭 GPU 加速：GPU worker 用完立即结束，归还显存
+  const delay = slot.backend === 'gpu' && !getSettings().aiGpu ? 0 : WORKER_IDLE_MS;
+  slot.idleTimer = setTimeout(() => releaseIfIdle(slot), delay);
+}
+
+let gpuSetting = getSettings().aiGpu;
+subscribeSettings(() => {
+  const on = getSettings().aiGpu;
+  if (on === gpuSetting) return;
+  gpuSetting = on;
+  if (on) {
+    // 用户重新开启：再给 GPU 一次机会
+    gpuBroken = false;
+    gpuFailed.clear();
+  } else {
+    // 关闭：空闲的 GPU worker 立即结束；正在推理的完成后结束
+    releaseIfIdle(slots.gpu);
+  }
+});
 
 function describeCrash(e: ErrorEvent | Event): string {
   const ee = e as ErrorEvent;
@@ -58,63 +103,93 @@ function describeCrash(e: ErrorEvent | Event): string {
   return t('err.aiCrashed');
 }
 
-function getWorker(): Worker {
-  if (!worker) {
-    const w = new Worker(new URL('./ortWorker.ts', import.meta.url), { type: 'module' });
-    worker = w;
-    w.onmessage = (e) => {
-      const { id, data, dims, error, code } = e.data;
-      const p = pending.get(id);
-      if (!p) return;
-      pending.delete(id);
-      if (error) p.reject(new Error(code === 'model-load' ? t('err.modelLoad', { model: p.model, msg: error }) : error));
-      else p.resolve({ data, dims });
-      if (pending.size === 0) scheduleIdleRelease();
-    };
-    const onCrash = (e: Event) => {
-      e.preventDefault?.();
-      if (worker !== w) return;
-      console.error('[AI worker crash]', e);
-      crashCount++;
-      w.terminate();
-      worker = null;
-      const reqs = [...pending.values()];
-      pending.clear();
-      for (const r of reqs) {
-        if (r.retries < 1) {
-          console.warn(`AI worker 崩溃，改用单线程模式重试 ${r.model}`);
-          send(r.model, r.input, r.dims, r.retries + 1).then(r.resolve, r.reject);
-        } else {
-          r.reject(new Error(describeCrash(e)));
-        }
-      }
-    };
-    w.onerror = onCrash;
-    w.onmessageerror = onCrash;
-  }
-  return worker;
+function createWorker(backend: Backend): Worker {
+  return backend === 'gpu'
+    ? new Worker(new URL('./ortWorkerGpu.ts', import.meta.url), { type: 'module' })
+    : new Worker(new URL('./ortWorker.ts', import.meta.url), { type: 'module' });
 }
 
-function send(model: string, input: Float32Array, dims: number[], retries: number) {
+function getWorker(slot: WorkerSlot): Worker {
+  if (slot.worker) return slot.worker;
+  const w = createWorker(slot.backend);
+  slot.worker = w;
+  w.onmessage = (e) => {
+    const { id, data, dims, error, code, ms } = e.data;
+    const p = slot.pending.get(id);
+    if (!p) return;
+    slot.pending.delete(id);
+    if (error && slot.backend === 'gpu') {
+      // GPU 出错：该模型以后改用 CPU，并立即用 CPU 重试（模型文件本身有问题时 CPU 会给出正确的提示）
+      console.warn(`[AI] GPU 加速失败，改用 CPU 重试：${p.model}`, error);
+      gpuFailed.add(p.model);
+      send(p.model, p.input, p.dims, p.retries, 'cpu').then(p.resolve, p.reject);
+    } else if (error) {
+      p.reject(new Error(code === 'model-load' ? t('err.modelLoad', { model: p.model, msg: error }) : error));
+    } else {
+      if (ms) {
+        const load = ms.load >= 1 ? ` (load ${Math.round(ms.load)}ms)` : '';
+        console.info(`[AI] ${p.model} · ${slot.backend.toUpperCase()} · ${Math.round(ms.run)}ms${load}`);
+      }
+      p.resolve({ data, dims });
+    }
+    if (slot.pending.size === 0) scheduleIdleRelease(slot);
+  };
+  const onCrash = (e: Event) => {
+    e.preventDefault?.();
+    if (slot.worker !== w) return;
+    console.error(`[AI worker crash] ${slot.backend}`, e);
+    w.terminate();
+    slot.worker = null;
+    const reqs = [...slot.pending.values()];
+    slot.pending.clear();
+    if (slot.backend === 'gpu') {
+      gpuBroken = true;
+      console.warn('[AI] GPU 加速 worker 崩溃，改用 CPU');
+      for (const r of reqs) send(r.model, r.input, r.dims, r.retries, 'cpu').then(r.resolve, r.reject);
+      return;
+    }
+    crashCount++;
+    for (const r of reqs) {
+      if (r.retries < 1) {
+        console.warn(`AI worker 崩溃，改用单线程模式重试 ${r.model}`);
+        send(r.model, r.input, r.dims, r.retries + 1, 'cpu').then(r.resolve, r.reject);
+      } else {
+        r.reject(new Error(describeCrash(e)));
+      }
+    }
+  };
+  w.onerror = onCrash;
+  w.onmessageerror = onCrash;
+  return w;
+}
+
+function send(model: string, input: Float32Array, dims: number[], retries: number, backend: Backend) {
   return new Promise<{ data: Float32Array; dims: number[] }>((resolve, reject) => {
-    cancelIdleRelease();
+    const slot = slots[backend];
+    cancelIdleRelease(slot);
     const id = rpcId++;
-    pending.set(id, { resolve, reject, model, input, dims, retries });
+    slot.pending.set(id, { resolve, reject, model, input, dims, retries });
     // 传副本给 worker（原数组保留用于崩溃重试）
     const copy = input.slice();
-    getWorker().postMessage({ id, model, desktop: !!vrcpa, input: copy, dims, threads: crashCount === 0 }, [copy.buffer]);
+    getWorker(slot).postMessage({ id, model, desktop: !!vrcpa, input: copy, dims, threads: crashCount === 0 }, [copy.buffer]);
   });
 }
 
-function infer(model: string, input: Float32Array, dims: number[]) {
-  if (!modelInstalled(model)) return Promise.reject(new Error(t('extra.unavailable')));
-  return send(model, input, dims, 0);
+/** 开启 GPU 加速且显卡支持时，GPU_MODELS 中的模型用 GPU；其余情况用 CPU */
+async function pickBackend(model: string): Promise<Backend> {
+  if (!getSettings().aiGpu || !GPU_MODELS.has(model) || gpuBroken || gpuFailed.has(model)) return 'cpu';
+  return (await webGpuAvailable()) ? 'gpu' : 'cpu';
 }
 
-/** 供隐私遮挡使用：模型 id 与可选模型组 id 不同（censor / rating 都属于 aicheck） */
+async function infer(model: string, input: Float32Array, dims: number[]) {
+  if (!modelInstalled(model)) throw new Error(t('extra.unavailable'));
+  return send(model, input, dims, 0, await pickBackend(model));
+}
+
+/** 供隐私遮挡使用：模型 id 与可选模型组 id 不同（censor / rating 都属于 aicheck）；始终用 CPU */
 export function runModel(model: 'censor' | 'rating', group: 'aicheck', input: Float32Array, dims: number[]) {
   if (!modelInstalled(group)) return Promise.reject(new Error(t('extra.unavailable')));
-  return send(model, input, dims, 0);
+  return send(model, input, dims, 0, 'cpu');
 }
 
 /* ----------------------------- 工具函数 ----------------------------- */
@@ -777,7 +852,7 @@ export function clearAiCache(photoId?: string) {
   if (photoId) cache.delete(photoId);
   else {
     cache.clear();
-    worker?.postMessage({ action: 'reset' });
+    for (const slot of Object.values(slots)) slot.worker?.postMessage({ action: 'reset' });
   }
 }
 

@@ -270,6 +270,9 @@ export const ja: Dict = {
   "extra.verifying": "検証中…",
   "extra.verifyOk": "{count} 件のモデルを検証しました。ファイルは正常です",
   "extra.verifyFailed": "{count} 件のモデルが検証に失敗し無効化されました。再ダウンロードしてください",
+  "extra.gpu": "GPU アクセラレーション",
+  "extra.gpuDesc": "被写体・背景マスクをグラフィックボードで処理します。通常は大幅に高速になり、CPU の負荷も下がります。その他の AI 機能は CPU の方が高速または安定しているため、引き続き CPU で処理します。GPU が対応していない場合やエラーが起きた場合は、自動的に CPU で処理します。",
+  "extra.gpuUnsupported": "お使いのグラフィックボードまたはドライバーが WebGPU に対応していないため、CPU で処理します。",
 
 "mask.blurSec": "被写界深度ぼかし",
 "mask.blur": "ぼかし量",

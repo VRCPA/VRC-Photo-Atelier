@@ -3,6 +3,7 @@ import { Button, Checkbox, Chip, Label, ProgressBar, toast } from '@heroui/react
 import { Check, Download, ExternalLink, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import { vrcpa, OptionalModelStatus } from '../workspace/bridge';
 import { refreshModels, useModels } from '../ai/optionalModels';
+import { useWebGpuAvailable } from '../ai/gpuSupport';
 import { useT, DictKey } from '../i18n';
 import { SettingRow, Toggle } from './ui';
 import { updateSettings, useSettings } from '../settings/settings';
@@ -12,6 +13,7 @@ export function ExtraFeaturesPanel() {
   const t = useT();
   const s = useSettings();
   const liveSupported = !!vrcpa?.livecam;
+  const gpuOk = useWebGpuAvailable();
   const models = useModels();
   const [error, setError] = useState('');
   const [verifying, setVerifying] = useState(false);
@@ -63,6 +65,25 @@ export function ExtraFeaturesPanel() {
             isSelected={liveSupported && s.livecam.enabled}
             isDisabled={!liveSupported}
             onChange={(enabled) => updateSettings({ livecam: { ...s.livecam, enabled } })}
+          />
+        </SettingRow>
+      </section>
+      <section className="settings-group extra-gpu">
+        <SettingRow
+          label={t('extra.gpu')}
+          description={
+            <>
+              {t('extra.gpuDesc')}
+              {gpuOk === false && <span className="extra-gpu-note">{t('extra.gpuUnsupported')}</span>}
+            </>
+          }
+          disabled={gpuOk === false}
+        >
+          <Toggle
+            ariaLabel={t('extra.gpu')}
+            isSelected={gpuOk !== false && s.aiGpu}
+            isDisabled={gpuOk === false}
+            onChange={(aiGpu) => updateSettings({ aiGpu })}
           />
         </SettingRow>
       </section>

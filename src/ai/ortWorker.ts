@@ -1,90 +1,15 @@
 /// <reference lib="webworker" />
 /**
- * ONNX Runtime 推理 Worker（主体识别 / 场景解析 / 人脸解析 / 隐私遮挡检测）
- * 放在 Worker 中运行，推理期间不会卡住界面。
+ * ONNX Runtime 推理 Worker · CPU（多线程 WASM）
+ * 推理流程见 ortWorkerCore.ts；GPU 加速版本见 ortWorkerGpu.ts。
  */
 import * as ort from 'onnxruntime-web/wasm';
+import { startOrtWorker } from './ortWorkerCore';
 
-const MODELS: Record<string, string> = {
-  // 主体：RMBG-1.4 FP32（比 INT8 量化版边缘更干净）
-  subject: '/models/rmbg-1.4-fp32.onnx',
-  scene: '/models/segformer-b0-ade-quant.onnx',
-  // 人脸解析：SegFormer-B5 CelebAMask-HQ，19 类（皮肤/鼻/眼/眼镜/眉/耳/嘴/唇/头发/脖子/衣服…）
-  faceparse: '/models/face-parsing-quant.onnx',
-  // 隐私遮挡：deepghs 敏感部位检测 YOLOv8s / 整图分级 MobileNetV3（MIT）
-  censor: '/models/anime-censor-v1.0s.onnx',
-  rating: '/models/anime-rating-mnv3.onnx',
-};
-
-ort.env.wasm.wasmPaths = {
-  mjs: '/ort/ort-wasm-simd-threaded.mjs',
-  wasm: '/ort/ort-wasm-simd-threaded.wasm',
-} as any;
-let configured = false;
-function configure(threads: boolean) {
-  if (configured) return;
-  configured = true;
-  ort.env.wasm.numThreads =
-    threads && (self as any).crossOriginIsolated
-      ? Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 2))
-      : 1;
-}
-
-// 未捕获的异步错误也回报给主线程，而不是让 worker 静默死掉
-self.addEventListener('unhandledrejection', (ev) => {
-  console.error('[ortWorker] unhandled rejection', (ev as PromiseRejectionEvent).reason);
+startOrtWorker(ort, {
+  executionProviders: ['wasm'],
+  wasmPaths: {
+    mjs: '/ort/ort-wasm-simd-threaded.mjs',
+    wasm: '/ort/ort-wasm-simd-threaded.wasm',
+  },
 });
-
-const sessions = new Map<string, Promise<ort.InferenceSession>>();
-
-function getSession(name: string, desktop: boolean) {
-  let s = sessions.get(name);
-  if (!s) {
-    s = ort.InferenceSession.create(desktop ? 'app://local' + MODELS[name] : MODELS[name], {
-      executionProviders: ['wasm'],
-      graphOptimizationLevel: 'all',
-    });
-    sessions.set(name, s);
-    s.catch(() => sessions.delete(name));
-  }
-  return s;
-}
-
-self.onmessage = async (e: MessageEvent) => {
-  if ((e.data as { action?: string })?.action === 'reset') {
-    for (const s of sessions.values()) {
-      s.then((sess) => (sess as any).release?.()).catch(() => {});
-    }
-    sessions.clear();
-    return;
-  }
-  const { id, model, input, dims, threads, desktop } = e.data as {
-    id: number;
-    model: string;
-    input: Float32Array;
-    dims: number[];
-    threads?: boolean;
-    desktop?: boolean;
-  };
-  configure(threads !== false);
-  try {
-    const session = await getSession(model, !!desktop);
-    const feeds: Record<string, ort.Tensor> = {
-      [session.inputNames[0]]: new ort.Tensor('float32', input, dims),
-    };
-    const out = await session.run(feeds);
-    const t = out[session.outputNames[0]];
-    const data = t.data as Float32Array;
-    (self as unknown as Worker).postMessage({ id, data, dims: t.dims }, [data.buffer]);
-  } catch (err) {
-    const msg = String((err as Error)?.message ?? err);
-    // 模型加载失败时清掉缓存的 session，下次可重新加载
-    sessions.delete(model);
-    (self as unknown as Worker).postMessage({
-      id,
-      error: msg,
-      // 由主线程本地化提示文字
-      code: /fetch|404|Failed to load/i.test(msg) ? 'model-load' : undefined,
-    });
-  }
-};
