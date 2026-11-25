@@ -35,16 +35,20 @@ flowchart LR
 | 通道 | 方向与参数 |
 |---|---|
 | `livecam:getStatus`、`livecam:status` | 拉取状态快照、主进程推送变更 |
-| `livecam:setActive`、`livecam:setCamera`、`livecam:setTakeover` | 渲染端请求，参数为布尔值 |
+| `livecam:setActive`、`livecam:setCamera`、`livecam:setTakeover`、`livecam:setWorldLock` | 渲染端请求，参数为布尔值 |
 | `livecam:endSession` | 停止预览、取消成片追踪并复原会话 |
 | `livecam:pose`、`livecam:lens` | 渲染端单向发送有限数值 |
 | `livecam:previewStart`、`livecam:previewStop` | 开始或停止桌面端收帧 |
 | `livecam:framePort`、`livecam:frameAck` | 主进程传送模拟帧端口，渲染端按帧序号确认释放 |
 | `livecam:capture`、`livecam:awaitShot` | 触发快门，参数 `{ track }`。凭 `shotId` 等待成片 |
 
-相机的 Mode、Streaming、Capture 与模型的 VirtualLens2 和 VRCPA 参数定义在 [OSC_ADDR](../electron/livecam/session.cjs)。首次开相机记录原有状态，再发送五轴位姿、开启 VL2 接管，切换到 Stream 后打开推流。关闭时先复原 Streaming，再复原 Mode，最后将 ExternalPose 清零并复原 VL2 开关。游戏相机已手动关闭时，只发送 VL2 复原指令。离开推流页暂停本地收帧，游戏相机继续工作。关闭功能或正常退出时结束会话。强制结束进程后，需要在游戏内手动检查相机和 VL2 状态。
+相机的 Mode、Streaming、Capture 与模型的 VirtualLens2 和 VRCPA 参数定义在 [OSC_ADDR](../electron/livecam/session.cjs)。首次开相机记录原有状态，再发送位姿、开启 VL2 接管，切换到 Stream 后打开推流。关闭时先复原 Streaming，再复原 Mode，最后将 ExternalPose 清零并复原 VL2 开关。游戏相机已手动关闭时，只发送 VL2 复原指令。离开推流页暂停本地收帧，游戏相机继续工作。关闭功能或正常退出时结束会话。强制结束进程后，需要在游戏内手动检查相机和 VL2 状态。
 
-快门前读取相册的有限目录作为基线。成片连续 750 ms 大小稳定后进入 300 ms 候选收集窗口。已启用 VRChat 同步的来源通过 SQLite 账本查询目标路径，其他来源使用现有工作区导入。连拍各自保留快门时的调色，最后一次快门可以自动打开修图。关闭自动修图后仅发送快门。
+当 Avatar 的 OSCQuery 树提供本地 Float `VRCPA_CamRoll` 时，机位区显示横滚滑块。滑块的 −180° 到 +180° 对应 OSC 的 −1 到 +1，双击归零。旧 Avatar 可继续使用五轴控制。
+
+提供本地 Float `VRCPA_AnchorWorldLock` 的 Avatar 会显示「世界锁定」。发送 1 时固定当前 Anchor 的世界位置和旋转，机位与镜头子节点仍可调整。发送 0 后，Anchor 重新跟随 Hips。按钮根据 OSCQuery 回读显示状态。
+
+主进程限制快门每秒最多触发一次，冷却期间忽略拍照按钮和空格键的输入。快门前读取相册的有限目录作为基线。成片连续 750 ms 大小稳定后进入 300 ms 候选收集窗口。已启用 VRChat 同步的来源通过 SQLite 账本查询目标路径，其他来源使用现有工作区导入。连拍各自保留快门时的调色，最后一次快门可以自动打开修图。关闭自动修图后仅发送快门。
 
 ## 本地联调
 

@@ -3,8 +3,9 @@ import type { LivePose } from './types';
 export const POS_RANGE_M = 10;      // 参数 ±1 = ±10 米
 export const YAW_RANGE_DEG = 180;
 export const PITCH_RANGE_DEG = 80;
+export const ROLL_RANGE_DEG = 180;
 
-export const ZERO_POSE: LivePose = Object.freeze({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
+export const ZERO_POSE: Readonly<Required<LivePose>> = Object.freeze({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
 
 export interface Vec3 {
   x: number;
@@ -130,7 +131,7 @@ export function integrate(
   const atEdge = rawX < -1 || rawX > 1 || rawY < -1 || rawY > 1 || rawZ < -1 || rawZ > 1;
 
   return {
-    pose: { x, y, z, yaw: nextYaw, pitch: nextPitch },
+    pose: { ...pose, x, y, z, yaw: nextYaw, pitch: nextPitch },
     atEdge,
   };
 }
@@ -189,6 +190,7 @@ export function poseEquals(a: LivePose, b: LivePose, eps = 1e-4): boolean {
     Math.abs(a.y - b.y) < eps &&
     Math.abs(a.z - b.z) < eps &&
     Math.abs(a.yaw - b.yaw) < eps &&
-    Math.abs(a.pitch - b.pitch) < eps
+    Math.abs(a.pitch - b.pitch) < eps &&
+    Math.abs((a.roll ?? 0) - (b.roll ?? 0)) < eps
   );
 }

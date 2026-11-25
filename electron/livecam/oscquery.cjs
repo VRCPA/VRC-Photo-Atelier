@@ -218,6 +218,11 @@ function interpret(map) {
   const camZHit = getParam(OSC_ADDR.camZ);
   const camYawHit = getParam(OSC_ADDR.camYaw);
   const camPitchHit = getParam(OSC_ADDR.camPitch);
+  const rollHit = getParam(OSC_ADDR.camRoll);
+  const camRollHit = rollHit?.entry.type === 'f' ? rollHit : null;
+  const worldLockHit = getParam(OSC_ADDR.anchorWorldLock);
+  const rawWorldLock = worldLockHit?.entry.type === 'f' ? toFiniteNumber(unwrapValue(worldLockHit.entry)) : null;
+  const worldLocked = rawWorldLock === null ? null : rawWorldLock > 0.5;
 
   const vl2 = enableHit && extPoseHit ? 'ok' : 'fail';
   const rig = camXHit && camYHit && camZHit && camYawHit && camPitchHit ? 'ok' : 'fail';
@@ -233,6 +238,7 @@ function interpret(map) {
     const z = toFiniteNumber(unwrapValue(camZHit.entry));
     const yaw = toFiniteNumber(unwrapValue(camYawHit.entry));
     const pitch = toFiniteNumber(unwrapValue(camPitchHit.entry));
+    const roll = toFiniteNumber(unwrapValue(camRollHit?.entry));
     if (x !== null && y !== null && z !== null && yaw !== null && pitch !== null) {
       pose = {
         x: clamp(x, -1, 1),
@@ -240,6 +246,7 @@ function interpret(map) {
         z: clamp(z, -1, 1),
         yaw: clamp(yaw, -1, 1),
         pitch: clamp(pitch, -1, 1),
+        ...(roll !== null ? { roll: clamp(roll, -1, 1) } : {}),
       };
     }
   }
@@ -320,6 +327,8 @@ function interpret(map) {
     ...(camZHit ? { camZ: camZHit.address } : {}),
     ...(camYawHit ? { camYaw: camYawHit.address } : {}),
     ...(camPitchHit ? { camPitch: camPitchHit.address } : {}),
+    ...(camRollHit ? { camRoll: camRollHit.address } : {}),
+    ...(worldLocked !== null ? { anchorWorldLock: worldLockHit.address } : {}),
     ...(modeEntry ? { cameraMode: OSC_ADDR.cameraMode } : {}),
     ...(streamingEntry ? { cameraStreaming: OSC_ADDR.cameraStreaming } : {}),
     ...(captureEntry ? { cameraCapture: OSC_ADDR.cameraCapture } : {}),
@@ -332,6 +341,7 @@ function interpret(map) {
 
   return {
     oscEnabled,
+    worldLocked,
     vl2,
     rig,
     avatarId,

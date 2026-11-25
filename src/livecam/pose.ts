@@ -5,9 +5,9 @@ import { ZERO_POSE, poseEquals, wrapYaw } from './poseMath';
 import type { LivePose } from './types';
 
 const THROTTLE_MS = 33;
-let currentPose: LivePose = { ...ZERO_POSE };
+let currentPose = { ...ZERO_POSE };
 const listeners = new Set<() => void>();
-const readback = createControlReadback<LivePose>();
+const readback = createControlReadback<Required<LivePose>>();
 let remoteContext: string | null = null;
 let remoteReadVersion = -1;
 
@@ -19,13 +19,15 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function sanitizePose(next: LivePose): LivePose {
+function sanitizePose(next: LivePose): Required<LivePose> {
+  const roll = next.roll ?? 0;
   return {
     x: Number.isFinite(next.x) ? clamp(next.x, -1, 1) : currentPose.x,
     y: Number.isFinite(next.y) ? clamp(next.y, -1, 1) : currentPose.y,
     z: Number.isFinite(next.z) ? clamp(next.z, -1, 1) : currentPose.z,
     yaw: Number.isFinite(next.yaw) ? wrapYaw(next.yaw) : currentPose.yaw,
     pitch: Number.isFinite(next.pitch) ? clamp(next.pitch, -1, 1) : currentPose.pitch,
+    roll: Number.isFinite(roll) ? clamp(roll, -1, 1) : currentPose.roll,
   };
 }
 
@@ -71,12 +73,20 @@ export function usePose(): LivePose {
   return useSyncExternalStore(subscribe, getPose, getPose);
 }
 
+function getRoll() {
+  return currentPose.roll ?? 0;
+}
+
+export function usePoseRoll(): number {
+  return useSyncExternalStore(subscribe, getRoll, getRoll);
+}
+
 export function setPose(next: LivePose, source: 'user' | 'remote'): void {
   const clean = sanitizePose(next);
   const changed = !poseEquals(clean, currentPose, 1e-6);
   if (!changed) return;
   if (source === 'user') {
-    const patch: Partial<LivePose> = {};
+    const patch: Partial<Required<LivePose>> = {};
     for (const key of Object.keys(clean) as (keyof LivePose)[]) {
       if (clean[key] !== currentPose[key]) patch[key] = clean[key];
     }
@@ -113,5 +123,5 @@ export function adoptRemotePose(p: LivePose | null, context: string | null, vers
   }
   if (!p || context === null || version === remoteReadVersion) return;
   remoteReadVersion = version;
-  setPose(readback.merge(currentPose, p), 'remote');
+  setPose(readback.merge(currentPose, { ...p, roll: p.roll ?? 0 }), 'remote');
 }

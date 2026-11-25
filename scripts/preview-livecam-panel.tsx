@@ -54,6 +54,7 @@ function Preview() {
             moveEnabled={status.rig === 'ok'} onJoystick={(v) => event('joystick', v)}
             onLift={(v) => event('lift', v)} onLook={(dir, pressed) => event('look', { dir, pressed })}
             speedSlider={speed} onSpeedSliderChange={(v) => { setSpeed(v); event('speed', v); }}
+            onRollChange={(v) => event('roll', v)}
             lensEnabled={status.vl2 === 'ok'} lens={lens}
             onLensChange={(patch) => { setLens({ ...lens, ...patch }); event('lens', patch); }}
             cameraBusy={status.camera === 'opening'}

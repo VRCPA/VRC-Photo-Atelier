@@ -123,6 +123,7 @@ export const guideSettings: GuideCategory = {
             '在「设置 → 额外功能」打开「VirtualLens2 模式」。',
             '进入「相机推流」，打开「相机」与「预览」，画面出现后即可调色。',
             '按住右键用 WASD、Q/E 和鼠标移动机位，或使用面板上的摇杆与方向键。',
+            '新版 VRCPA 插件支持「横滚」滑块，可让画面绕中心旋转。双击滑块归零。',
             '按快门或 `Space` 拍照；开启「拍照后自动进入修改照片」可直接修图。',
           ],
           tips: [
@@ -138,6 +139,7 @@ export const guideSettings: GuideCategory = {
             '「設定 → 追加機能」で「VirtualLens2 モード」をオンにします。',
             '「カメラ配信」で「カメラ」と「プレビュー」をオンにして色を調整します。',
             '右クリックを押しながら WASD・Q/E とマウス、またはパネルのスティックと方向キーで操作。',
+            '対応版では「ロール」で画面を回転できます。ダブルクリックでゼロに戻ります。',
             'シャッターか `Space` で撮影。「撮影後に自動で現像へ進む」で現像を開きます。',
           ],
           tips: [
@@ -153,6 +155,7 @@ export const guideSettings: GuideCategory = {
             'Enable "VirtualLens2 Mode" in Settings → Extra features.',
             'Open Live Cam. Turn on Camera and Preview to start grading.',
             'Hold the right mouse button and use WASD, Q/E and the mouse, or use the joystick and arrow buttons.',
+            'With the updated VRCPA plug-in, use Roll to rotate the frame around its center. Double-click to reset it.',
             'Press the shutter or `Space` to shoot. Turn on "Open in Develop after capture" to edit the shot.',
           ],
           tips: [

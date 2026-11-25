@@ -48,7 +48,7 @@ async function main() {
   }, (120 + stressSeconds) * 1000);
   try {
     const fakeOptions = {
-      oscPort: 0, httpPort: 0, album,
+      oscPort: 0, httpPort: 0, album, cameraClosed: !keyboardOnly,
       onMessage(address, [value]) {
         messages.push([address, value]);
         if (showPreviousControls && previousControls.has(address)) {
@@ -164,6 +164,25 @@ async function main() {
     await click('.guide-modal [data-slot=modal-close-trigger]');
     await until('!document.querySelector("[role=dialog]")', 'closed guide');
     if (!keyboardOnly) {
+      const buildOscTree = fake.state.buildTree;
+      fake.state.buildTree = () => {
+        const tree = buildOscTree();
+        tree.CONTENTS.usercamera.CONTENTS = {};
+        return tree;
+      };
+      await until(`(() => {
+        const card = document.querySelector('.livecam-stage-card[data-kind=osc]');
+        const image = card?.querySelector('h3 + img');
+        return image?.naturalWidth === 457 && image.nextElementSibling?.textContent.includes('Enabled') &&
+          card.scrollHeight <= card.clientHeight + 1;
+      })()`, 'OSC menu image and instructions');
+      await clickButton('.livecam-stage-card[data-kind=osc]', '安装说明');
+      await until('document.querySelector(".livecam-onb")', 'OSC card opens installation guide');
+      await click('.livecam-onb [data-slot=modal-close-trigger]');
+      await until('!document.querySelector(".livecam-onb")', 'closed OSC installation guide');
+      fake.state.buildTree = buildOscTree;
+      await until('document.querySelector(".livecam-stage-card[data-kind=camera]")', 'OSC reconnected');
+
       const redRows = '.livecam-status-row[data-state=fail]';
       assert.equal(await run('document.querySelectorAll(".livecam-status-list button").length'), 0);
       fakeOptions.noVl2 = true;
@@ -180,8 +199,23 @@ async function main() {
       await until('document.querySelectorAll(".livecam-status-list button").length === 0', 'restored plugin statuses');
     }
     assert.equal(await run('document.querySelectorAll(".livecam-side-slot[inert]").length'), 2);
+    if (!keyboardOnly) {
+      await until(`(() => {
+        const title = document.querySelector('.livecam-stage-card-title');
+        const image = title?.nextElementSibling;
+        return title?.textContent === '相机未打开' && image?.naturalWidth > 0 &&
+          image.nextElementSibling?.textContent.includes('之后点击下面的按钮');
+      })()`, 'camera menu image and instructions');
+      assert.equal(await run(`(() => {
+        const card = document.querySelector('.livecam-stage-card');
+        return card.scrollHeight <= card.clientHeight + 1;
+      })()`), true, 'camera guide fits in the stage');
+      fake.state.toggleCameraOpen();
+      await until('(await window.vrcpa.livecam.getStatus()).vrcCamera === "ok"', 'VRChat camera opened');
+    }
     let offset = messages.length;
-    await click(camera);
+    if (keyboardOnly) await click(camera);
+    else await clickButton('.livecam-stage-card', '我已打开');
     await nextFrame();
     assert.deepEqual(cameraOrder(offset), expectedOpen);
     assert.deepEqual(await run('[document.documentElement.scrollWidth, document.documentElement.scrollHeight, innerWidth, innerHeight]'), [1200, 720, 1200, 720]);
@@ -191,6 +225,37 @@ async function main() {
       await close();
       return;
     }
+    const rollRow = `.livecam-move-sliders .pro-slider-row:nth-child(2)`;
+    const rollInput = `${rollRow} input`;
+    assert.equal(await run(`!!document.querySelector('${rollInput}')`), false, 'legacy five-axis rig');
+    const worldLock = '.livecam-link-actions button[aria-pressed]';
+    assert.equal(await run(`!!document.querySelector('${worldLock}')`), false, 'legacy rig has no world lock button');
+    fakeOptions.roll = true;
+    fakeOptions.worldLock = true;
+    await until(`document.querySelector('${rollInput}')`, 'roll control on the updated rig');
+    await until(`document.querySelector('${worldLock}[aria-pressed=false]')`, 'world lock supported');
+    const worldLockOffset = messages.length;
+    await clickButton('.livecam-link-actions', '世界锁定');
+    await until(`document.querySelector('${worldLock}[aria-pressed=true]')`, 'world lock confirmed');
+    const rollOffset = messages.length;
+    await run(`(() => {
+      const input = document.querySelector('${rollInput}');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '90');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await until('(await window.vrcpa.livecam.getStatus()).pose?.roll === 0.5', 'roll sent and read back');
+    assert.deepEqual(messages.slice(rollOffset).filter(([address]) => address.includes('VRCPA_Cam')), [[OSC_ADDR.camRoll, 0.5]]);
+    await run(`document.querySelector('${rollRow}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); true`);
+    await until('(await window.vrcpa.livecam.getStatus()).pose?.roll === 0', 'roll reset sent');
+    await clickButton('.livecam-link-actions', '世界锁定');
+    await until(`document.querySelector('${worldLock}[aria-pressed=false]')`, 'world lock released');
+    assert.deepEqual(messages.slice(worldLockOffset).filter(([address]) => address === OSC_ADDR.anchorWorldLock),
+      [[OSC_ADDR.anchorWorldLock, 1], [OSC_ADDR.anchorWorldLock, 0]]);
+    fakeOptions.roll = false;
+    fakeOptions.worldLock = false;
+    await until(`!document.querySelector('${rollInput}')`, 'legacy rig hides the roll control');
+    await until(`!document.querySelector('${worldLock}')`, 'legacy rig hides the world lock control');
+
     await click(preview);
     await until(`!(${frame}) && document.querySelectorAll(".livecam-side-slot[inert]").length === 2`, 'preview paused');
     await click(preview);
@@ -272,8 +337,27 @@ async function main() {
     await run('window.vrcpa.vrcImport.sync(window.__vrcpa.workspace)');
     await until('window.__vrcpa.photoList.filter(photo => photo.rel.startsWith("VRC_Photos/")).length === 2', 'initial sync');
     await click(autoEdit);
-    await run(`(() => { const button = document.querySelector('${shutter}'); button.click(); button.click(); button.click(); })()`);
-    await until(`${mode('develop')} && window.__vrcpa.photoList.filter(photo => photo.rel.startsWith('VRC_Photos/')).length === 5`, 'synchronized burst and latest Develop selection', 22000);
+    const shutterReady = `document.querySelector('${shutter}:enabled')`;
+    const shutterCooling = `document.querySelector('${shutter}:disabled')`;
+    const space = `window.dispatchEvent(new KeyboardEvent('keydown', {key:' ', code:'Space', cancelable:true}))`;
+    const burstOffset = messages.length;
+    await run(`(() => {
+      const button = document.querySelector('${shutter}');
+      button.click();
+      button.click();
+      document.querySelector('.livecam-canvas-wrap').focus();
+      ${space};
+    })()`);
+    await until(shutterCooling, 'shutter cooling down');
+    await run(space);
+    await until(shutterReady, 'shutter available again');
+    assert.deepEqual(messages.slice(burstOffset).filter(([address]) => address === OSC_ADDR.cameraCapture)
+      .map(([, value]) => value), [true, false], 'rapid clicks and Space send only one shutter pulse');
+    await run(space);
+    await until(shutterCooling, 'Space triggers the shutter');
+    await until(shutterReady, 'shutter available after Space');
+    await click(shutter);
+    await until(`${mode('develop')} && window.__vrcpa.photoList.filter(photo => photo.rel.startsWith('VRC_Photos/')).length === 5`, 'three synchronized shots and latest Develop selection', 22000);
     const burst = (await run('window.__vrcpa.photoList')).filter(photo => photo.rel.startsWith('VRC_Photos/'));
     const latest = [...burst].sort((a, b) => b.name.localeCompare(a.name))[0];
     assert.equal(await run('document.querySelector(".film-card.is-current .film-filename")?.title'), latest.name, 'latest capture selected');

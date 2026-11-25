@@ -75,6 +75,12 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     return livecam.setTakeover(on);
   });
 
+  ipcMain.handle('livecam:setWorldLock', (event, on) => {
+    checkCaller(event);
+    if (typeof on !== 'boolean') return { ok: false, error: 'noWorldLock' };
+    return livecam.setWorldLock(on);
+  });
+
   ipcMain.handle('livecam:endSession', async (event) => {
     checkCaller(event);
     await livecam.endSession();
@@ -83,17 +89,18 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
   ipcMain.on('livecam:pose', (event, pose) => {
     if (!isMainFrame(event) || !pose || typeof pose !== 'object') return;
     try { checkCaller(event); } catch { return; }
-    const { x, y, z, yaw, pitch } = pose;
+    const { x, y, z, yaw, pitch, roll } = pose;
     if (
       typeof x !== 'number' || !Number.isFinite(x) ||
       typeof y !== 'number' || !Number.isFinite(y) ||
       typeof z !== 'number' || !Number.isFinite(z) ||
       typeof yaw !== 'number' || !Number.isFinite(yaw) ||
-      typeof pitch !== 'number' || !Number.isFinite(pitch)
+      typeof pitch !== 'number' || !Number.isFinite(pitch) ||
+      (roll !== undefined && !Number.isFinite(roll))
     ) {
       return;
     }
-    livecam.sendPose({ x, y, z, yaw, pitch });
+    livecam.sendPose({ x, y, z, yaw, pitch, roll });
   });
 
   ipcMain.on('livecam:lens', (event, patch) => {

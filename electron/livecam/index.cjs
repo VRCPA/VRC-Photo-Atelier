@@ -115,6 +115,7 @@ function createLiveCam(opts = {}) {
       controlReadVersion: checks.controlReadVersion,
       camera: s.camera,
       takeover: s.takeover,
+      worldLocked: s.worldLocked,
       pose: checks.pose ? { ...checks.pose } : null,
       lens: checks.lens ? { ...checks.lens } : null,
       lensRanges: checks.lensRanges ? { ...checks.lensRanges } : null,
@@ -236,6 +237,7 @@ function createLiveCam(opts = {}) {
     checks.lensRanges = null;
     session.applyPollSnapshot({
       osc: 'fail',
+      worldLocked: null,
       vl2: 'unknown',
       rig: 'unknown',
       avatarId: checks.avatarId,
@@ -313,6 +315,13 @@ function createLiveCam(opts = {}) {
     return res;
   }
 
+  async function setWorldLock(on) {
+    if (!supported || disposed) return { ok: false, error: 'unsupported' };
+    const res = await session.setWorldLock(on);
+    emitIfChanged();
+    return res;
+  }
+
   async function endSession() {
     if (!supported) return;
     capture.cancelPending?.();
@@ -349,6 +358,7 @@ function createLiveCam(opts = {}) {
     setActive,
     setCamera,
     setTakeover,
+    setWorldLock,
     endSession,
     sendPose,
     sendLens,

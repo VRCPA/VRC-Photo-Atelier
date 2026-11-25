@@ -28,6 +28,8 @@ const OSC_ADDR = Object.freeze({
   camZ: '/avatar/parameters/VRCPA_CamZ',
   camYaw: '/avatar/parameters/VRCPA_CamYaw',
   camPitch: '/avatar/parameters/VRCPA_CamPitch',
+  camRoll: '/avatar/parameters/VRCPA_CamRoll',
+  anchorWorldLock: '/avatar/parameters/VRCPA_AnchorWorldLock',
   avatarChange: '/avatar/change',
 });
 
@@ -38,6 +40,7 @@ const POSE_KEYS = [
   ['yaw', 'camYaw'],
   ['pitch', 'camPitch'],
 ];
+const POSE_KEYS_WITH_ROLL = [...POSE_KEYS, ['roll', 'camRoll']];
 
 const LENS_KEYS = [
   ['zoom', 'vl2Zoom'],
@@ -46,7 +49,7 @@ const LENS_KEYS = [
 ];
 
 const EPS = 1e-4;
-const ZERO_POSE = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+const ZERO_POSE = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -127,6 +130,7 @@ function createSession(deps = {}) {
     osc: 'unknown',
     vl2: 'unknown',
     rig: 'unknown',
+    worldLocked: null,
     avatarId: null,
     camera: null,
     vl2Values: { enable: null, externalPose: null },
@@ -158,9 +162,13 @@ function createSession(deps = {}) {
     }
   }
 
+  function supportedPoseKeys() {
+    return pollState.addresses.camRoll ? POSE_KEYS_WITH_ROLL : POSE_KEYS;
+  }
+
   async function sendAllPose(pose) {
     const nextSent = sentPose ? { ...sentPose } : {};
-    for (const [axis, key] of POSE_KEYS) {
+    for (const [axis, key] of supportedPoseKeys()) {
       const v = clamp(pose[axis], -1, 1);
       const ok = await sendOne(key, [float(v)]);
       if (!ok) return false;
@@ -172,6 +180,7 @@ function createSession(deps = {}) {
 
   function applyPollSnapshot(next) {
     const prevAvatarId = pollState.avatarId;
+    const prevRollAddress = pollState.addresses.camRoll;
     pollState = {
       ...pollState,
       ...next,
@@ -179,7 +188,11 @@ function createSession(deps = {}) {
     };
 
     if (next.pose && !userMovedPose && !prevAvatarId) {
-      lastPose = { ...next.pose };
+      lastPose = { ...ZERO_POSE, ...next.pose };
+    }
+    if (prevRollAddress !== pollState.addresses.camRoll) {
+      lastPose.roll = next.pose?.roll ?? 0;
+      if (sentPose) delete sentPose.roll;
     }
 
     const avatarChanged = Boolean(prevAvatarId && next.avatarId && next.avatarId !== prevAvatarId);
@@ -188,8 +201,10 @@ function createSession(deps = {}) {
       sentPose = null;
       sentLens = {};
       if (next.pose) {
-        lastPose = { ...next.pose };
+        lastPose = { ...ZERO_POSE, ...next.pose };
         userMovedPose = false;
+      } else {
+        lastPose.roll = 0;
       }
       onChange();
       // 相机开着且新模型齐全时自动重新接管
@@ -235,6 +250,7 @@ function createSession(deps = {}) {
     return {
       camera,
       takeover,
+      worldLocked: pollState.worldLocked,
       error,
       busy,
       lastPose: { ...lastPose },
@@ -250,19 +266,23 @@ function createSession(deps = {}) {
     onChange();
   }
 
-  async function readFresh() {
+  async function readCurrentState() {
     if (!readCurrent) return pollState;
     try {
-      const fresh = await readCurrent();
-      if (fresh) {
-        pollState = {
-          ...pollState,
-          ...fresh,
-          addresses: { ...(fresh.addresses || pollState.addresses || {}) },
-        };
-      }
+      return await readCurrent();
     } catch {
-      /* 读失败沿用现有 pollState */
+      return null;
+    }
+  }
+
+  async function readFresh() {
+    const fresh = await readCurrentState();
+    if (fresh) {
+      pollState = {
+        ...pollState,
+        ...fresh,
+        addresses: { ...(fresh.addresses || pollState.addresses || {}) },
+      };
     }
     return pollState;
   }
@@ -494,9 +514,41 @@ function createSession(deps = {}) {
     sentLens = {};
   }
 
+  async function setWorldLock(on) {
+    return runSerial(async () => {
+      if (pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+      const { avatarId, addresses: { anchorWorldLock } } = pollState;
+      if (!anchorWorldLock) return { ok: false, error: 'noWorldLock' };
+      const matchesAvatar = (state) => state.avatarId === avatarId && state.addresses?.anchorWorldLock === anchorWorldLock;
+      const state = await readCurrentState();
+      if (state?.osc !== 'ok' || pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+      if (!matchesAvatar(state) || !matchesAvatar(pollState)) return { ok: false, error: 'noWorldLock' };
+      if (state.worldLocked === on) {
+        pollState.worldLocked = on;
+        return { ok: true };
+      }
+      if (!(await sendOne('anchorWorldLock', [float(on ? 1 : 0)]))) return { ok: false, error: 'oscUnavailable' };
+
+      const deadline = now() + verifyTimeoutMs;
+      while (true) {
+        const observed = await readCurrentState();
+        if (observed?.osc !== 'ok' || pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+        if (!matchesAvatar(observed) || !matchesAvatar(pollState)) return { ok: false, error: 'noWorldLock' };
+        if (observed.worldLocked === on) {
+          pollState.worldLocked = on;
+          return { ok: true };
+        }
+        const remaining = deadline - now();
+        if (remaining <= 0) return { ok: false, error: 'worldLockNoResponse' };
+        await sleep(Math.min(verifyPollMs, remaining));
+      }
+    });
+  }
+
   function setPose(pose) {
     if (!pose || typeof pose !== 'object') return false;
-    const next = {};
+    if (pose.roll !== undefined && !Number.isFinite(pose.roll)) return false;
+    const next = { roll: pollState.addresses.camRoll ? clamp(pose.roll ?? lastPose.roll, -1, 1) : 0 };
     for (const [axis] of POSE_KEYS) {
       const v = pose[axis];
       if (typeof v !== 'number' || !Number.isFinite(v)) return false;
@@ -506,9 +558,9 @@ function createSession(deps = {}) {
     userMovedPose = true;
     const prev = sentPose;
     const nextSent = prev ? { ...prev } : {};
-    for (const [axis, key] of POSE_KEYS) {
+    for (const [axis, key] of supportedPoseKeys()) {
       const v = next[axis];
-      if (prev && Math.abs(v - prev[axis]) < EPS) continue;
+      if (Math.abs(v - prev?.[axis]) < EPS) continue;
       nextSent[axis] = v;
       void sendOne(key, [float(v)]);
     }
@@ -553,6 +605,7 @@ function createSession(deps = {}) {
     getState,
     setCamera,
     setTakeover,
+    setWorldLock,
     endSession,
     setPose,
     setLens,

@@ -366,6 +366,7 @@ function makeHarness(initial = {}) {
         if (address === OSC_ADDR.cameraStreaming && state.camera) state.camera.streaming = args[0].value;
         if (address === OSC_ADDR.vl2Enable) state.vl2Values.enable = args[0].value;
         if (address === OSC_ADDR.vl2ExternalPose) state.vl2Values.externalPose = args[0].value;
+        if (address === state.addresses.anchorWorldLock) state.worldLocked = args[0].value > 0.5;
       },
       close: () => {},
     },
@@ -420,6 +421,50 @@ test('setCamera(true) and setCamera(false) send exact OSC sequence and restore s
       [OSC_ADDR.vl2Enable, 'i', 0],
     ],
   );
+});
+
+test('roll is an optional Float and updates only its advertised OSC address', async () => {
+  const rollAddress = '/avatar/parameters/VRCPA CamRoll';
+  const current = interpret(buildFullMap({ [rollAddress]: { type: 'f', value: [0.25] } }));
+  assert.equal(current.pose.roll, 0.25);
+  assert.equal(current.addresses.camRoll, rollAddress);
+  assert.equal(interpret(buildFullMap({ [rollAddress]: { type: 'i', value: [1] } })).pose.roll, undefined);
+
+  const { session, state, sent } = makeHarness({ pose: current.pose, addresses: current.addresses });
+  assert.ok((await session.setCamera(true)).ok);
+  assert.deepEqual(sent.filter(({ address }) => address === rollAddress).map(({ args }) => args[0]), [{ type: 'f', value: 0.25 }]);
+  sent.length = 0;
+  assert.ok(session.setPose({ ...current.pose, roll: -0.5 }));
+  assert.deepEqual(sent.map(({ address, args }) => [address, args[0].value]), [[rollAddress, -0.5]]);
+
+  session.applyPollSnapshot({ ...state, addresses: {}, pose: interpret(buildFullMap()).pose });
+  sent.length = 0;
+  assert.ok(session.setPose({ ...current.pose, roll: 0.75 }));
+  assert.equal(sent.length, 0);
+});
+
+test('world lock is optional and verified against the advertised Avatar parameter', async () => {
+  assert.equal(interpret(buildFullMap()).worldLocked, null);
+  const address = '/avatar/parameters/VRCPA AnchorWorldLock';
+  const lock = interpret(buildFullMap({ [address]: { type: 'f', value: [0] } }));
+  assert.equal(lock.worldLocked, false);
+  assert.equal(lock.addresses.anchorWorldLock, address);
+  const { session, state, sent } = makeHarness(lock);
+  assert.deepEqual(await session.setWorldLock(true), { ok: true });
+  assert.equal(session.getState().worldLocked, true);
+  assert.deepEqual(await session.setWorldLock(true), { ok: true });
+  assert.deepEqual(await session.setWorldLock(false), { ok: true });
+  assert.equal(session.getState().worldLocked, false);
+  assert.deepEqual(sent.map(packet => [packet.address, packet.args[0].type, packet.args[0].value]), [[address, 'f', 1], [address, 'f', 0]]);
+
+  state.avatarId = 'next-during-read';
+  assert.deepEqual(await session.setWorldLock(true), { ok: false, error: 'noWorldLock' });
+  assert.equal(sent.length, 2);
+  state.addresses = {};
+  state.worldLocked = null;
+  session.applyPollSnapshot(state);
+  assert.deepEqual(await session.setWorldLock(true), { ok: false, error: 'noWorldLock' });
+  assert.equal(sent.length, 2);
 });
 
 test('camera guard: never sends /usercamera/* when VRChat camera is closed (open=false)', async () => {
@@ -671,7 +716,7 @@ test('createLiveCam marks fresh control reads and completes the full fake-vrchat
     await pressed;
     await lc.setActive(false);
     await lc.endSession();
-    assert.deepEqual(await shutter, { ok: true });
+    assert.equal((await shutter).ok, true);
     assert.equal(srv.state.values.get(OSC_ADDR.cameraCapture), false);
     assert.equal(lc.getStatus().camera, 'off');
     await new Promise((r) => setImmediate(r));

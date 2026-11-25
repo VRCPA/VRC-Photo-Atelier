@@ -78,6 +78,11 @@ export const liveCamActions = {
     if (!api) return Promise.resolve(UNSUPPORTED);
     return api.setTakeover(on);
   },
+  setWorldLock(on: boolean): Promise<LiveCamResult> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve(UNSUPPORTED);
+    return api.setWorldLock(on);
+  },
   endSession(): Promise<void> {
     const api = vrcpa?.livecam;
     if (!api) return Promise.resolve();

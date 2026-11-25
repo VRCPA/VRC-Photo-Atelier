@@ -26,6 +26,7 @@ const EXPECTED_HANDLED = [
   'livecam:setActive',
   'livecam:setCamera',
   'livecam:setTakeover',
+  'livecam:setWorldLock',
   'luts:list',
   'luts:read',
   'luts:remove',

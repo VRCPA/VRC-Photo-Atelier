@@ -66,9 +66,14 @@ test('ignores old photos, waits for writing to finish, and takes the newest in a
   assert.equal(await camera.awaitShot(id), await result);
 });
 
-test('quick consecutive shots claim distinct files in shutter order', async (t) => {
-  const { camera, album, tracked } = await fixture(t);
-  const ids = await Promise.all([tracked(), tracked(), tracked()]);
+test('consecutive shots claim distinct files in shutter order', async (t) => {
+  let shutterTime = 0;
+  const { camera, album, tracked } = await fixture(t, { monotonicNow: () => shutterTime });
+  const ids = [];
+  for (let i = 0; i < 3; i++) {
+    ids.push(await tracked());
+    shutterTime += 1000;
+  }
   const awaiting = ids.map((id) => camera.awaitShot(id));
   for (const i of [1, 2, 3]) {
     await fs.writeFile(path.join(album, `shot-${i}.png`), String(i));
@@ -78,8 +83,10 @@ test('quick consecutive shots claim distinct files in shutter order', async (t) 
 });
 
 test('a shot abandoned before awaiting it cannot block a later tracked shot', async (t) => {
-  const { camera, album, tracked } = await fixture(t);
+  let shutterTime = 0;
+  const { camera, album, tracked } = await fixture(t, { monotonicNow: () => shutterTime });
   await tracked();
+  shutterTime += 1000;
   const id = await tracked();
   await fs.writeFile(path.join(album, 'second.png'), 'second photo');
   assert.equal((await camera.awaitShot(id)).rel, 'second.png');
@@ -116,7 +123,7 @@ test('looks up a synchronized photo in the ledger and retries once', async (t) =
 
 test('times out using the injected clock and cancels pending waits on disposal', async (t) => {
   let time = Date.now();
-  const { camera, tracked } = await fixture(t, { now: () => time });
+  const { camera, tracked } = await fixture(t, { now: () => time, monotonicNow: () => time });
   const id = await tracked();
   time += 20_001;
   assert.deepEqual(await camera.awaitShot(id), { ok: false, error: 'shotTimeout' });
@@ -130,10 +137,42 @@ test('an untracked shutter only sends OSC', async (t) => {
   const { camera } = await fixture(t, {
     getWorkspace() { assert.fail('untracked shot should not access the workspace'); },
     getVrcImport() { assert.fail('untracked shot should not look up the album'); },
+    monotonicNow: () => 0,
     async sendCapture() { pulses++; return { ok: true }; },
   });
-  assert.deepEqual(await camera.capture({ track: false }), { ok: true });
+  assert.deepEqual(await camera.capture({ track: false }), { ok: true, cooldownMs: 1000 });
   assert.equal(pulses, 1);
+});
+
+test('drops overlapping requests and enforces the same one-second cooldown for both shutter modes', async (t) => {
+  let time = 0;
+  let pulses = 0;
+  let albumReads = 0;
+  let releasePulse;
+  const firstPulse = new Promise((resolve) => { releasePulse = resolve; });
+  const { camera } = await fixture(t, {
+    monotonicNow: () => time,
+    getVrcImport() { albumReads++; return null; },
+    async sendCapture() {
+      pulses++;
+      if (pulses === 1) await firstPulse;
+      return { ok: true };
+    },
+  });
+  const first = camera.capture({ track: false });
+  assert.deepEqual(await camera.capture({ track: true }), { ok: false, error: 'captureCooldown', cooldownMs: 0 });
+  time = 100;
+  releasePulse();
+  assert.deepEqual(await first, { ok: true, cooldownMs: 900 });
+  time = 999;
+  assert.deepEqual(await camera.capture({ track: true }), { ok: false, error: 'captureCooldown', cooldownMs: 1 });
+  assert.equal(pulses, 1);
+  assert.equal(albumReads, 0);
+  time = 1000;
+  assert.ok((await camera.capture({ track: true })).shotId);
+  assert.deepEqual(await camera.capture({ track: false }), { ok: false, error: 'captureCooldown', cooldownMs: 1000 });
+  assert.equal(pulses, 2);
+  assert.equal(albumReads, 1);
 });
 
 test('live grading keeps the photo crop, masks and overlays and restores the defaults of locked controls', () => {

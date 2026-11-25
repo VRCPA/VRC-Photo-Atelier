@@ -12,6 +12,7 @@ const STABLE_MS = 750;
 const COLLECT_MS = 300;
 const TIMEOUT_MS = 20_000;
 const MAX_SHOTS = 8;
+const SHUTTER_INTERVAL_MS = 1000;
 
 const failed = (error) => ({ ok: false, error });
 const monthName = (time) => {
@@ -50,12 +51,16 @@ function createCapture({
   isPhoto = () => false,
   sendCapture,
   now = Date.now,
+  monotonicNow = () => performance.now(),
 } = {}) {
   const shots = new Map();
   const claims = new Map();
-  let nextCapture = Promise.resolve();
+  let captureBusy = false;
+  let nextShutterAt = -Infinity;
   let generation = 0;
   let disposed = false;
+
+  const cooldownMs = () => Math.max(0, Math.ceil(nextShutterAt - monotonicNow()));
 
   async function photoFiles(album, dirs, rootEntries) {
     const files = new Map();
@@ -87,7 +92,6 @@ function createCapture({
   }
 
   async function doCapture(track, workspace, requestGeneration) {
-    if (disposed || requestGeneration !== generation) return failed('busy');
     let album = null;
     let base = null;
     if (track) {
@@ -103,8 +107,12 @@ function createCapture({
     }
     if (disposed || requestGeneration !== generation) return failed('busy');
     const t0 = now();
+    const shutterAt = monotonicNow();
     const result = await sendCapture();
-    if (!result.ok || !track) return result;
+    if (!result.ok) return result;
+    nextShutterAt = shutterAt + SHUTTER_INTERVAL_MS;
+    const accepted = { ok: true, cooldownMs: cooldownMs() };
+    if (!track) return accepted;
     if (disposed || requestGeneration !== generation) return failed('busy');
     const shotId = randomUUID();
     shots.set(shotId, { album, base, t0, workspace, controller: new AbortController() });
@@ -116,15 +124,19 @@ function createCapture({
     for (const [file, { expires }] of claims) {
       if (expires < t0) claims.delete(file);
     }
-    return { ok: true, shotId };
+    return { ...accepted, shotId };
   }
 
-  function capture({ track }) {
-    const workspace = track ? getWorkspace() : null;
-    const requestGeneration = generation;
-    const result = nextCapture.then(() => doCapture(track, workspace, requestGeneration));
-    nextCapture = result.catch(() => {});
-    return result;
+  async function capture({ track }) {
+    if (disposed) return failed('busy');
+    const remaining = cooldownMs();
+    if (captureBusy || remaining > 0) return { ...failed('captureCooldown'), cooldownMs: remaining };
+    captureBusy = true;
+    try {
+      return await doCapture(track, track ? getWorkspace() : null, generation);
+    } finally {
+      captureBusy = false;
+    }
   }
 
   async function scan(shot) {

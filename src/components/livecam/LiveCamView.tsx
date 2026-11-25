@@ -9,9 +9,10 @@ import type { DevelopParams, ModuleMode, PresetItem } from '../../types/editor';
 import { createLiveDockRestriction } from '../../livecam/caps';
 import { createSpoutFrameSource } from '../../livecam/frameSource';
 import { applyLivePreset, getLiveParamsSnapshot, resetLiveParams, updateLiveParams, useLiveParams } from '../../livecam/liveParams';
-import { adoptRemotePose, resetPose } from '../../livecam/pose';
-import { sliderFromSpeed, speedFromSlider } from '../../livecam/poseMath';
+import { adoptRemotePose, getPose, resetPose, setPose } from '../../livecam/pose';
+import { ROLL_RANGE_DEG, sliderFromSpeed, speedFromSlider } from '../../livecam/poseMath';
 import { liveCamActions, useLiveCamStatus } from '../../livecam/session';
+import type { LiveShotResult } from '../../livecam/types';
 import { useLiveControls } from '../../livecam/useLiveControls';
 import { useLiveEngine } from '../../livecam/useLiveEngine';
 import { useLiveLens } from '../../livecam/useLiveLens';
@@ -69,7 +70,6 @@ const EMPTY_HISTOGRAM = {
 };
 
 const TAKEOVER_HINT_COOLDOWN_MS = 5000;
-const CAPTURE_ANIM_MS = 600;
 
 export interface LiveCamViewProps {
   presets: PresetItem[];
@@ -80,7 +80,7 @@ export interface LiveCamViewProps {
   showToast: (msg: string) => void;
   openManual: (topicId?: string) => void;
   openSettings: (tab?: SettingsTabKey) => void;
-  onShutter?: (paramsSnapshot: DevelopParams) => void;
+  onShutter?: (paramsSnapshot: DevelopParams) => Promise<LiveShotResult | undefined>;
 }
 
 export const LiveCamView: React.FC<LiveCamViewProps> = ({
@@ -99,7 +99,9 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const liveParams = useLiveParams();
   const avatar = status.osc === 'ok' ? status.avatarId ?? '' : null;
   const lensContext = status.vl2 === 'ok' ? avatar : null;
-  const poseContext = status.rig === 'ok' ? avatar : null;
+  const poseContext = status.rig === 'ok' && avatar !== null
+    ? `${avatar}:${status.pose?.roll === undefined ? 5 : 6}`
+    : null;
   const { lens, setLens } = useLiveLens(status.lens, lensContext, status.controlReadVersion);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -110,7 +112,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const [bypass, setBypass] = useState(false);
   const [cameraReqBusy, setCameraReqBusy] = useState(false);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
-  const [capturing, setCapturing] = useState(false);
+  const [worldLockBusy, setWorldLockBusy] = useState(false);
+  const [shutterState, setShutterState] = useState<'ready' | 'sending' | 'cooldown' | 'captured'>('ready');
   const [flashKey, setFlashKey] = useState(0);
   const [onboardingOpen, setOnboardingOpen] = useState(() => !settings.livecam.onboardingSeen);
   const [docVisible, setDocVisible] = useState(
@@ -120,7 +123,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const manualTakeoverOffRef = useRef(false);
   const lastTakeoverHintAtRef = useRef(-Infinity);
   const takeoverBusyRef = useRef(false);
-  const captureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shutterRef = useRef<{ timer?: ReturnType<typeof setTimeout> } | null>(null);
   const statusRef = useRef(status);
   statusRef.current = status;
 
@@ -141,7 +144,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
 
   useEffect(() => {
     return () => {
-      if (captureTimerRef.current !== null) clearTimeout(captureTimerRef.current);
+      clearTimeout(shutterRef.current?.timer);
+      shutterRef.current = null;
     };
   }, []);
 
@@ -214,18 +218,46 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     }
   }, [handleTakeoverChange, showTakeoverHint]);
 
+  const handleRollChange = useCallback((degrees: number) => {
+    if (statusRef.current.pose?.roll === undefined) return;
+    handleFirstInput();
+    setPose({ ...getPose(), roll: degrees / ROLL_RANGE_DEG }, 'user');
+  }, [handleFirstInput]);
+
+  const handleWorldLockChange = useCallback(async (on: boolean) => {
+    setWorldLockBusy(true);
+    try {
+      const result = await liveCamActions.setWorldLock(on);
+      if (!result.ok && result.error) showToast(t(`livecam.err.${result.error}`));
+    } catch {
+      showToast(t('livecam.err.oscUnavailable'));
+    } finally {
+      setWorldLockBusy(false);
+    }
+  }, [showToast, t]);
+
   const canCapture = status.camera === 'on' && !!onShutter;
 
   const handleCapture = useCallback(() => {
-    if (!canCapture || !onShutter) return;
-    setCapturing(true);
-    setFlashKey((k) => k + 1);
-    if (captureTimerRef.current !== null) clearTimeout(captureTimerRef.current);
-    captureTimerRef.current = setTimeout(() => {
-      captureTimerRef.current = null;
-      setCapturing(false);
-    }, CAPTURE_ANIM_MS);
-    onShutter(getLiveParamsSnapshot());
+    if (!canCapture || !onShutter || shutterRef.current) return;
+    const operation: { timer?: ReturnType<typeof setTimeout> } = {};
+    shutterRef.current = operation;
+    setShutterState('sending');
+    const unlock = () => {
+      if (shutterRef.current !== operation) return;
+      shutterRef.current = null;
+      setShutterState('ready');
+    };
+    void onShutter(getLiveParamsSnapshot()).then((shot) => {
+      if (shutterRef.current !== operation) return;
+      if (shot?.ok) setFlashKey((k) => k + 1);
+      if (!shot?.cooldownMs) {
+        unlock();
+        return;
+      }
+      setShutterState(shot.ok ? 'captured' : 'cooldown');
+      operation.timer = setTimeout(unlock, shot.cooldownMs);
+    }, unlock);
   }, [canCapture, onShutter]);
 
   const speedMps = settings.livecam.moveSpeed;
@@ -402,7 +434,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
       <LiveCamControlPanel
         status={status}
         canCapture={canCapture}
-        capturing={capturing}
+        shutterBusy={shutterState !== 'ready'}
+        capturing={shutterState === 'captured'}
         onCapture={handleCapture}
         autoEdit={settings.livecam.autoEdit}
         onAutoEditChange={handleAutoEditChange}
@@ -414,6 +447,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
         onLook={controls.setLook}
         speedSlider={speedSlider}
         onSpeedSliderChange={handleSpeedSliderChange}
+        onRollChange={handleRollChange}
         lensEnabled={status.vl2 === 'ok'}
         lens={lens}
         onLensChange={setLens}
@@ -422,6 +456,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
         preview={preview}
         onPreviewChange={setPreview}
         onResetPose={resetPose}
+        worldLockBusy={worldLockBusy}
+        onWorldLockChange={handleWorldLockChange}
         onOpenHelp={() => setOnboardingOpen(true)}
       />
 

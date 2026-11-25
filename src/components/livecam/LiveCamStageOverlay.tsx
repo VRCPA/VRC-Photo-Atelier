@@ -1,5 +1,7 @@
 import { Button } from '@heroui/react';
 import { Eye, EyeOff, Loader2, Plug, TriangleAlert, VideoOff } from 'lucide-react';
+import cameraMenuImage from '../../../hint_img/menu_camera.jpg';
+import oscMenuImage from '../../../hint_img/quickmenu_OSC.jpg';
 import { useT } from '../../i18n';
 import type { LiveCamStatus } from '../../livecam/types';
 import '../../styles/livecam-stage.css';
@@ -30,8 +32,14 @@ export function stageCard(s: LiveCamStatus, preview: boolean, hasFrame: boolean)
 
 const CARDS = {
   vrchat: { Icon: TriangleAlert, tone: 'warn', title: 'livecam.err.vrchatNotRunning', desc: 'livecam.hint.vrchat' },
-  osc: { Icon: Plug, tone: 'warn', title: 'livecam.err.oscUnavailable', desc: 'livecam.hint.osc' },
-  camera: { Icon: VideoOff, tone: 'neutral', title: 'livecam.stage.cameraOff', desc: 'livecam.stage.cameraOffDesc' },
+  osc: {
+    Icon: Plug, tone: 'warn', title: 'livecam.err.oscUnavailable', desc: 'livecam.hint.osc',
+    image: { src: oscMenuImage, alt: 'livecam.stage.oscMenuAlt', width: 457, height: 483 },
+  },
+  camera: {
+    Icon: VideoOff, tone: 'neutral', title: 'livecam.stage.cameraOff', desc: 'livecam.stage.cameraOffDesc',
+    image: { src: cameraMenuImage, alt: 'livecam.stage.cameraMenuAlt', width: 526, height: 582 },
+  },
   preview: { Icon: EyeOff, tone: 'neutral', title: 'livecam.stage.previewOff', desc: 'livecam.stage.previewOffDesc' },
   waiting: { Icon: Loader2, tone: 'neutral', title: 'livecam.stage.waiting', desc: 'livecam.hint.spout' },
 } as const;
@@ -43,6 +51,7 @@ export function LiveCamStageOverlay({
   const t = useT();
   const kind = stageCard(status, preview, hasFrame);
   const card = kind && CARDS[kind];
+  const image = card && 'image' in card ? card.image : undefined;
   const needsHelp = kind === 'vrchat' || kind === 'osc';
   const action = needsHelp ? { label: 'livecam.help', onPress: onOpenHelp } as const
     : kind === 'camera' ? { label: 'livecam.stage.enableCamera', onPress: onEnableCamera } as const
@@ -55,11 +64,15 @@ export function LiveCamStageOverlay({
   return (
     <div className="livecam-overlay">
       {card && (
-        <div className="livecam-stage-card" role="status">
+        <div className="livecam-stage-card" data-kind={kind} role="status">
           <span className="livecam-stage-card-icon" data-tone={card.tone}>
             <card.Icon size={20} className={kind === 'waiting' ? 'spin' : undefined} />
           </span>
           <h3 className="livecam-stage-card-title">{t(card.title)}</h3>
+          {image && (
+            <img className="livecam-stage-card-image" src={image.src} alt={t(image.alt)}
+              width={image.width} height={image.height} draggable={false} />
+          )}
           <p className="livecam-stage-card-desc">
             {t(kind === 'camera' && status.vrcCamera === 'fail' ? 'livecam.hint.vrcCamera' : card.desc)}
           </p>

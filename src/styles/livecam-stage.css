@@ -17,6 +17,12 @@
   background: color-mix(in oklab, var(--warning-text) 14%, transparent); color: var(--warning-text);
 }
 .livecam-stage-card-title { margin: 2px 0 0; font-size: 15px; font-weight: 650; color: var(--fg); }
+.livecam-stage-card:has(> .livecam-stage-card-image) { max-height: calc(100% - 24px); overflow-y: auto; }
+.livecam-stage-card[data-kind='camera'] { max-height: calc(100% - 80px); }
+.livecam-stage-card:has(> .livecam-stage-card-image) > :not(.livecam-stage-card-image) { flex-shrink: 0; }
+.livecam-stage-card-image {
+  width: auto; height: 182px; min-height: 72px; max-width: 100%; object-fit: contain; border-radius: 8px;
+}
 .livecam-stage-card-desc { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--fg-2); }
 .livecam-stage-card-actions { display: flex; gap: 8px; margin-top: 6px; }
 

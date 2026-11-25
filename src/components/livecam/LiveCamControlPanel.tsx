@@ -2,14 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
 import {
   Camera, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsDown, ChevronsUp,
-  CircleHelp, Eye, EyeOff, Focus, Loader2, LocateFixed, Video, VideoOff,
+  CircleHelp, Eye, EyeOff, Focus, Loader2, LocateFixed, Lock, LockOpen, Video, VideoOff,
 } from 'lucide-react';
 import { ProSlider } from '../ProSlider';
 import { IconButton, Tip, Toggle } from '../ui';
 import { guideAnchor } from '../../guide/anchors';
 import { useT, type DictKey } from '../../i18n';
 import { lensDisplay, lensFromSlider, lensToSlider } from '../../livecam/lens';
-import { speedFromSlider } from '../../livecam/poseMath';
+import { usePoseRoll } from '../../livecam/pose';
+import { ROLL_RANGE_DEG, speedFromSlider } from '../../livecam/poseMath';
 import type { LiveCamStatus, LiveLens, LookDir } from '../../livecam/types';
 import { LiveCamJoystick } from './LiveCamJoystick';
 import '../../styles/livecam-panel.css';
@@ -18,7 +19,8 @@ export interface LiveCamControlPanelProps {
   status: LiveCamStatus;
   // 拍摄块
   canCapture: boolean;            // status.camera === 'on'
-  capturing: boolean;             // 按下快门后 600ms 内为 true
+  shutterBusy?: boolean;
+  capturing: boolean;             // 已触发快门，播放拍照动画
   onCapture: () => void;
   autoEdit: boolean;
   onAutoEditChange: (v: boolean) => void;
@@ -31,6 +33,7 @@ export interface LiveCamControlPanelProps {
   onLook: (dir: LookDir, pressed: boolean) => void;
   speedSlider: number;            // 0..100
   onSpeedSliderChange: (v: number) => void;
+  onRollChange: (degrees: number) => void;
   // 镜头块
   lensEnabled: boolean;           // status.vl2 === 'ok'
   lens: LiveLens;                 // 0..1
@@ -41,13 +44,17 @@ export interface LiveCamControlPanelProps {
   preview: boolean;
   onPreviewChange: (on: boolean) => void;
   onResetPose: () => void;
+  worldLockBusy?: boolean;
+  onWorldLockChange?: (on: boolean) => void;
   onOpenHelp: () => void;
 }
 
 export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
   const t = useT();
   const s = p.status;
+  const roll = usePoseRoll();
   const cameraOn = s.camera === 'on' || s.camera === 'opening';
+  const shutterTip = !p.canCapture ? 'livecam.shutterNeedCamera' : p.shutterBusy ? 'livecam.err.captureCooldown' : 'livecam.shutterTip';
   const rows = statusRows(s, t);
   return (
     <footer className="livecam-panel" aria-label={t('top.livecam')} {...guideAnchor('livecam-panel')}>
@@ -59,9 +66,9 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
             type="button"
             className="livecam-shutter"
             data-capturing={p.capturing || undefined}
-            disabled={!p.canCapture}
+            disabled={!p.canCapture || p.shutterBusy}
             aria-label={t('livecam.shutter')}
-            title={p.canCapture ? t('livecam.shutterTip') : t('livecam.shutterNeedCamera')}
+            title={t(shutterTip)}
             onClick={p.onCapture}
             {...guideAnchor('livecam-shutter')}
           >
@@ -110,16 +117,28 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
             <LookButton dir="down" area="livecam-dpad-down" label={t('livecam.lookDown')} icon={<ChevronDown size={16} />} moveEnabled={p.moveEnabled} onLook={p.onLook} />
           </div>
         </div>
-        <ProSlider
-          label={t('livecam.speed')}
-          value={p.speedSlider}
-          min={0}
-          max={100}
-          step={1}
-          defaultValue={50}
-          formatValue={(v) => t('livecam.speedValue', { v: formatSpeed(speedFromSlider(v)) })}
-          onChange={p.onSpeedSliderChange}
-        />
+        <div className="livecam-move-sliders">
+          <ProSlider
+            label={t('livecam.speed')}
+            value={p.speedSlider}
+            min={0}
+            max={100}
+            step={1}
+            defaultValue={50}
+            formatValue={(v) => t('livecam.speedValue', { v: formatSpeed(speedFromSlider(v)) })}
+            onChange={p.onSpeedSliderChange}
+          />
+          {s.pose?.roll !== undefined && (
+            <ProSlider
+              label={t('livecam.roll')}
+              value={Math.round(roll * ROLL_RANGE_DEG)}
+              min={-ROLL_RANGE_DEG}
+              max={ROLL_RANGE_DEG}
+              unit="°"
+              onChange={p.onRollChange}
+            />
+          )}
+        </div>
       </section>
 
       {/* ③ 镜头 */}
@@ -149,7 +168,21 @@ export const LiveCamControlPanel: React.FC<LiveCamControlPanelProps> = (p) => {
         <div className="livecam-link-head">
           <h3 className="livecam-block-title">{t('livecam.block.link')}</h3>
           <div className="livecam-link-actions">
-            <Tip tip={t('livecam.resetPoseTip')}>
+            {s.worldLocked !== null && p.onWorldLockChange && (
+              <Tip tip={t('livecam.worldLockTip')}>
+                <Button
+                  size="sm" variant="ghost"
+                  className={`livecam-mini-btn vrcpa-toggle-btn ${s.worldLocked ? 'is-active' : ''}`}
+                  aria-pressed={s.worldLocked}
+                  isDisabled={p.worldLockBusy || s.osc !== 'ok'}
+                  onPress={() => p.onWorldLockChange?.(!s.worldLocked)}
+                >
+                  {p.worldLockBusy ? <Loader2 size={13} className="spin" /> : s.worldLocked ? <Lock size={13} /> : <LockOpen size={13} />}
+                  {t('livecam.worldLock')}
+                </Button>
+              </Tip>
+            )}
+            <Tip tip={t(s.worldLocked ? 'livecam.resetPoseLockedTip' : 'livecam.resetPoseTip')}>
               <Button size="sm" variant="ghost" className="livecam-mini-btn" isDisabled={s.rig !== 'ok'} onPress={p.onResetPose}>
                 <LocateFixed size={13} />
                 {t('livecam.resetPose')}

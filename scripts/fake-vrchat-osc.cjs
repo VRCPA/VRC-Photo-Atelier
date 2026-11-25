@@ -132,6 +132,8 @@ function createFakeState(opts) {
       values.set('/avatar/parameters/VRCPA_CamZ', 0);
       values.set('/avatar/parameters/VRCPA_CamYaw', 0);
       values.set('/avatar/parameters/VRCPA_CamPitch', 0);
+      values.set('/avatar/parameters/VRCPA_CamRoll', 0);
+      values.set('/avatar/parameters/VRCPA_AnchorWorldLock', 0);
     }
   }
 
@@ -159,6 +161,14 @@ function createFakeState(opts) {
       for (const k of ['VRCPA_CamX', 'VRCPA_CamY', 'VRCPA_CamZ', 'VRCPA_CamYaw', 'VRCPA_CamPitch']) {
         const p = `/avatar/parameters/${k}`;
         paramContents[k] = makeNode(p, 'f', values.get(p));
+      }
+      if (opts.roll) {
+        const address = '/avatar/parameters/VRCPA_CamRoll';
+        paramContents.VRCPA_CamRoll = makeNode(address, 'f', values.get(address));
+      }
+      if (opts.worldLock) {
+        const address = '/avatar/parameters/VRCPA_AnchorWorldLock';
+        paramContents.VRCPA_AnchorWorldLock = makeNode(address, 'f', values.get(address));
       }
     }
 
