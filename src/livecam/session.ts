@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 import {
   EMPTY_LIVECAM_STATUS,
   type LiveCamResult,

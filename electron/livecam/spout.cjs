@@ -275,6 +275,7 @@ function createSpout(opts = {}) {
 
   let current = { ...IDLE_STATUS };
   let nativeMod = null;
+  let probeLoadFailed = false;
   let running = false;
   let disposed = false;
   let receiver = null;
@@ -578,8 +579,31 @@ function createSpout(opts = {}) {
     current = { ...IDLE_STATUS };
   }
 
+  function probeSender() {
+    if (disposed || platform !== 'win32') return null;
+    if (env.VRCPA_LIVECAM_FAKE_SPOUT === '1' || fake1080p) {
+      if (current.state === 'receiving') return current.sender || 'FakeSpout';
+      return env.VRCPA_LIVECAM_FAKE_SPOUT_READY === '1' ? 'FakeSpout' : null;
+    }
+    if (!nativeMod) {
+      if (probeLoadFailed) return null;
+      try {
+        nativeMod = loadNative();
+      } catch {
+        probeLoadFailed = true;
+        return null;
+      }
+    }
+    try {
+      return selectSender(nativeMod.listSenders() || []);
+    } catch {
+      return null;
+    }
+  }
+
   return {
     status: () => ({ ...current }),
+    probeSender,
     start,
     stop,
     ackFrame,

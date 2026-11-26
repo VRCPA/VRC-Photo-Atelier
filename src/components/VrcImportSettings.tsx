@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Button, Chip, ProgressBar } from '@heroui/react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
-import { vrcpa } from '../workspace/bridge';
-import type { VrcImportCandidate, VrcImportError, VrcImportFrequency, VrcImportState } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
+import type { VrcImportCandidate, VrcImportError, VrcImportFrequency, VrcImportState } from '../platform/bridge';
 import { SelectField, SettingRow, Toggle } from './ui';
 
 export function VrcImportSettings({ workspace, state }: { workspace: string | null; state: VrcImportState | null }) {

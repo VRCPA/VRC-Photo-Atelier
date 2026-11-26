@@ -1,5 +1,5 @@
 import type { PhotoItem } from '../types/editor';
-import type { StorageAmount } from '../workspace/bridge';
+import type { StorageAmount } from '../platform/bridge';
 import type { ComicProject, SplitNode } from './types';
 import { comicRevisionActions, recordComicRevision, startComicTimeline, type ComicTimeline } from './timeline';
 import { comicPhotoLookup, isComicFileName, isComicFileReference, usesComicLibraryPhoto } from './photoReferences';

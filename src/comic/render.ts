@@ -5,7 +5,7 @@ import type { PhotoItem } from '../types/editor';
 import { clampImageOffset, computePanels, coverTransform, findSplitHandles, panelBounds } from './geometry';
 import { loadComicImage } from './storage';
 import type { ComicProject, ComicTextItem, PanelImage, PanelImageSize, Vec2 } from './types';
-import { loadComicPhoto, renderComicPhoto } from './editedPhoto';
+import { loadEditedPhoto, renderEditedPhoto } from '../pipeline/editedPhoto';
 import { comicPhotoLookup, usesComicLibraryPhoto } from './photoReferences';
 import { drawTextItem } from './text/draw';
 import { loadComicFonts } from './text/layout';
@@ -174,11 +174,11 @@ export async function loadComicImages(project: ComicProject, photos: readonly Ph
         if (usesComicLibraryPhoto(image)) {
           const photo = findPhoto(image);
           if (!photo) { missingSources.add(src); continue; }
-          const input = await loadComicPhoto(photo);
+          const input = await loadEditedPhoto(photo);
           options.signal?.throwIfAborted();
           if (input.edited) {
             engine ??= new WebGLPhotoEngine(document.createElement('canvas'));
-            const { canvas, size } = await renderComicPhoto(engine, input, options.maxSide, options.signal);
+            const { canvas, size } = await renderEditedPhoto(engine, input, options.maxSide, options.signal);
             images.set(key, canvas);
             sizes.set(key, { naturalWidth: size.w, naturalHeight: size.h });
           } else {

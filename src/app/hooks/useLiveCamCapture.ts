@@ -7,7 +7,7 @@ import type { LiveShotResult } from '../../livecam/types';
 import { getSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
 import type { DevelopParams, WorkspaceEntry } from '../../types/editor';
-import { vrcpa } from '../../workspace/bridge';
+import { vrcpa } from '../../platform/bridge';
 
 interface CaptureDeps {
   workspace: string | null;

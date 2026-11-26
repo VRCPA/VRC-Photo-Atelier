@@ -2,7 +2,7 @@
 require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const bridge = require('../src/workspace/bridge.ts');
+const bridge = require('../src/platform/bridge.ts');
 const { createVcamOutputController } = require('../src/livecam/vcamOutput.ts');
 const config = { width: 1280, height: 720, fps: 30 };
 const frame = () => new ArrayBuffer(config.width * config.height * 4);

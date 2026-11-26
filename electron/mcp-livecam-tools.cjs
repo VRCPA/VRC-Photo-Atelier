@@ -76,5 +76,5 @@ module.exports = [
     }),
 ];
 
-/** Tools that stay disabled until the user turns them on. */
-module.exports.DEFAULT_OFF = ['livecam_get_preview', 'livecam_set_advanced'];
+/** Tools that stay disabled until the user turns them on (shared via electron/mcp-protocol.json). */
+module.exports.DEFAULT_OFF = require('./mcp-protocol.json').livecamDefaultOff;

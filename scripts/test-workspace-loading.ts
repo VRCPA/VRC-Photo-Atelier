@@ -1,6 +1,6 @@
 // Deliberately stalled IPC fixtures exercise the real App before/after each batch.
 import type { WorkspaceEntry } from '../src/types/editor';
-import type { WorkspaceScanProgress, WorkspaceScanResult } from '../src/workspace/bridge';
+import type { WorkspaceScanProgress, WorkspaceScanResult } from '../src/platform/bridge';
 
 let workspace: string | null = null, nextWorkspace = 'C:/fixtures/Second';
 const firstWorkspace = 'C:/fixtures/Photos';

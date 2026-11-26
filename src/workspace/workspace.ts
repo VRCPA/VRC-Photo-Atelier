@@ -5,9 +5,7 @@ import { parseVrcMeta } from '../vrchat/metadata';
 import { cloneParams, createDefaultParams, sanitizeParams } from '../constants/defaults';
 import { collectLutAssets, registerLutAssets } from '../lut/lutStore';
 import { APP_NAME, MEDIA_SCHEME } from '../constants/brand';
-
-export { vrcpa } from './bridge';
-export type { VrcpaBridge } from './bridge';
+import type { VrcpaBridge } from '../platform/bridge';
 
 export { SIDECAR_EXT } from '../constants/brand';
 const RAW_EXTS = ['ARW', 'CR2', 'CR3', 'NEF', 'DNG', 'ORF', 'RW2', 'PEF', 'RAF', 'SRW'];
@@ -257,7 +255,7 @@ export function createPhotoHydrator(options: {
 }
 
 export async function savePhotoSidecar(p: PhotoItem,
-  bridge: Pick<import('./bridge').VrcpaBridge, 'saveSidecar'>,
+  bridge: Pick<VrcpaBridge, 'saveSidecar'>,
   ensureHydrated?: (id: string) => Promise<PhotoItem>,
 ): Promise<boolean> {
   if (!p.relPath) return false;

@@ -6,13 +6,13 @@
  */
 import type { CropSettings, PhotoAiPrivacy, PhotoItem } from '../../types/editor';
 import type { AiPrivacySettings } from '../../settings/settings';
-import type { McpContent } from '../../workspace/bridge';
+import type { McpContent } from '../../platform/bridge';
 import type { AiViewReport, CensorBox, RatingResult } from './types';
 import { getSettings } from '../../settings/settings';
 import { ensureModels, modelInstalled } from '../optionalModels';
 import { sourceToOutput } from '../../engine/geometry';
 import { WebGLPhotoEngine } from '../../engine/WebGLEngine';
-import { loadComicPhoto, renderComicPhoto } from '../../comic/editedPhoto';
+import { loadEditedPhoto, renderEditedPhoto } from '../../pipeline/editedPhoto';
 import { detectCensors, classifyRating } from './detect';
 import { AIP_PARAMS, imageStats, padBox, resolveAiPrivacyMode } from './pure';
 
@@ -444,11 +444,11 @@ export async function renderPhotoOutput(
   photo: PhotoItem,
   maxSide: number,
 ): Promise<{ image: ImageData; crop: CropSettings | null }> {
-  const input = await loadComicPhoto(photo);
+  const input = await loadEditedPhoto(photo);
   if (input.edited) {
     const engine = new WebGLPhotoEngine(document.createElement('canvas'));
     try {
-      const { canvas } = await renderComicPhoto(engine, input, maxSide);
+      const { canvas } = await renderEditedPhoto(engine, input, maxSide);
       try {
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) throw new Error('Cannot read rendered photo canvas');

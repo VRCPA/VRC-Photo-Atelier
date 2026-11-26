@@ -5,7 +5,7 @@ import { modelCapabilities, componentsAvailable, requireMask, ensureModels, mode
  * 所有修改都走正常的历史记录（标签前缀 “AI ·”），用户可以随时撤销，界面实时显示。
  * 发给 AI 的数据只包含完成调色所需的内容：不发送完整路径、拍摄者与同实例玩家的名字。
  */
-import type { McpContent, McpToolResult } from '../workspace/bridge';
+import type { McpContent, McpToolResult } from '../platform/bridge';
 import { BOKEH_SHAPES, STAR_POINTS } from '../types/editor';
 import type {
   AiMaskKind,

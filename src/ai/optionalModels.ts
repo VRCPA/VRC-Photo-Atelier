@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { vrcpa, OptionalModelStatus } from '../workspace/bridge';
+import { vrcpa, OptionalModelStatus } from '../platform/bridge';
 import { t } from '../i18n';
 import type { MaskComponent } from '../types/editor';
 

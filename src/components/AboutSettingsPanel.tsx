@@ -3,7 +3,7 @@ import { Avatar, Button, Card, Chip, Disclosure, Link, Spinner } from '@heroui/r
 import { ArrowUpRight, Check, Copy, ExternalLink, Lock, RefreshCw, Scale } from 'lucide-react';
 import MIT_PACKAGES from 'virtual:mit-packages';
 import { ABOUT_META, APP_INFO, checkForUpdates } from '../about/aboutMeta';
-import type { UpdateCheckResult } from '../workspace/bridge';
+import type { UpdateCheckResult } from '../platform/bridge';
 import { useT } from '../i18n';
 import { AppLogo } from './AppLogo';
 import { IconButton, SettingRow, Tip } from './ui';

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { PhotoItem } from '../../types/editor';
 import type { PanelImage } from '../../comic/types';
 import { loadImageElement } from '../../engine/imageLoader';
-import { loadComicPhoto } from '../../comic/editedPhoto';
+import { loadEditedPhoto } from '../../pipeline/editedPhoto';
 import { isComicFileName } from '../../comic/photoReferences';
 import { beginComicImageAttachment, saveComicImage } from '../../comic/storage';
 import { useT } from '../../i18n';
@@ -12,7 +12,7 @@ export const COMIC_PHOTO_DRAG = 'application/x-vrcpa-comic-photo';
 
 /** Link the library photo and use its developed crop for the initial cover geometry. */
 export async function panelImageFromPhoto(photo: PhotoItem): Promise<PanelImage> {
-  const { size } = await loadComicPhoto(photo);
+  const { size } = await loadEditedPhoto(photo);
   return { photoId: photo.id, src: photo.url, fileName: isComicFileName(photo.name) ? photo.name : undefined, naturalWidth: size.w, naturalHeight: size.h, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false };
 }
 

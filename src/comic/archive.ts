@@ -2,7 +2,7 @@ import { COMIC_FORMAT } from '../constants/brand';
 import { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import { loadImageElement } from '../engine/imageLoader';
 import type { PhotoItem } from '../types/editor';
-import { loadComicPhoto, renderComicPhoto } from './editedPhoto';
+import { loadEditedPhoto, renderEditedPhoto } from '../pipeline/editedPhoto';
 import { comicFileReferenceName, comicPhotoLookup, createComicFileReferenceKey, isComicFileName, usesComicLibraryPhoto } from './photoReferences';
 import { comicImageKey, encodeComicCanvas } from './render';
 import { createComicImageKey, loadComicImage, migrateComicTimeline } from './storage';
@@ -59,11 +59,11 @@ export async function createComicArchive(timeline: ComicTimeline, photos: readon
         if (usesComicLibraryPhoto(image)) {
           const photo = findPhoto(image);
           if (!photo) throw new Error('Library photo unavailable');
-          const input = await loadComicPhoto(photo);
+          const input = await loadEditedPhoto(photo);
           original = input.original;
           if (input.edited) {
             engine ??= new WebGLPhotoEngine(document.createElement('canvas'));
-            canvas = (await renderComicPhoto(engine, input)).canvas;
+            canvas = (await renderEditedPhoto(engine, input)).canvas;
           }
         } else original = await loadImageElement(image.src);
         if (!canvas) {

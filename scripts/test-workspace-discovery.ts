@@ -1,4 +1,5 @@
-import { buildSidecar, photoFromDiscovery, vrcpa, savePhotoSidecar, wsThumbUrl } from '../src/workspace/workspace';
+import { vrcpa } from '../src/platform/bridge';
+import { buildSidecar, photoFromDiscovery, savePhotoSidecar, wsThumbUrl } from '../src/workspace/workspace';
 import { createDefaultParams } from '../src/constants/defaults';
 import { parseVrcMeta, readPngTextChunks } from '../src/vrchat/metadata';
 import type { WorkspaceEntry } from '../src/types/editor';

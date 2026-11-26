@@ -54,7 +54,7 @@ async function testDesktopStore() {
 }
 
 async function testRendererStore(call) {
-  const bridge = require('../src/workspace/bridge.ts');
+  const bridge = require('../src/platform/bridge.ts');
   const writes = [];
   let canceled = false;
   bridge.vrcpa = {

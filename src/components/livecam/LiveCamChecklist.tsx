@@ -52,9 +52,12 @@ export function LiveCamChecklist({ status, variant, onEnableCamera, onOpenHelp }
       <ol className="livecam-ck-list">
         {steps.map((step, index) => {
           const expanded = step.key === open;
-          const image = expanded ? STEP_IMAGE[step.key] : undefined;
+          const spoutDirect = step.key === 'camera' && status.vrcCamera === 'fail' && status.spoutAvailable;
+          const image = expanded && !spoutDirect ? STEP_IMAGE[step.key] : undefined;
           const link = step.state === 'fail' ? STEP_LINK[step.key] : undefined;
-          const desc = step.key === 'camera' && status.vrcCamera === 'fail' ? 'livecam.hint.vrcCamera' : STEP_DESC[step.key];
+          const desc = spoutDirect
+            ? 'livecam.ready.spoutDirectDesc'
+            : step.key === 'camera' && status.vrcCamera === 'fail' ? 'livecam.hint.vrcCamera' : STEP_DESC[step.key];
           return (
             <li key={step.key} className="livecam-ck-step" data-step={step.key} data-state={step.state} data-open={expanded || undefined}>
               <span className="livecam-ck-num" aria-hidden>
@@ -72,7 +75,7 @@ export function LiveCamChecklist({ status, variant, onEnableCamera, onOpenHelp }
                   <div className="livecam-ck-actions">
                     {step.key === 'camera' && (
                       <Button size="sm" variant="primary" isDisabled={status.osc !== 'ok' || status.camera === 'opening'} onPress={onEnableCamera}>
-                        {t('livecam.stage.enableCamera')}
+                        {t(spoutDirect ? 'livecam.stage.connectSpout' : 'livecam.stage.enableCamera')}
                       </Button>
                     )}
                     {link && (

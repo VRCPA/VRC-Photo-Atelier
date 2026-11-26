@@ -134,7 +134,7 @@ test('aspect masks center the frame and conversion helpers agree', () => {
 const status = (patch) => ({
   supported: true, vrchat: 'ok', osc: 'ok', vrcCamera: 'ok', vl2: 'ok', rig: 'ok', avatarId: 'a',
   controlReadVersion: 1, camera: 'on', takeover: true, worldLocked: false, pose: null, lens: null, lensRanges: null,
-  vl2Settings: null, vl2Info: null, spout: { state: 'receiving', sender: 's', width: 1920, height: 1080, fps: 60, error: null },
+  vl2Settings: null, vl2Info: null, spoutAvailable: false, spout: { state: 'receiving', sender: 's', width: 1920, height: 1080, fps: 60, error: null },
   error: null, ...patch,
 });
 
@@ -145,6 +145,9 @@ test('readiness counts only unfinished steps and picks the first one', () => {
   assert.equal(currentStep(missing), 'camera');
   assert.equal(currentStep(readySteps(status({ osc: 'fail', camera: 'on' }))), 'osc');
   assert.deepEqual(readySteps(status({ vrchat: 'fail' })).map((s) => s.state), ['fail', 'pending', 'pending', 'pending', 'pending']);
+  // Camera closed without Spout is fail; with existing Spout sender it stays checking (direct-connect allowed)
+  assert.equal(readySteps(status({ camera: 'off', vrcCamera: 'fail', spoutAvailable: false }))[2].state, 'fail');
+  assert.equal(readySteps(status({ camera: 'off', vrcCamera: 'fail', spoutAvailable: true }))[2].state, 'checking');
 });
 
 test('session line prioritises connection, then warnings, then readiness', () => {

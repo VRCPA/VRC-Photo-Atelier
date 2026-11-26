@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, ProgressBar } from '@heroui/react';
 import { CircleAlert, CircleCheck, FolderSearch, Pause, RotateCcw } from 'lucide-react';
-import type { MetaProgress, WorkspaceLoadState } from '../workspace/bridge';
+import type { MetaProgress, WorkspaceLoadState } from '../platform/bridge';
 import { LOCALE_TAG, getLocale, useT } from '../i18n';
 
 /** Screen-reader text follows the latest value, but never more than once per second. */

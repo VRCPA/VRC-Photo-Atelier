@@ -8,8 +8,9 @@
  */
 const readline = require('node:readline');
 const BRAND = require('./brand.json');
+const MCP_PROTOCOL = require('./mcp-protocol.json');
 
-const port = Number(process.env.VRCPA_MCP_PORT) || 39517;
+const port = Number(process.env.VRCPA_MCP_PORT) || MCP_PROTOCOL.defaultPort;
 const token = process.env.VRCPA_MCP_TOKEN || '';
 const endpoint = `http://127.0.0.1:${port}/mcp`;
 

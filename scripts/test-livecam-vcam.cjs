@@ -96,7 +96,7 @@ test('renderer sender limits in-flight frames and rejects stale acknowledgements
   let listener;
   const oldWindow = global.window;
   global.window = { addEventListener: (name, cb) => { listener = cb; }, removeEventListener: () => {} };
-  const bridge = require('../src/workspace/bridge.ts');
+  const bridge = require('../src/platform/bridge.ts');
   const oldApi = bridge.vrcpa;
   bridge.vrcpa = { livecam: { vcamStart: async () => ({ ok: true }), vcamStop: async () => {} } };
   try {

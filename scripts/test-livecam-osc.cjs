@@ -235,12 +235,34 @@ test('interpret handles full VL2+rig, missing VL2, missing rig, spaced names, an
   }));
   assert.equal(closedWithRetainedZoom.camera.open, false);
 
-  // Closed camera: Zoom="NaN" forces open=false even if stale Mode=2 was queued
-  const closedWithQueuedMode = interpret(buildFullMap({
+  // Stream(2) and Print(5) also report Zoom="NaN" when reopened; Mode > 0 means open
+  const streamWithNanZoom = interpret(buildFullMap({
     '/usercamera/Mode': { type: 'i', value: [2] },
+    '/usercamera/Streaming': { type: 'T', value: [true] },
     '/usercamera/Zoom': { type: 'f', value: ['NaN'] },
   }));
-  assert.equal(closedWithQueuedMode.camera.open, false);
+  assert.equal(streamWithNanZoom.camera.open, true);
+
+  const streamOffWithNanZoom = interpret(buildFullMap({
+    '/usercamera/Mode': { type: 'i', value: [2] },
+    '/usercamera/Streaming': { type: 'T', value: [false] },
+    '/usercamera/Zoom': { type: 'f', value: ['NaN'] },
+  }));
+  assert.equal(streamOffWithNanZoom.camera.open, true);
+
+  const printWithNanZoom = interpret(buildFullMap({
+    '/usercamera/Mode': { type: 'i', value: [5] },
+    '/usercamera/Streaming': { type: 'T', value: [true] },
+    '/usercamera/Zoom': { type: 'f', value: ['NaN'] },
+  }));
+  assert.equal(printWithNanZoom.camera.open, true);
+
+  // Without a Mode value, fall back to Zoom
+  const missingModeWithNanZoom = interpret(buildFullMap({
+    '/usercamera/Mode': { type: 'i', value: null },
+    '/usercamera/Zoom': { type: 'f', value: ['NaN'] },
+  }));
+  assert.equal(missingModeWithNanZoom.camera.open, false);
 
   // --no-camera-values (no VALUE on Mode/Zoom): open=null
   const noCamVals = interpret(buildFullMap({
@@ -506,31 +528,46 @@ test('camera guard: never sends /usercamera/* when VRChat camera is closed (open
   );
 });
 
-test('a stream with unavailable Zoom loses its session confirmation on camera close or OSC loss', async (t) => {
+test('reopening Stream/Spout with Zoom=NaN reconnects cleanly after closing camera or losing OSC', async (t) => {
   const interrupted = {
-    'camera closes': (state) => ({ ...state, camera: { ...state.camera, mode: 0, open: false } }),
-    'OSC becomes unavailable': (state) => ({ ...state, osc: 'fail', camera: null }),
+    'camera closes': (state) => { state.camera = { ...state.camera, mode: 0, open: false }; return state; },
+    'OSC becomes unavailable': (state) => { state.osc = 'fail'; state.camera = null; return state; },
   };
   for (const [name, interruption] of Object.entries(interrupted)) {
     await t.test(name, async () => {
       const { session, state, sent } = makeHarness({
         camera: {
-          mode: 1, streaming: false, hasModeNode: true, hasStreamingNode: true, hasZoomNode: true,
-          get open() { return this.mode === 1; },
+          mode: 2, streaming: true, hasModeNode: true, hasStreamingNode: true, hasZoomNode: true,
+          get open() { return this.mode > 0; },
         },
       });
       assert.deepEqual(await session.setCamera(true), { ok: true });
       assert.equal(session.getState().vrcCameraOpen, true);
 
-      const streamed = { ...state, camera: { ...state.camera } };
       session.applyPollSnapshot(interruption(state));
       assert.notEqual(session.getState().vrcCameraOpen, true);
-      session.applyPollSnapshot(streamed);
-      assert.equal(session.getState().vrcCameraOpen, false);
       sent.length = 0;
-      assert.deepEqual(await session.sendCapture(), { ok: false, error: 'vrcCameraClosed' });
-      assert.deepEqual(await session.setCamera(false), { ok: true });
-      assert.equal(sent.some(({ address }) => address.startsWith('/usercamera/')), false);
+      if (name === 'camera closes') {
+        assert.deepEqual(await session.sendCapture(), { ok: false, error: 'vrcCameraClosed' });
+        assert.deepEqual(await session.setCamera(false), { ok: true });
+        assert.equal(sent.some(({ address }) => address.startsWith('/usercamera/')), false);
+      } else {
+        assert.deepEqual(await session.sendCapture(), { ok: false, error: 'oscUnavailable' });
+        await session.setCamera(false);
+      }
+
+      // Reopen camera directly in Stream/Spout mode with Zoom="NaN"
+      const reopened = interpret(buildFullMap({
+        '/usercamera/Mode': { type: 'i', value: [2] },
+        '/usercamera/Streaming': { type: 'T', value: [true] },
+        '/usercamera/Zoom': { type: 'f', value: ['NaN'] },
+      }));
+      assert.equal(reopened.camera.open, true);
+      state.osc = 'ok';
+      state.camera = { ...reopened.camera };
+      session.applyPollSnapshot(state);
+      assert.equal(session.getState().vrcCameraOpen, true);
+      assert.deepEqual(await session.setCamera(true), { ok: true });
     });
   }
 });
@@ -897,8 +934,6 @@ for (const noVrcPlus of [false, true]) {
     assert.equal(session.getState().takeover, true);
     assert.equal(session.getState().camera, 'on');
     assert.deepEqual(sent.slice(-3).map(m => [m.address, m.args[0].value]), [[OSC_ADDR.cameraMode, 2], [OSC_ADDR.cameraStreaming, true], [OSC_ADDR.cameraMode, 5]]);
-    state.camera.open = false;
-    session.applyPollSnapshot(state);
     assert.equal(session.getState().vrcCameraOpen, true);
     assert.deepEqual(await session.sendCapture(), { ok: true });
     assert.deepEqual(await session.setPrintMode(false), { ok: true });
@@ -908,3 +943,46 @@ for (const noVrcPlus of [false, true]) {
     assert.equal(state.camera.streaming, false);
   });
 }
+
+test('Spout direct-connect works when camera is closed (Mode=0) and VRCSender1 is active, without sending /usercamera/*', async () => {
+  let spoutOnline = true;
+  const sent = [];
+  const state = {
+    osc: 'ok', vl2: 'ok', rig: 'ok', avatarId: 'avtr_a',
+    camera: { mode: 0, streaming: true, open: false, hasModeNode: true, hasStreamingNode: true, hasZoomNode: true },
+    vl2Values: { enable: 0, externalPose: 0 },
+    addresses: {},
+  };
+  const session = createSession({
+    transport: { send: async (address, args) => { sent.push({ address, args }); }, close: () => {} },
+    readCurrent: async () => state,
+    hasSpoutSender: () => spoutOnline,
+    modeToStreamDelayMs: 0, streamToPrintDelayMs: 0, streamOffToModeDelayMs: 0, verifyTimeoutMs: 50, verifyPollMs: 5,
+  });
+  session.applyPollSnapshot(state);
+
+  // Without Spout sender, Mode=0 is rejected
+  spoutOnline = false;
+  assert.deepEqual(await session.setCamera(true), { ok: false, error: 'vrcCameraClosed' });
+  assert.equal(sent.length, 0);
+
+  // With Spout sender active, setCamera(true) connects VL2 takeover without touching /usercamera/*
+  spoutOnline = true;
+  assert.deepEqual(await session.setCamera(true, { printMode: true }), { ok: true });
+  assert.equal(session.getState().camera, 'on');
+  assert.equal(session.getState().takeover, true);
+  assert.equal(sent.some((m) => m.address.startsWith('/usercamera/')), false);
+
+  // Capture & Print toggle remain blocked while in-game camera is closed
+  assert.deepEqual(await session.sendCapture(), { ok: false, error: 'vrcCameraClosed' });
+  assert.deepEqual(await session.setPrintMode(true), { ok: false, error: 'vrcCameraClosed' });
+
+  // Closing session restores VL2 without sending /usercamera/*
+  sent.length = 0;
+  assert.deepEqual(await session.setCamera(false), { ok: true });
+  assert.equal(sent.some((m) => m.address.startsWith('/usercamera/')), false);
+  assert.deepEqual(sent.map((m) => [m.address, m.args[0].value]), [
+    [OSC_ADDR.vl2ExternalPose, 0],
+    [OSC_ADDR.vl2Enable, 0],
+  ]);
+});

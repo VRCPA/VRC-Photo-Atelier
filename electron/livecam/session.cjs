@@ -172,6 +172,7 @@ function createSession(deps = {}) {
   const capturePulseMs = deps.capturePulseMs ?? 100; // true → 100ms → false 脉冲触发一次快门
   const touchHoldMs = deps.touchHoldMs ?? 400;        // 模拟触屏：TouchOverride 保持 1 的时长
   const readCurrent = deps.readCurrent ?? null;
+  const hasSpoutSender = deps.hasSpoutSender ?? (() => false);
   const onChange = deps.onChange ?? (() => {});
 
   let endpoint = deps.endpoint ?? null;
@@ -186,8 +187,6 @@ function createSession(deps = {}) {
 
   /** @type {{ mode: number, streaming: boolean, vl2Enable: number, externalPose: number, hasCamera: boolean } | null} */
   let snapshot = null;
-  // 从已确认的拍照模式启动后，允许用本次会话的推流回读替代无效的 Zoom。
-  let photoStreamSession = false;
 
   let pollState = {
     osc: 'unknown',
@@ -263,7 +262,6 @@ function createSession(deps = {}) {
       ...next,
       addresses: { ...addresses },
     };
-    if (pollState.osc !== 'ok' || pollState.camera?.mode === 0) photoStreamSession = false;
   }
 
   function applyPollSnapshot(next) {
@@ -319,7 +317,6 @@ function createSession(deps = {}) {
   }
 
   function setEndpoint(ep) {
-    if (endpoint !== ep) photoStreamSession = false;
     endpoint = ep;
   }
 
@@ -334,10 +331,7 @@ function createSession(deps = {}) {
 
   function getCameraOpen(state = pollState) {
     if (state.osc !== 'ok') return null;
-    const reported = state.camera;
-    if (photoStreamSession && (camera === 'on' || camera === 'closing') &&
-        (reported?.mode === CAMERA_MODE.stream || reported?.mode === CAMERA_MODE.print) && reported.streaming === true) return true;
-    return reported?.open ?? null;
+    return state.camera?.open ?? null;
   }
 
   function getState() {
@@ -356,7 +350,6 @@ function createSession(deps = {}) {
 
   function onOscLost() {
     snapshot = null;
-    photoStreamSession = false;
     vl2Originals.clear();
     if (touchTimer) clearTimeout(touchTimer);
     touchTimer = null;
@@ -379,7 +372,6 @@ function createSession(deps = {}) {
   async function readFresh() {
     const fresh = await readCurrentState();
     if (!fresh) {
-      photoStreamSession = false;
       return null;
     }
     mergePollState(fresh, fresh.addresses ?? pollState.addresses);
@@ -407,7 +399,6 @@ function createSession(deps = {}) {
       try {
         return await fn();
       } finally {
-        if (camera === 'off') photoStreamSession = false;
         busy = false;
         opPromise = null;
       }
@@ -433,19 +424,21 @@ function createSession(deps = {}) {
           onChange();
           return { ok: false, error };
         }
-        // 门禁：VRChat 内置相机未打开时绝不发 /usercamera/* 指令（避免客户端挂起缓存）
-        if (getCameraOpen(fresh) === false) {
+        // 门禁：VRChat 内置相机未打开时绝不发 /usercamera/* 指令（避免客户端挂起缓存）；
+        // 若检测到 VRCSender1 等 Spout 发送端已在线，允许跳过 /usercamera/* 直接收流与接管 VL2。
+        const vrcOpen = getCameraOpen(fresh);
+        const spoutDirect = vrcOpen === false && Boolean(hasSpoutSender());
+        if (vrcOpen === false && !spoutDirect) {
           error = 'vrcCameraClosed';
           onChange();
           return { ok: false, error: 'vrcCameraClosed' };
         }
 
         camera = 'opening';
-        photoStreamSession = fresh.camera?.mode === 1;
         error = null;
         onChange();
 
-        ensureSnapshot(fresh, true);
+        ensureSnapshot(fresh, !spoutDirect);
 
         // 1. 先发 5 轴位姿
         if (!(await sendAllPose(lastPose))) {
@@ -469,46 +462,48 @@ function createSession(deps = {}) {
           takeover = true;
         }
 
-        // 3. Mode=2 → 等待 → Streaming=true
-        if (!(await sendOne('cameraMode', [int(2)]))) {
-          camera = 'off';
-          onChange();
-          return { ok: false, error: 'oscUnavailable' };
-        }
-        if (modeToStreamDelayMs > 0) await sleep(modeToStreamDelayMs);
-        if (!(await sendOne('cameraStreaming', [bool(true)]))) {
-          camera = 'off';
-          onChange();
-          return { ok: false, error: 'oscUnavailable' };
-        }
-
-        // 4. 2 秒内校验 Mode。Zoom 无效时，再等一次 Streaming 回读确认推流。
+        // 仅在游戏相机已打开时操作 /usercamera/*；Spout 直连模式直接进入推流态
         let warning;
-        if (printMode) {
-          if (streamToPrintDelayMs > 0) await sleep(streamToPrintDelayMs);
-          if (!(await sendOne('cameraMode', [int(CAMERA_MODE.print)]))) {
-            camera = 'off'; onChange();
+        if (!spoutDirect) {
+          // 3. Mode=2 → 等待 → Streaming=true
+          if (!(await sendOne('cameraMode', [int(2)]))) {
+            camera = 'off';
+            onChange();
             return { ok: false, error: 'oscUnavailable' };
           }
-        }
-        if (readCurrent) {
-          const deadline = now() + verifyTimeoutMs;
-          let mismatched = false;
-          while (true) {
-            const check = (await readFresh()) ?? pollState;
-            const reported = check.camera;
-            const waitingForStream = photoStreamSession && reported?.open === false && reported.streaming === false;
-            if (!reported?.hasModeNode || reported.mode === null || (reported.mode === (printMode ? CAMERA_MODE.print : CAMERA_MODE.stream) && !waitingForStream)) {
-              mismatched = false;
-              break;
-            }
-            mismatched = true;
-            if (now() >= deadline) break;
-            await sleep(Math.min(verifyPollMs, Math.max(0, deadline - now())));
+          if (modeToStreamDelayMs > 0) await sleep(modeToStreamDelayMs);
+          if (!(await sendOne('cameraStreaming', [bool(true)]))) {
+            camera = 'off';
+            onChange();
+            return { ok: false, error: 'oscUnavailable' };
           }
-          if (mismatched) {
-            if (printMode && pollState.camera?.mode === CAMERA_MODE.stream && pollState.camera.streaming === true) warning = 'printUnavailable';
-            else error = 'cameraNoResponse';
+
+          // 4. 2 秒内校验 Mode。
+          if (printMode) {
+            if (streamToPrintDelayMs > 0) await sleep(streamToPrintDelayMs);
+            if (!(await sendOne('cameraMode', [int(CAMERA_MODE.print)]))) {
+              camera = 'off'; onChange();
+              return { ok: false, error: 'oscUnavailable' };
+            }
+          }
+          if (readCurrent) {
+            const deadline = now() + verifyTimeoutMs;
+            let mismatched = false;
+            while (true) {
+              const check = (await readFresh()) ?? pollState;
+              const reported = check.camera;
+              if (!reported?.hasModeNode || reported.mode === null || reported.mode === (printMode ? CAMERA_MODE.print : CAMERA_MODE.stream)) {
+                mismatched = false;
+                break;
+              }
+              mismatched = true;
+              if (now() >= deadline) break;
+              await sleep(Math.min(verifyPollMs, Math.max(0, deadline - now())));
+            }
+            if (mismatched) {
+              if (printMode && pollState.camera?.mode === CAMERA_MODE.stream && pollState.camera.streaming === true) warning = 'printUnavailable';
+              else error = 'cameraNoResponse';
+            }
           }
         }
 
@@ -534,7 +529,7 @@ function createSession(deps = {}) {
       // 1) 若用户已在游戏里手动把相机关闭（open === false），绝不补发 /usercamera/*，避免 VRChat 缓存关机指令导致下次点开相机被秒关；
       // 2) 若相机仍开着，先复原 Streaming（确保关闭 VRCSender1），等待 80ms 再复原 Mode。
       if (fresh.osc === 'ok') {
-        if (getCameraOpen(fresh) !== false) {
+        if (snap.hasCamera && getCameraOpen(fresh) !== false) {
           await sendOne('cameraStreaming', [bool(snap.streaming)]);
           if (streamOffToModeDelayMs > 0) await sleep(streamOffToModeDelayMs);
           await sendOne('cameraMode', [int(snap.mode)]);
@@ -562,6 +557,7 @@ function createSession(deps = {}) {
       const fresh = await readFresh();
       if (fresh?.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
       if (getCameraOpen(fresh) === false) return { ok: false, error: 'vrcCameraClosed' };
+      ensureSnapshot(fresh, true);
       const target = on ? CAMERA_MODE.print : CAMERA_MODE.stream;
       if (!(await sendOne('cameraMode', [int(target)]))) return { ok: false, error: 'oscUnavailable' };
       if (readCurrent) {

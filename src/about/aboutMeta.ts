@@ -1,7 +1,7 @@
 import rawMeta from '../../electron/about-meta.json';
 import { license, version } from '../../package.json';
 import { APP_NAME } from '../constants/brand';
-import { vrcpa, type UpdateCheckResult } from '../workspace/bridge';
+import { vrcpa, type UpdateCheckResult } from '../platform/bridge';
 
 export type RepoVisibility = 'private' | 'public';
 

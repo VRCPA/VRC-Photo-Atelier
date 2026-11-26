@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useT, type DictKey } from '../i18n';
+import { hasKey, useT, type DictKey } from '../i18n';
 import type { LiveCamSettings, LiveVcamSettings } from '../settings/settings';
 import { liveCamActions } from './session';
 import type { LiveCamStatus } from './types';
 import type { LiveOutputConfig } from './useLiveEngine';
 import { createVcamOutputController, type VcamOutputController } from './vcamOutput';
+
+const vcamErrKey = (code: string, fallback: DictKey = 'livecam.err.vcamUnavailable'): DictKey => {
+  const key = `livecam.err.${code}`;
+  return hasKey(key) ? (key as DictKey) : fallback;
+};
 
 const dimensions = (settings: LiveVcamSettings) => ({
   width: settings.resolution === '720p' ? 1280 : 1920,
@@ -24,7 +29,7 @@ export function useVcamDriver(showToast: (message: string) => void) {
     try {
       const result = await (uninstall ? liveCamActions.vcamUninstallDriver() : liveCamActions.vcamInstallDriver());
       if (result.ok) showToast(t(uninstall ? 'livecam.vcam.uninstalledToast' : 'livecam.vcam.installedToast'));
-      else if (result.error) showToast(t(`livecam.err.${result.error}` as DictKey));
+      else if (result.error) showToast(t(vcamErrKey(result.error, 'livecam.err.vcamInstallFailed')));
     } catch {
       showToast(t('livecam.err.vcamInstallFailed'));
     } finally {
@@ -69,7 +74,7 @@ export function useLiveVcam({ status, settings, updateLivecam, showToast, openCa
     if (controllerRef.current !== controller) return;
     observedActiveRef.current = false;
     changeDesired(result.ok);
-    if (!result.ok && result.error) showToast(t(`livecam.err.${result.error}` as DictKey));
+    if (!result.ok && result.error) showToast(t(vcamErrKey(result.error)));
   }, [showToast, t]);
 
   const toggle = useCallback(async (on: boolean) => {
@@ -124,7 +129,7 @@ export function useLiveVcam({ status, settings, updateLivecam, showToast, openCa
     if (busy || !desired || !observedActiveRef.current) return;
     changeDesired(false);
     void controllerRef.current?.stop().catch(() => {});
-    if (status.vcam.error) showToast(t(`livecam.err.${status.vcam.error}` as DictKey));
+    if (status.vcam.error) showToast(t(vcamErrKey(status.vcam.error)));
   }, [busy, desired, status.vcam.state, status.vcam.error, showToast, t]);
 
   const active = desired || status.vcam.state === 'running' || status.vcam.state === 'starting';

@@ -1,7 +1,7 @@
 import { cleanFilePart, FORMAT_EXT } from '../export/exportUtils';
 import { writeImageFile } from '../export/writeImage';
 import type { PhotoItem } from '../types/editor';
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 import { extractBorderMeta } from './meta';
 import type { renderBorder } from './render';
 import type {

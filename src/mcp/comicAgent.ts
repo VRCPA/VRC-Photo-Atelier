@@ -14,7 +14,7 @@ import { panelImageFromFile, panelImageFromPhoto } from '../components/comic/Pan
 import { detectSystemFonts } from '../components/comic/systemFonts';
 import { t, type DictKey } from '../i18n';
 import type { ModuleMode, PhotoItem } from '../types/editor';
-import { vrcpa, type McpContent, type McpToolResult } from '../workspace/bridge';
+import { vrcpa, type McpContent, type McpToolResult } from '../platform/bridge';
 import { hydratePhoto } from '../workspace/workspace';
 import { getSettings } from '../settings/settings';
 import { aiViewContent, applyManualToImage, averageColorImage, buildAiView } from '../ai/aiPrivacy/redact';

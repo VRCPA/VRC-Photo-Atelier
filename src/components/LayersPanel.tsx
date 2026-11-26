@@ -10,7 +10,7 @@ import { LayerColorPicker } from './LayerColorPicker';
 import { IconButton, SelectField, Segmented } from './ui';
 import { ProSlider } from './ProSlider';
 import { useT } from '../i18n';
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 import { guideAnchor } from '../guide/anchors';
 
 export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onCommit, outSize, photo }: {

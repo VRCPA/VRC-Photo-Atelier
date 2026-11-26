@@ -221,6 +221,7 @@ test('createSpout attaches to VRChat sender, enforces backpressure & handle clos
     electron: fakeElectron,
   });
 
+  assert.equal(spout.probeSender(), 'VRChat');
   const startRes = await spout.start();
   assert.deepEqual(startRes, { ok: true });
   assert.equal(spout.status().sender, 'VRChat');

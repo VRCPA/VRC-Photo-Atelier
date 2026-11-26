@@ -116,9 +116,10 @@ const { createMcpServer, CALL_TIMEOUT } = require('./mcp.cjs');
 
 /* ------------------------------ MCP（AI 接入） ------------------------------ */
 
-/** 用户协议版本：协议内容变化时加 1，旧的同意记录随之失效 */
-const MCP_TERMS_VERSION = 2;
-const MCP_DEFAULT_PORT = 39517;
+const MCP_PROTOCOL = require('./mcp-protocol.json');
+/** 用户协议版本：协议内容变化时加 1，旧的同意记录随之失效（与 src/settings/settings.ts 共用 electron/mcp-protocol.json） */
+const MCP_TERMS_VERSION = MCP_PROTOCOL.termsVersion;
+const MCP_DEFAULT_PORT = MCP_PROTOCOL.defaultPort;
 let mcpWin = null;
 /** @typedef {{ resolve: (value: unknown) => void, reject: (error: Error) => void, timer: ReturnType<typeof setTimeout> }} McpPending */
 /** @type {Map<number, McpPending>} */

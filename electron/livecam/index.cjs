@@ -58,11 +58,13 @@ function createLiveCam(opts = {}) {
     lensRanges: null,
     vl2Settings: null,
     vl2Info: null,
+    spoutSender: null,
   };
 
   let vcamStatus = { ...VCAM_IDLE };
   let driverRefreshed = false;
   let spoutStatus = { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null };
+  const hasSpoutSender = () => Boolean(checks.spoutSender || spoutStatus.state === 'receiving');
 
   async function readFreshFromOsc() {
     const endpoint = cachedEndpoint;
@@ -77,6 +79,7 @@ function createLiveCam(opts = {}) {
     ...(opts.sessionDeps || {}),
     now,
     readCurrent: opts.sessionDeps?.readCurrent ?? readFreshFromOsc,
+    hasSpoutSender: opts.sessionDeps?.hasSpoutSender ?? hasSpoutSender,
     onChange: () => {
       syncPolling();
       emitIfChanged();
@@ -136,6 +139,7 @@ function createLiveCam(opts = {}) {
       lensRanges: checks.lensRanges ? { ...checks.lensRanges } : null,
       vl2Settings: checks.vl2Settings ? { ...checks.vl2Settings } : null,
       vl2Info: checks.vl2Info ? { ...checks.vl2Info } : null,
+      spoutAvailable: hasSpoutSender(),
       spout: { ...spoutStatus },
       vcam: { ...vcam.status() },
       error: s.error,
@@ -239,9 +243,10 @@ function createLiveCam(opts = {}) {
         checks.lensRanges = info.lensRanges;
         checks.vl2Settings = info.vl2Settings;
         checks.vl2Info = info.vl2Info;
+        checks.spoutSender = spout.probeSender?.() ?? null;
         const previousCameraMode = session.getState().vrcCameraMode;
         session.applyPollSnapshot({ osc: 'ok', ...info });
-        if (previousCameraMode > 0 && info.camera?.mode === 0 && hasVirtualOutput()) await vcam.stop();
+        if (previousCameraMode > 0 && info.camera?.mode === 0 && !hasSpoutSender() && hasVirtualOutput()) await vcam.stop();
         emitIfChanged();
       } finally {
         oscPromise = null;
@@ -261,6 +266,7 @@ function createLiveCam(opts = {}) {
     checks.lensRanges = null;
     checks.vl2Settings = null;
     checks.vl2Info = null;
+    checks.spoutSender = null;
     session.applyPollSnapshot({
       osc: 'fail',
       worldLocked: null,

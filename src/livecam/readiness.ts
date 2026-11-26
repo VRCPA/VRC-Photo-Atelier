@@ -16,7 +16,7 @@ export function readySteps(s: LiveCamStatus): ReadyStep[] {
   const camera: ReadyStepState = osc !== 'ok' ? 'pending'
     : s.camera === 'on' ? 'ok'
       : s.camera === 'opening' ? 'checking'
-        : s.vrcCamera === 'fail' ? 'fail' : 'checking';
+        : s.vrcCamera === 'fail' && !s.spoutAvailable ? 'fail' : 'checking';
   const model = (v: LiveCamStatus['vl2']): ReadyStepState => (osc === 'ok' ? check(v) : 'pending');
   return [
     { key: 'vrchat', state: vrchat },

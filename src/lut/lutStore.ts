@@ -1,7 +1,7 @@
 import { sanitizeParams } from '../constants/defaults';
 import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import type { DevelopParams, LutRef } from '../types/editor';
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 import { decodeLutPayload, encodeLutPayload, lutId, toLutData } from './codec';
 import { parseCube } from './cube';
 import type { CubeErrorCode, LutAssetPayload, LutData } from './types';

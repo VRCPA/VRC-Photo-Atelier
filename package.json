@@ -69,6 +69,7 @@
     "asarUnpack": [
       "dist/models/**",
       "electron/brand.json",
+      "electron/mcp-protocol.json",
       "electron/mcp-stdio.cjs",
       "electron/indexer/**",
       "node_modules/@napolab/texture-bridge*/**"

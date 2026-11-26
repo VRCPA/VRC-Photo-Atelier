@@ -1,4 +1,4 @@
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 import type { LiveCamResult } from './types';
 
 export interface RgbaPixels {

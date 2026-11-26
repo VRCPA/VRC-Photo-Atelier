@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Accordion, Button, Checkbox } from '@heroui/react';
 import { Bot, Check, Copy, Download, Eye, EyeOff, KeyRound, Plug, RefreshCw, ScanEye, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from 'lucide-react';
 import { AI_PRIVACY_LEVELS, AI_PROVIDERS, AiProvider, type AiPrivacyStrictness, MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
-import { vrcpa, type AiKeyStatus, type McpInfo } from '../workspace/bridge';
+import { vrcpa, type AiKeyStatus, type McpInfo } from '../platform/bridge';
 import { Segmented, SelectField, SettingRow, Toggle } from './ui';
 import { useModels } from '../ai/optionalModels';
 import { DictKey, useT } from '../i18n';

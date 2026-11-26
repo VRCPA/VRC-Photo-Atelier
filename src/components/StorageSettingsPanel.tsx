@@ -4,7 +4,7 @@ import { Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { clearComicHistory, clearUnusedComicImages, comicStorageUsage, type ComicStorageUsage } from '../comic/storage';
 import { getLocale, LOCALE_TAG, useT, type DictKey } from '../i18n';
 import { getComicController } from '../mcp/comicBridge';
-import { vrcpa, type DiskCacheKind, type DiskStorageUsage, type StorageAmount } from '../workspace/bridge';
+import { vrcpa, type DiskCacheKind, type DiskStorageUsage, type StorageAmount } from '../platform/bridge';
 import { SelectField, SettingRow } from './ui';
 
 type Snapshot = { disk: DiskStorageUsage | null; comic: ComicStorageUsage | null };

@@ -53,6 +53,47 @@ FrameBuffer FrameBuffer::create(
 
     auto shmem_size = calcMemorySize((uint16_t)width, (uint16_t)height);
     fb.m_shmem = SharedMemory::create(SharedMemoryName, shmem_size);
+    if (!fb.m_shmem)
+    {
+        // A connected receiver (e.g. OBS) finishing releaseFrameBuffer() after
+        // deactivate() may keep the previous section alive briefly while joining
+        // its watchdog threads. Retry only while the old section is inactive or
+        // just disappeared; fail immediately if another active sender owns it.
+        Timer wait_timer;
+        int absent_retries = 0;
+        while (!fb.m_shmem && wait_timer.get() < 0.5f)
+        {
+            bool should_retry = false;
+            HANDLE mapping = OpenFileMappingA(FILE_MAP_READ, FALSE, SharedMemoryName);
+            if (!mapping)
+            {
+                should_retry = (++absent_retries <= 3);
+            }
+            else
+            {
+                void* view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+                if (view)
+                {
+                    MEMORY_BASIC_INFORMATION meminfo;
+                    if (VirtualQuery(view, &meminfo, sizeof(meminfo)) > 0 &&
+                        meminfo.RegionSize >= sizeof(Header))
+                    {
+                        std::lock_guard<NamedMutex> lock(fb.m_mutex);
+                        const auto* existing = static_cast<const Header*>(view);
+                        should_retry = (existing->m_is_active == 0);
+                    }
+                    UnmapViewOfFile(view);
+                }
+                CloseHandle(mapping);
+            }
+            if (!should_retry)
+            {
+                break;
+            }
+            Timer::sleep(0.005f);
+            fb.m_shmem = SharedMemory::create(SharedMemoryName, shmem_size);
+        }
+    }
     if (fb.m_shmem)
     {
         std::lock_guard<NamedMutex> lock(fb.m_mutex);

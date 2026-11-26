@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Checkbox, Chip, Label, ProgressBar, toast } from '@heroui/react';
 import { Check, Download, ExternalLink, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
-import { vrcpa, OptionalModelStatus } from '../workspace/bridge';
+import { vrcpa, OptionalModelStatus } from '../platform/bridge';
 import { refreshModels, useModels } from '../ai/optionalModels';
 import { useWebGpuAvailable } from '../ai/gpuSupport';
 import { useT, DictKey } from '../i18n';

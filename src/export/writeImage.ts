@@ -1,4 +1,4 @@
-import { vrcpa, type ExportWriteResult } from '../workspace/bridge';
+import { vrcpa, type ExportWriteResult } from '../platform/bridge';
 
 /** 受限的保存流程（界面与 MCP 共用）；调用方从不传入文件系统路径 */
 export async function writeImageFile(

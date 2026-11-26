@@ -4,10 +4,11 @@
  *  - 网页版：localStorage
  */
 import { useSyncExternalStore } from 'react';
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 import { TagDef } from '../types/editor';
 import { sanitizeDisabledMcpTools } from '../mcp/toolCatalog';
 import { APP_NAME, APP_SHORT_NAME } from '../constants/brand';
+import mcpProtocol from '../../electron/mcp-protocol.json';
 
 export const AI_PRIVACY_LEVELS = ['light', 'standard', 'strict'] as const;
 export type AiPrivacyStrictness = typeof AI_PRIVACY_LEVELS[number];
@@ -33,8 +34,8 @@ export interface McpSettings {
   /** 第一次开启时已把默认关闭的相机推流工具（预览、高级设置）写入 disabledTools */
   livecamInit: boolean;
 }
-/** 与 electron/main.cjs 中的 MCP_TERMS_VERSION 保持一致（2：加入 Shadowban 检测条款） */
-export const MCP_TERMS_VERSION = 2;
+/** 与 electron/main.cjs 共用 electron/mcp-protocol.json（2：加入 Shadowban 检测条款） */
+export const MCP_TERMS_VERSION = mcpProtocol.termsVersion;
 
 export type AiProvider = 'anthropic' | 'openai' | 'gemini' | 'compat';
 export const AI_PROVIDERS: AiProvider[] = ['anthropic', 'openai', 'gemini', 'compat'];
@@ -100,7 +101,7 @@ export interface LiveCamSettings {
 export const DEFAULT_LIVECAM: LiveCamSettings = {
   vcam: DEFAULT_LIVE_VCAM, printMode: false, enabled: false, onboardingSeen: false, autoEdit: true, moveSpeed: 1, timer: false, motion: 'auto', guide: DEFAULT_LIVE_GUIDE,
 };
-export const MCP_DEFAULT_PORT = 39517;
+export const MCP_DEFAULT_PORT = mcpProtocol.defaultPort;
 
 export type Locale = 'en' | 'zh' | 'ja';
 export type ThemeMode = 'dark' | 'light' | 'system';

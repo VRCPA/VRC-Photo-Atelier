@@ -119,10 +119,10 @@ SharedMemory::open(const char* name)
 
 SharedMemory::SharedMemory(const char* name, unsigned long size)
 {
-    m_handle.reset(
-        CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, size, name),
-        closeHandle);
-    if (m_handle && GetLastError() != ERROR_ALREADY_EXISTS)
+    HANDLE handle = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, size, name);
+    DWORD last_error = GetLastError();
+    m_handle.reset(handle, closeHandle);
+    if (m_handle && last_error != ERROR_ALREADY_EXISTS)
     {
         m_address.reset(
             MapViewOfFile(m_handle.get(), FILE_MAP_WRITE, 0, 0, 0),

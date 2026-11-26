@@ -18,7 +18,7 @@ import { liveCamActions } from '../livecam/session';
 import type { LiveCamStatus, LiveLens, LiveLensRanges, Vl2SettingName } from '../livecam/types';
 import { getSettings } from '../settings/settings';
 import type { DevelopParams, ModuleMode } from '../types/editor';
-import type { McpContent, McpToolResult } from '../workspace/bridge';
+import type { McpContent, McpToolResult } from '../platform/bridge';
 import { getLiveCamController, waitForLiveCamController, type LiveCamController } from './livecamBridge';
 
 type Args = Record<string, any>;
@@ -163,6 +163,16 @@ export function createLiveCamTools(deps: LiveCamToolDeps): Record<string, (a: Ar
         resolution: typeof v?.resolution === 'number' ? VL2_RESOLUTION_LABEL[v.resolution] ?? null : null,
       } : null,
       preview: { receiving: st.spout.state === 'receiving', width: st.spout.width, height: st.spout.height, fps: st.spout.fps },
+      print_mode: { preferred: getSettings().livecam.printMode, active: st.vrcCameraMode === 5 },
+      virtual_camera: {
+        driver: st.vcam.driver,
+        state: st.vcam.state,
+        device_name: st.vcam.deviceName,
+        width: st.vcam.width,
+        height: st.vcam.height,
+        fps: st.vcam.fps,
+        connected: st.vcam.connected,
+      },
       last_photo: shot ? { width: shot.width, height: shot.height } : null,
       open_in_develop_after_capture: getSettings().livecam.autoEdit,
       camera_move: path.playing || path.stoppedBy

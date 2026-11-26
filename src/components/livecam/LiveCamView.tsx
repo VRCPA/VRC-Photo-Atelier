@@ -312,11 +312,11 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     }
   }, [showToast, t]);
 
-  const canCapture = status.camera === 'on' && !!onShutter;
+  const canCapture = status.camera === 'on' && status.vrcCamera !== 'fail' && !!onShutter;
 
   /** 立即按快门；返回是否触发成功（运镜拍摄点也用它） */
   const fireShutter = useCallback((): Promise<boolean> => {
-    if (statusRef.current.camera !== 'on' || !onShutter || shutterRef.current) return Promise.resolve(false);
+    if (statusRef.current.camera !== 'on' || statusRef.current.vrcCamera === 'fail' || !onShutter || shutterRef.current) return Promise.resolve(false);
     const operation: { timer?: ReturnType<typeof setTimeout> } = {};
     shutterRef.current = operation;
     setShutterState('sending');
@@ -353,7 +353,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
       cancelCountdown();
       return;
     }
-    if (statusRef.current.camera !== 'on' || shutterRef.current) return;
+    if (statusRef.current.camera !== 'on' || statusRef.current.vrcCamera === 'fail' || shutterRef.current) return;
     if (!settingsRef.current.livecam.timer) {
       void fireShutter();
       return;

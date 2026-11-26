@@ -4,6 +4,19 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createMcpServer, TOOL_NAMES } = require('../electron/mcp.cjs');
 const catalog = require('../electron/mcp-tool-catalog.json');
+const mcpProtocol = require('../electron/mcp-protocol.json');
+const livecamTools = require('../electron/mcp-livecam-tools.cjs');
+
+test('shared mcp-protocol.json constants stay valid and synchronized', () => {
+  assert.ok(Number.isInteger(mcpProtocol.termsVersion) && mcpProtocol.termsVersion >= 1);
+  assert.ok(Number.isInteger(mcpProtocol.defaultPort) && mcpProtocol.defaultPort >= 1024 && mcpProtocol.defaultPort <= 65535);
+  assert.deepEqual(livecamTools.DEFAULT_OFF, mcpProtocol.livecamDefaultOff);
+  const livecamCategory = catalog.find(category => category.id === 'livecam');
+  assert.ok(livecamCategory, 'livecam category exists');
+  for (const name of mcpProtocol.livecamDefaultOff) {
+    assert.ok(livecamCategory.tools.includes(name), `default-off tool ${name} belongs to livecam category`);
+  }
+});
 
 test('every advertised tool belongs to exactly one settings category', () => {
   const names = catalog.flatMap(category => category.tools);

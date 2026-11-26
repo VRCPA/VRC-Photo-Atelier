@@ -77,12 +77,15 @@ function SessionBlock(p: LiveCamControlPanelProps) {
   const t = useT();
   const s = p.status;
   const on = s.camera === 'on';
+  const spoutOnly = on && s.vrcCamera === 'fail';
   const isPrint = s.vrcCameraMode === 5;
   const camDescKey: DictKey = !on
     ? 'livecam.cam.offDesc'
-    : s.spout.state === 'receiving'
-      ? (isPrint ? 'livecam.cam.onPrintDesc' : 'livecam.cam.onDesc')
-      : (isPrint ? 'livecam.cam.waitingPrintDesc' : 'livecam.cam.waitingDesc');
+    : spoutOnly
+      ? (s.spout.state === 'receiving' ? 'livecam.cam.onSpoutOnlyDesc' : 'livecam.cam.waitingSpoutOnlyDesc')
+      : s.spout.state === 'receiving'
+        ? (isPrint ? 'livecam.cam.onPrintDesc' : 'livecam.cam.onDesc')
+        : (isPrint ? 'livecam.cam.waitingPrintDesc' : 'livecam.cam.waitingDesc');
   const moving = s.camera === 'opening' || s.camera === 'closing';
   const line = sessionLine(s, p.preview);
   const lineText = line.kind === 'ready'
@@ -360,7 +363,9 @@ function LensBlock(p: LiveCamControlPanelProps) {
 
 function ShootBlock(p: LiveCamControlPanelProps) {
   const t = useT();
-  const shutterTip = !p.canCapture ? 'livecam.shutterNeedCamera' : p.shutterBusy ? 'livecam.err.captureCooldown' : 'livecam.shutterTip';
+  const shutterTip = !p.canCapture
+    ? (p.status.camera === 'on' && p.status.vrcCamera === 'fail' ? 'livecam.shutterNeedVrcCamera' : 'livecam.shutterNeedCamera')
+    : p.shutterBusy ? 'livecam.err.captureCooldown' : 'livecam.shutterTip';
   return (
     <section className="livecam-blk livecam-blk-shoot" aria-label={t('livecam.block.shoot')}>
       <h3 className="livecam-blk-title">{t('livecam.block.shoot')}</h3>

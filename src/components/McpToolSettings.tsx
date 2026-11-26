@@ -3,7 +3,7 @@ import { Accordion, Button, Checkbox, Modal, SearchField } from '@heroui/react';
 import { Columns3, Image, TriangleAlert, Video } from 'lucide-react';
 import { getSettings, updateSettings, useSettings } from '../settings/settings';
 import { LIVECAM_DEFAULT_OFF, MCP_TOOL_CATEGORIES, MCP_TOOL_NAMES } from '../mcp/toolCatalog';
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 import { type DictKey, useT } from '../i18n';
 import { SettingRow, Toggle } from './ui';
 

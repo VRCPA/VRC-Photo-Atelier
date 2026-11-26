@@ -26,13 +26,14 @@ import {
 import { Breadcrumbs, Button, SearchField } from '@heroui/react';
 import type { PhotoItem, TagDef } from '../types/editor';
 import type { LibraryMode } from '../settings/settings';
-import { isPhotoDirty, vrcpa } from '../workspace/workspace';
+import { isPhotoDirty } from '../workspace/workspace';
+import { vrcpa } from '../platform/bridge';
 import { filterPhotosByKeyword, matchesPhotoFilters, photoFilterOptions } from '../workspace/photoQuery';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
 import { Segmented, Tip } from './ui';
 import { LibraryLoadStatus, useThrottledText } from './LibraryLoadStatus';
 import { ActivePhotoFilterChips, PhotoFilterDropdown } from './PhotoFilterControls';
-import type { GalleryVisible, MetaProgress, WorkspaceLoadState } from '../workspace/bridge';
+import type { GalleryVisible, MetaProgress, WorkspaceLoadState } from '../platform/bridge';
 import { guideAnchor } from '../guide/anchors';
 
 let visibleGeneration = 0;

@@ -1,5 +1,5 @@
 import { ensureModels, modelInstalled, requireMask } from './optionalModels';
-import { vrcpa } from '../workspace/bridge';
+import { vrcpa } from '../platform/bridge';
 /**
  * AI 蒙版服务（选择主体 / 天空 / 背景 / 人物 / 风景）
  *  - 主体/背景：BRIA RMBG-1.4（1024² 显著目标抠图，发丝级 alpha）

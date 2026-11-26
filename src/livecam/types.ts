@@ -100,6 +100,7 @@ export interface LiveCamStatus {
   lensRanges: LiveLensRanges | null;
   vl2Settings: Vl2Settings | null;
   vl2Info: Vl2Info | null;
+  spoutAvailable: boolean;
   spout: LiveSpoutStatus;
   error: LiveCamErrorCode | null; // 最近一次操作失败的原因；下一次成功操作后清空
 }
@@ -117,6 +118,6 @@ export const EMPTY_LIVECAM_STATUS: LiveCamStatus = {
   vcam: { driver: 'unknown', state: 'off', deviceName: 'VRCPA Virtual Camera', width: 0, height: 0, fps: 0, connected: false, error: null },
   vrcCameraMode: null, printMode: false,
   avatarId: null, controlReadVersion: 0, camera: 'off', takeover: false, worldLocked: null, pose: null, lens: null, lensRanges: null,
-  vl2Settings: null, vl2Info: null,
+  vl2Settings: null, vl2Info: null, spoutAvailable: false,
   spout: { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null }, error: null,
 };

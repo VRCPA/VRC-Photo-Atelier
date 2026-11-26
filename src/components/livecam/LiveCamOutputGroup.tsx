@@ -30,6 +30,7 @@ export function LiveCamOutputGroup(p: LiveCamOutputGroupProps) {
   const driverNeedsAction = vcam.driver === 'not_installed' || vcam.driver === 'mismatch';
   const driverUnavailable = vcam.driver === 'unavailable';
   const printActive = s.camera === 'on' && s.vrcCameraMode === 5;
+  const printNeedsCamera = s.camera === 'on' && s.vrcCamera === 'fail';
   const chipColor = vcam.state === 'running' || driverInstalled
     ? 'success'
     : driverNeedsAction || driverUnavailable ? 'warning' : 'default';
@@ -49,12 +50,12 @@ export function LiveCamOutputGroup(p: LiveCamOutputGroupProps) {
           <Toggle
             ariaLabel={t('livecam.print.title')}
             isSelected={p.printMode}
-            isDisabled={p.printBusy}
+            isDisabled={p.printBusy || printNeedsCamera}
             onChange={p.onPrintModeChange}
           />
         </div>
         <p className="livecam-cp-hint">
-          {t(printActive ? 'livecam.print.active' : 'livecam.print.tip')}
+          {t(printNeedsCamera ? 'livecam.print.needCamera' : printActive ? 'livecam.print.active' : 'livecam.print.tip')}
         </p>
       </div>
 

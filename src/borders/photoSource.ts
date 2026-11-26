@@ -1,13 +1,13 @@
 /**
  * 纪念边框照片加载（预览 / 缩略图 / 原尺寸导出）与浏览器端批量导出入口。
- * 一律经 engine/editedPhoto 渲染，与修图模块视觉一致：
+ * 一律经 pipeline/editedPhoto 渲染，与修图模块视觉一致：
  *  - 预览端：限 maxWorkDim 复用单个闲置自动释放的 WebGL 引擎，且含未缓存 AI 蒙版时两段渐进出图；
  *  - 导出端：全分辨率 + 完整 AI 蒙版，用完即释放。
  */
 import { rawDevelopMaskKinds } from '../ai/developMasks';
 import { ensureModels, maskAvailable } from '../ai/optionalModels';
 import { isAiCached } from '../ai/segmentation';
-import { loadEditedPhoto, renderEditedPhoto } from '../engine/editedPhoto';
+import { loadEditedPhoto, renderEditedPhoto } from '../pipeline/editedPhoto';
 import { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import { encodeImageBlob } from '../export/canvasEncode';
 import type { PhotoItem } from '../types/editor';

@@ -1,5 +1,5 @@
 import { quoteFamily } from '../../comic/text/layout';
-import { vrcpa } from '../../workspace/bridge';
+import { vrcpa } from '../../platform/bridge';
 
 /** Families commonly installed with Windows, macOS, and CJK language packs. */
 const CANDIDATES = [

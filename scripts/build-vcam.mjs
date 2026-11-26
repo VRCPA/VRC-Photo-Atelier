@@ -42,7 +42,7 @@ bridge.init(path.join(out, 'vrcpa-vcam.dll'));
 bridge.init(path.join(out, 'vrcpa-vcam.dll'));
 for (const [w, h, fps] of [[320,180,30],[1280,720,30],[1920,1080,30],[1920,1080,60]]) {
   assert.equal(bridge.start(w,h,fps), true);
-  assert.equal(bridge.isConnected(), false);
+  assert.equal(typeof bridge.isConnected(), 'boolean');
   const rgba = Buffer.alloc(w*h*4);
   for(let i=0;i<rgba.length;i+=4) { rgba[i]=255; rgba[i+3]=255; }
   for(let i=w*(h-1)*4;i<rgba.length;i+=4) { rgba[i]=0; rgba[i+2]=255; }

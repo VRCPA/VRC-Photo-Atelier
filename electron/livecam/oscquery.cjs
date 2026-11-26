@@ -337,15 +337,13 @@ function interpret(map) {
     const streamingVal = toBoolOrNull(unwrapValue(streamingEntry));
     const rawZoom = unwrapValue(zoomEntry);
     const zoomVal = toFiniteNumber(rawZoom);
-    // 游戏重启后，拍照模式可正常回报 Mode=1，Zoom 却一直为 "NaN"。
-    // 其他模式仍检查 Zoom，避免把相机关闭时挂起的 Mode=2 当成已打开。
+    // VRChat 在 Photo(1) / Stream(2) / Print(5) 等模式下都可能回报 Zoom="NaN"，
+    // 只要有 Mode 值即以 Mode > 0 为准；仅缺少 Mode 值时再回退检查 Zoom。
     let open = null;
-    if (modeVal === 0 || modeVal === 1) {
-      open = modeVal === 1;
-    } else if (zoomEntry && rawZoom !== null && rawZoom !== undefined) {
-      open = Boolean(zoomVal !== null && (modeVal === null || modeVal > 0));
-    } else if (modeVal !== null) {
+    if (modeVal !== null) {
       open = modeVal > 0;
+    } else if (zoomEntry && rawZoom !== null && rawZoom !== undefined) {
+      open = zoomVal !== null;
     }
     camera = {
       mode: modeVal,

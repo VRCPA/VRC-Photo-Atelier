@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Button, Tooltip } from '@heroui/react';
 import { ChevronDown, ChevronRight, Clock, ExternalLink, EyeOff, Globe2, Info, Loader2, MapPin, RefreshCw, ScanEye, User, Users } from 'lucide-react';
 import type { VrcMeta } from '../types/editor';
-import type { ShadowbanResult } from '../workspace/bridge';
+import type { ShadowbanResult } from '../platform/bridge';
 import { vrchatWorldUrl } from '../vrchat/metadata';
 import { IconButton } from './ui';
 import { DictKey, LOCALE_TAG, getLocale, useT } from '../i18n';

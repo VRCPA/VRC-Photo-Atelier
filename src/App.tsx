@@ -30,7 +30,8 @@ import {
 import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams,
   type LutImportSummary } from './lut/lutStore';
 import { decodeUserImageFile } from './engine/imageLoader';
-import { isPhotoDirty, vrcpa, sameAiPrivacy, sanitizeAiPrivacy } from './workspace/workspace';
+import { vrcpa } from './platform/bridge';
+import { isPhotoDirty, sameAiPrivacy, sanitizeAiPrivacy } from './workspace/workspace';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { PORTRAIT_KINDS } from './ai/developMasks';

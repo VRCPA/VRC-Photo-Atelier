@@ -1,13 +1,14 @@
 import { loadDevelopMask, rawDevelopMaskKinds } from '../ai/developMasks';
 import { ensureModels, maskAvailable } from '../ai/optionalModels';
 import { createDefaultParams } from '../constants/defaults';
-import { outputSize } from './geometry';
-import { loadPhotoSource } from './imageLoader';
-import { assertOverlayAssets, loadOverlayAssets } from './overlays';
-import type { WebGLPhotoEngine } from './WebGLEngine';
+import { outputSize } from '../engine/geometry';
+import { loadPhotoSource } from '../engine/imageLoader';
+import { assertOverlayAssets, loadOverlayAssets } from '../engine/overlays';
+import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import { ensureLutAssets } from '../lut/lutStore';
 import type { PhotoItem } from '../types/editor';
-import { restoreSidecarParams, vrcpa } from '../workspace/workspace';
+import { vrcpa } from '../platform/bridge';
+import { restoreSidecarParams } from '../workspace/workspace';
 
 const defaultParams = JSON.stringify(createDefaultParams());
 

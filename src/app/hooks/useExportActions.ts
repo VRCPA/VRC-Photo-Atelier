@@ -25,7 +25,7 @@ import { buildLutExport, type LutExportOptions } from '../../lut/exportLut';
 import { ensureLutAssets, saveLutExportFile, serializePresetParams } from '../../lut/lutStore';
 import { getSettings, updateSettings, type ExportSettings } from '../../settings/settings';
 import type { DevelopParams, PhotoItem, XSplitSettings } from '../../types/editor';
-import { vrcpa } from '../../workspace/workspace';
+import { vrcpa } from '../../platform/bridge';
 
 interface ExportActionsOptions {
   engineRef: RefObject<WebGLPhotoEngine | null>;

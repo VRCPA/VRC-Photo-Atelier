@@ -28,8 +28,7 @@ import type { SettingsTabKey } from '../guide/types';
 import { t } from '../i18n';
 import { MCP_TERMS_VERSION, type AppSettings } from '../settings/settings';
 import type { ModuleMode, PhotoItem } from '../types/editor';
-import type { WorkspacePick } from '../workspace/bridge';
-import { vrcpa } from '../workspace/workspace';
+import { vrcpa, type WorkspacePick } from '../platform/bridge';
 import { APP_NAME } from '../constants/brand';
 
 export interface TopBarProps {

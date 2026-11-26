@@ -110,8 +110,14 @@ async function main() {
     await until('document.querySelector(".livecam-cam small")?.textContent.includes("Print")', 'Print subtitle');
     const opening = messages.slice(offset).filter(([address]) => address === OSC_ADDR.cameraMode || address === OSC_ADDR.cameraStreaming);
     assert.deepEqual(opening, [[OSC_ADDR.cameraMode, 2], [OSC_ADDR.cameraStreaming, true], [OSC_ADDR.cameraMode, 5]]);
+    const printOffOffset = messages.length;
     await click(print);
     await until('(async () => (await window.vrcpa.livecam.getStatus()).vrcCameraMode === 2)()', 'Stream mode restored');
+    await until('document.querySelector(".livecam-cam small")?.textContent.includes("Stream")', 'Stream subtitle restored');
+    assert.deepEqual(
+      messages.slice(printOffOffset).filter(([address]) => address === OSC_ADDR.cameraMode),
+      [[OSC_ADDR.cameraMode, 2]],
+    );
     fakeOptions.noVrcPlus = true;
     await click(print);
     await until(`document.body.textContent.includes("需要 VRChat+ 会员") && !document.querySelector(${JSON.stringify(print)}).disabled`, 'non-VRC+ warning');

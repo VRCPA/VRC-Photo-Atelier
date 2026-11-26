@@ -14,6 +14,10 @@ flowchart LR
   VRC -->|"Spout 共享纹理"| Spout["主进程 Spout"]
   Spout -->|"VideoFrame 或测试帧"| WebGL["实时 WebGL 调色"]
   WebGL --> View
+  WebGL -->|"双 PBO 异步输出（纯净调色）"| VcamPort["MessagePort"]
+  VcamPort --> Vcam["主进程 vcam.cjs"]
+  Vcam -->|"Node-API → 共享内存"| Softcam["VRCPA Virtual Camera"]
+  Softcam -->|"DirectShow"| OBS["OBS / 直播软件"]
   View -->|"快门与调色快照"| Capture["相册追踪"]
   VRC -->|"成片 PNG"| Album["VRChat 相册"]
   Album --> Capture
@@ -23,31 +27,49 @@ flowchart LR
 
 | 文件 | 职责 |
 |---|---|
-| `electron/livecam/index.cjs` | 管理进程检测、OSCQuery 轮询和状态推送 |
-| `electron/livecam/session.cjs`、`oscquery.cjs` | 定义 OSC 地址、发现和读取参数、执行相机及接管状态机 |
+| `electron/livecam/index.cjs` | 管理进程检测、OSCQuery 轮询、虚拟摄像头联动和状态推送 |
+| `electron/livecam/session.cjs`、`oscquery.cjs` | 定义 OSC 地址、发现和读取参数、执行相机（含 Print 模式）及接管状态机 |
 | `electron/livecam/spout.cjs`、`src/livecam/frameSource.ts` | 管理收帧、帧释放与单帧背压。模拟帧走 MessagePort |
-| `src/livecam/useLiveEngine.ts`、`caps.ts` | 实时渲染、直方图、工作分辨率调整和可用调色字段 |
-| `src/components/livecam/`、`src/livecam/useLiveControls.ts` | 页面、输入控件、状态提示与安装引导 |
+| `electron/livecam/vcam.cjs`、`native/vcam/` | Windows DirectShow 虚拟摄像头驱动（`tshino/softcam`）、Node-API v8 桥接、驱动检测与按需 UAC 注册/卸载 |
+| `src/livecam/vcamOutput.ts`、`useLiveVcam.ts` | 渲染端虚拟摄像头 `MessagePort` 单帧在途背压、帧率限速、配置切换与状态同步 |
+| `src/livecam/useLiveEngine.ts`、`caps.ts` | 实时渲染、双 PBO 异步虚拟摄像头输出、切页/后台定时器保活、直方图、工作分辨率调整和可用调色字段 |
+| `src/components/livecam/`、`src/livecam/useLiveControls.ts` | 页面、输入控件（含操控中左键拍照与右栏「推流与输出」卡片）、状态提示与安装引导 |
 | `electron/livecam/capture.cjs`、`src/app/hooks/useLiveCamCapture.ts` | 追踪成片、复用图库导入、写入调色历史与切换照片 |
 | `src/livecam/guides.ts`、`peaking.ts`、`readiness.ts` | 构图线几何与画幅裁切、峰值检测、开始前清单判定 |
 | `src/livecam/path.ts`、`pathPlayer.ts`、`bookmarks.ts` | 运镜曲线与校验、60 Hz 播放、机位书签 |
 | `src/livecam/useVl2.ts`、`aiControl.ts` | VL2 设置读写、AI 操控接管与手动输入打断 |
-| `electron/mcp-livecam-tools.cjs`、`src/mcp/livecamAgent.ts` | MCP 相机推流工具定义与执行 |
+| `electron/mcp-livecam-tools.cjs`、`src/mcp/livecamAgent.ts` | MCP 相机推流工具定义与执行（`livecam_get_state` 包含只读的 `print_mode` 与 `virtual_camera` 状态） |
 
 ## IPC 和会话
 
 | 通道 | 方向与参数 |
 |---|---|
-| `livecam:getStatus`、`livecam:status` | 拉取状态快照、主进程推送变更 |
-| `livecam:setActive`、`livecam:setCamera`、`livecam:setTakeover`、`livecam:setWorldLock` | 渲染端请求，参数为布尔值 |
-| `livecam:endSession` | 停止预览、取消成片追踪并复原会话 |
+| `livecam:getStatus`、`livecam:status` | 拉取状态快照、主进程推送变更（含 `vrcCameraMode` 与 `vcam` 状态） |
+| `livecam:setActive`、`livecam:setCamera`、`livecam:setPrintMode`、`livecam:setTakeover`、`livecam:setWorldLock` | 渲染端请求；`setCamera` 支持 `{ printMode }` 选项，其余为布尔值 |
+| `livecam:endSession` | 停止虚拟摄像头与预览、取消成片追踪并复原会话 |
 | `livecam:pose`、`livecam:lens` | 渲染端单向发送有限数值 |
 | `livecam:previewStart`、`livecam:previewStop` | 开始或停止桌面端收帧 |
 | `livecam:framePort`、`livecam:frameAck` | 主进程传送模拟帧端口，渲染端按帧序号确认释放 |
+| `livecam:vcamStart`、`livecam:vcamStop` | 启动或停止虚拟摄像头输出，参数 `{ width, height, fps }`（仅接受 `720p`/`1080p` 与 `30`/`60`） |
+| `livecam:vcamInstallDriver`、`livecam:vcamUninstallDriver`、`livecam:vcamRefreshDriver` | 按需提权执行 64 位 `regsvr32` 注册/卸载驱动、查询注册表状态 |
+| `livecam:vcamPort` | 主进程下发虚拟摄像头专用 `MessagePort`，渲染端以结构化克隆发送 RGBA 帧并按 `ackSeq` 确认背压 |
 | `livecam:capture`、`livecam:awaitShot` | 触发快门，参数 `{ track }`。凭 `shotId` 等待成片 |
 | `livecam:setVl2`、`livecam:touchFocus` | 写入 VL2 白名单设置（按参数需转换类型），点画面对焦 |
 
-相机的 Mode、Streaming、Capture 与模型的 VirtualLens2 和 VRCPA 参数定义在 [OSC_ADDR](../electron/livecam/session.cjs)。首次开相机记录原有状态，再发送位姿、开启 VL2 接管，切换到 Stream 后打开推流。关闭时先复原 Streaming，再复原 Mode，最后将 ExternalPose 清零并复原 VL2 开关。游戏相机已手动关闭时，只发送 VL2 复原指令。离开推流页暂停本地收帧，游戏相机继续工作。关闭功能或正常退出时结束会话。强制结束进程后，需要在游戏内手动检查相机和 VL2 状态。
+相机的 Mode、Streaming、Capture 与模型的 VirtualLens2 和 VRCPA 参数定义在 [OSC_ADDR](../electron/livecam/session.cjs)。首次开相机记录原有状态，再发送位姿、开启 VL2 接管，切换到 Stream（`Mode=2`）后打开推流（`Streaming=true`）。若用户开启了「自动切换 Print 模式」（`settings.livecam.printMode`），则在 Stream 推流建立后再发送 `Mode=5` 切入 VRChat+ Print 模式，同时保持 Spout 推流不断流；若账号无 VRChat+ 会员导致 `Mode=5` 未生效，主进程自动退回 `Mode=2` 并返回非致命警告 `printUnavailable`，不影响正常推流与操控。会话进行中也可随时通过 `livecam:setPrintMode` 在 `Mode=5` 与 `Mode=2` 之间切换。关闭时先停虚拟摄像头，再复原 `Streaming`，再复原原 `Mode`，最后将 `ExternalPose` 清零并复原 VL2 开关。游戏相机已手动关闭时，只发送 VL2 复原指令。离开推流页默认暂停本地收帧（游戏相机继续工作）；**仅在虚拟摄像头运行时**，页面保持隐藏挂载并通过后台定时器维持推流与 GPU 输出，避免 OBS 黑屏。关闭功能或正常退出时结束会话。强制结束进程后，需要在游戏内手动检查相机和 VL2 状态。
+
+### 操控中左键拍照
+
+在画面区按住鼠标右键进入指针锁定飞行模式（WASD + 鼠标转动视角）时，直接单击鼠标左键即可触发快门拍照（或定时拍摄倒计时），无需松开右键或按 `Space`。实现通过 `mousedown` 组合键判断（`button === 0` 且已锁定）立即触发，同时在点击瞬间记录抑制标志屏蔽随后的 `click` 冒泡，避免误触 VirtualLens2 点对焦；松开右键退出锁定后，左键单击画面仍正常触发点对焦。
+
+### Windows 虚拟摄像头（OBS 等外部软件接入）
+
+Windows 桌面版内置基于 MIT 开源项目 [tshino/softcam](https://github.com/tshino/softcam) 改造的 64 位 DirectShow 虚拟摄像头（设备名 **`VRCPA Virtual Camera`**，独立 CLSID `{9E4B7C2A-6D31-4F8E-B5A2-3C8F1D9E4A70}` 与隔离共享内存命名空间 `VRCPA_VCam_Shm_v1`）。
+
+- **按需注册驱动**：应用安装包保持每用户静默安装（`perMachine: false`），首次使用虚拟摄像头时在右栏「相机 → 推流与输出」或「设置 → 额外功能」点击「安装驱动」，仅在点击时请求一次 Windows UAC 调用 64 位 `regsvr32` 注册 `vrcpa-vcam.dll`；应用内与 NSIS 卸载程序均支持自动清理驱动注册表项。
+- **纯净调色画面**：GPU 端从 WebGL2 `viewTex` 经双 PBO 异步回读 RGBA8 帧（直接输出未叠加构图线、水平仪、峰值对焦、对焦框、倒计时与 HUD 的纯净调色画面），固定等比适配到 `1920×1080` 或 `1280×720`（`30` / `60 fps`），不随窗口缩放改变分辨率。
+- **跨进程传输与保活**：由于 Electron 主进程 `MessagePortMain` 不支持 `ArrayBuffer` transfer list，渲染端以结构化克隆配合单帧在途 `ackSeq` 确认发送帧数据，由 `vrcpa-vcam-bridge.node`（Node-API v8，静态 CRT）转为 BGR24 写入共享内存。切换到图库/修图页、关闭本地预览或窗口被其他应用遮挡时，自动切到后台定时器维持输出；关闭相机、游戏内关闭相机、OSC 持续断连或关闭 VirtualLens2 模式时自动停流并释放资源。
+- **OBS 接入提示**：DirectShow 滤镜在打开时读取当前共享内存格式，建议先在 VRCPA 中开启虚拟摄像头，再在 OBS Studio 添加或激活「视频采集设备 → `VRCPA Virtual Camera`」；在 VRCPA 中切换 `1080P / 720P` 分辨率后，若 OBS 未自动刷新画幅，在 OBS 中停用再重新激活该视频采集源即可。
 
 当 Avatar 的 OSCQuery 树提供本地 Float `VRCPA_CamRoll` 时，机位区显示横滚滑块。滑块的 −180° 到 +180° 对应 OSC 的 −1 到 +1，双击归零。旧 Avatar 可继续使用五轴控制。
 
@@ -65,7 +87,7 @@ flowchart LR
 - **镜头 · 对焦**：焦距、光圈、曝光，以及对焦方式（点 / 人脸 / 自拍 / 手动）、对焦距离、对焦锁定。左键点画面即把对焦点传给 VL2，需要 VirtualLens2 2.10.2 以上（读取 `_TouchOverride` 判断）。
 - **拍摄**：快门、定时 3 秒、拍后进入修图、最近一次成片尺寸。
 - **左栏「机位与运镜」**：9 个机位书签（数字键调用、`Ctrl+数字`保存、可重命名），环绕 / 推拉 / 升降 / 摇镜 / 自定义关键帧运镜，可加拍摄点并指定开始前固定世界。
-- **右栏「相机」**：对焦速度、人脸追踪速度、画面中显示（自己 / 其他玩家 / UI / 道具）、VL2 内部分辨率、深度修正等疑难开关。改过的值在会话结束时复原。
+- **右栏「相机」**：顶部为「推流与输出」卡片（自动切换 Print 模式、虚拟摄像头开关、分辨率 `1080P / 720P`、帧率 `30 / 60 fps`、驱动状态与一键安装/卸载；即使模型未安装 VirtualLens2 也可独立使用），下方为对焦速度、人脸追踪速度、画面中显示（自己 / 其他玩家 / UI / 道具）、VL2 内部分辨率、深度修正等疑难开关。改过的 VL2 值在会话结束时复原。
 
 ### 构图辅助
 
@@ -113,15 +135,18 @@ node scripts/fake-vrchat-osc.cjs --album tmp/livecam-album
 $env:VRCPA_LIVECAM_OSC = '127.0.0.1:9000'
 $env:VRCPA_LIVECAM_OSCQUERY = 'http://127.0.0.1:9123'
 $env:VRCPA_LIVECAM_FAKE_SPOUT = '1'
+$env:VRCPA_LIVECAM_FAKE_VCAM = '1'
 $env:VRCPA_LIVECAM_ALBUM = (Join-Path $PWD 'tmp/livecam-album')
 npm run sandbox
 ```
 
-模拟器 800 ms 后将一张 1920×1080 PNG 写入月份目录。交互终端按 `a` 换模型、按 `c` 切换游戏相机、按 `q` 退出。默认测试帧为 1280×720，`VRCPA_LIVECAM_FAKE_SPOUT=1080p` 可发送 1920×1080 的带帧号测试图案。移除模拟环境变量后可连接真实游戏。桌面回归用例会自行启动随机端口的模拟器和独立配置。
+模拟器 800 ms 后将一张 1920×1080 PNG 写入月份目录。交互终端按 `a` 换模型、按 `c` 切换游戏相机、按 `q` 退出。默认测试帧为 1280×720，`VRCPA_LIVECAM_FAKE_SPOUT=1080p` 可发送 1920×1080 的带帧号测试图案；`VRCPA_LIVECAM_FAKE_VCAM=1` 使用主进程模拟虚拟摄像头（无需安装或提权注册 DirectShow 驱动即可测试端到端帧流与 UI）。移除模拟环境变量后可连接真实游戏与原生虚拟摄像头。本地打包或验证原生虚拟摄像头二进制前需在 Windows x64（安装 MSVC 与 Windows SDK）运行 `npm run build:vcam`（产物输出至 `build/vcam/vrcpa-vcam.dll` 与 `build/vcam/vrcpa-vcam-bridge.node`，打包时自动随 `extraResources` 复制到 `resources/vcam/`）。桌面回归用例会自行启动随机端口的模拟器和独立配置。
 
 ```powershell
+npm run build:vcam
+node scripts/build-vcam.mjs --smoke
 npm test
-npm run test:desktop livecam-desktop engine-golden lut-engine
+npm run test:desktop livecam-desktop livecam-keyboard livecam-curve-timeline livecam-output livecam-output-pipeline livecam-output-desktop engine-golden lut-engine
 ```
 
 30 分钟稳定性检查需直接运行 Electron 测试。它先执行 30 次页面切换、50 次预览切换和 20 次相机切换，然后每分钟记录帧率和各进程工作集。
@@ -133,7 +158,7 @@ npx electron scripts/test-livecam-desktop.cjs
 
 ## 已知行为与限制
 
-- 必须先在游戏内打开相机。关闭时（`Mode=0`）发送 `/usercamera/*` 指令可能被游戏挂起。游戏重启后，拍照模式（`Mode=1`）的 `Zoom` 也可能返回 `"NaN"`，仍可从拍照模式开启推流。切换后若 `Zoom` 仍无效，本软件用 `Mode=2` 和 `Streaming=true` 的回读确认此次推流。
-- 推流 Spout 发送端名为 `VRCSender1`。仅关闭相机（`Mode=0`）不会销毁发送端，关闭推流时需先将 `/usercamera/Streaming` 设为 `false`，再复原 `Mode`。
+- 必须先在游戏内打开相机。关闭时（`Mode=0`）发送 `/usercamera/*` 指令可能被游戏挂起。VRChat 在拍照（`Mode=1`）、推流（`Mode=2`）与 Print（`Mode=5`）模式下都可能将 `/usercamera/Zoom` 回报为 `"NaN"`，因此只要存在 `/usercamera/Mode` 数值，本软件直接以 `Mode > 0` 判定相机已打开（仅缺少 `Mode` 数值时回退检查 `Zoom`）。
+- 推流 Spout 发送端名为 `VRCSender1`。仅关闭相机（`Mode=0`）不会销毁发送端，关闭推流时需先将 `/usercamera/Streaming` 设为 `false`，再复原 `Mode`。若主进程通过 `listSenders()` 检测到 `VRCSender1` 已存在但游戏相机已关闭（`Mode=0`），软件会允许「Spout 直连模式」：跳过所有 `/usercamera/*` 指令，直接接收 Spout 画面、接管 VirtualLens2 机位/镜头并支持虚拟摄像头输出，同时禁用拍照快门与 Print 切换直至游戏内重新打开相机。
 - 游戏内关闭 OSC 时，OSCQuery 仍可能返回部分通用 Avatar 参数，需以 `/usercamera/*` 节点是否存在判断 OSC 连接状态。
 - 仅支持 Windows 桌面版（依赖 Spout 共享纹理）。若强制结束进程，无法自动复原，需在游戏内手动恢复相机与 VirtualLens2 状态。

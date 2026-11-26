@@ -4,7 +4,8 @@ import { t, timeString } from '../../i18n';
 import { getSettings, type AppSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
 import type { PhotoItem, SnapshotItem } from '../../types/editor';
-import { currentHistoryId, isPhotoDirty, vrcpa, savePhotoSidecar, SIDECAR_EXT } from '../../workspace/workspace';
+import { vrcpa } from '../../platform/bridge';
+import { currentHistoryId, isPhotoDirty, savePhotoSidecar, SIDECAR_EXT } from '../../workspace/workspace';
 
 interface AutoSaveOptions {
   photoStore: PhotoStore;

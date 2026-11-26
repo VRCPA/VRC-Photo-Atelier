@@ -5,9 +5,9 @@ import { t } from '../../i18n';
 import { getSettings, updateSettings, type AppSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
 import type { ModuleMode, PhotoItem, PhotoMetaPatch, TagDef, WorkspaceEntry } from '../../types/editor';
-import type { MetaPatches, MetaProgress, VrcImportState, WorkspaceLoadState, WorkspacePick, WorkspaceScanProgress } from '../../workspace/bridge';
+import { vrcpa, type MetaPatches, type MetaProgress, type VrcImportState, type WorkspaceLoadState, type WorkspacePick, type WorkspaceScanProgress } from '../../platform/bridge';
 import { applyMetaPatches, indexPhotosByRel } from '../../workspace/metaPatches';
-import { createPhotoHydrator, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery, vrcpa } from '../../workspace/workspace';
+import { createPhotoHydrator, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery } from '../../workspace/workspace';
 
 type MetadataEdits = Map<string, Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>>;
 type ShowToast = (message: string, options?: Parameters<typeof toast>[1]) => void;

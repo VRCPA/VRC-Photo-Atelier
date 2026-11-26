@@ -15,8 +15,8 @@ import { toJpeg } from '../../mcp/agent';
 import { getSettings, MCP_TERMS_VERSION, updateSettings, type AppSettings, type ExportSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
 import type { AiMaskKind, DevelopParams, ModuleMode, PhotoItem, PresetItem } from '../../types/editor';
-import type { ShadowbanResult, WorkspacePick } from '../../workspace/bridge';
-import { isPhotoDirty, vrcpa } from '../../workspace/workspace';
+import { vrcpa, type ShadowbanResult, type WorkspacePick } from '../../platform/bridge';
+import { isPhotoDirty } from '../../workspace/workspace';
 
 interface Size {
   w: number;

@@ -6,7 +6,7 @@ import { useT } from '../../i18n';
 import { LibraryPhotoPickerModal } from '../LibraryPhotoPickerModal';
 import { Segmented } from '../ui';
 import { loadImageElement, loadPhotoSource } from '../../engine/imageLoader';
-import { vrcpa } from '../../workspace/bridge';
+import { vrcpa } from '../../platform/bridge';
 import { DEFAULT_CARD, cardCropRect, cropCardImage, loadPersonalCard, renderPersonalCard, savePersonalCard, type PersonalCard } from '../../cards/personalCard';
 import '../../styles/personal-card.css';
 import { guideAnchor } from '../../guide/anchors';

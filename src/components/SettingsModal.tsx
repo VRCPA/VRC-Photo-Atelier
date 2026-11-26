@@ -6,7 +6,7 @@ import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { McpSettingsPanel } from './McpSettingsPanel';
 import { VrcImportSettings } from './VrcImportSettings';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
-import type { VrcImportState } from '../workspace/bridge';
+import type { VrcImportState } from '../platform/bridge';
 import {
   AUTO_SAVE_INTERVALS,
   HISTORY_LIMITS,

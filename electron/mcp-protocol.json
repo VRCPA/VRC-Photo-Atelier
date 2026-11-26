@@ -1,0 +1,8 @@
+{
+  "termsVersion": 2,
+  "defaultPort": 39517,
+  "livecamDefaultOff": [
+    "livecam_get_preview",
+    "livecam_set_advanced"
+  ]
+}
