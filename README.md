@@ -2,9 +2,9 @@
 
 # <img src="./build/icon.png" width="64" height="64" alt="VRC Photo Atelier"> VRC Photo Atelier
 
-[![GitHub release](https://img.shields.io/github/release/sukiromu52/VRC-Photo-Atelier.svg)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/sukiromu52/VRC-Photo-Atelier/total?color=6451f1)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sukiromu52/VRC-Photo-Atelier/ci.yml?branch=master)](https://github.com/sukiromu52/VRC-Photo-Atelier/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/release/VRCPA/VRC-Photo-Atelier.svg)](https://github.com/VRCPA/VRC-Photo-Atelier/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/VRCPA/VRC-Photo-Atelier/total?color=6451f1)](https://github.com/VRCPA/VRC-Photo-Atelier/releases/latest)
+[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/VRCPA/VRC-Photo-Atelier/ci.yml?branch=master)](https://github.com/VRCPA/VRC-Photo-Atelier/actions/workflows/ci.yml)
 [![Discord](https://img.shields.io/badge/discord-join-7289DA?logo=discord&logoColor=white)](https://discord.gg/zJNsnX5q7Q)
 
 | **English** | [日本語](./README.ja.md) | [简体中文](./README.zh-CN.md) |
@@ -17,7 +17,7 @@ This software is developed to make it easier for VRChat players to edit their ow
 
 # Getting Started
 
-You can download the latest installer [here](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest):
+You can download the latest installer [here](https://github.com/VRCPA/VRC-Photo-Atelier/releases/latest):
 
 - **Windows**: Download and run `VRCPA-Setup-<version>.exe`
 - **macOS**: Download `VRCPA-<version>-mac-arm64.dmg` (Apple Silicon) or `VRCPA-<version>-mac-x64.dmg` (Intel) depending on your chip

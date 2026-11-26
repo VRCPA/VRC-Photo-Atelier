@@ -10,7 +10,7 @@
 
 ## 参加方法
 
-- **バグ報告・機能提案**：[GitHub Issues](https://github.com/sukiromu52/VRC-Photo-Atelier/issues) または [Discord コミュニティ](https://discord.gg/zJNsnX5q7Q) までお寄せください。投稿前に同じ内容の Issue がないか検索をお願いします。
+- **バグ報告・機能提案**：[GitHub Issues](https://github.com/VRCPA/VRC-Photo-Atelier/issues) または [Discord コミュニティ](https://discord.gg/zJNsnX5q7Q) までお寄せください。投稿前に同じ内容の Issue がないか検索をお願いします。
   - **バグ報告**では、OS とバージョン（Windows / macOS・チップ種別）、VRCPA のバージョン、再現手順、本来の挙動と実際の結果、スクリーンショットやエラー内容を添えていただけると助かります。
   - **大きめの変更や新機能**：手戻りを防ぐため、実装を始める前に Issue か Discord で方針を相談しておくとスムーズです。
 - **翻訳・ローカライズ**：UI の文言は [src/i18n/en.ts](./src/i18n/en.ts)・[src/i18n/ja.ts](./src/i18n/ja.ts)・[src/i18n/zh.ts](./src/i18n/zh.ts)、ドキュメントは `docs/` にあります。自然な言い回しへのブラッシュアップや未翻訳箇所の補完も歓迎しています。
@@ -43,7 +43,7 @@
 ### よく使うコマンド
 
 ```bash
-git clone https://github.com/sukiromu52/VRC-Photo-Atelier.git
+git clone https://github.com/VRCPA/VRC-Photo-Atelier.git
 cd VRC-Photo-Atelier
 
 npm install              # 依存パッケージをインストール

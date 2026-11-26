@@ -10,7 +10,7 @@ Before getting started, please take two minutes to read through the guidelines b
 
 ## Ways to Contribute
 
-- **Bug Reports & Suggestions**: Open an issue on [GitHub Issues](https://github.com/sukiromu52/VRC-Photo-Atelier/issues) or join our [Discord community](https://discord.gg/zJNsnX5q7Q). Please search existing discussions before posting.
+- **Bug Reports & Suggestions**: Open an issue on [GitHub Issues](https://github.com/VRCPA/VRC-Photo-Atelier/issues) or join our [Discord community](https://discord.gg/zJNsnX5q7Q). Please search existing discussions before posting.
   - For **bug reports**, please include: your OS and version (Windows / macOS and chip architecture), VRCPA version, steps to reproduce, expected vs. actual behavior, and any relevant screenshots or error messages.
   - For **larger changes or new features**: please open an issue or discuss your plan on Discord first to align on direction before writing code.
 - **Translations & Localization**: UI strings live in [src/i18n/en.ts](./src/i18n/en.ts), [src/i18n/ja.ts](./src/i18n/ja.ts), and [src/i18n/zh.ts](./src/i18n/zh.ts), and documentation lives in `docs/`. Native-speaker polish and missing-key fixes are always appreciated.
@@ -43,7 +43,7 @@ Before getting started, please take two minutes to read through the guidelines b
 ### Common Commands
 
 ```bash
-git clone https://github.com/sukiromu52/VRC-Photo-Atelier.git
+git clone https://github.com/VRCPA/VRC-Photo-Atelier.git
 cd VRC-Photo-Atelier
 
 npm install              # Install dependencies

@@ -2,9 +2,9 @@
 
 # <img src="./build/icon.png" width="64" height="64" alt="VRC Photo Atelier"> VRC Photo Atelier
 
-[![GitHub release](https://img.shields.io/github/release/sukiromu52/VRC-Photo-Atelier.svg)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/sukiromu52/VRC-Photo-Atelier/total?color=6451f1)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
-[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sukiromu52/VRC-Photo-Atelier/ci.yml?branch=master)](https://github.com/sukiromu52/VRC-Photo-Atelier/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/release/VRCPA/VRC-Photo-Atelier.svg)](https://github.com/VRCPA/VRC-Photo-Atelier/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/VRCPA/VRC-Photo-Atelier/total?color=6451f1)](https://github.com/VRCPA/VRC-Photo-Atelier/releases/latest)
+[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/VRCPA/VRC-Photo-Atelier/ci.yml?branch=master)](https://github.com/VRCPA/VRC-Photo-Atelier/actions/workflows/ci.yml)
 [![Discord](https://img.shields.io/badge/discord-join-7289DA?logo=discord&logoColor=white)](https://discord.gg/zJNsnX5q7Q)
 
 | [English](./README.md) | [日本語](./README.ja.md) | **简体中文** |
@@ -17,7 +17,7 @@ VRC Photo Atelier（VRCPA）是为 VRChat 摄影玩家打造的开源桌面修�
 
 # 开始使用
 
-可以从[这里](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)下载最新的安装程序：
+可以从[这里](https://github.com/VRCPA/VRC-Photo-Atelier/releases/latest)下载最新的安装程序：
 
 - **Windows**：下载并运行 `VRCPA-Setup-<版本>.exe`
 - **macOS**：根据芯片下载 `VRCPA-<版本>-mac-arm64.dmg`（Apple Silicon）或 `VRCPA-<版本>-mac-x64.dmg`（Intel）

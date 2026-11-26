@@ -22,7 +22,10 @@ test('compareSemver orders stable and prerelease versions', () => {
 });
 
 test('about-meta.json has expected repository, Discord, and contributor metadata', () => {
-  assert.equal(meta.repository.url, 'https://github.com/sukiromu52/VRC-Photo-Atelier');
+  assert.equal(meta.repository.owner, 'VRCPA');
+  assert.equal(meta.repository.name, 'VRC-Photo-Atelier');
+  assert.equal(meta.repository.url, 'https://github.com/VRCPA/VRC-Photo-Atelier');
+  assert.equal(meta.repository.releasesUrl, 'https://github.com/VRCPA/VRC-Photo-Atelier/releases');
   assert.equal(meta.repository.visibility, 'private');
   assert.equal(meta.community.discordUrl, 'https://discord.gg/zJNsnX5q7Q');
   assert.ok(Array.isArray(meta.contributors) && meta.contributors.length >= 1);
@@ -90,7 +93,8 @@ test('sync-contributors filters bots, ranks by contributions, and writes normali
       token: 'ghs_test_token',
       log: () => {},
       warn: () => {},
-      fetcher: async (_url, opts) => {
+      fetcher: async (url, opts) => {
+        assert.equal(url, 'https://api.github.com/repos/VRCPA/VRC-Photo-Atelier/contributors?per_page=100');
         authHeader = opts.headers.Authorization;
         return {
           ok: true,
@@ -136,23 +140,26 @@ test('public repository detects available updates and sanitizes release URLs', a
   const checker = createUpdateChecker({
     currentVersion: '0.0.1',
     meta: publicMeta,
-    fetcher: async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        tag_name: 'v0.2.0',
-        name: 'VRCPA 0.2.0',
-        html_url: 'https://github.com/sukiromu52/VRC-Photo-Atelier/releases/tag/v0.2.0',
-        published_at: '2026-11-20T00:00:00Z',
-      }),
-    }),
+    fetcher: async (url) => {
+      assert.equal(url, 'https://api.github.com/repos/VRCPA/VRC-Photo-Atelier/releases/latest');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: 'v0.2.0',
+          name: 'VRCPA 0.2.0',
+          html_url: 'https://github.com/VRCPA/VRC-Photo-Atelier/releases/tag/v0.2.0',
+          published_at: '2026-11-20T00:00:00Z',
+        }),
+      };
+    },
   });
   const result = await checker.check();
   assert.deepEqual(result, {
     status: 'update-available',
     currentVersion: '0.0.1',
     latestVersion: '0.2.0',
-    releaseUrl: 'https://github.com/sukiromu52/VRC-Photo-Atelier/releases/tag/v0.2.0',
+    releaseUrl: 'https://github.com/VRCPA/VRC-Photo-Atelier/releases/tag/v0.2.0',
     publishedAt: '2026-11-20T00:00:00Z',
     releaseName: 'VRCPA 0.2.0',
   });

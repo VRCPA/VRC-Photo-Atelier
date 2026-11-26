@@ -10,7 +10,7 @@
 
 ## 你可以通过这些方式参与
 
-- **反馈问题与建议**：前往 [GitHub Issues](https://github.com/sukiromu52/VRC-Photo-Atelier/issues) 或加入 [Discord 社区](https://discord.gg/zJNsnX5q7Q)。提交前请先搜索是否已有类似讨论。
+- **反馈问题与建议**：前往 [GitHub Issues](https://github.com/VRCPA/VRC-Photo-Atelier/issues) 或加入 [Discord 社区](https://discord.gg/zJNsnX5q7Q)。提交前请先搜索是否已有类似讨论。
   - **Bug 反馈**请尽量附带：操作系统与版本（Windows / macOS 及芯片架构）、VRCPA 版本、复现步骤、预期行为与实际结果，以及相关截图或报错信息。
   - **较大改动或新功能**：建议先开 Issue 或在 Discord 讨论方案，确认方向一致后再动手写代码，避免白费精力。
 - **翻译与本地化**：界面文案位于 [src/i18n/en.ts](./src/i18n/en.ts)、[src/i18n/ja.ts](./src/i18n/ja.ts) 和 [src/i18n/zh.ts](./src/i18n/zh.ts)，文档位于 `docs/`。非常欢迎母语者润色表达或补全缺失词条。
@@ -43,7 +43,7 @@
 ### 常用命令
 
 ```bash
-git clone https://github.com/sukiromu52/VRC-Photo-Atelier.git
+git clone https://github.com/VRCPA/VRC-Photo-Atelier.git
 cd VRC-Photo-Atelier
 
 npm install              # 安装依赖
