@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
 import { Download, ImagePlus, UserRound } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import { useT } from '../../i18n';
+import { LibraryPhotoPickerModal } from '../LibraryPhotoPickerModal';
 import { Segmented } from '../ui';
-import { loadImageElement } from '../../engine/imageLoader';
+import { loadImageElement, loadPhotoSource } from '../../engine/imageLoader';
 import { vrcpa } from '../../workspace/bridge';
 import { DEFAULT_CARD, cardCropRect, cropCardImage, loadPersonalCard, renderPersonalCard, savePersonalCard, type PersonalCard } from '../../cards/personalCard';
 import '../../styles/personal-card.css';
 import { guideAnchor } from '../../guide/anchors';
 
-/** Embedded personal-card editor. Leaving the panel ends an in-progress crop. */
+/** Embedded personal-card editor. Leaving the panel ends an in-progress pick/crop. */
 export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem[]; active?: boolean }) {
   const t = useT();
   const [card, setCard] = useState<PersonalCard>(DEFAULT_CARD);
@@ -19,17 +20,43 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [slot, setSlot] = useState<'banner' | 'avatar' | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTitleSlot, setPickerTitleSlot] = useState<'banner' | 'avatar'>('banner');
+  const [pickerError, setPickerError] = useState<string | null>(null);
+  const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [source, setSource] = useState<HTMLImageElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [position, setPosition] = useState({ x: 0.5, y: 0.5 });
   const preview = useRef<HTMLCanvasElement>(null);
   const crop = useRef<HTMLCanvasElement>(null);
-  const upload = useRef<HTMLInputElement>(null);
   const loadId = useRef(0);
+  const sourceObjectUrl = useRef<string | null>(null);
   const saveQueue = useRef(Promise.resolve());
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const ratio = slot === 'banner' ? 3 : 1;
+  const cropping = Boolean(slot && source);
+
+  const revokeSourceObjectUrl = useCallback(() => {
+    if (sourceObjectUrl.current) {
+      URL.revokeObjectURL(sourceObjectUrl.current);
+      sourceObjectUrl.current = null;
+    }
+  }, []);
+
+  const endCrop = useCallback(() => {
+    loadId.current++;
+    revokeSourceObjectUrl();
+    setSlot(null);
+    setPickerOpen(false);
+    setPickerError(null);
+    setSelectedPhotoId(null);
+    setSource(null);
+    setLoading(false);
+    drag.current = null;
+  }, [revokeSourceObjectUrl]);
+
+  useEffect(() => revokeSourceObjectUrl, [revokeSourceObjectUrl]);
   useEffect(() => {
     let canceled = false;
     loadPersonalCard().then(value => { if (!canceled) { setCard(value); setReady(true); } })
@@ -46,7 +73,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
     return () => { current = false; };
   }, [card, ready]);
   useEffect(() => {
-    if (!active || !ready) return;
+    if (!active || !ready || cropping) return;
     let current = true;
     renderPersonalCard(card).then(canvas => {
       if (!current || !preview.current) return;
@@ -54,7 +81,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
       preview.current.getContext('2d')!.drawImage(canvas, 0, 0);
     }).catch(() => { if (current) setError(t('card.imageError')); });
     return () => { current = false; };
-  }, [card, active, ready, slot]);
+  }, [card, active, ready, cropping]);
   useEffect(() => {
     if (!source || !crop.current) return;
     const canvas = crop.current;
@@ -63,21 +90,50 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
     canvas.getContext('2d')!.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
   }, [source, ratio, zoom, position]);
   useEffect(() => {
-    if (active) return;
-    loadId.current++; setSlot(null); setSource(null); setLoading(false); drag.current = null;
-  }, [active]);
+    if (!active) endCrop();
+  }, [active, endCrop]);
   const change = <K extends keyof PersonalCard>(key: K, value: PersonalCard[K]) => setCard(old => ({ ...old, [key]: value }));
-  const selectImage = async (url: string) => {
+  const loadSource = async (loader: () => Promise<HTMLImageElement>, opts?: { objectUrl?: string; photoId?: string | null }) => {
     const id = ++loadId.current;
-    setLoading(true); setError('');
+    setLoading(true); setPickerError(null); setError('');
     try {
-      const img = await loadImageElement(url);
-      if (id !== loadId.current) return;
+      const img = await loader();
+      if (id !== loadId.current) {
+        if (opts?.objectUrl) URL.revokeObjectURL(opts.objectUrl);
+        return;
+      }
+      revokeSourceObjectUrl();
+      sourceObjectUrl.current = opts?.objectUrl ?? null;
+      setSelectedPhotoId(opts?.photoId ?? null);
       setSource(img); setZoom(1); setPosition({ x: 0.5, y: 0.5 });
-    } catch { if (id === loadId.current) setError(t('card.imageError')); }
-    finally { if (id === loadId.current) setLoading(false); }
+      setPickerOpen(false);
+    } catch {
+      if (opts?.objectUrl) URL.revokeObjectURL(opts.objectUrl);
+      if (id === loadId.current) setPickerError(t('card.imageError'));
+    } finally {
+      if (id === loadId.current) setLoading(false);
+    }
   };
-  const endCrop = () => { loadId.current++; setSlot(null); setSource(null); setLoading(false); drag.current = null; };
+  const selectPhoto = (photo: PhotoItem) => loadSource(() => loadPhotoSource(photo.url, photo.name), { photoId: photo.id });
+  const selectFile = (file: File) => {
+    const url = URL.createObjectURL(file);
+    return loadSource(() => loadImageElement(url), { objectUrl: url, photoId: null });
+  };
+  const openSlotPicker = (key: 'banner' | 'avatar') => {
+    setSlot(key);
+    setPickerTitleSlot(key);
+    setSelectedPhotoId(null);
+    setSource(null);
+    revokeSourceObjectUrl();
+    setPickerError(null);
+    setPickerOpen(true);
+  };
+  const closePicker = () => {
+    if (loading) return;
+    setPickerOpen(false);
+    setPickerError(null);
+    if (!source) setSlot(null);
+  };
   const exportCard = async () => {
     setBusy(true); setError('');
     try {
@@ -107,10 +163,18 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
     </header>
     <div className="personal-card-body">
       {error && <div className="personal-card-error" role="alert">{error}</div>}
-      {slot ? <div className="card-picker">
-        <div className="card-picker-heading"><h3>{slot === 'banner' ? t('card.banner') : `${t('card.avatar')} · 1:1`}</h3><Button variant="ghost" onPress={endCrop}>{t('common.back')}</Button></div>
+      {cropping && slot && source ? <div className="card-picker">
+        <div className="card-picker-heading">
+          <h3>{slot === 'banner' ? t('card.banner') : `${t('card.avatar')} · 1:1`}</h3>
+          <div className="card-picker-heading-actions">
+            <Button variant="secondary" size="sm" onPress={() => { setPickerError(null); setPickerOpen(true); }}>
+              <ImagePlus size={16} />{t('border.changePhoto')}
+            </Button>
+            <Button variant="ghost" size="sm" onPress={endCrop}>{t('common.back')}</Button>
+          </div>
+        </div>
         <p>{t('card.cropHint')}</p>
-        {source && <div className="card-crop-editor">
+        <div className="card-crop-editor">
           <canvas ref={crop} className={`card-crop ${slot}`} aria-label={t('card.cropHint')}
             onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, px: position.x, py: position.y }; }}
             onPointerMove={e => {
@@ -128,23 +192,13 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
               catch { setError(t('card.imageError')); }
             }}>{t('card.useCrop')}</Button>
           </div>
-        </div>}
-        <div className="card-picker-heading"><h3>{t('card.library')}</h3><Button variant="secondary" onPress={() => upload.current?.click()}><ImagePlus size={16} />{t('card.upload')}</Button></div>
-        <input ref={upload} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={async e => {
-          const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
-          const url = URL.createObjectURL(file); try { await selectImage(url); } finally { URL.revokeObjectURL(url); }
-        }} />
-        {loading && <p role="status">{t('card.loading')}</p>}
-        {!photos.length && <p>{t('card.empty')}</p>}
-        <div className="card-photo-grid">{photos.map(photo => <button type="button" key={photo.id} onClick={() => selectImage(photo.url)} title={photo.name} aria-label={photo.name}>
-          <img loading="lazy" src={photo.thumbUrl || photo.url} alt="" /><span>{photo.name}</span>
-        </button>)}</div>
+        </div>
       </div> : <div className="personal-card-layout">
         <div className="personal-card-preview" {...guideAnchor('card-preview')}><canvas ref={preview} aria-label={t('card.preview')} /><span>{t('card.outputHint')}</span></div>
         <aside className="personal-card-inspector" aria-label={t('card.title')}>
           <Segmented guideId="card-template" value={card.template} onChange={v => change('template', v)} ariaLabel={t('card.template')} options={[{ id: 'vrc', label: 'VRChat' }, { id: 'x', label: 'X' }]} />
           <div className="card-image-slots" {...guideAnchor('card-images')}>{(['banner', 'avatar'] as const).map(key => <div key={key}>
-            <button type="button" onClick={() => { setSlot(key); setSource(null); }} disabled={!ready}>
+            <button type="button" onClick={() => openSlotPicker(key)} disabled={!ready}>
               {card[key] ? <img src={card[key]} alt="" /> : key === 'avatar' ? <UserRound size={25} /> : <ImagePlus size={25} />}
               <span>{t(key === 'banner' ? 'card.banner' : 'card.avatar')}</span>
             </button>
@@ -161,5 +215,16 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
         </aside>
       </div>}
     </div>
+    <LibraryPhotoPickerModal
+      open={pickerOpen}
+      photos={photos}
+      title={pickerTitleSlot === 'banner' ? t('card.banner') : `${t('card.avatar')} · 1:1`}
+      currentId={selectedPhotoId}
+      loading={loading}
+      error={pickerError}
+      onSelectPhoto={photo => { void selectPhoto(photo); }}
+      onUploadFile={file => { void selectFile(file); }}
+      onClose={closePicker}
+    />
   </section>;
 }

@@ -33,7 +33,7 @@ export interface LibraryPhotoPickerModalProps {
   onDragPhoto?: (photo: PhotoItem) => void;
 }
 
-/** Shared HeroUI virtualized library photo picker used by Comic panels and Memory borders. */
+/** Shared HeroUI virtualized library photo picker used by Comic panels, Personal cards, and Memory borders. */
 export function LibraryPhotoPickerModal({
   open,
   photos,

@@ -1,0 +1,233 @@
+/* ==========================================================================
+   运镜曲线 · AE 式秒制时间轴（HeroUI / Apple 半透明极简风格）
+   仅使用 theme.css 现有令牌，亮暗主题自适应
+   ========================================================================== */
+
+.lc-tl {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000 / 116;
+  border-radius: 10px;
+  border: 1px solid var(--hairline);
+  touch-action: none;
+  user-select: none;
+  outline: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-tl:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.lc-tl.is-panning {
+  cursor: grabbing;
+}
+
+.lc-tl.is-space {
+  cursor: grab;
+}
+
+/* 轨道底板与分区线 */
+.lc-tl-bg {
+  fill: color-mix(in srgb, var(--bg, #000) 22%, transparent);
+}
+
+.lc-tl-ruler-bg {
+  fill: color-mix(in srgb, var(--group) 55%, transparent);
+}
+
+.lc-tl-lane-sep {
+  stroke: var(--hairline);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+/* 标尺与刻度 */
+.lc-tl-ruler {
+  cursor: ew-resize;
+  outline: none;
+}
+
+.lc-tl-ruler:focus-visible .lc-tl-ruler-bg {
+  stroke: color-mix(in srgb, var(--accent) 65%, transparent);
+  stroke-width: 1.5;
+}
+
+.lc-tl-tick {
+  stroke: color-mix(in srgb, var(--fg-3) 34%, transparent);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.lc-tl-tick.is-major {
+  stroke: color-mix(in srgb, var(--fg-3) 56%, transparent);
+}
+
+.lc-tl-label {
+  fill: var(--fg-3);
+  font-size: 9px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+/* 关键帧点（普通=菱形，停留=方形） */
+.lc-tl-key {
+  cursor: grab;
+  outline: none;
+}
+
+.lc-tl-key:active {
+  cursor: grabbing;
+}
+
+.lc-tl-key.is-readonly {
+  cursor: default;
+}
+
+.lc-tl-key-hit {
+  fill: transparent;
+}
+
+.lc-tl-key-shape {
+  fill: var(--glass-strong);
+  stroke: color-mix(in srgb, var(--fg-3) 62%, transparent);
+  stroke-width: 1.4;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), fill 120ms ease, stroke 120ms ease;
+}
+
+.lc-tl-key:not(.is-readonly):hover .lc-tl-key-shape {
+  transform: scale(1.15);
+  stroke: var(--fg-2);
+}
+
+.lc-tl-key.is-sel .lc-tl-key-shape {
+  fill: color-mix(in srgb, var(--accent) 24%, var(--glass-strong));
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+
+.lc-tl-key.is-sel:not(.is-readonly):hover .lc-tl-key-shape {
+  fill: color-mix(in srgb, var(--accent) 34%, var(--glass-strong));
+  stroke: var(--accent);
+}
+
+.lc-tl-key.is-hold .lc-tl-key-shape {
+  rx: 1.5;
+}
+
+.lc-tl-key:focus-visible .lc-tl-key-shape {
+  stroke: var(--fg);
+  stroke-width: 2;
+}
+
+.lc-tl-key-num {
+  fill: var(--fg-3);
+  font-size: 8.5px;
+  font-weight: 500;
+  pointer-events: none;
+  transition: fill 120ms ease;
+}
+
+.lc-tl-key.is-sel .lc-tl-key-num {
+  fill: var(--accent);
+  font-weight: 600;
+}
+
+/* 已套曲线区间条 */
+.lc-tl-span {
+  fill: color-mix(in srgb, var(--accent) 26%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+  stroke-width: 1;
+  cursor: pointer;
+  transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.lc-tl-span:hover {
+  fill: color-mix(in srgb, var(--accent) 38%, transparent);
+  stroke: var(--accent);
+}
+
+.lc-tl-span.is-active {
+  fill: color-mix(in srgb, var(--accent) 42%, transparent);
+  stroke: var(--accent);
+}
+
+/* 拍摄点 */
+.lc-tl-shot-group {
+  cursor: default;
+}
+
+.lc-tl-shot {
+  fill: color-mix(in srgb, var(--fg-3) 72%, transparent);
+  pointer-events: none;
+  transition: fill 120ms ease;
+}
+
+.lc-tl-shot-group:hover .lc-tl-shot {
+  fill: var(--accent);
+}
+
+.lc-tl-shot-label {
+  fill: var(--fg-3);
+  font-size: 8px;
+  pointer-events: none;
+}
+
+/* 悬浮信息气泡（区间名 / 拍摄点时间） */
+.lc-tl-tip-bg {
+  fill: var(--glass-strong);
+  stroke: var(--hairline);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.lc-tl-tip-text {
+  fill: var(--fg);
+  font-size: 8.5px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+/* 框选虚线框 */
+.lc-tl-band {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 62%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+/* 播放头 */
+.lc-tl-play {
+  stroke: var(--fg);
+  stroke-width: 1.5;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.lc-tl-play-grip {
+  fill: var(--fg);
+  pointer-events: none;
+}
+
+/* 吸附对齐参考线 */
+.lc-tl-snapline {
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-tl-key-shape,
+  .lc-tl-key-num,
+  .lc-tl-span,
+  .lc-tl-shot {
+    transition: none;
+  }
+}

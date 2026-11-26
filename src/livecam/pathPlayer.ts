@@ -79,8 +79,8 @@ export interface PlayOptions {
 export function playPath(path: CameraPath, opts: PlayOptions): Promise<PathStopReason> {
   if (state.playing) stopPath(opts.source === 'ai' ? 'ai' : 'user');
   const shots = [...(opts.shots ?? [])].sort((a, b) => a - b);
-  // 运动优先 / 自动 → 60 Hz 直发；操控优先 → 回到 33 ms 的老节奏
-  const smooth = getSettings().livecam.motion !== 'control';
+  // 播放定时器决定发送频率；两档都直接发出已采样的位姿。
+  const tickMs = getSettings().livecam.motion === 'control' ? CONTROL_TICK_MS : TICK_MS;
   let nextShot = 0;
   // 路径时间 = baseT + 自 resumeAt 起的墙钟时间；拍摄时停在拍摄点，拍完从那里继续
   let baseT = 0;
@@ -101,7 +101,7 @@ export function playPath(path: CameraPath, opts: PlayOptions): Promise<PathStopR
         const shotT = shots[nextShot];
         nextShot++;
         shooting = true;
-        applySample(path, shotT, smooth);
+        applySample(path, shotT);
         emit({ t: shotT });
         setTimeout(() => {
           if (!state.playing) return;
@@ -115,7 +115,7 @@ export function playPath(path: CameraPath, opts: PlayOptions): Promise<PathStopR
         }, SHOT_SETTLE_MS);
         return;
       }
-      applySample(path, t, smooth);
+      applySample(path, t);
       const done = t >= path.duration && nextShot >= shots.length;
       if (done) {
         emit({ t });
@@ -128,12 +128,12 @@ export function playPath(path: CameraPath, opts: PlayOptions): Promise<PathStopR
       }
     };
     tick();
-    timer = setInterval(tick, smooth ? TICK_MS : CONTROL_TICK_MS);
+    timer = setInterval(tick, tickMs);
   });
 }
 
-function applySample(path: CameraPath, t: number, smooth = true) {
+function applySample(path: CameraPath, t: number) {
   const { pose, lens } = path.sample(t);
-  setPose({ ...getPose(), ...pose }, 'user', smooth ? { immediate: true, quietUi: true } : {});
+  setPose({ ...getPose(), ...pose }, 'user', { immediate: true, quietUi: true });
   if (lens && Object.keys(lens).length > 0) liveCamActions.sendLens(lens);
 }

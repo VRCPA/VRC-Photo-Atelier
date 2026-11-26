@@ -44,6 +44,50 @@ test('a delayed pitch read cannot undo a vertical move when yaw starts', () => {
   assert.deepEqual(readback.merge(local, ZERO_POSE, 2600), ZERO_POSE);
 });
 
+test('the 30 Hz path sends each sample immediately despite early and late ticks', async (t) => {
+  const { getSettings, updateSettings } = require('../src/settings/settings.ts');
+  const { liveCamActions } = require('../src/livecam/session.ts');
+  const { resetPose } = require('../src/livecam/pose.ts');
+  const { playPath, stopPath } = require('../src/livecam/pathPlayer.ts');
+  const previous = getSettings().livecam;
+  const sent = [];
+  const samples = [];
+  let now = 0;
+  let tick;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(globalThis, 'setInterval', (callback, interval) => {
+    assert.equal(interval, 33);
+    tick = callback;
+    return 1;
+  });
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  t.mock.method(globalThis, 'setTimeout', () => 2);
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  t.mock.method(liveCamActions, 'sendPose', (pose) => sent.push([now, pose.x]));
+
+  updateSettings({ livecam: { ...previous, motion: 'control' } });
+  try {
+    const playback = playPath({
+      duration: 0.1,
+      sample(time) {
+        const pose = { ...ZERO_POSE, x: 0.1 + time };
+        samples.push([now, pose.x]);
+        return { pose, lens: null };
+      },
+    }, { source: 'ui', label: '30 Hz timing' });
+    for (const time of [57, 66, 100]) {
+      now = time;
+      tick();
+    }
+    assert.equal(await playback, 'done');
+    assert.deepEqual([...sent], samples);
+  } finally {
+    stopPath('user');
+    resetPose();
+    updateSettings({ livecam: previous });
+  }
+});
+
 function approx(a, b, eps = 1e-6, msg) {
   assert.ok(Math.abs(a - b) <= eps, `${msg ?? 'approx'}: expected ${b}, got ${a}`);
 }

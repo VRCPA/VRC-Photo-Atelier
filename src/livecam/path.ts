@@ -38,19 +38,25 @@ export const EASE_PRESETS: EasePreset[] = [
 export const DEFAULT_EASE: EaseCurve = { out: [1 / 3, 1 / 3], in: [2 / 3, 2 / 3] };
 
 /**
- * 曲线通道注册表。现在只有「机位」可编辑；光圈 / 曝光 / 焦距已有关键帧插值，
- * 界面开关留到后续版本（enabled: false）。新增通道时在这里登记并在 keyframePath 的
- * lensAt 里取值即可，曲线窗口会自动出现对应页签。
+ * 曲线通道注册表：机位 + 光圈 / 曝光 / 焦距均已支持独立关键帧与缓动曲线。
  */
 export type CurveChannelId = 'pose' | 'zoom' | 'aperture' | 'exposure';
 export const CURVE_CHANNELS: Array<{ id: CurveChannelId; enabled: boolean }> = [
   { id: 'pose', enabled: true },
-  { id: 'aperture', enabled: false },
-  { id: 'exposure', enabled: false },
-  { id: 'zoom', enabled: false },
+  { id: 'aperture', enabled: true },
+  { id: 'exposure', enabled: true },
+  { id: 'zoom', enabled: true },
 ];
 export type LensCurveChannel = Exclude<CurveChannelId, 'pose'>;
 export const LENS_CURVE_CHANNELS: LensCurveChannel[] = ['zoom', 'aperture', 'exposure'];
+
+/** 单镜头通道关键帧：到达时间（秒）、归一化数值 [0, 1] 与可选缓动/停留 */
+export interface LensKey {
+  t: number;
+  value: number;
+  ease?: KeyEase;
+}
+export type LensTrackMap = Partial<Record<LensCurveChannel, readonly LensKey[]>>;
 
 export interface PathOptions {
   duration: number;   // 秒
@@ -82,7 +88,12 @@ export const PATH_LIMITS = {
 export interface MetricPose { x: number; y: number; z: number; yaw: number; pitch: number; roll: number }
 export interface PathKey { t: number; pose: MetricPose; lens?: Partial<LiveLens>; ease?: KeyEase }
 export interface PathSample { pose: Required<LivePose>; lens: Partial<LiveLens> | null }
-export interface CameraPath { duration: number; sample: (t: number) => PathSample }
+export interface CameraPath {
+  duration: number;
+  sample: (t: number) => PathSample;
+  /** 关键帧路径的时间列表（秒），供 validatePath 校验最小间隔 */
+  readonly keyTimes?: readonly number[];
+}
 
 export function toMetric(p: LivePose): MetricPose {
   return {
@@ -241,16 +252,21 @@ function catmull(p0: number, p1: number, p2: number, p3: number, u: number): num
  * 每段默认线性；关键帧带 ease 手柄时按 cubic-bezier 缓动，hold 则停在本帧直到下一帧。
  * lensChannels 为后续按通道 k 帧（光圈 / 曝光 / 焦距）预留。
  */
-export function keyframePath(input: PathKey[], ease: PathEase = 'linear', opts: { lensChannels?: LensCurveChannel[] } = {}): CameraPath {
+export function keyframePath(
+  input: PathKey[],
+  ease: PathEase = 'linear',
+  opts: { lensChannels?: LensCurveChannel[]; duration?: number } = {},
+): CameraPath {
   const keys = [...input].filter((k) => finite(k.t, k.pose.x, k.pose.y, k.pose.z, k.pose.yaw, k.pose.pitch, k.pose.roll))
     .sort((a, b) => a.t - b.t);
   if (keys.length === 0) throw new Error('A path needs at least one keyframe.');
   const yaws = unwrapAngles(keys, 'yaw');
   const rolls = unwrapAngles(keys, 'roll');
-  const duration = Math.max(0, keys[keys.length - 1].t);
+  const lastT = Math.max(0, keys[keys.length - 1].t);
+  const duration = opts.duration !== undefined && Number.isFinite(opts.duration) ? Math.max(lastT, opts.duration) : lastT;
   const channels = opts.lensChannels ?? LENS_CURVE_CHANNELS;
   const easers = keys.slice(0, -1).map((key, i) => {
-    if (key.ease?.hold) return () => 0;
+    if (key.ease?.hold) return (u: number) => (u >= 1 ? 1 : 0);
     const next = keys[i + 1];
     if (key.ease?.out || next.ease?.in) {
       const curve = segmentEase(key, next);
@@ -273,6 +289,7 @@ export function keyframePath(input: PathKey[], ease: PathEase = 'linear', opts: 
   };
   return {
     duration,
+    keyTimes: keys.map((k) => k.t),
     sample: (raw) => {
       const t = Math.max(keys[0].t, Math.min(duration, raw));
       let i = 0;
@@ -307,11 +324,23 @@ export function spreadKeys(poses: Array<{ pose: LivePose; lens?: Partial<LiveLen
 export type PathProblem =
   | { kind: 'range'; t: number; axis: 'x' | 'y' | 'z' | 'pitch' }
   | { kind: 'duration' }
-  | { kind: 'shots' };
+  | { kind: 'shots' }
+  | { kind: 'keys' };
+
+/** 夹紧后采样：用于时间轴拖动播放头（scrub） */
+export function samplePathAt(path: CameraPath, t: number): PathSample {
+  const clamped = Number.isFinite(t) ? Math.max(0, Math.min(path.duration, t)) : 0;
+  return path.sample(clamped);
+}
 
 /** 整条采样检查：任一时刻超出 ±10 米或俯仰超出 ±80° 都整条拒绝（不偷偷截断） */
 export function validatePath(path: CameraPath, shots: number[] = []): PathProblem | null {
   if (!(path.duration >= PATH_LIMITS.minDuration) || path.duration > PATH_LIMITS.maxDuration) return { kind: 'duration' };
+  if (path.keyTimes && path.keyTimes.length >= 2) {
+    for (let i = 1; i < path.keyTimes.length; i++) {
+      if (path.keyTimes[i] - path.keyTimes[i - 1] < 0.01 - 1e-9) return { kind: 'keys' };
+    }
+  }
   const sorted = [...shots].sort((a, b) => a - b);
   if (sorted.length > PATH_LIMITS.maxShots || sorted.some((t, i) => !Number.isFinite(t) || t < 0 || t > path.duration ||
     (i > 0 && t - sorted[i - 1] < PATH_LIMITS.minShotGap - 1e-6))) return { kind: 'shots' };
@@ -324,6 +353,73 @@ export function validatePath(path: CameraPath, shots: number[] = []): PathProble
     }
   }
   return null;
+}
+
+/** 采样单个镜头通道轨迹：0 帧返回 undefined，1 帧保持常值，2 帧及以上按段缓动 / 停留插值 */
+export function sampleLensTrack(input: readonly LensKey[], t: number): number | undefined {
+  const keys = input.filter((k) => finite(k.t, k.value));
+  if (keys.length === 0) return undefined;
+  let ordered = true;
+  for (let i = 1; i < keys.length; i++) {
+    if (keys[i].t < keys[i - 1].t) { ordered = false; break; }
+  }
+  const sorted = ordered ? keys : [...keys].sort((a, b) => a.t - b.t);
+  if (sorted.length === 1 || !Number.isFinite(t) || t <= sorted[0].t) return clamp01(sorted[0].value);
+  const last = sorted.length - 1;
+  if (t >= sorted[last].t) return clamp01(sorted[last].value);
+
+  let i = 0;
+  while (i < last - 1 && t > sorted[i + 1].t) i++;
+  const a = sorted[i];
+  const b = sorted[i + 1];
+  const span = b.t - a.t;
+  const rawU = span > 0 ? clamp01((t - a.t) / span) : 0;
+  if (a.ease?.hold) return clamp01(rawU >= 1 ? b.value : a.value);
+  const u = a.ease?.out || b.ease?.in
+    ? cubicBezierEase(segmentEase(a, b).out, segmentEase(a, b).in)(rawU)
+    : rawU;
+  return clamp01(a.value + (b.value - a.value) * u);
+}
+
+/** 采样全部非空镜头通道；若无任何通道含关键帧返回 null */
+export function sampleLensTracks(
+  tracks: LensTrackMap | undefined,
+  t: number,
+  channels: readonly LensCurveChannel[] = LENS_CURVE_CHANNELS,
+): Partial<LiveLens> | null {
+  if (!tracks) return null;
+  let out: Partial<LiveLens> | null = null;
+  for (const ch of channels) {
+    const keys = tracks[ch];
+    if (!keys || keys.length === 0) continue;
+    const value = sampleLensTrack(keys, t);
+    if (value === undefined) continue;
+    out ??= {};
+    out[ch] = value;
+  }
+  return out;
+}
+
+/** 把独立镜头通道叠加到任意运镜路径（预设运镜与自定义关键帧通用） */
+export function withLensTracks(
+  path: CameraPath,
+  tracks: LensTrackMap | undefined,
+  channels: readonly LensCurveChannel[] = LENS_CURVE_CHANNELS,
+): CameraPath {
+  if (!tracks || !channels.some((ch) => (tracks[ch]?.length ?? 0) > 0)) return path;
+  return {
+    duration: path.duration,
+    ...(path.keyTimes ? { keyTimes: path.keyTimes } : {}),
+    sample: (t) => {
+      const base = path.sample(t);
+      const extra = sampleLensTracks(tracks, t, channels);
+      if (!extra) return base;
+      return {
+        pose: base.pose,
+        lens: base.lens ? { ...base.lens, ...extra } : extra,
+      };
+    },
+  };
 }
 
 /** 两个机位之间的平滑过渡（书签调用） */

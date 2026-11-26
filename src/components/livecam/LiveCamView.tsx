@@ -12,7 +12,7 @@ import { createLiveDockRestriction } from '../../livecam/caps';
 import { createSpoutFrameSource } from '../../livecam/frameSource';
 import { compareShotToVl2, useLastShotSize, VL2_RESOLUTION_LABEL } from '../../livecam/lastShot';
 import { applyLivePreset, getLiveParamsSnapshot, resetLiveParams, updateLiveParams, useLiveParams } from '../../livecam/liveParams';
-import { keyframePath, presetPath, transitionPath, validatePath, type PathProblem } from '../../livecam/path';
+import { samplePathAt, transitionPath, validatePath, type PathProblem } from '../../livecam/path';
 import { getPathState, playPath, stopPath, usePathPlayer } from '../../livecam/pathPlayer';
 import { adoptRemotePose, getPose, resetPose, setPose } from '../../livecam/pose';
 import { ROLL_RANGE_DEG, sliderFromSpeed, speedFromSlider } from '../../livecam/poseMath';
@@ -31,7 +31,8 @@ import { LiveCamControlPanel } from './LiveCamControlPanel';
 import { LiveCamGuides, useCanvasBox } from './LiveCamGuides';
 import { LiveCamOnboarding } from './LiveCamOnboarding';
 import { LiveCamShotsPanel } from './LiveCamShotsPanel';
-import { draftDuration, draftKeys, evenDraftKeys, getPathDraft, setPathDraft } from '../../livecam/pathDraft';
+import { buildDraftPath, commitPathDraft, draftDuration, getPathDraft } from '../../livecam/pathDraft';
+import { adjustSpansAfterInsert, insertKeyAt, nextInsertTime } from '../../livecam/timeline';
 import { LiveCamStageOverlay } from './LiveCamStageOverlay';
 import '../../styles/livecam.css';
 import '../../styles/livecam-side.css';
@@ -534,15 +535,14 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     if (problem.kind === 'range') {
       return t(problem.axis === 'pitch' ? 'livecam.path.problemPitch' : 'livecam.path.problemRange', { t: problem.t, axis: problem.axis.toUpperCase() });
     }
+    if (problem.kind === 'keys') return t('livecam.path.needKeys');
     return t(problem.kind === 'shots' ? 'livecam.path.problemShots' : 'livecam.path.problemDuration');
   }, [t]);
 
   const handlePlayPath = useCallback(async () => {
     const d = getPathDraft();
     const start = getPose();
-    const path = d.preset === 'custom'
-      ? keyframePath(draftKeys(d))
-      : presetPath(d.preset, start, d.options[d.preset]);
+    const path = buildDraftPath(d, start);
     const shots = d.shots.filter((s) => s <= draftDuration(d));
     const problem = validatePath(path, shots);
     if (problem) {
@@ -565,11 +565,40 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     if (reason === 'done' && shots.length > 0) showToast(t('livecam.path.doneShots', { n: getPathState().shotsTaken }));
   }, [describeProblem, fireShutter, handleWorldLockChange, showToast, t]);
 
-  const handleAddKey = useCallback(() => {
+  const handleScrub = useCallback((sec: number) => {
+    if (getPathState().playing) stopPath('user');
+    const s = statusRef.current;
+    if (s.rig !== 'ok' || s.osc !== 'ok') return;
+    const d = getPathDraft();
+    if (d.preset === 'custom' && d.keys.length < 2) return;
+    try {
+      const path = buildDraftPath(d, getPose());
+      const { pose, lens: sampledLens } = samplePathAt(path, sec);
+      setPose(pose, 'user', { immediate: true, quietUi: true });
+      if (sampledLens && s.vl2 === 'ok') setLens(sampledLens);
+    } catch {
+      // 拖播放头时静默忽略无效路径，不弹提示
+    }
+  }, [setLens]);
+
+  const handlePreviewLens = useCallback((patch: Partial<typeof lens>) => {
+    const s = statusRef.current;
+    if (s.osc === 'ok' && s.vl2 === 'ok') setLens(patch);
+  }, [setLens]);
+
+  const handleAddKeyAt = useCallback((sec: number) => {
     const d = getPathDraft();
     const pose = { ...getPose(), roll: getPose().roll ?? 0 } as LiveBookmark['pose'];
-    setPathDraft({ keys: evenDraftKeys([...d.keys, { pose }]) });
+    const nextKeys = d.keys.map((k) => ({ ...k }));
+    const idx = insertKeyAt(nextKeys, sec, pose, d.customDuration);
+    if (idx === null) return;
+    commitPathDraft({ keys: nextKeys, spans: adjustSpansAfterInsert(d.spans, idx) });
   }, []);
+
+  const handleAddKey = useCallback(() => {
+    const d = getPathDraft();
+    handleAddKeyAt(nextInsertTime(d.keys, d.customDuration));
+  }, [handleAddKeyAt]);
 
   /* ---------------- 页面快捷键：O / Shift+O · 1–9 / Ctrl+1–9 · Esc ---------------- */
 
@@ -686,9 +715,13 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
             <LiveCamShotsPanel
               status={status}
               canSave={canMove}
+              lens={lens}
+              onPreviewLens={handlePreviewLens}
               onSaveBookmark={handleSaveBookmark}
               onRecallBookmark={handleRecallBookmark}
               onAddKey={handleAddKey}
+              onAddKeyAt={handleAddKeyAt}
+              onScrub={handleScrub}
               onPlay={() => void handlePlayPath()}
               onStop={() => stopPath('user')}
               motion={settings.livecam.motion}

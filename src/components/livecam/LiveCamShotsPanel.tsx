@@ -7,10 +7,12 @@ import { lensDisplay } from '../../livecam/lens';
 import {
   DEFAULT_PATH_OPTIONS, PATH_LIMITS, PATH_PRESETS, type PathOptions, type PathPreset,
 } from '../../livecam/path';
-import { draftDuration, setPathDraft, usePathDraft } from '../../livecam/pathDraft';
+import {
+  clampLensTracksDuration, draftDuration, hasAnyLensKeys, setPathDraft, usePathDraft,
+} from '../../livecam/pathDraft';
 import { usePathPlayer } from '../../livecam/pathPlayer';
 import { LIVECAM_MOTION_MODES, type LiveCamMotion } from '../../settings/settings';
-import type { LiveCamStatus } from '../../livecam/types';
+import type { LiveCamStatus, LiveLens } from '../../livecam/types';
 import { ProSlider } from '../ProSlider';
 import { IconButton, Segmented, Tip, Toggle } from '../ui';
 import { LiveCamCurveWindow } from './LiveCamCurveWindow';
@@ -18,9 +20,13 @@ import { LiveCamCurveWindow } from './LiveCamCurveWindow';
 export interface LiveCamShotsPanelProps {
   status: LiveCamStatus;
   canSave: boolean;
+  lens: LiveLens;
+  onPreviewLens?: (patch: Partial<LiveLens>) => void;
   onSaveBookmark: (slot: number) => void;
   onRecallBookmark: (b: LiveBookmark) => void;
   onAddKey: () => void;
+  onAddKeyAt?: (t: number) => void;
+  onScrub?: (t: number) => void;
   onPlay: () => void;
   onStop: () => void;
   /** 位姿发送策略 */
@@ -43,15 +49,23 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
   const opts = d.preset === 'custom' ? null : d.options[d.preset];
   const setOpt = (patch: Partial<PathOptions>) => {
     if (d.preset === 'custom') return;
-    setPathDraft({ options: { ...d.options, [d.preset]: { ...d.options[d.preset], ...patch } } });
+    const nextOptions = { ...d.options, [d.preset]: { ...d.options[d.preset], ...patch } };
+    const nextDuration = nextOptions[d.preset].duration;
+    setPathDraft({
+      options: nextOptions,
+      ...(patch.duration !== undefined
+        ? {
+            lensTracks: clampLensTracksDuration(d.lensTracks, nextDuration),
+            shots: d.shots.filter((s) => s <= nextDuration),
+          }
+        : {}),
+    });
   };
   const slot = freeSlot();
   const lockSupported = p.status.worldLocked !== null;
   const playingUi = player.playing && player.source === 'ui' && player.label.startsWith('path:');
   const canPlay = p.status.rig === 'ok' && p.status.osc === 'ok' && (d.preset !== 'custom' || d.keys.length >= 2);
-  const eased = d.preset === 'custom'
-    ? d.keys.some((k) => k.ease?.hold || k.ease?.out || k.ease?.in)
-    : Boolean(opts?.curve);
+  const eased = (d.preset === 'custom' ? d.spans.length > 0 : Boolean(opts?.curve)) || hasAnyLensKeys(d);
   const canCurve = d.preset !== 'custom' || d.keys.length >= 2;
   const addShot = () => {
     const last = d.shots.length ? Math.max(...d.shots) : 0;
@@ -120,7 +134,14 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
           <Segmented<PathPreset>
             ariaLabel={t('livecam.path.title')}
             value={d.preset}
-            onChange={(preset) => setPathDraft({ preset, shots: d.shots.filter((s) => s <= draftDuration({ ...d, preset })) })}
+            onChange={(preset) => {
+              const nextDur = draftDuration({ ...d, preset });
+              setPathDraft({
+                preset,
+                lensTracks: clampLensTracksDuration(d.lensTracks, nextDur),
+                shots: d.shots.filter((s) => s <= nextDur),
+              });
+            }}
             options={PATH_PRESETS.map((id) => ({ id, label: t(`livecam.path.${id}` as DictKey), tip: t(`livecam.path.${id}Tip` as DictKey) }))}
             className="livecam-path-seg"
           />
@@ -150,7 +171,12 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
           {d.preset === 'custom' && (
             <>
               <ProSlider label={t('livecam.path.duration')} value={d.customDuration} min={1} max={120} step={0.5} defaultValue={6}
-                formatValue={fmtSec} onChange={(customDuration) => setPathDraft({ customDuration, shots: d.shots.filter((s) => s <= customDuration) })} />
+                formatValue={fmtSec} onChange={(customDuration) => setPathDraft({
+                  customDuration,
+                  keys: d.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
+                  lensTracks: clampLensTracksDuration(d.lensTracks, customDuration),
+                  shots: d.shots.filter((s) => s <= customDuration),
+                })} />
               <div className="livecam-cp-row">
                 <span>{t('livecam.path.keys', { n: d.keys.length })}</span>
                 <div className="livecam-path-keybtns">
@@ -159,7 +185,7 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
                     <Plus size={12} />{t('livecam.path.addKey')}
                   </Button>
                   <IconButton icon={<Trash2 size={12} />} label={t('livecam.path.clearKeys')} isDisabled={d.keys.length === 0}
-                    className="danger-hover" onPress={() => setPathDraft({ keys: [] })} />
+                    className="danger-hover" onPress={() => setPathDraft({ keys: [], spans: [] })} />
                 </div>
               </div>
               <p className="livecam-cp-hint">{t('livecam.path.customHint')}</p>
@@ -231,8 +257,21 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
           </div>
         </section>
       </div>
-      <LiveCamCurveWindow open={curveOpen} onClose={() => setCurveOpen(false)} onAddKey={p.onAddKey}
-        onPlay={p.onPlay} onStop={p.onStop} playing={playingUi} playhead={player.t} />
+      <LiveCamCurveWindow
+        open={curveOpen}
+        onClose={() => setCurveOpen(false)}
+        onAddKey={p.onAddKey}
+        onAddKeyAt={p.onAddKeyAt}
+        onScrub={p.onScrub}
+        onPlay={p.onPlay}
+        onStop={p.onStop}
+        playing={playingUi}
+        playhead={player.t}
+        lens={p.lens}
+        lensRanges={p.status.lensRanges}
+        vl2Ok={p.status.osc === 'ok' && p.status.vl2 === 'ok'}
+        onPreviewLens={p.onPreviewLens}
+      />
     </aside>
   );
 }

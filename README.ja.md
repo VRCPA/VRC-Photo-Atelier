@@ -1,175 +1,137 @@
 <div align="center">
 
-# VRC Photo Atelier
+# <img src="./build/icon.png" width="64" height="64" alt="VRC Photo Atelier"> VRC Photo Atelier
 
-**リニアライト処理とオンデバイス AI マスクを備えた、Windows 向けデスクトップ写真現像ソフト**
+[![GitHub release](https://img.shields.io/github/release/sukiromu52/VRC-Photo-Atelier.svg)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/sukiromu52/VRC-Photo-Atelier/total?color=6451f1)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
+[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sukiromu52/VRC-Photo-Atelier/ci.yml?branch=master)](https://github.com/sukiromu52/VRC-Photo-Atelier/actions/workflows/ci.yml)
+[![Discord](https://img.shields.io/badge/discord-join-7289DA?logo=discord&logoColor=white)](https://discord.gg/zJNsnX5q7Q)
 
-[English](README.md) · 日本語 · [简体中文](README.zh-CN.md)
+| [English](./README.md) | **日本語** | [简体中文](./README.zh-CN.md) |
 
-[ダウンロード](https://github.com/sukiromu52/VRC-Photo-Atelier/releases) · [機能](#機能) · [ソースからビルド](#ソースからビルド) · [ショートカット](#キーボードショートカット)
+VRC Photo Atelier（VRCPA）は、VRChat で写真撮影を楽しむユーザー向けに作られたオープンソースのデスクトップ写真現像・クリエイティブワークベンチです。ローカル環境でリニアライト色調補正、AI マスクによる部分レタッチ、写真管理まで完結し、VRChat アルバムのメタデータ解析、LUT 書き出し（Unity 対応）、マンガコマ割り、VirtualLens2 対応のリアルタイムカメラ配信といった機能と深く連携します。ワークフロー全体で MCP 連携に対応していますが、ご利用前に使用説明をご確認いただく必要があります。
+
+本ソフトは、VRChat プレイヤーが自分の写真をより手軽に編集し、作業ワークフローを軽減することを目的として開発されました。「ソフト／ゲーム内からのカメラ操作 → 写真の自動読み込み → 素早く編集 → SNS へ書き出し・シェア」までの一連の流れを実現します。
+
+
+
+# はじめに
+
+最新のインストーラーは[こちら](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)からダウンロードできます：
+
+- **Windows**：`VRCPA-Setup-<バージョン>.exe` をダウンロードして実行
+- **macOS**：お使いのチップに合わせて `VRCPA-<バージョン>-mac-arm64.dmg`（Apple Silicon）または `VRCPA-<バージョン>-mac-x64.dmg`（Intel）をダウンロード
+
+初回起動後、アプリ内の `環境設定 -> 追加機能` から必要に応じてオプションのローカル AI モデル（被写体／背景の切り抜き、空／風景のセグメンテーション、詳細な顔パーツ解析など）をダウンロードできます。また、`環境設定 -> このアプリについて` から新バージョンの確認も行えます。
+
+
+
+# 機能
+
+<div align="left">
+
+- ローカル現像・レタッチ機能
+  - WebGL ベースのリニアライトレンダリングパイプラインを採用し、色温度・色かぶり補正、露光量、ハイライト／シャドウ、白／黒レベル、テクスチャ／明瞭度／かすみの除去、自然な彩度、パラメトリック＆ポイントトーンカーブ、8チャンネル HSL カラーミキサー、3ウェイカラーグレーディング、ワンクリック自動補正を備えています。ローカル AI マスクによる部分レタッチをはじめ、さらに細かな色調編集にも対応しています。
+  - すべての編集パラメータは元画像と同じフォルダ内の `.vrcpa` サイドカーファイルに保存されるため、元のスクリーンショットを変更することは一切ありません。いつでも非破壊で元に戻せるほか、分割比較や別デバイスへの移行も手軽に行えます。
+- VRChat 写真アルバムの自動整理機能
+  - VRChat のデフォルトまたはカスタムの写真保存フォルダを自動検出し、定期自動同期と手動読み込みに対応。ローカルインデックスにより、ゲーム内で撮った写真を高速に閲覧・絞り込み・星評価で管理できます。
+  - VRChat 本体の XMP メタデータに加え、**VRCX** によって書き込まれたワールド名、World ID、撮影者、一緒に写っているプレイヤー一覧、撮影日時をローカルで自動解析します。
+  - 注意！この機能を使うには、VRChat 側で写真のメタデータ（Metadata）機能を有効にするか、より詳細なデータを取得するために [VRCX](https://github.com/vrcx-team/VRCX) を導入する必要があります！
+- プリセット管理、`.cube` LUT 読み込み、Unity / OBS 向け書き出し
+  - `.json` プリセットや 1D/3D `.cube` LUT の読み込み・管理に対応し、プリセットの適用量も自由に調整できます。`.vrcpa` ファイルには参照している LUT データが自動で埋め込まれます。
+  - 作成した色調補正をワンクリックで汎用 `.cube` LUT（OBS などのソフトでそのまま利用可能）として書き出せるほか、VRChat ワールド向け（Built-in + Post Processing Stack v2 LDR）の **Unity 2D ルックアップテクスチャ（PNG）** としても書き出せます。詳しくは [LUT インポート・書き出しガイド](./docs/lut.en.md)をご覧ください。つまり、VRCPA で好みの色味を仕上げて、そのまま VRChat のワールドへ素早く反映できます！
+- カメラ配信 & VirtualLens2 リモート操作（Windows のみ・オプションで有効化）
+  - `環境設定 -> 追加機能 -> VirtualLens2 モード` を有効にすると、標準の OSC / OSCQuery と Spout 共有テクスチャを通じて、ゲーム内のカメラ映像をデスクトップ側でリアルタイム受信し、WebGL によるリアルタイム色調補正プレビューを重ねて確認できます。
+  - 6軸カメラ操作、ワールド固定、画面クリックでのフォーカス合わせ、9つのカメラ位置ブックマーク、構図ガイド（三分割法／黄金比／黄金螺旋など）／水準器／フォーカスピーキングに加え、ビジュアルキーフレームとベジェ速度カーブによるカメラワーク再生機能を備えています。
+  - シャッターを切ると撮影された写真を自動で追跡してライブラリに読み込み、撮影時の色調補正をそのまま保持します。撮影後すぐに編集画面へ移る設定も可能です。
+  - 詳しくは [カメラ配信ガイド](./docs/livecam.md) および対応 Unity プラグイン [VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity) をご覧ください。
+- 記念フレーム・プロフィールカード・マンガコマ割り
+  - **記念フレーム**：複数のレイアウトスタイルを内蔵し、VRChat のワールド名や撮影日時をワンクリックで自動入力。一括書き出しにも対応しています！
+  - **プロフィールカード**：VRChat 用のプロフィールカード作成機能を内蔵。バナーとアイコンを自由にトリミングして高解像度のカード画像として書き出せます。
+  - **マンガコマ割り**：4コマや複数コマのテンプレートを用意し、コマの自由な分割・結合・斜め割り、多彩なフキダシや擬音・効果音テキスト、縦書きレイアウトに対応。ワンクリックで高解像度 PNG として書き出せます。
+- 多彩な書き出し機能（X 複数枚分割／ビフォーアフター比較画像／編集過程動画）
+  - 単体・一括のカスタム書き出しに対応し、X（Twitter）向けに最適化された画質プリセットや、複数枚への横方向シームレス分割トリミングを内蔵しています。
+  - 補正前後の比較画像をワンクリックで生成（クリップボードへの直接コピーにも対応）できるほか、編集履歴全体を編集過程のタイムラプス動画（MP4）として書き出すこともできます。
+- 内蔵 MCP サーバーによる AI アシスタントとの共同制作
+  - `環境設定 -> AI 連携` から必要に応じてローカル MCP インターフェース（HTTP / stdio）を有効にすることで、外部 AI クライアントに色調補正、マスク作成、マンガ制作を手伝ってもらったり、二段階確認による許可のもとでカメラ配信を操作させたりできます。各ツールは個別にオン／オフでき、プレビュー画像にはプライバシー遮蔽が強制的に適用されます。
+
+## その他いろいろ
+
+- 色調補正を Unity ワールドや OBS 向けに書き出す方法を知りたい方は、[LUT インポート・書き出しガイド](./docs/lut.en.md)をご覧ください
+
+- VirtualLens2 のカメラ配信やカメラワーク操作を設定したい方は、[VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity) を導入してください
+
+- ソースからビルドしたり開発に参加したい方は、リポジトリをクローン後、Node.js 22+ で以下を実行してください：
+  ```bash
+  npm install
+  npm run app      # デスクトップ版を起動
+  npm run dist     # Windows インストーラーをビルド
+  ```
+  
+- 不具合の報告やご提案、プリセットや撮影作品のシェアなどは、ぜひ [Discord コミュニティ](https://discord.gg/zJNsnX5q7Q)へご参加ください
+
+- 本プロジェクトは [GPL-3.0-or-later](./LICENSE) ライセンスのもとでオープンソース公開されています。サードパーティ製コンポーネントおよびモデルのライセンス表記については [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) をご覧ください
 
 </div>
 
-VRC Photo Atelier（VRCPA）は、ライブラリと現像の 2 つのモジュールで構成された、非破壊編集の写真ソフトです。ライブラリで写真を閲覧・レーティング・選別し、現像モジュールで補正します。補正内容は元の写真と同じ場所のサイドカーファイルに保存されるため、元の写真が変更・上書きされることはありません。画像処理はすべて GPU 上の 32 bit 浮動小数点で行い、AI モデルもすべてローカルで動作します。写真がアップロードされることはありません。
+# スクリーンショット
 
-## 機能
+<div align="center">
 
-**補正**
-- **基本補正**：ホワイトバランス（選択ツール付き）、露光量、コントラスト、ハイライト、シャドウ、白レベル、黒レベル、テクスチャ、明瞭度、かすみの除去、自然な彩度、彩度、自動補正
-- **トーンカーブ**：パラメトリックカーブと、RGB・レッド・グリーン・ブルーのポイントカーブ
-- **カラーミキサー**：8 色それぞれの色相・彩度・輝度
-- **カラーグレーディング**：シャドウ・中間調・ハイライト・グローバルのカラーホイール、ブレンドとバランス
-- **ディテール**：シャープ（適用量・半径・ディテール・マスク）、輝度とカラーのノイズ軽減
-- **効果とレンズ補正**：切り抜き後の周辺光量補正、粒子、ゆがみ、周辺光量補正、色収差
-- **切り抜きと変形**：縦横比プリセット、カスタム切り抜き、角度補正（写真上のドラッグまたはスライダー）、90° 回転と反転
+<h3>ライブラリとメタデータ閲覧</h3>
 
-**AI（オンデバイス）**
-- **マスク**：ワンクリックで被写体・空・背景を選択。人物のパーツ（顔と体の肌、髪の毛、眉毛、白目、虹彩、唇、歯、衣服）、風景の要素（空、植生、水域、山、建築物、地面）にも対応
-- 手動マスク：ブラシ、線形グラデーション、円形グラデーション、カラー範囲、輝度範囲。コンポーネントは追加・減算・交差で組み合わせられ、マスクごとにトーンカーブ・カラーミキサー・カラーグレーディングを設定できます
-- **AI ポートレート**：ガイデッドフィルターによる周波数分離の肌補正、肌の色むら補正、肌を明るく、顔のランドマークを使った小顔、目を明るく、歯を白く
+- ワールド別表示
 
-**ワークフロー**
-- **ワークスペースフォルダー**：フォルダー内の写真がライブラリに表示され、読み込んだ写真はこのフォルダーにコピーされます
-- **非破壊**：補正、ヒストリー、スナップショット、レーティング、フラグ、カラーラベルは写真と同じ場所の `.vrcpa` ファイルに保存され、次回開いたときに読み込まれます
-- 適用量を調整できるプリセット（内蔵 10 種とユーザープリセット）、スナップショット、ヒストリー、補正前/補正後の分割表示、クリッピング表示
-- 設定のコピー＆ペースト、フィルター条件に合う全写真への同期
-- **書き出し**：JPEG・PNG・WebP。書き出し先フォルダー、既存ファイルの扱い、ファイル名、サイズ変更、透かし、書き出し後の処理を設定でき、既定値は環境設定に保存されます
-- 一定間隔の**自動保存**と、写真を切り替えるときの保存（任意）
-- **インターフェイス**：日本語・英語・簡体字中国語、ダーク・ライト・システムに合わせる
+![readme_1](build/readme_1.png)
 
-## ダウンロード
+- フレンド別表示
 
-1. [Releases](https://github.com/sukiromu52/VRC-Photo-Atelier/releases) から最新の `VRCPA-Setup-x.y.z.exe` をダウンロードします。
-2. インストーラーを実行します。インストール先を選択でき、デスクトップとスタートメニューにショートカットが作成されます。
-3. **VRC Photo Atelier** を起動し、言語を選んでから、ワークスペースフォルダーを選択または作成します。
+![readme_2](build/readme_2.jpg)
 
-インストーラーには基本の MediaPipe モデルが含まれ、Node.js は不要です。RMBG・SegFormer・face-parsing は **設定 → 追加機能** で個別に利用条件を確認してダウンロードします。検証後に自動で有効になり、未導入の機能は UI と MCP の両方で利用不可になります。導入済みモデルはオフラインで動作します。ライセンスが不明確な場合はその旨を表示し、確認によって権利が付与されるわけではありません。MCP 経由で AI に送る写真は、初期設定では手動で指定した範囲だけをぼかします。**設定 → AI / MCP → プライバシー保護** で既定の送信モードと自動検出の厳しさを個別に設定できます。写真ごとの送信モードは右クリックメニューの「AI に見える範囲」から変更できます。
+<h3>写真編集</h3>
 
-> インストーラーにはコード署名がないため、Windows SmartScreen に「Windows によって PC が保護されました」と表示されることがあります。**詳細情報 → 実行** をクリックしてください。
+![readme_3](build/readme_3.png)
 
-**動作環境**
-- Windows 10 / 11（64 bit）
-- WebGL 2 と浮動小数点レンダーターゲット（`EXT_color_buffer_float`）に対応した GPU。ここ数年の GPU であればほぼ対応しています
-- 大きな写真で AI マスクを使う場合は、8 GB 以上のメモリを推奨します
+<h4>マスクと部分レタッチ</h4>
 
-**対応ファイル**：JPEG、PNG、WebP、AVIF、BMP、GIF。カメラの RAW ファイル（ARW、CR2、CR3、NEF、DNG、ORF、RW2、PEF、RAF、SRW）は、ファイルに埋め込まれたフルサイズの JPEG プレビューを補正します。センサーの RAW データの現像（デモザイク）は行いません。
+![readme_4](build/readme_4.png)
 
-## ソースからビルド
 
-Windows 10 / 11 と **Node.js 18 以降**（22 LTS を推奨）が必要です。
+<h3>カメラ配信（VirtualLens2 モード）</h3>
 
-```bash
-npm install          # 依存パッケージをインストール
-npm run fetch-assets # AI モデルのダウンロードと wasm のコピー（基本モデルとランタイムのみ）
-npm run app          # ビルドしてデスクトップ版を起動
-```
+![readme_5](build/readme_5.png)
 
-Windows では `一键启动.bat` をダブルクリックしても起動できます。依存関係の確認、アセットのダウンロード、ビルド、起動を順に行います。
+<h3>その他の機能</h3>
 
-| コマンド | 内容 |
-| --- | --- |
-| `npm run dev` | UI 開発用の Web 版（http://localhost:5173）。ワークスペース、保存、フォルダーへの書き出しはデスクトップ版のみ |
-| `npm run app` | ビルドして Electron で起動 |
-| `npm run pack` | インストーラーなしでパッケージ化：`release/win-unpacked/VRCPA.exe` |
-| `npm run dist` | NSIS インストーラーを作成：`release/VRCPA-Setup-x.y.z.exe` |
-| `npm run check-assets` | ダウンロードせずにアセットを検証。不足があれば終了コード 1 |
-| `npm run sandbox` | 独立した設定ディレクトリでデスクトップ版を起動し、初回起動などの「クリーンな環境」を検証 |
-| `npm run sandbox:fresh` | サンドボックスを初期化してから起動（必ず初回起動ウィザードから） |
+<h4>マンガコマ割り</h4>
 
-### サンドボックス
+![readme_6](build/readme_6.png)
 
-初回起動ウィザード、言語の選択、オプション AI モデルのダウンロード／削除など、新規インストール時だけに起きる流れはサンドボックスで検証します。`VRCPA_USER_DATA` を `tmp/env/<名前>` に向けるため、日常使いの `%APPDATA%\VRC Photo Atelier` には一切触れません。
+<h4>記念フレーム</h4>
 
-```bash
-npm run sandbox                                # サンドボックスを作成または再利用してビルド後に起動
-npm run sandbox:fresh                          # 「初回起動」に戻してから起動
-node scripts/sandbox.mjs --fresh --keep-models # 初期化するがダウンロード済みのモデルは保持
-node scripts/sandbox.mjs --list                # サンドボックスの一覧と状態
-node scripts/sandbox.mjs --clean               # サンドボックスを削除
-```
+![readme_7](build/readme_7.png)
 
-`沙盒启动.bat` をダブルクリックしても起動できます。既定では `npm run build` の後に `electron .` で起動し、実際の起動経路と同じになります。`--no-build` は既存の `dist/` を再利用し、`--dev` は Vite 開発サーバーに接続します（この場合 `/models/` は Vite が配信するため、ダウンロードしたオプション モデルは実際には読み込まれません）。
+<h4>プロフィールカード</h4>
 
-### AI アセット
+![readme_9](build/readme_9.png)
 
-`public/models/`、`public/ort/`、`public/mediapipe/` はリポジトリに含まれていません。
+<h3>書き出しと LUT</h3>
 
-- wasm ランタイムは `node_modules` 内のファイルとまったく同じです。
+![readme_8](build/readme_8.jpg)
 
-`npm run fetch-assets` が `scripts/assets.manifest.json` をもとにこれらのフォルダーを再構築します。wasm は `node_modules` からコピーし、モデルは固定したコミットの URL からダウンロードして SHA-256 を検証します。すべて再ダウンロードするには `node scripts/fetch-assets.mjs --force` を実行します。
 
-| ファイル | 用途 | 入手元 |
-| --- | --- | --- |
-| `rmbg-1.4-fp32.onnx` | 被写体・背景 | [briaai/RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) |
-| `face-parsing-quant.onnx` | 顔のパーツ（19 クラス） | [jonathandinu/face-parsing](https://huggingface.co/jonathandinu/face-parsing) |
-| `segformer-b0-ade-quant.onnx` | 空・風景（ADE20K） | [Xenova/segformer-b0-finetuned-ade-512-512](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512) |
-| `selfie_multiclass_256x256.tflite` | 人物・髪の毛・肌・衣服 | MediaPipe モデルリポジトリ |
-| `face_landmarker.task` | 顔のランドマーク（虹彩、小顔） | MediaPipe モデルリポジトリ |
 
-`onnxruntime-web` や `@mediapipe/tasks-vision` を更新すると、マニフェスト内の古くなった SHA-256 がスクリプトに表示されます。`scripts/assets.manifest.json` を更新してください。
 
-## キーボードショートカット
 
-| 操作 | キー | 操作 | キー |
-| --- | --- | --- | --- |
-| ライブラリ / 現像 | `G` / `D` | 切り抜きツール | `R` |
-| 写真を保存 / すべて保存 | `Ctrl+S` / `Ctrl+Shift+S` | マスクツール | `M` |
-| 読み込み | `Ctrl+Shift+I` | マスクのオーバーレイ | `O` |
-| 書き出し | `Ctrl+Shift+E` | ホワイトバランス選択ツール | `W` |
-| 環境設定 | `Ctrl+,` | ブラシのサイズ | `[` / `]` |
-| 取り消し / やり直し | `Ctrl+Z` / `Ctrl+Y` | 補正前を表示（押している間） | `\` |
-| 設定をコピー / ペースト | `Ctrl+Shift+C` / `Ctrl+Shift+V` | 補正前/補正後の分割表示 | `Y` |
-| 拡大 / 縮小 / ウィンドウに合わせる | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | クリッピング表示 | `J` |
-| 1:1 表示を切り替え | `Z` | レーティング | `0`〜`5` |
-| 手のひらツール（押している間） | `Space` | フラグ / 除外 / フラグ解除 | `P` / `X` / `U` |
 
-## 仕組み
+## VRC Photo Atelier は VRChat の利用規約に違反しますか？
 
-- **エンジン**：RGBA16F/32F のレンダーターゲットを使う WebGL 2。補正はリニアライトで行い、明瞭度・かすみの除去・肌補正などのエッジを保つ処理にはガイデッドフィルターを使います。プレビューは表示中の範囲だけをレンダリングし、書き出しはフル解像度をタイル分割してレンダリングします。
-- **AI**：ONNX Runtime Web（Worker 上のマルチスレッド WASM）と MediaPipe Tasks Vision。WASM スレッドを使えるように、Electron のウィンドウはクロスオリジン分離されています。
-- **デスクトップ**：コンテキスト分離とサンドボックス化したレンダラーを使う Electron。ページからファイルシステムへは小さな preload API 経由でのみアクセスでき、アクセス先は現在のワークスペースと指定した書き出し先フォルダーに限られます。
-- **UI**：React 19、[HeroUI v3](https://github.com/heroui-inc/heroui)、Tailwind CSS v4
+**結論から言うと、違反しません。**
 
-```
-electron/          メインプロセス、preload API、ネイティブダイアログの文言
-src/engine/        WebGL パイプライン、シェーダー、ジオメトリ、画像の読み込み
-src/ai/            セグメンテーションモデルと ONNX Worker
-src/components/    パネル、ダイアログ、共通 UI
-src/i18n/          en / ja / zh の辞書
-src/settings/      環境設定（言語、外観、保存、書き出しの既定値）
-scripts/           アセットのマニフェストと取得スクリプト
-```
+VRC Photo Atelier は完全に独立した外部のデスクトップ写真編集・撮影支援ツールです。
 
-## トラブルシューティング
+VRChat クライアントに対して改変・インジェクション・書き換えなどを一切行わず、MOD でもチートツールでもありません。ライブラリおよびメタデータ機能はお使いの PC に保存されているローカルのスクリーンショットファイルを読み書きするだけであり、オプションのカメラ配信機能も VRChat が公式にサポートする **OSC / OSCQuery** プロトコルおよび標準の **Spout** テクスチャ共有のみを使用して通信するため、完全に VRChat 利用規約の許容範囲内で動作します。
 
-**モデルのダウンロードで証明書エラーや `fetch failed` が出る**
-社内プロキシやウイルス対策ソフトが HTTPS を中継していると、Node がその証明書を拒否します。スクリプトは自動的にシステムの `curl` に切り替えます。それでも失敗する場合は、`NODE_EXTRA_CA_CERTS` にシステムのルート証明書を指定するか、Node 22.15 以降で次を実行してください。
+---
 
-```bash
-set NODE_OPTIONS=--use-system-ca
-npm run fetch-assets
-```
-
-**パッケージ版を開くと画面が真っ白になる、または AI 機能が動かない**
-`public/models` が不足している可能性があります。`npm run fetch-assets` を実行してから、もう一度 `npm run pack` を実行してください。
-
-**`git status` に `public/models` が表示されない**
-想定どおりの動作です。[AI アセット](#ai-アセット)を参照してください。
-
-## ライセンス
-
-VRC Photo Atelier のソースコードは [GNU General Public License v3.0 以降](LICENSE)で公開しています。
-
-AI モデルは別の著作物で、それぞれのライセンスに従います。**いくつかのモデルは非商用利用に限られます。** このコードの GPL は、それらのモデルを商用で使う権利を与えるものではありません。
-
-| モデル | 用途 | ライセンス |
-|---|---|---|
-| [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | 被写体 / 背景 | 非商用のみ |
-| [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | 空 / 風景 | 非商用のみ（研究・評価目的） |
-| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 顔のパーツ | 独立したライセンスが不明確。利用許可の確認が必要 |
-| MediaPipe Face Landmarker、Selfie Multiclass | 顔のランドマーク、人物のパーツ | Apache-2.0 |
-
-このプロジェクトをフォークして商用で使う場合は、これらのモデルを置き換えるか、各権利者から商用ライセンスを取得してください。条件の全文と同梱ライブラリのライセンスは [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と [`licenses/`](licenses) にあります。インストーラーにも、アプリのフォルダに `THIRD_PARTY_NOTICES.txt` として同梱しています。
-
-VRChat は VRChat Inc. の商標です。X は X Corp. の商標です。VRC Photo Atelier は個人の独立したプロジェクトで、これらの企業とは関係がなく、承認も受けていません。
-
+本リポジトリは [sukiromu52](https://github.com/sukiromu52) によって作成されました。VRC Photo Atelier は VRChat の公認ではなく、VRChat および VRChat の制作・運営に公式に関わる個人・団体の見解や立場を代表するものではありません。VRChat および関連するすべての名称・コンテンツは VRChat Inc. の商標または登録商標です。VRChat © VRChat Inc.

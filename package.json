@@ -2,7 +2,7 @@
   "name": "vrc-photo-atelier",
   "private": true,
   "version": "0.0.1",
-  "description": "VRC Photo Atelier (VRCPA) · 线性光 / 导向滤波 / AI 蒙版 修图工作台",
+  "description": "VRC Photo Atelier (VRCPA) ",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",

@@ -5,13 +5,15 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
 const {
-  PATH_LIMITS, DEFAULT_PATH_OPTIONS, toMetric, fromMetric, presetPath, keyframePath, spreadKeys, validatePath,
-  transitionPath,
+  PATH_LIMITS, DEFAULT_PATH_OPTIONS, toMetric, fromMetric, presetPath, keyframePath, samplePathAt, spreadKeys, validatePath,
+  transitionPath, sampleLensTrack, sampleLensTracks, withLensTracks,
 } = require('../src/livecam/path.ts');
 const { guideStrokes, aspectRect, centerCrop, strokePath, safeFrameStrokes } = require('../src/livecam/guides.ts');
 const {
-  selectionSegments, shiftKeys, applyPresetToSegments, clearSegmentsEase, segmentIsEased, keyTimeAt,
+  draftKeys, evenDraftKeys, sortDraftKeys, emptyLensTracks, buildDraftPath, clampLensTracksDuration,
+  getPathDraft, setPathDraft, setLensTrack, commitPathDraft, undoPathDraft, redoPathDraft, clearPathHistory,
 } = require('../src/livecam/pathDraft.ts');
+const { applySpan, spanAt } = require('../src/livecam/timeline.ts');
 const { readySteps, remainingSteps, currentStep, sessionLine } = require('../src/livecam/readiness.ts');
 const { compareShotToVl2, VL2_RESOLUTION_LONG } = require('../src/livecam/lastShot.ts');
 const { peakingMask } = require('../src/livecam/peaking.ts');
@@ -205,7 +207,6 @@ const {
   EASE_PRESETS, CURVE_CHANNELS, LENS_CURVE_CHANNELS, cubicBezierEase, easePreset, segmentEase, setSegmentEase,
   setEaseHandle, spreadKeyTimes,
 } = require('../src/livecam/path.ts');
-const { draftKeys, evenDraftKeys, retimeKey } = require('../src/livecam/pathDraft.ts');
 
 test('bezier easing hits the endpoints, reproduces linear and smoothstep, and stays monotonic', () => {
   const linear = cubicBezierEase([1 / 3, 1 / 3], [2 / 3, 2 / 3]);
@@ -276,74 +277,160 @@ test('preset moves take a curve when one is set', () => {
   assert.ok(Math.abs(eased.sample(4).pose.z - straight.sample(4).pose.z) < 1e-9);
 });
 
-test('spreadKeys keeps ease handles, and the draft maps proportions to seconds', () => {
+test('spreadKeys keeps ease handles, and draftKeys/evenDraftKeys work directly in seconds', () => {
   const keys = spreadKeys([{ pose: ZERO, ease: { out: [0.2, 0], in: [0.8, 1] } }], 5);
   assert.deepEqual(keys[0].ease, { out: [0.2, 0], in: [0.8, 1] });
   const draft = {
-    preset: 'custom', options: DEFAULT_PATH_OPTIONS, customDuration: 10, shots: [], lockWorld: true,
-    keys: [{ pose: ZERO, at: 0 }, { pose: ZERO, at: 0.25 }, { pose: ZERO, at: 1 }],
+    preset: 'custom', options: DEFAULT_PATH_OPTIONS, customDuration: 10, spans: [], shots: [], lockWorld: true,
+    keys: [{ t: 0, pose: ZERO }, { t: 2.5, pose: ZERO }, { t: 10, pose: ZERO }],
   };
   assert.deepEqual(draftKeys(draft).map((k) => k.t), [0, 2.5, 10]);
-  assert.deepEqual(evenDraftKeys(draft.keys).map((k) => k.at), [0, 0.5, 1]);
-  assert.equal(retimeKey(draft.keys, 1, 0.99)[1].at, 0.95, 'keeps a gap before the next key');
-  assert.equal(retimeKey(draft.keys, 1, -1)[1].at, 0.05, 'keeps a gap after the previous key');
+  assert.deepEqual(evenDraftKeys(draft.keys, 10).map((k) => k.t), [0, 5, 10]);
   assert.deepEqual(spreadKeyTimes([{ t: 0, pose: ZERO }, { t: 1, pose: ZERO }], 8).map((k) => k.t), [0, 8]);
 });
 
-test('the curve channel registry keeps future lens channels visible but disabled', () => {
+test('the curve channel registry enables camera, aperture, exposure, and zoom channels', () => {
   assert.deepEqual(CURVE_CHANNELS.map((c) => c.id), ['pose', 'aperture', 'exposure', 'zoom']);
-  assert.equal(CURVE_CHANNELS[0].enabled, true);
-  assert.ok(CURVE_CHANNELS.slice(1).every((c) => c.enabled === false));
+  assert.ok(CURVE_CHANNELS.every((c) => c.enabled === true));
   assert.deepEqual(LENS_CURVE_CHANNELS, ['zoom', 'aperture', 'exposure']);
 });
 
-/* ------------------------------ 曲线窗口时间轴（Flow 式多选） ------------------------------ */
+test('sampleLensTrack and withLensTracks animate aperture, exposure, and zoom independently', () => {
+  assert.equal(sampleLensTrack([], 1), undefined);
+  assert.equal(sampleLensTrack([{ t: 2, value: 0.4 }], 0), 0.4);
+  assert.equal(sampleLensTrack([{ t: 2, value: 0.4 }], 5), 0.4);
 
-const draftOf = (ats) => ({
-  preset: 'custom', options: DEFAULT_PATH_OPTIONS, customDuration: 6, shots: [], lockWorld: true,
-  keys: ats.map((at) => ({ pose: ZERO, at })),
+  const linear = [{ t: 1, value: 0.2 }, { t: 3, value: 0.8 }];
+  assert.equal(sampleLensTrack(linear, 0), 0.2);
+  assert.ok(Math.abs(sampleLensTrack(linear, 2) - 0.5) < 1e-6);
+  assert.equal(sampleLensTrack(linear, 5), 0.8);
+
+  const held = [{ t: 0, value: 0.2, ease: { hold: true } }, { t: 4, value: 0.9 }];
+  assert.equal(sampleLensTrack(held, 2), 0.2);
+  assert.equal(sampleLensTrack(held, 4), 0.9);
+
+  const eased = applySpan([{ t: 0, value: 0 }, { t: 4, value: 1 }], [], 0, 1, 'easeIn');
+  assert.ok(sampleLensTrack(eased.keys, 2) < 0.45, 'easeIn lens track lags at midpoint');
+
+  // 预设运镜 + 独立镜头轨道（如推拉 + 焦距/光圈/曝光）
+  const base = presetPath('dolly', ZERO, { ...DEFAULT_PATH_OPTIONS.dolly, duration: 4 });
+  const combined = withLensTracks(base, {
+    aperture: [{ t: 0, value: 0.1 }, { t: 4, value: 0.9 }],
+    exposure: [{ t: 0, value: 0.5 }, { t: 4, value: 0.7 }],
+    zoom: [{ t: 0, value: 0.2 }, { t: 4, value: 0.6 }],
+  });
+  const mid = combined.sample(2);
+  assert.ok(Math.abs(mid.lens.aperture - 0.5) < 1e-6);
+  assert.ok(Math.abs(mid.lens.exposure - 0.6) < 1e-6);
+  assert.ok(Math.abs(mid.lens.zoom - 0.4) < 1e-6);
+  assert.equal(sampleLensTracks({ aperture: [], exposure: [], zoom: [] }, 1), null);
 });
 
-test('a keyframe selection maps to the segments it spans', () => {
-  assert.deepEqual(selectionSegments([1], 4), { from: 1, to: 1 }, 'a single key edits the segment after it');
-  assert.deepEqual(selectionSegments([0, 1, 2], 4), { from: 0, to: 1 }, 'three keys cover two segments');
-  assert.deepEqual(selectionSegments([0, 3], 4), { from: 0, to: 2 }, 'spans every segment in between');
-  assert.deepEqual(selectionSegments([3], 4), { from: 2, to: 2 }, 'the last key falls back to the last segment');
-  assert.equal(selectionSegments([], 4), null);
-  assert.equal(selectionSegments([0], 1), null, 'one key has no segment');
+test('lensTracks integrate with buildDraftPath, duration clamping, and undo/redo history', () => {
+  clearPathHistory();
+  setPathDraft({
+    preset: 'dolly',
+    customDuration: 6,
+    keys: [{ t: 0, pose: ZERO }, { t: 6, pose: ZERO }],
+    spans: [],
+    lensTracks: emptyLensTracks(),
+    shots: [],
+  });
+  clearPathHistory();
+
+  setLensTrack('aperture', { keys: [{ t: 0, value: 0.2 }, { t: 4, value: 0.8 }], spans: [] }, true);
+  setLensTrack('zoom', { keys: [{ t: 0, value: 0.1 }, { t: 6, value: 0.7 }], spans: [] }, true);
+  assert.equal(getPathDraft().lensTracks.aperture.keys.length, 2);
+  assert.equal(getPathDraft().lensTracks.zoom.keys.length, 2);
+
+  const clamped = clampLensTracksDuration(getPathDraft().lensTracks, 3);
+  assert.equal(clamped.aperture.keys[1].t, 3);
+  assert.equal(clamped.zoom.keys[1].t, 3);
+
+  const built = buildDraftPath(getPathDraft(), ZERO);
+  assert.ok(Math.abs(built.sample(2).lens.aperture - 0.5) < 1e-6);
+
+  assert.equal(undoPathDraft(), true);
+  assert.equal(getPathDraft().lensTracks.zoom.keys.length, 0);
+  assert.equal(getPathDraft().lensTracks.aperture.keys.length, 2);
+  assert.equal(redoPathDraft(), true);
+  assert.equal(getPathDraft().lensTracks.zoom.keys.length, 2);
+  clearPathHistory();
 });
 
-test('a preset applies to every selected segment at once', () => {
-  const keys = draftOf([0, 0.25, 0.5, 1]).keys;
-  const range = selectionSegments([0, 1, 2, 3], keys.length);
-  const eased = applyPresetToSegments(keys, range.from, range.to, 'easeInOut');
-  assert.deepEqual(eased[0].ease.out, [0.42, 0]);
-  assert.deepEqual(eased[1].ease.in, [0.58, 1]);
-  assert.deepEqual(eased[1].ease.out, [0.42, 0], 'a middle key gets both sides');
-  assert.deepEqual(eased[3].ease.in, [0.58, 1]);
-  assert.ok([0, 1, 2].every((i) => segmentIsEased(eased, i)));
-  assert.equal(eased[0].ease.hold, undefined);
-  const cleared = clearSegmentsEase(eased, 0, 2);
-  assert.ok(!segmentIsEased(cleared, 0) && !segmentIsEased(cleared, 2));
-  assert.deepEqual(cleared[0].ease, {}, 'handles are removed, not just ignored');
+/* ------------------------------ 秒制草稿、延长播放与整段采样（TODO-104） ------------------------------ */
+
+test('keyframePath honors opts.duration beyond the last key and holds final pose', () => {
+  const metric = (x) => ({ x, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
+  const path = keyframePath([{ t: 0, pose: metric(0) }, { t: 4, pose: metric(3) }], 'linear', { duration: 10 });
+  assert.equal(path.duration, 10);
+  const atEnd = path.sample(4).pose;
+  const held = path.sample(8).pose;
+  assert.ok(Math.abs(held.x - atEnd.x) < 1e-9 && Math.abs(held.x - 0.3) < 1e-9);
+  assert.deepEqual(samplePathAt(path, -5).pose, path.sample(0).pose);
+  assert.deepEqual(samplePathAt(path, 99).pose, atEnd);
 });
 
-test('dragging a selection shifts every chosen key and keeps them in order', () => {
-  const keys = draftOf([0, 0.2, 0.4, 1]).keys;
-  const ats = (list) => list.map((k) => round(k.at, 6));
-  assert.deepEqual(ats(shiftKeys(keys, [1, 2], 0.1)), [0, 0.3, 0.5, 1]);
-  // 相邻未选中的帧挡住去路，按能移动的最大量截断
-  const blocked = ats(shiftKeys(keys, [1, 2], 0.9));
-  assert.equal(blocked[2], 0.95, 'stops one gap before the untouched key');
-  const back = ats(shiftKeys(keys, [1, 2], -0.9));
-  assert.equal(back[1], 0.05, 'stops one gap after the previous key');
-  assert.deepEqual(ats(shiftKeys(keys, [], 0.2)), [0, 0.2, 0.4, 1]);
-  assert.deepEqual(ats(shiftKeys(keys, [0], 0)), [0, 0.2, 0.4, 1]);
-  assert.equal(keyTimeAt(keys, 2), 0.4);
+test('two-key easeInOut span lags behind linear at t=1 s', () => {
+  const linearKeys = [{ t: 0, pose: ZERO }, { t: 4, pose: { ...ZERO, x: 0.4 } }];
+  const linearPath = keyframePath(draftKeys({
+    preset: 'custom', options: DEFAULT_PATH_OPTIONS, customDuration: 4, keys: linearKeys, spans: [], shots: [], lockWorld: true,
+  }), 'linear', { duration: 4 });
+  const eased = applySpan(linearKeys, [], 0, 1, 'easeInOut');
+  const easedPath = keyframePath(draftKeys({
+    preset: 'custom', options: DEFAULT_PATH_OPTIONS, customDuration: 4, keys: eased.keys, spans: eased.spans, shots: [], lockWorld: true,
+  }), 'linear', { duration: 4 });
+  assert.ok(easedPath.sample(1).pose.x < linearPath.sample(1).pose.x - 0.01, 'easeInOut moves slower early');
+  assert.ok(Math.abs(easedPath.sample(4).pose.x - 0.4) < 1e-6);
 });
 
-test('shifted key times flow through to playback seconds', () => {
-  const draft = draftOf([0, 0.2, 0.4, 1]);
-  const shifted = shiftKeys(draft.keys, [1], 0.3);
-  assert.deepEqual(draftKeys({ ...draft, keys: shifted }).map((k) => round(k.t, 6)), [0, 2.1, 2.4, 6], 'clamped so the order survives');
+test('sortDraftKeys remaps span indices and base when keys arrive out of order', () => {
+  const unordered = [
+    { t: 0, pose: ZERO },
+    { t: 4, pose: { ...ZERO, x: 0.4 } },
+    { t: 2, pose: { ...ZERO, x: 0.2 } },
+  ];
+  const span = {
+    id: 'span-order',
+    from: 1,
+    to: 2,
+    preset: 'easeIn',
+    curve: { out: [0.42, 0], in: [1, 1] },
+    base: [4, 2],
+  };
+  const sorted = sortDraftKeys(unordered, [span]);
+  assert.deepEqual(sorted.keys.map((k) => k.t), [0, 2, 4]);
+  const hit = spanAt(sorted.spans, 1);
+  assert.ok(hit && hit.id === 'span-order');
+  assert.equal(hit.from, 1);
+  assert.equal(hit.to, 2);
+  assert.deepEqual(hit.base, [2, 4]);
+  assert.equal(spanAt(sorted.spans, 0), null);
+});
+
+test('validatePath rejects keyframes closer than 0.01 s', () => {
+  const metric = (x) => ({ x, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });
+  const bad = keyframePath([
+    { t: 0, pose: metric(0) },
+    { t: 0.004, pose: metric(0.2) },
+    { t: 4, pose: metric(1) },
+  ], 'linear', { duration: 4 });
+  assert.deepEqual(validatePath(bad), { kind: 'keys' });
+});
+
+test('commitPathDraft / undoPathDraft / redoPathDraft maintain a bounded snapshot stack', () => {
+  clearPathHistory();
+  setPathDraft({ customDuration: 6, keys: [{ t: 0, pose: ZERO }, { t: 6, pose: ZERO }], spans: [], shots: [] });
+  clearPathHistory();
+  // 拖动过程中 setPathDraft 不记历史
+  setPathDraft({ keys: [{ t: 0, pose: ZERO }, { t: 4, pose: ZERO }] });
+  assert.equal(undoPathDraft(), false);
+  // 松手 commitPathDraft({}) 入栈
+  commitPathDraft({});
+  assert.equal(getPathDraft().keys[1].t, 4);
+  assert.equal(undoPathDraft(), true);
+  assert.equal(getPathDraft().keys[1].t, 6);
+  assert.equal(redoPathDraft(), true);
+  assert.equal(getPathDraft().keys[1].t, 4);
+  clearPathHistory();
 });

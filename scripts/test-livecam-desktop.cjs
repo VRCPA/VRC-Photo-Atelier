@@ -545,7 +545,7 @@ async function verifyNewControls({ run, until, click, clickButton, messages, fak
   assert.notEqual(curveAfter, curveBefore, 'applying a preset redraws the curve');
   assert.equal(await run(`[...document.querySelectorAll('.livecam-curve-preset')]
     .find(button => button.textContent.trim() === '缓入').getAttribute('aria-pressed')`), 'true', 'preset is selected');
-  assert.equal(await run('document.querySelectorAll(".livecam-curve-keylist li").length'), 2, 'key list shows both keys');
+  assert.equal(await run('document.querySelectorAll(".lc-key-list li").length'), 2, 'key list shows both keys');
   await run(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', bubbles:true, cancelable:true})); true`);
   await until('!document.querySelector(".livecam-curve-win")', 'Esc closes the curve window');
   await snap('5-curve-window');

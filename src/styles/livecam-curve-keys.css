@@ -1,0 +1,272 @@
+/* ==========================================================================
+   运镜曲线 · 右栏关键帧属性列表（HeroUI / Apple 极简令牌风格）
+   ========================================================================== */
+
+.livecam-curve-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.livecam-curve-keys h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--fg-2);
+}
+
+.lc-key-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 196px;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-key-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.lc-key-row:hover {
+  background: color-mix(in srgb, var(--group) 55%, transparent);
+}
+
+.lc-key-row.is-sel {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.lc-key-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: none;
+  color: var(--fg-3);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.lc-key-dot:hover {
+  color: var(--fg);
+  background: var(--group);
+}
+
+.lc-key-row.is-sel .lc-key-dot {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.lc-key-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.lc-key-time input {
+  width: 100%;
+  min-width: 0;
+  min-height: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-key-unit {
+  flex: none;
+  font-size: 10px;
+  color: var(--fg-3);
+}
+
+.lc-key-val {
+  flex: none;
+  min-width: 44px;
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-key-hold,
+.lc-key-del {
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: none;
+  color: var(--fg-3);
+  font-size: 10px;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.lc-key-hold:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--group);
+}
+
+.lc-key-hold[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.lc-key-hold:disabled,
+.lc-key-del:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lc-key-del {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  padding: 0;
+}
+
+.lc-key-del:hover:not(:disabled) {
+  color: var(--destructive);
+  border-color: color-mix(in srgb, var(--destructive) 50%, transparent);
+  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+}
+
+/* ---------- 镜头关键帧 HeroUI 数值编辑条 ---------- */
+.lc-lens-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 8px 5px;
+  border-radius: 10px;
+  background: var(--group);
+  border: 1px solid var(--hairline);
+}
+
+.lc-lens-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 20px;
+}
+
+.lc-lens-editor-label {
+  font-size: 10.5px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+.lc-lens-editor-val {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lc-lens-editor-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lc-lens-icon-btn.vrcpa-icon-btn {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  border-radius: 6px;
+}
+
+.lc-lens-slider.slider {
+  gap: 0;
+  padding: 0 4px;
+  width: 100%;
+}
+
+.lc-lens-slider .slider__track {
+  height: 22px;
+  border: 0;
+  background: transparent;
+}
+
+.lc-lens-slider .slider__track::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fill-2);
+}
+
+.lc-lens-slider .slider__fill {
+  top: 50%;
+  transform: translateY(-50%);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.lc-lens-slider .slider__thumb {
+  width: 24px;
+  height: 22px;
+  background: transparent;
+}
+
+.lc-lens-slider .slider__thumb::after {
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--hairline);
+  background: var(--fg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.lc-lens-slider .slider__thumb[data-focus-visible="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lc-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-key-row,
+  .lc-key-dot,
+  .lc-key-hold,
+  .lc-key-del {
+    transition: none;
+  }
+}

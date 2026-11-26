@@ -1,24 +1,117 @@
 /**
  * 运镜草稿：切换页签、开关曲线窗口后保留。
- * 关键帧的时间用 0–1 的比例（at）保存，总时长改变时整段等比例伸缩；
- * ease 记录这一段两侧的缓动手柄，后续可按通道扩展（光圈 / 曝光 / 焦距）。
+ * 关键帧时间以真实秒数（t）保存，与拍摄点及时间轴刻度一致；
+ * spans 与 lensTracks 记录机位与光圈/曝光/焦距的独立轨道与整段缓动区间，
+ * 支持非破坏性微调与 50 步撤销/重做。
  */
 import { useSyncExternalStore } from 'react';
 import {
-  DEFAULT_PATH_OPTIONS, setSegmentEase, toMetric,
-  type EasePresetId, type KeyEase, type PathKey, type PathOptions, type PathPreset,
+  DEFAULT_PATH_OPTIONS, LENS_CURVE_CHANNELS, keyframePath, presetPath, toMetric, withLensTracks,
+  type CameraPath, type KeyEase, type LensCurveChannel, type LensKey, type LensTrackMap,
+  type PathKey, type PathOptions, type PathPreset,
 } from './path';
+import { KEY_GAP, type EaseSpan } from './timeline';
 import type { LivePose } from './types';
 
-export interface DraftKey { pose: Required<LivePose>; at?: number; ease?: KeyEase }
+export { KEY_GAP };
+
+export interface DraftKey { t: number; pose: Required<LivePose>; ease?: KeyEase }
+export interface LensTrackDraft { keys: LensKey[]; spans: EaseSpan[] }
+export type LensTracksDraft = Record<LensCurveChannel, LensTrackDraft>;
+
+export const DEFAULT_LENS_VALUES: Record<LensCurveChannel, number> = {
+  zoom: 0,
+  aperture: 0,
+  exposure: 0.5,
+};
+
+export function emptyLensTracks(): LensTracksDraft {
+  return {
+    aperture: { keys: [], spans: [] },
+    exposure: { keys: [], spans: [] },
+    zoom: { keys: [], spans: [] },
+  };
+}
 
 export interface PathDraft {
   preset: PathPreset;
   options: Record<Exclude<PathPreset, 'custom'>, PathOptions>;
   customDuration: number;
   keys: DraftKey[];
+  spans: EaseSpan[];
+  lensTracks: LensTracksDraft;
   shots: number[];
   lockWorld: boolean;
+}
+
+export type PathDraftState = PathDraft & { canUndo: boolean; canRedo: boolean };
+
+interface DraftSnapshot {
+  keys: DraftKey[];
+  spans: EaseSpan[];
+  lensTracks: LensTracksDraft;
+  shots: number[];
+  customDuration: number;
+}
+
+const MAX_HISTORY = 50;
+
+const roundTime = (t: number): number => {
+  const r = Math.round(t * 100) / 100;
+  return r === 0 ? 0 : r;
+};
+
+function cloneEase(ease?: KeyEase): KeyEase | undefined {
+  if (!ease) return undefined;
+  return {
+    ...(ease.out ? { out: [...ease.out] as [number, number] } : {}),
+    ...(ease.in ? { in: [...ease.in] as [number, number] } : {}),
+    ...(ease.hold ? { hold: true } : {}),
+  };
+}
+
+function cloneKey(key: DraftKey): DraftKey {
+  const ease = cloneEase(key.ease);
+  return { t: key.t, pose: { ...key.pose }, ...(ease ? { ease } : {}) };
+}
+
+function cloneLensKey(key: LensKey): LensKey {
+  const ease = cloneEase(key.ease);
+  return { t: key.t, value: key.value, ...(ease ? { ease } : {}) };
+}
+
+function cloneSpan(span: EaseSpan): EaseSpan {
+  return {
+    ...span,
+    curve: { out: [...span.curve.out], in: [...span.curve.in] },
+    base: [...span.base],
+  };
+}
+
+function cloneLensTracks(tracks: LensTracksDraft): LensTracksDraft {
+  return {
+    aperture: { keys: tracks.aperture.keys.map(cloneLensKey), spans: tracks.aperture.spans.map(cloneSpan) },
+    exposure: { keys: tracks.exposure.keys.map(cloneLensKey), spans: tracks.exposure.spans.map(cloneSpan) },
+    zoom: { keys: tracks.zoom.keys.map(cloneLensKey), spans: tracks.zoom.spans.map(cloneSpan) },
+  };
+}
+
+function takeSnapshot(d: PathDraft): DraftSnapshot {
+  return {
+    keys: d.keys.map(cloneKey),
+    spans: d.spans.map(cloneSpan),
+    lensTracks: cloneLensTracks(d.lensTracks),
+    shots: [...d.shots],
+    customDuration: d.customDuration,
+  };
+}
+
+function snapshotChanged(a: DraftSnapshot, b: DraftSnapshot): boolean {
+  return a.customDuration !== b.customDuration
+    || a.shots.length !== b.shots.length
+    || a.keys.length !== b.keys.length
+    || a.spans.length !== b.spans.length
+    || JSON.stringify(a) !== JSON.stringify(b);
 }
 
 let draft: PathDraft = {
@@ -26,21 +119,184 @@ let draft: PathDraft = {
   options: { ...DEFAULT_PATH_OPTIONS },
   customDuration: 6,
   keys: [],
+  spans: [],
+  lensTracks: emptyLensTracks(),
   shots: [],
   lockWorld: true,
 };
+
+let past: DraftSnapshot[] = [];
+let future: DraftSnapshot[] = [];
+let lastCommitted: DraftSnapshot = takeSnapshot(draft);
+let viewSnapshot: PathDraftState = { ...draft, canUndo: false, canRedo: false };
 const listeners = new Set<() => void>();
 
-export const getPathDraft = (): PathDraft => draft;
-export function setPathDraft(patch: Partial<PathDraft>): void {
-  draft = { ...draft, ...patch };
+function notify(): void {
+  viewSnapshot = { ...draft, canUndo: past.length > 0, canRedo: future.length > 0 };
   for (const l of listeners) l();
 }
-export function usePathDraft(): PathDraft {
+
+/** 按时间升序重排任意关键帧列表，并把 spans 的下标与 base 同步跟随到排序后的新位置 */
+export function sortTimedKeys<K extends { t: number }>(
+  keys: K[],
+  spans: EaseSpan[],
+): { keys: K[]; spans: EaseSpan[] } {
+  const n = keys.length;
+  if (n <= 1) return { keys, spans };
+  let ordered = true;
+  for (let i = 1; i < n; i++) {
+    if (keys[i].t < keys[i - 1].t) { ordered = false; break; }
+  }
+  if (ordered) return { keys, spans };
+
+  const order = keys.map((_, i) => i).sort((a, b) => keys[a].t - keys[b].t || a - b);
+  const oldToNew = new Array<number>(n);
+  order.forEach((oldIdx, newIdx) => { oldToNew[oldIdx] = newIdx; });
+  const sortedKeys = order.map((oldIdx) => keys[oldIdx]);
+
+  const sortedSpans: EaseSpan[] = [];
+  for (const span of spans) {
+    const entries: Array<{ newIdx: number; baseT: number }> = [];
+    for (let oldIdx = span.from; oldIdx <= span.to; oldIdx++) {
+      if (oldIdx < 0 || oldIdx >= n) continue;
+      entries.push({ newIdx: oldToNew[oldIdx], baseT: span.base[oldIdx - span.from] ?? keys[oldIdx].t });
+    }
+    if (entries.length < 2) continue;
+    entries.sort((a, b) => a.newIdx - b.newIdx);
+    const from = entries[0].newIdx;
+    const to = entries[entries.length - 1].newIdx;
+    const baseByIdx = new Map(entries.map((e) => [e.newIdx, e.baseT]));
+    const base: number[] = [];
+    for (let idx = from; idx <= to; idx++) {
+      base.push(baseByIdx.get(idx) ?? sortedKeys[idx].t);
+    }
+    sortedSpans.push({ ...span, from, to, base });
+  }
+  sortedSpans.sort((a, b) => a.from - b.from);
+  return { keys: sortedKeys, spans: sortedSpans };
+}
+
+/** 按时间升序重排机位关键帧并同步 spans（兼容导出名） */
+export function sortDraftKeys(keys: DraftKey[], spans: EaseSpan[]): { keys: DraftKey[]; spans: EaseSpan[] } {
+  return sortTimedKeys(keys, spans);
+}
+
+/** 总时长缩短时，把镜头轨道关键帧时间夹紧到 [0, duration] */
+export function clampLensTracksDuration(tracks: LensTracksDraft, duration: number): LensTracksDraft {
+  const limit = Math.max(0, Number.isFinite(duration) ? duration : 0);
+  const clampTrack = (track: LensTrackDraft): LensTrackDraft => {
+    const changed = track.keys.some((k) => k.t > limit);
+    if (!changed) return track;
+    return {
+      keys: track.keys.map((k) => (k.t > limit ? { ...k, t: roundTime(limit) } : k)),
+      spans: track.spans.map((s) => ({ ...s, base: s.base.map((b) => Math.min(b, limit)) })),
+    };
+  };
+  return {
+    aperture: clampTrack(tracks.aperture),
+    exposure: clampTrack(tracks.exposure),
+    zoom: clampTrack(tracks.zoom),
+  };
+}
+
+function applyPatch(patch: Partial<PathDraft>): void {
+  const merged: PathDraft = { ...draft, ...patch };
+  if (patch.keys !== undefined) {
+    const synced = sortTimedKeys(merged.keys, merged.spans);
+    merged.keys = synced.keys;
+    merged.spans = synced.spans;
+  }
+  if (patch.lensTracks !== undefined) {
+    const nextTracks = { ...merged.lensTracks };
+    for (const ch of LENS_CURVE_CHANNELS) {
+      const tr = nextTracks[ch];
+      nextTracks[ch] = sortTimedKeys(tr.keys, tr.spans);
+    }
+    merged.lensTracks = nextTracks;
+  }
+  draft = merged;
+}
+
+export const getPathDraft = (): PathDraft => draft;
+
+/** 更新草稿（不写入撤销历史；拖动过程中高频调用） */
+export function setPathDraft(patch: Partial<PathDraft>): void {
+  applyPatch(patch);
+  notify();
+}
+
+/** 提交草稿并记录一条撤销快照（最多保留 50 条；无实际改动时不入栈） */
+export function commitPathDraft(patch: Partial<PathDraft> = {}): void {
+  if (Object.keys(patch).length > 0) applyPatch(patch);
+  const current = takeSnapshot(draft);
+  if (snapshotChanged(lastCommitted, current)) {
+    past.push(lastCommitted);
+    if (past.length > MAX_HISTORY) past.shift();
+    future = [];
+    lastCommitted = current;
+  }
+  notify();
+}
+
+/** 更新单个镜头通道（支持本地预览更新或直接提交到撤销栈） */
+export function setLensTrack(channel: LensCurveChannel, track: LensTrackDraft, commit = false): void {
+  const patch: Partial<PathDraft> = {
+    lensTracks: { ...draft.lensTracks, [channel]: track },
+  };
+  if (commit) commitPathDraft(patch);
+  else setPathDraft(patch);
+}
+
+/** 撤销最近一次提交的运镜时间轴改动 */
+export function undoPathDraft(): boolean {
+  const prev = past.pop();
+  if (!prev) return false;
+  future.push(takeSnapshot(draft));
+  if (future.length > MAX_HISTORY) future.shift();
+  draft = {
+    ...draft,
+    keys: prev.keys.map(cloneKey),
+    spans: prev.spans.map(cloneSpan),
+    lensTracks: cloneLensTracks(prev.lensTracks),
+    shots: [...prev.shots],
+    customDuration: prev.customDuration,
+  };
+  lastCommitted = takeSnapshot(draft);
+  notify();
+  return true;
+}
+
+/** 重做上一次撤销的运镜时间轴改动 */
+export function redoPathDraft(): boolean {
+  const next = future.pop();
+  if (!next) return false;
+  past.push(takeSnapshot(draft));
+  if (past.length > MAX_HISTORY) past.shift();
+  draft = {
+    ...draft,
+    keys: next.keys.map(cloneKey),
+    spans: next.spans.map(cloneSpan),
+    lensTracks: cloneLensTracks(next.lensTracks),
+    shots: [...next.shots],
+    customDuration: next.customDuration,
+  };
+  lastCommitted = takeSnapshot(draft);
+  notify();
+  return true;
+}
+
+export function clearPathHistory(): void {
+  past = [];
+  future = [];
+  lastCommitted = takeSnapshot(draft);
+  notify();
+}
+
+export function usePathDraft(): PathDraftState {
   return useSyncExternalStore(
     (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    getPathDraft,
-    getPathDraft,
+    () => viewSnapshot,
+    () => viewSnapshot,
   );
 }
 
@@ -48,109 +304,55 @@ export function draftDuration(d: PathDraft): number {
   return d.preset === 'custom' ? d.customDuration : d.options[d.preset].duration;
 }
 
-const atOf = (k: DraftKey, i: number, n: number) => k.at ?? (n <= 1 ? 0 : i / (n - 1));
-
-/** 草稿关键帧 → 播放用路径关键帧（时间按总时长换算） */
-export function draftKeys(d: PathDraft): PathKey[] {
-  const n = d.keys.length;
-  return d.keys.map((key, i) => ({
-    t: Math.max(0, Math.min(1, atOf(key, i, n))) * d.customDuration,
+/** 草稿关键帧 → 播放用路径关键帧（按时间排序，直接保留秒数） */
+export function draftKeys(d: Pick<PathDraft, 'keys' | 'spans'>): PathKey[] {
+  const { keys } = sortTimedKeys(d.keys, d.spans);
+  return keys.map((key) => ({
+    t: Math.max(0, key.t),
     pose: toMetric(key.pose),
     ...(key.ease ? { ease: key.ease } : {}),
   }));
 }
 
-/** 把关键帧平均分布到整段（保留手柄与机位） */
-export function evenDraftKeys(keys: DraftKey[]): DraftKey[] {
-  const n = keys.length;
-  return keys.map((key, i) => ({ ...key, at: n <= 1 ? 0 : i / (n - 1) }));
-}
-
-/** 单帧改时间：夹在相邻两帧之间，至少留 0.05 的间隔 */
-export function retimeKey(keys: DraftKey[], index: number, at: number): DraftKey[] {
-  const n = keys.length;
-  if (index < 0 || index >= n) return keys;
-  const gap = 0.05;
-  const prev = index > 0 ? atOf(keys[index - 1], index - 1, n) + gap : 0;
-  const next = index < n - 1 ? atOf(keys[index + 1], index + 1, n) - gap : 1;
-  const value = Math.max(prev, Math.min(next, at));
-  return keys.map((key, i) => (i === index ? { ...key, at: value } : key));
-}
-
-/** 第 i 帧的时间（0–1） */
-export const keyTimeAt = (keys: DraftKey[], index: number): number => atOf(keys[index], index, keys.length);
-
-/** 时间轴上拖拽的最小间隔（与 retimeKey 一致） */
-export const KEY_GAP = 0.05;
-
-/**
- * 选择的关键帧覆盖到哪些段（0-based 段号，含两端）。
- * 只选一帧时取它右侧那段；选多帧时取最左到最右之间的全部段。
- */
-export function selectionSegments(selected: number[], keyCount: number): { from: number; to: number } | null {
-  const last = keyCount - 2;
-  if (keyCount < 2 || selected.length === 0 || last < 0) return null;
-  const lo = Math.min(...selected);
-  const hi = Math.max(...selected);
-  const from = Math.max(0, Math.min(last, lo));
-  const to = Math.max(from, Math.min(last, hi - 1));
-  return { from, to };
-}
-
-/**
- * 整组平移时间（0–1）：选中帧保持相对间距一起挪，夹在未选中的相邻帧之间。
- * delta 超界时按能移动的最大量截断，不会打乱顺序。
- */
-export function shiftKeys(keys: DraftKey[], selected: number[], delta: number): DraftKey[] {
-  const n = keys.length;
-  const sel = new Set(selected.filter((i) => i >= 0 && i < n));
-  if (sel.size === 0 || !Number.isFinite(delta) || delta === 0) return keys;
-  const times = keys.map((_, i) => atOf(keys[i], i, n));
-  let min = -Infinity;
-  let max = Infinity;
-  for (const i of sel) {
-    const lo = i > 0 && !sel.has(i - 1) ? times[i - 1] + KEY_GAP : 0;
-    const hi = i < n - 1 && !sel.has(i + 1) ? times[i + 1] - KEY_GAP : 1;
-    min = Math.max(min, lo - times[i]);
-    max = Math.min(max, hi - times[i]);
+/** 提取播放 / 采样用的镜头通道轨迹 */
+export function draftLensTracks(d: Pick<PathDraft, 'lensTracks'> | { lensTracks?: LensTracksDraft }): LensTrackMap {
+  const tracks = d.lensTracks;
+  if (!tracks) return {};
+  const out: LensTrackMap = {};
+  for (const ch of LENS_CURVE_CHANNELS) {
+    const tr = tracks[ch];
+    if (tr && tr.keys.length > 0) {
+      out[ch] = sortTimedKeys(tr.keys, tr.spans).keys;
+    }
   }
-  if (!(min <= max)) return keys;
-  const d = Math.max(min, Math.min(max, delta));
-  if (Math.abs(d) < 1e-9) return keys;
-  return keys.map((key, i) => (sel.has(i) ? { ...key, at: Math.min(1, Math.max(0, times[i] + d)) } : key));
-}
-
-/** 把缓动预设套到 from–to 的每一段（多选时一次改完） */
-export function applyPresetToSegments(keys: DraftKey[], from: number, to: number, id: EasePresetId): DraftKey[] {
-  let out = keys;
-  const lo = Math.max(0, from);
-  const hi = Math.min(keys.length - 2, to);
-  for (let i = lo; i <= hi; i++) out = setSegmentEase(out, i, id);
   return out;
 }
 
-/** 清掉 from–to 每一段两侧的自定义手柄 / 停留，回到默认曲线 */
-export function clearSegmentsEase(keys: DraftKey[], from: number, to: number): DraftKey[] {
-  const lo = Math.max(0, from);
-  const hi = Math.min(keys.length - 2, to);
-  const inSides = new Set<number>();
-  const outSides = new Set<number>();
-  for (let i = lo; i <= hi; i++) {
-    outSides.add(i);
-    inSides.add(i + 1);
-  }
-  return keys.map((key, i) => {
-    if (!outSides.has(i) && !inSides.has(i)) return key;
-    const ease: KeyEase = { ...key.ease };
-    if (outSides.has(i)) { delete ease.out; delete ease.hold; }
-    if (inSides.has(i)) delete ease.in;
-    return { ...key, ease };
-  });
+export function hasAnyLensKeys(d: Pick<PathDraft, 'lensTracks'> | { lensTracks?: LensTracksDraft }): boolean {
+  const tracks = d.lensTracks;
+  if (!tracks) return false;
+  return LENS_CURVE_CHANNELS.some((ch) => (tracks[ch]?.keys.length ?? 0) > 0);
 }
 
-/** 某一段是否已经自定义过快慢 */
-export function segmentIsEased(keys: DraftKey[], i: number): boolean {
-  const a = keys[i]?.ease;
-  const b = keys[i + 1]?.ease;
-  return Boolean(a?.hold || a?.out || b?.in);
+/** 从草稿构造完整的可播放路径（含机位与全部独立镜头轨道） */
+export function buildDraftPath(d: PathDraft, startPose: LivePose): CameraPath {
+  const base = d.preset === 'custom'
+    ? keyframePath(draftKeys(d), 'linear', { duration: draftDuration(d) })
+    : presetPath(d.preset, startPose, d.options[d.preset]);
+  return withLensTracks(base, draftLensTracks(d));
+}
+
+/** 把任意关键帧数组均匀分布到 [0, duration] 秒（保留其余字段，调用方清空 spans） */
+export function evenTimedKeys<K extends { t: number }>(keys: K[], duration: number): K[] {
+  const n = keys.length;
+  const span = Math.max(0, Number.isFinite(duration) ? duration : 0);
+  return keys.map((key, i) => ({
+    ...key,
+    t: n <= 1 ? 0 : roundTime((span * i) / (n - 1)),
+  }));
+}
+
+/** 把机位关键帧均匀分布到 [0, duration] 秒（兼容导出名） */
+export function evenDraftKeys(keys: DraftKey[], duration: number): DraftKey[] {
+  return evenTimedKeys(keys, duration);
 }

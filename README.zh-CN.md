@@ -1,206 +1,137 @@
 <div align="center">
 
-# VRC Photo Atelier
+# <img src="./build/icon.png" width="64" height="64" alt="VRC Photo Atelier"> VRC Photo Atelier
 
-**采用线性光管线、在本机运行 AI 蒙版的 Windows 桌面修图软件**
+[![GitHub release](https://img.shields.io/github/release/sukiromu52/VRC-Photo-Atelier.svg)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/sukiromu52/VRC-Photo-Atelier/total?color=6451f1)](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)
+[![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/sukiromu52/VRC-Photo-Atelier/ci.yml?branch=master)](https://github.com/sukiromu52/VRC-Photo-Atelier/actions/workflows/ci.yml)
+[![Discord](https://img.shields.io/badge/discord-join-7289DA?logo=discord&logoColor=white)](https://discord.gg/zJNsnX5q7Q)
 
-[English](README.md) · [日本語](README.ja.md) · 简体中文
+| [English](./README.md) | [日本語](./README.ja.md) | **简体中文** |
 
-[下载](https://github.com/sukiromu52/VRC-Photo-Atelier/releases) · [功能](#功能) · [从源码构建](#从源码构建) · [快捷键](#快捷键)
+VRC Photo Atelier（VRCPA）是为 VRChat 摄影玩家打造的开源桌面修图与创作工作台。它在本地完成线性光调色、AI 蒙版精修与照片管理，并深度结合 VRChat 相册元数据、LUT 导出（UNITY支持）、漫画排版以及兼容 VirtualLens2 实时相机推流等功能。全流程支持MCP接入，但需要您确认使用说明。
+
+开发此软件的目的是为了方便 VRChat 玩家编辑自己的照片，减轻工作流。实现 软件/游戏操控相机 -> 自动导入照片 -> 快速编辑 -> 导出并分享到社交平台。
+
+
+
+# 开始使用
+
+可以从[这里](https://github.com/sukiromu52/VRC-Photo-Atelier/releases/latest)下载最新的安装程序：
+
+- **Windows**：下载并运行 `VRCPA-Setup-<版本>.exe`
+- **macOS**：根据芯片下载 `VRCPA-<版本>-mac-arm64.dmg`（Apple Silicon）或 `VRCPA-<版本>-mac-x64.dmg`（Intel）
+
+首次启动后，可在程序内的 `设置 -> 额外功能` 按需下载可选的本地 AI 模型（主体/背景分割、天空/风景分割、精细面部解析等），也可以在 `设置 -> 关于` 检查新版本。
+
+
+
+# 功能
+
+<div align="left">
+
+- 本地修图功能
+  - 基于 WebGL 线性光渲染管线，提供色温色调、曝光、高光/阴影、白/黑色阶、纹理/清晰度/去朦胧、自然饱和度、参数与点色调曲线、8 通道 HSL 混色器、三向色彩分级以及一键自动色调。以及支持本地 AI 蒙版与局部精修。以及更多精细化图片色彩编辑。
+  - 所有编辑参数均保存在原图同目录的 `.vrcpa` 伴生文件中，绝不修改原始截图，随时可以无损回退、分屏对比或跨设备迁移。
+- VRChat 自动相册整理功能
+  - 自动定位 VRChat 默认或自定义截图目录，支持定时自动同步与手动导入，配合本地索引高速浏览、筛选和星标管理游戏照片。
+  - 本地自动解析 VRChat 本体 XMP 元数据以及 **VRCX** 写入的世界名称、World ID、拍摄者、同框玩家列表和拍摄时间。
+  - 注意！此功能需要VRChat中开启照片的metadata功能，或是安装[VRCX](https://github.com/vrcx-team/VRCX)以获得更详细的数据！
+- 预设管理、`.cube` LUT 导入与 Unity / OBS 导出
+  - 支持导入/管理 `.json` 预设与 1D/3D `.cube` LUT，并可自由调节预设浓度；`.vrcpa` 文件会自动嵌入所引用的 LUT 数据。
+  - 支持将你的调色一键导出为通用 `.cube` LUT（可直接用于 OBS 等软件），或导出为 **Unity 2D 查找贴图（PNG）** 用于 VRChat 世界（Built-in + Post Processing Stack v2 LDR）。详见 [LUT 导入与导出指南](./docs/lut.md)。这意味着你可以在 VRCPA 中调好想要的颜色，再快速应用到 VRChat 的世界中！
+- 相机推流与 VirtualLens2 远程操控（仅支持Windows，可选开启）
+  - 在 `设置 -> 额外功能 -> VirtualLens2 模式` 开启后，通过标准 OSC / OSCQuery 与 Spout 共享纹理在桌面端实时接收游戏相机画面并叠加 WebGL 实时调色预览。
+  - 支持六轴机位操控、世界锁定、点击画面对焦、9 个机位书签、构图辅助线（三分法/黄金分割/黄金螺旋等）/ 水平仪 / 峰值对焦，以及可视化关键帧与贝塞尔速度曲线运镜播放器。
+  - 触发快门后自动追踪成片导入图库并保留拍摄时的调色，可选拍后直接进入修图。
+  - 详见 [相机推流指南](./docs/livecam.md) 与配套 Unity 插件 [VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity)。
+- 纪念边框、个人名片与分格漫画
+  - **纪念边框**：内置多种排版风格，可一键自动填入 VRChat 世界与时间信息并支持批量导出使用！
+  - **个人名片**：内置 VRChat 个人名片制作器，支持自由裁切横幅与头像并导出高清名片图。
+  - **分格漫画**：提供四格及多格漫画模板，支持自由拆分/合并/倾斜分镜、多种对话框气泡与拟声词音效字、竖排排版，一键导出高清 PNG。
+- 多样化导出（X 多图分割 / 对比图 / 修图过程视频）
+  - 支持单张与批量自定义导出，内置针对 X（Twitter）优化的画质预设与多图横向无缝分割裁剪。
+  - 一键生成修图前后对比图（支持直接复制到剪贴板），也可将整套调色历史渲染为修图过程延时视频（MP4）。
+-  内置 MCP 服务，支持 AI 助手协同创作
+  - 在 `设置 -> AI 访问` 中按需开启本地 MCP 接口（HTTP / stdio），让外部 AI 客户端协助修图调色、创建蒙版、制作漫画，或在二次确认授权后操控相机推流；每个工具均可独立开关，画面预览强制支持隐私遮挡。
+
+## 一些其他的东西
+
+- 想了解如何把调色导出给 Unity 世界或 OBS 使用？请查看 [LUT 导入与导出指南](./docs/lut.md)
+
+- 想配置 VirtualLens2 相机推流与运镜控制？请安装 [VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity)
+
+- 想从源码构建或参与开发？克隆仓库后使用 Node.js 22+ 执行：
+  ```bash
+  npm install
+  npm run app      # 启动桌面端
+  npm run dist     # 打包 Windows 安装程序
+  ```
+  
+- 有问题反馈、建议或想分享预设与摄影作品？欢迎加入我们的 [Discord 社区](https://discord.gg/zJNsnX5q7Q)
+
+- 本项目基于 [GPL-3.0-or-later](./LICENSE) 协议开源，第三方组件与模型许可声明见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
 
 </div>
 
-VRC Photo Atelier（VRCPA）是一款非破坏性修图软件，分为图库和修改照片两个模块：在图库里浏览、评分和筛选照片，在修改照片模块里调整，修改内容保存在原图旁边的附属文件里，原图不会被修改或覆盖。所有图像处理都在 GPU 上以 32 位浮点运行，AI 模型也全部在本机运行，照片不会被上传。
+# 界面截图
 
-## 功能
+<div align="center">
 
-**调整**
-- **基本**：白平衡（带吸管）、曝光度、对比度、高光、阴影、白色色阶、黑色色阶、纹理、清晰度、去朦胧、鲜艳度、饱和度，以及自动调整
-- **色调曲线**：参数曲线，以及 RGB、红、绿、蓝的点曲线
-- **混色器**：八个颜色的色相、饱和度、明亮度
-- **颜色分级**：阴影、中间调、高光、全局色轮，以及混合与平衡
-- **细节**：锐化（数量、半径、细节、蒙版），明亮度与颜色降噪
-- **效果与镜头校正**：裁剪后暗角、颗粒、扭曲度、暗角校正、横向色差
-- **裁剪与几何**：比例预设、自由裁剪、拉直（在画面上拖动或用滑块）、90° 旋转与翻转
+<h3>图库与元数据浏览</h3>
 
-**AI（本机运行）**
-- **蒙版**：一键选择主体、天空、背景；人物部件（面部与身体皮肤、头发、眉毛、眼白、虹膜、嘴唇、牙齿、衣服）；风景元素（天空、植被、水体、山地、建筑、地面）
-- 手动蒙版：画笔、线性渐变、径向渐变、颜色范围、亮度范围。组件可以添加、减去、交集组合，每个蒙版都可以单独设置色调曲线、混色器和颜色分级
-- **AI 人像精修**：基于导向滤波频率分离的磨皮、肤色统一、美白提亮、基于人脸关键点的瘦脸、亮眼、美牙
+- 根据世界分类
 
-**工作流**
-- **工作目录**：目录里的照片自动出现在图库中，导入的照片会复制到这个目录
-- **非破坏性**：修改、历史记录、快照、星级、旗标和颜色标签保存在照片旁的 `.vrcpa` 文件里，下次打开自动载入
-- 可调浓度的预设（10 个内置和自定义预设）、快照、历史记录、修改前后对比、剪切警告
-- 复制粘贴参数，或同步到所有符合筛选条件的照片
-- **导出**：JPEG、PNG、WebP。可以设置导出文件夹、重名处理、文件命名、调整大小、水印和导出后操作，默认值保存在设置中
-- 按间隔**自动保存**，也可以在切换照片时保存
-- **界面**：英语、日语、简体中文；深色、浅色或跟随系统
+![readme_1](build/readme_1.png)
 
-## 下载
+- 根据好友分类
 
-1. 在 [Releases](https://github.com/sukiromu52/VRC-Photo-Atelier/releases) 下载最新的 `VRCPA-Setup-x.y.z.exe`。
-2. 运行安装程序。可以选择安装目录，并会创建桌面与开始菜单快捷方式。
-3. 启动 **VRC Photo Atelier**，选择语言，然后选择或新建一个工作目录。
+![readme_2](build/readme_2.jpg)
 
-安装包内置基础 MediaPipe 模型，无需安装 Node.js。RMBG、SegFormer 和 face-parsing 需在 **设置 → 额外功能** 分别查看许可说明、确认并下载，校验通过后自动启用。未下载的功能在界面和 MCP 中均不可用；已安装模型可离线运行。许可不明确会如实标注，用户确认不等于获得授权。通过 MCP 发给 AI 的照片默认只模糊手动标记的区域。**设置 → AI / MCP → 隐私遮挡** 中的「默认手动」控制默认方式，轻量、标准或严格用于选择了「自动」的照片。右键打开「AI 可见范围」即可为单张照片设置方式。
+<h3>修改照片</h3>
 
-> 安装包没有数字签名，Windows SmartScreen 可能提示"Windows 已保护你的电脑"。点 **更多信息 → 仍要运行** 即可。
+![readme_3](build/readme_3.png)
 
-**运行环境**
-- Windows 10 / 11（64 位）
-- 支持 WebGL 2 和浮点渲染目标（`EXT_color_buffer_float`）的显卡，近几年的显卡基本都支持
-- 对大尺寸照片使用 AI 蒙版时，建议 8 GB 以上内存
+<h4>蒙版与局部精修</h4>
 
-**支持的文件**：JPEG、PNG、WebP、AVIF、BMP、GIF。相机 RAW 文件（ARW、CR2、CR3、NEF、DNG、ORF、RW2、PEF、RAF、SRW）会编辑文件内嵌的全尺寸 JPEG 预览，不对传感器原始数据做去马赛克。
-
-## 从源码构建
-
-需要 Windows 10 / 11 和 **Node.js 18+**（推荐 22 LTS）。
-
-```bash
-npm install          # 安装依赖
-npm run fetch-assets # 下载 AI 模型并复制 wasm 运行时（约 277 MB，只需一次）
-npm run app          # 构建并运行桌面版
-```
-
-也可以直接双击 `一键启动.bat`，它会依次检查依赖、下载资源、构建并启动。
-
-| 命令 | 作用 |
-| --- | --- |
-| `npm run dev` | 网页调试版 http://localhost:5173，用于界面开发。工作目录、保存和导出到文件夹仅桌面版可用 |
-| `npm run app` | 构建后以 Electron 运行 |
-| `npm run pack` | 只打包不生成安装程序：`release/win-unpacked/VRCPA.exe` |
-| `npm run dist` | 生成 NSIS 安装包：`release/VRCPA-Setup-x.y.z.exe` |
-| `npm run check-assets` | 只校验不下载，缺文件时退出码为 1 |
-| `npm run sandbox` | 用独立配置目录启动桌面版，验证首次启动等“干净环境”流程 |
-| `npm run sandbox:fresh` | 清空沙盒配置后启动，每次都从首次启动向导开始 |
-
-### 沙盒环境
-
-测试首次启动、语言选择、可选模型下载与移除这类只在全新安装时出现的流程时，用沙盒启动：它把 `VRCPA_USER_DATA` 指向 `tmp/env/<名字>` 作为独立配置目录，日常使用的 `%APPDATA%\VRC Photo Atelier` 完全不受影响。
-
-```bash
-npm run sandbox                                # 新建或复用沙盒，构建后启动
-npm run sandbox:fresh                          # 重置为“首次启动”后再启动
-node scripts/sandbox.mjs --fresh --keep-models # 重置但保留已下载的可选模型
-node scripts/sandbox.mjs --list                # 查看所有沙盒及其状态
-node scripts/sandbox.mjs --clean               # 删除沙盒
-```
-
-也可以双击 `沙盒启动.bat`。默认先执行 `npm run build` 再以 `electron .` 启动，与真实启动流程一致；`--no-build` 复用现有 `dist/`，`--dev` 连接 Vite 热更新（此时 `/models/` 由 Vite 提供，可选模型下载后无法真正加载）。
-
-### AI 资源
-
-`public/models/`、`public/ort/`、`public/mediapipe/` 不在仓库里：
-
-- wasm 运行时与 `node_modules` 中的文件逐字节相同。
-
-`npm run fetch-assets` 会依据 `scripts/assets.manifest.json` 重建这些目录：wasm 从 `node_modules` 复制，模型从固定 commit 的 URL 下载并校验 SHA-256。运行 `node scripts/fetch-assets.mjs --force` 可全部重新下载。
-
-| 文件 | 用途 | 来源 |
-| --- | --- | --- |
-| `rmbg-1.4-fp32.onnx` | 主体与背景 | [briaai/RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) |
-| `face-parsing-quant.onnx` | 人脸部件（19 类） | [jonathandinu/face-parsing](https://huggingface.co/jonathandinu/face-parsing) |
-| `segformer-b0-ade-quant.onnx` | 天空与风景（ADE20K） | [Xenova/segformer-b0-finetuned-ade-512-512](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512) |
-| `selfie_multiclass_256x256.tflite` | 人物、头发、皮肤、衣服 | MediaPipe 官方模型仓库 |
-| `face_landmarker.task` | 人脸关键点（虹膜、瘦脸） | MediaPipe 官方模型仓库 |
-
-升级 `onnxruntime-web` 或 `@mediapipe/tasks-vision` 后，脚本会提示清单里哪些 SHA-256 已过期，按提示更新 `scripts/assets.manifest.json` 即可。
-
-## 图层叠加
-
-打开照片后，在右侧工具栏选择 **图层**：
-
-- **导入 PNG**：添加透明图片；素材随 `.vrcpa` 保存，在当前编辑、撤销历史和快照间去重。
-- **文字 / 对话框 / 爆炸框 / 惊讶标 / 愤怒标 / 边框**：点击添加；列表越靠上，图层越靠前。
-- 边框分为日系写真（可爱涂鸦、贴纸手帐、樱花散步）和夜景舞台（霓虹夜游、赛博 HUD、舞台聚光），均为原创程序绘制，随项目许可证发布，不依赖网络素材。选择边框图层后可在缩略图中切换，描边和填充颜色可调。
-- 在画布中拖动图层，拖右下角等比例缩放；拖右上角圆形手柄旋转，按住 Shift 按 15° 吸附；面板可调整宽高、旋转、透明度、颜色。方向键微调，Shift + 方向键加大步长；空格仍可平移画布。
-- 文字支持字号、粗体、对齐、框内换行和从右向左的竖排；超出框的内容隐藏，可扩大框或减小字号。
-- 点击 **读取系统字体** 后搜索、选择已安装字体。字体名称会保存，字体文件不嵌入；换电脑需安装同名字体。网页版需要浏览器支持并允许本地字体访问。
-- **置于蒙版下方**：指定蒙版区域的照片遮住图层，可实现主体穿出边框的效果；羽化、反相及组合蒙版均生效。蒙版关闭或删除后停止遮挡。
-- 支持显示/隐藏、锁定、复制、排序、撤销/重做、常规导出与 X 分图。应用调色预设会保留图层。
-
-位置和尺寸相对最终裁剪画面保存，建议先裁剪再排版。每张照片最多 64 个图层，单张 PNG 上限为 20 MB / 6400 万像素。
-
-## 快捷键
-
-| 操作 | 按键 | 操作 | 按键 |
-| --- | --- | --- | --- |
-| 图库 / 修改照片 | `G` / `D` | 裁剪工具 | `R` |
-| 保存照片 / 保存全部 | `Ctrl+S` / `Ctrl+Shift+S` | 蒙版工具 | `M` |
-| 导入 | `Ctrl+Shift+I` | 蒙版叠加 | `O` |
-| 导出 | `Ctrl+Shift+E` | 白平衡选择器 | `W` |
-| 设置 | `Ctrl+,` | 画笔大小 | `[` / `]` |
-| 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Y` | 查看原片（按住） | `\` |
-| 复制 / 粘贴参数 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | 修改前后对比 | `Y` |
-| 放大 / 缩小 / 适合窗口 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | 剪切警告 | `J` |
-| 切换 1:1 | `Z` | 星级 | `0`–`5` |
-| 抓手平移（按住） | `Space` | 留用 / 排除 / 取消旗标 | `P` / `X` / `U` |
-
-## 实现方式
-
-- **引擎**：WebGL 2，使用 RGBA16F/32F 渲染目标。调整在线性光下进行，清晰度、去朦胧、磨皮等保边处理使用导向滤波。预览只渲染视口内可见的部分，导出则分块渲染完整分辨率。
-- **AI**：ONNX Runtime Web（Worker 中的多线程 WASM）与 MediaPipe Tasks Vision。Electron 窗口开启了跨源隔离，以便使用 WASM 多线程。
-- **桌面端**：Electron，开启上下文隔离和渲染进程沙箱。页面只能通过一个精简的 preload API 访问文件系统，访问范围限于当前工作目录和你选择的导出文件夹。
-- **界面**：React 19、[HeroUI v3](https://github.com/heroui-inc/heroui)、Tailwind CSS v4
-
-```
-electron/          主进程、preload API、原生对话框文本
-src/engine/        WebGL 管线、着色器、几何变换、图像载入
-src/ai/            分割模型与 ONNX Worker
-src/components/    面板、对话框、通用界面组件
-src/i18n/          en / ja / zh 词典
-src/settings/      软件设置（语言、外观、保存、默认导出）
-scripts/           资源清单与下载脚本
-```
-
-## 常见问题
-
-**下载模型时报证书错误或 `fetch failed`**
-本机装有 HTTPS 拦截（企业代理、杀毒软件）时，Node 会拒绝其证书。脚本会自动改用系统 `curl`；若仍失败，可将 `NODE_EXTRA_CA_CERTS` 设为系统根证书，或在 Node 22.15+ 上运行：
-
-```bash
-set NODE_OPTIONS=--use-system-ca
-npm run fetch-assets
-```
-
-**打包后打开是白屏，或 AI 功能不可用**
-多半是 `public/models` 缺失。运行 `npm run fetch-assets` 后重新 `npm run pack`。
-
-**`git status` 里看不到 `public/models`**
-这是预期的，见上面的 [AI 资源](#ai-资源)。
-
-## 许可证
-
-VRC Photo Atelier 的源代码采用 [GNU 通用公共许可证 v3.0 或更高版本](LICENSE)。
-
-AI 模型是独立的作品，各自遵循自己的许可证。**其中几个模型只允许非商业使用**，本项目代码的 GPL 不会让你获得商用这些模型的权利：
-
-| 模型 | 用途 | 许可证 |
-|---|---|---|
-| [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4) | 主体 / 背景 | 仅限非商业 |
-| [NVIDIA SegFormer-B0 (ADE20K)](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | 天空 / 风景 | 仅限非商业（研究或评估） |
-| [face-parsing](https://huggingface.co/jonathandinu/face-parsing) | 面部部件 | 独立许可不明确，需确认使用授权 |
-| MediaPipe Face Landmarker、Selfie Multiclass | 人脸关键点、人物部件 | Apache-2.0 |
-
-如果把本项目 fork 后用于商业用途，请替换这些模型，或向各自的权利人取得商业授权。完整条款和打包库的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [`licenses/`](licenses)。安装包也会把它们以 `THIRD_PARTY_NOTICES.txt` 放在软件目录里。
-
-VRChat 是 VRChat Inc. 的商标，X 是 X Corp. 的商标。VRC Photo Atelier 是独立的个人项目，与这些公司没有关联，也未获得它们的认可。
+![readme_4](build/readme_4.png)
 
 
-## 个人卡片
+<h3>相机推流（VirtualLens2 模式）</h3>
 
-顶部「个人卡片」打开独立编辑窗口，可切换 VRChat 深色与 X 浅色个人主页模板。显示名称、用户名、简介、状态、身份、链接、统计与备注均可自定义。
+![readme_5](build/readme_5.png)
 
-点击 Banner 或头像，从当前图库选择原片或上传本地 PNG / JPEG / WebP；拖动并缩放完成裁剪，Banner 固定 3:1，头像以 1:1 裁剪、圆形展示。草稿（含裁剪后的图片）自动保存在本机，不更改图库原片。两套模板共享资料和图片。
+<h3>更多功能</h3>
 
-点击「导出 PNG」保存宽 1500 像素的卡片，高度随文字内容自动调整。模板由代码绘制，无外部图片素材。草稿属于本机应用数据，不包含在照片的 `.vrcpa` 文件中。
+<h4>分格漫画</h4>
 
-开发验证：启动端口 5174 的 Vite 后运行 `electron scripts/test-personal-card.cjs`，检查裁剪边界、模板渲染、长文本与草稿恢复。`scripts/preview-personal-card.html` 提供独立界面预览。
+![readme_6](build/readme_6.png)
 
-### 蒙版独立虚化
+<h4>纪念边框</h4>
 
-选中蒙版后，在「景深虚化」中调整「虚化强度」和「虚化羽化」。虚化作用于该蒙版选区，遵循蒙版强度、反相及启用状态；羽化只柔化虚化边缘，不改变调色的蒙版范围。可与全局背景虚化同时使用，参数随照片设置、历史和快照保存。
+![readme_7](build/readme_7.png)
 
-开发验证：Vite 运行于 5174 时执行 `electron scripts/test-mask-blur.cjs`。
+<h4>个人名片</h4>
+
+![readme_9](build/readme_9.png)
+
+<h3>导出与 LUT</h3>
+
+![readme_8](build/readme_8.jpg)
+
+
+
+
+
+
+## VRC Photo Atelier 有没有违反 VRChat 的服务条款？
+
+**简而言之：没有违反。**
+
+VRC Photo Atelier 是一个完全独立的外部桌面修图与摄影辅助工具。
+
+它不会以任何方式修改、注入或篡改 VRChat 游戏客户端，不是 Mod，也不是作弊工具。图库与元数据功能仅读写你电脑本地的截图文件；可选的相机推流功能仅通过 VRChat 官方支持的 **OSC / OSCQuery** 协议以及标准的 **Spout** 纹理流进行通信，完全在 VRChat 服务条款允许的范围内工作。
+
+---
+
+本仓库由 [sukiromu52](https://github.com/sukiromu52) 创建。VRC Photo Atelier 未获得 VRChat 的认可，也不代表 VRChat 或任何正式参与制作或管理 VRChat 的个人/组织的观点或立场。VRChat 及所有相关内容均为 VRChat Inc. 的商标或注册商标。VRChat © VRChat Inc.

@@ -124,7 +124,7 @@ export const guideSettings: GuideCategory = {
             '画面右上角可开构图线、水平仪与峰值，O 键切换。',
             '下方调机位、焦距、对焦与拍摄；左栏存机位、放运镜。',
             '点快门或空格拍照；AI 操控需在设置里单独允许。',
-            '运镜曲线在左栏，可拖手柄或套预设。',
+            '曲线窗口横轴为秒，拖点改时间；框选多点套预设将作用于首末整段，可点「还原」。',
           ],
           tips: [
             '需模型装有 VirtualLens2 与 VRCPA 插件，并开启 OSC。',
@@ -141,7 +141,7 @@ export const guideSettings: GuideCategory = {
             '画面右上で構図ガイド・水準器・ピーキング。O で切替。',
             '下段で移動・レンズ・フォーカス・撮影。左でブックマーク。',
             'シャッターか Space で撮影。AI 操作は設定で別途許可。',
-            'カーブは左パネルで、ハンドルかプリセットで調整。',
+            'カーブは秒軸で点をドラッグ調整します。複数選択にプリセット適用で首末全体に効き、元に戻せます。',
           ],
           tips: [
             'アバターに VirtualLens2 と VRCPA プラグイン、OSC が必要です。',
@@ -158,7 +158,7 @@ export const guideSettings: GuideCategory = {
             'Guides, level and peaking sit on the picture toolbar (O to cycle).',
             'The deck sets the pose, lens, focus and shutter; the left page holds bookmarks and moves.',
             'Shoot with the shutter or Space. AI control is a separate permission in Settings.',
-            'The Curve button in the left page edits speed by dragging handles or picking a preset.',
+            'In the Curve window, drag key dots in seconds; presets shape the whole selected span and can be reset.',
           ],
           tips: [
             'The avatar needs VirtualLens2, the VRCPA plug-in and OSC.',
