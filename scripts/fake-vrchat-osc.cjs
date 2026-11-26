@@ -107,6 +107,29 @@ function makeNode(fullPath, type, value, includeValue = true) {
   return node;
 }
 
+/** VL2 2.12 对焦 / 遮罩 / 输出参数：[名称, OSC 类型, 初始值]；opts.vl2Extras === false 时模拟旧版 VL2 */
+const VL2_EXTRAS = [
+  ['VirtualLens2_AFMode', 'i', 0],
+  ['VirtualLens2_AFSpeed', 'i', 1],
+  ['VirtualLens2_TrackingSpeed', 'i', 2],
+  ['VirtualLens2_FocusLock', 'T', false],
+  ['VirtualLens2_Distance', 'f', 0],
+  ['VirtualLens2_TouchOverride', 'T', false],
+  ['VirtualLens2_TouchOverrideX', 'f', 0],
+  ['VirtualLens2_TouchOverrideY', 'f', 0],
+  ['VirtualLens2_LocalPlayerMask', 'T', true],
+  ['VirtualLens2_RemotePlayerMask', 'T', true],
+  ['VirtualLens2_UIMask', 'T', false],
+  ['VirtualLens2_ItemMask', 'T', true],
+  ['VirtualLens2_Resolution', 'i', 2],
+  ['VirtualLens2_FarPlane', 'i', 0],
+  ['VirtualLens2_DepthEnabler', 'T', true],
+  ['VirtualLens2_DepthCleaner', 'i', 2],
+  ['VirtualLens2_Version', 'i', 21204],
+  ['VirtualLens2_Resolution_X', 'i', 3840],
+  ['VirtualLens2_Resolution_Y', 'i', 2160],
+];
+
 function createFakeState(opts) {
   let avatarIndex = 1;
   const values = new Map();
@@ -125,6 +148,7 @@ function createFakeState(opts) {
       values.set('/avatar/parameters/VirtualLens2_Aperture_Min', 1);
       values.set('/avatar/parameters/VirtualLens2_Aperture_Max', 22);
       values.set('/avatar/parameters/VirtualLens2_Exposure_Range', 3);
+      for (const [name, , value] of VL2_EXTRAS) values.set(`/avatar/parameters/${name}`, value);
     }
     if (!opts.noRig) {
       values.set('/avatar/parameters/VRCPA_CamX', 0);
@@ -156,6 +180,13 @@ function createFakeState(opts) {
       paramContents.VirtualLens2_Aperture_Min = makeNode('/avatar/parameters/VirtualLens2_Aperture_Min', 'f', values.get('/avatar/parameters/VirtualLens2_Aperture_Min'));
       paramContents.VirtualLens2_Aperture_Max = makeNode('/avatar/parameters/VirtualLens2_Aperture_Max', 'f', values.get('/avatar/parameters/VirtualLens2_Aperture_Max'));
       paramContents.VirtualLens2_Exposure_Range = makeNode('/avatar/parameters/VirtualLens2_Exposure_Range', 'f', values.get('/avatar/parameters/VirtualLens2_Exposure_Range'));
+      if (opts.vl2Extras !== false) {
+        for (const [name, type] of VL2_EXTRAS) {
+          const address = `/avatar/parameters/${name}`;
+          const value = values.get(address);
+          paramContents[name] = makeNode(address, type === 'T' ? (value ? 'T' : 'F') : type, value);
+        }
+      }
     }
     if (!opts.noRig) {
       for (const k of ['VRCPA_CamX', 'VRCPA_CamY', 'VRCPA_CamZ', 'VRCPA_CamYaw', 'VRCPA_CamPitch']) {

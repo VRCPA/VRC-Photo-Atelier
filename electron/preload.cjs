@@ -157,6 +157,8 @@ contextBridge.exposeInMainWorld('vrcpa', {
           endSession: () => ipcRenderer.invoke('livecam:endSession'),
           sendPose: (pose) => ipcRenderer.send('livecam:pose', pose),
           sendLens: (patch) => ipcRenderer.send('livecam:lens', patch),
+          setVl2: (name, value) => ipcRenderer.invoke('livecam:setVl2', name, value),
+          touchFocus: (x, y) => ipcRenderer.invoke('livecam:touchFocus', x, y),
           onStatus: (cb) => subscribe('livecam:status', cb),
           // ---- Spout 预览 ----
           previewStart: () => {

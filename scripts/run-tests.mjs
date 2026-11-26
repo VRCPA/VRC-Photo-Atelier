@@ -25,6 +25,7 @@ const NODE_TESTS = [
   'livecam-capture',
   'livecam-frames',
   'livecam-osc',
+  'livecam-path-guides',
   'livecam-pose',
   'lut-codec',
   'lut-store',

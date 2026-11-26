@@ -6,6 +6,7 @@ import {
   type LiveCamStatus,
   type LiveLens,
   type LivePose,
+  type Vl2SettingName,
 } from './types';
 
 let currentStatus: LiveCamStatus = EMPTY_LIVECAM_STATUS;
@@ -63,6 +64,12 @@ export function useLiveCamStatus(): LiveCamStatus {
 const UNSUPPORTED: LiveCamResult = { ok: false, error: 'unsupported' };
 
 export const liveCamActions = {
+  /** 直接向主进程读取最新状态（相机推流页未打开时使用） */
+  getStatus(): Promise<LiveCamStatus> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve(EMPTY_LIVECAM_STATUS);
+    return api.getStatus();
+  },
   setActive(active: boolean): Promise<void> {
     const api = vrcpa?.livecam;
     if (!api) return Promise.resolve();
@@ -93,5 +100,15 @@ export const liveCamActions = {
   },
   sendLens(patch: Partial<LiveLens>): void {
     vrcpa?.livecam?.sendLens(patch);
+  },
+  setVl2(name: Vl2SettingName, value: boolean | number): Promise<LiveCamResult> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve(UNSUPPORTED);
+    return api.setVl2(name, value);
+  },
+  touchFocus(x: number, y: number): Promise<LiveCamResult> {
+    const api = vrcpa?.livecam;
+    if (!api) return Promise.resolve(UNSUPPORTED);
+    return api.touchFocus(x, y);
   },
 };

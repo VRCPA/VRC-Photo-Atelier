@@ -28,6 +28,10 @@ export interface McpSettings {
   /** 同意时间（ISO 8601） */
   consentAt: string | null;
   privacy: AiPrivacySettings;
+  /** 允许 AI 操控相机推流（VirtualLens2 模式）；默认关闭，开启前需单独确认 */
+  livecam: boolean;
+  /** 第一次开启时已把默认关闭的相机推流工具（预览、高级设置）写入 disabledTools */
+  livecamInit: boolean;
 }
 /** 与 electron/main.cjs 中的 MCP_TERMS_VERSION 保持一致（2：加入 Shadowban 检测条款） */
 export const MCP_TERMS_VERSION = 2;
@@ -42,6 +46,34 @@ export interface ShadowbanSettings {
   /** 仅 compat：OpenAI 兼容接口地址（如 Ollama） */
   baseUrl: string;
 }
+export const LIVE_GUIDE_STYLES = ['none', 'thirds', 'phi', 'spiral', 'triangle', 'diagonal', 'center', 'grid64'] as const;
+export type LiveGuideStyle = typeof LIVE_GUIDE_STYLES[number];
+export const LIVE_GUIDE_ASPECTS = ['original', '1:1', '4:5', '9:16', '2.39:1'] as const;
+export type LiveGuideAspect = typeof LIVE_GUIDE_ASPECTS[number];
+export type LiveGuideColor = 'auto' | 'white' | 'black';
+/** 推流画面上的构图线、水平仪与峰值（只画在预览上，不进照片） */
+export interface LiveGuideSettings {
+  style: LiveGuideStyle;
+  /** 黄金螺旋 / 黄金三角的方向：旋转 0..3 × 翻转 */
+  orientation: 0 | 1 | 2 | 3;
+  flip: boolean;
+  aspect: LiveGuideAspect;
+  /** 拍后进入修图时按画幅裁切 */
+  cropOnEdit: boolean;
+  safe: boolean;
+  color: LiveGuideColor;
+  opacity: number; // 10..100
+  level: boolean;
+  peaking: boolean;
+}
+export const DEFAULT_LIVE_GUIDE: LiveGuideSettings = {
+  style: 'thirds', orientation: 0, flip: false, aspect: 'original', cropOnEdit: false,
+  safe: false, color: 'auto', opacity: 60, level: false, peaking: false,
+};
+/** 位姿发送策略：自动（操控走老节奏、运镜走高频率）、始终操控优先、始终运动优先 */
+export const LIVECAM_MOTION_MODES = ['auto', 'control', 'motion'] as const;
+export type LiveCamMotion = typeof LIVECAM_MOTION_MODES[number];
+
 export interface LiveCamSettings {
   /** 设置 → 额外功能 → VirtualLens2 模式 */
   enabled: boolean;
@@ -51,8 +83,15 @@ export interface LiveCamSettings {
   autoEdit: boolean;
   /** 机位移动速度（米/秒，0.1 ~ 10） */
   moveSpeed: number;
+  /** 定时拍摄：按快门后倒数 3 秒 */
+  timer: boolean;
+  /** 位姿发送策略（操控优先 / 运动优先 / 自动） */
+  motion: LiveCamMotion;
+  guide: LiveGuideSettings;
 }
-export const DEFAULT_LIVECAM: LiveCamSettings = { enabled: false, onboardingSeen: false, autoEdit: true, moveSpeed: 1 };
+export const DEFAULT_LIVECAM: LiveCamSettings = {
+  enabled: false, onboardingSeen: false, autoEdit: true, moveSpeed: 1, timer: false, motion: 'auto', guide: DEFAULT_LIVE_GUIDE,
+};
 export const MCP_DEFAULT_PORT = 39517;
 
 export type Locale = 'en' | 'zh' | 'ja';
@@ -155,7 +194,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   vrcInfoCollapsed: false,
   tags: [],
   aiGpu: true,
-  mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null, privacy: DEFAULT_AI_PRIVACY },
+  mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null, privacy: DEFAULT_AI_PRIVACY, livecam: false, livecamInit: false },
   shadowban: { enabled: false, provider: 'anthropic', model: '', baseUrl: '' },
   livecam: DEFAULT_LIVECAM,
   export: DEFAULT_EXPORT,
@@ -185,6 +224,26 @@ function sanitizeMcp(input: any): McpSettings {
     consentVersion: Number.isInteger(m.consentVersion) && m.consentVersion > 0 ? m.consentVersion : 0,
     consentAt: typeof m.consentAt === 'string' ? m.consentAt.slice(0, 40) : null,
     privacy: { auto, strictness },
+    livecam: m.livecam === true,
+    livecamInit: m.livecamInit === true,
+  };
+}
+
+function sanitizeLiveGuide(input: any): LiveGuideSettings {
+  const g = input && typeof input === 'object' ? input : {};
+  const d = DEFAULT_LIVE_GUIDE;
+  const orientation = Math.round(num(g.orientation, 0, 3, d.orientation)) as LiveGuideSettings['orientation'];
+  return {
+    style: pick(g.style, LIVE_GUIDE_STYLES, d.style),
+    orientation,
+    flip: bool(g.flip, d.flip),
+    aspect: pick(g.aspect, LIVE_GUIDE_ASPECTS, d.aspect),
+    cropOnEdit: bool(g.cropOnEdit, d.cropOnEdit),
+    safe: bool(g.safe, d.safe),
+    color: pick(g.color, ['auto', 'white', 'black'] as const, d.color),
+    opacity: Math.round(num(g.opacity, 10, 100, d.opacity)),
+    level: bool(g.level, d.level),
+    peaking: bool(g.peaking, d.peaking),
   };
 }
 
@@ -240,6 +299,9 @@ export function sanitizeSettings(input: any): AppSettings {
       onboardingSeen: bool(s.livecam?.onboardingSeen, DEFAULT_LIVECAM.onboardingSeen),
       autoEdit: bool(s.livecam?.autoEdit, DEFAULT_LIVECAM.autoEdit),
       moveSpeed: num(s.livecam?.moveSpeed, 0.1, 10, DEFAULT_LIVECAM.moveSpeed),
+      timer: bool(s.livecam?.timer, DEFAULT_LIVECAM.timer),
+      motion: pick(s.livecam?.motion, LIVECAM_MOTION_MODES, DEFAULT_LIVECAM.motion),
+      guide: sanitizeLiveGuide(s.livecam?.guide),
     },
     export: {
       location: pick(e.location, ['workspace', 'custom', 'ask'] as const, d.location),

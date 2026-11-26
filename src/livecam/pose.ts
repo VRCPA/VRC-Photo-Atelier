@@ -5,6 +5,8 @@ import { ZERO_POSE, poseEquals, wrapYaw } from './poseMath';
 import type { LivePose } from './types';
 
 const THROTTLE_MS = 33;
+/** 运镜播放用的直发模式：发送不受节流，界面通知仍限到 10 Hz（重渲染不拖慢 tick） */
+const UI_NOTIFY_MS = 100;
 let currentPose = { ...ZERO_POSE };
 const listeners = new Set<() => void>();
 const readback = createControlReadback<Required<LivePose>>();
@@ -14,6 +16,9 @@ let remoteReadVersion = -1;
 let lastSentAt = -Infinity;
 let trailingTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSend: LivePose | null = null;
+let lastNotifyAt = -Infinity;
+let notifyTimer: ReturnType<typeof setTimeout> | null = null;
+let notifyPending = false;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -32,7 +37,29 @@ function sanitizePose(next: LivePose): Required<LivePose> {
 }
 
 function notify() {
+  if (notifyTimer !== null) {
+    clearTimeout(notifyTimer);
+    notifyTimer = null;
+  }
+  notifyPending = false;
+  lastNotifyAt = performance.now();
   for (const l of listeners) l();
+}
+
+/** 高频写入时用：界面最多 10 Hz 刷新，尾帧用定时器补上 */
+function notifyThrottled() {
+  notifyPending = true;
+  const elapsed = performance.now() - lastNotifyAt;
+  if (elapsed >= UI_NOTIFY_MS) {
+    notify();
+    return;
+  }
+  if (notifyTimer === null) {
+    notifyTimer = setTimeout(() => {
+      notifyTimer = null;
+      if (notifyPending) notify();
+    }, Math.max(1, Math.ceil(UI_NOTIFY_MS - elapsed)));
+  }
 }
 
 function flushSend() {
@@ -81,7 +108,7 @@ export function usePoseRoll(): number {
   return useSyncExternalStore(subscribe, getRoll, getRoll);
 }
 
-export function setPose(next: LivePose, source: 'user' | 'remote'): void {
+export function setPose(next: LivePose, source: 'user' | 'remote', opts: { immediate?: boolean; quietUi?: boolean } = {}): void {
   const clean = sanitizePose(next);
   const changed = !poseEquals(clean, currentPose, 1e-6);
   if (!changed) return;
@@ -91,10 +118,23 @@ export function setPose(next: LivePose, source: 'user' | 'remote'): void {
       if (clean[key] !== currentPose[key]) patch[key] = clean[key];
     }
     readback.remember(patch);
-    scheduleUserSend(clean);
+    if (opts.immediate) {
+      // 运镜播放：每帧直发，不排队不合并（合并会把台阶重新变成 33 ms）
+      if (trailingTimer !== null) {
+        clearTimeout(trailingTimer);
+        trailingTimer = null;
+      }
+      pendingSend = null;
+      lastSentAt = performance.now();
+      liveCamActions.sendPose(clean);
+    } else {
+      scheduleUserSend(clean);
+    }
   }
   currentPose = clean;
-  notify();
+  // 运镜时界面只按 10 Hz 刷新，重渲染不占用发送节拍；手动操控仍然每帧刷新
+  if (opts.quietUi) notifyThrottled();
+  else notify();
 }
 
 /** 归零并立即发送 */

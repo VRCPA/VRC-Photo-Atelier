@@ -29,6 +29,24 @@ async function list(dir) {
   }
 }
 
+/** 读 PNG 的 IHDR 宽高（只读前 24 字节）；不是 PNG 或读取失败时返回 null */
+async function pngSize(file) {
+  let handle;
+  try {
+    handle = await fsp.open(file, 'r');
+    const buf = Buffer.alloc(24);
+    const { bytesRead } = await handle.read(buf, 0, 24, 0);
+    if (bytesRead < 24 || buf.readUInt32BE(0) !== 0x89504e47 || buf.toString('latin1', 12, 16) !== 'IHDR') return null;
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    return width > 0 && height > 0 ? { width, height } : null;
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
 async function stat(file) {
   try {
     return await fsp.lstat(file);
@@ -176,7 +194,9 @@ function createCapture({
     }
     if (!stillOpen()) return failed('noWorkspace');
     const [entry] = await importPaths([target], workspace);
-    return entry && stillOpen() ? { ok: true, rel: entry.rel, entry } : failed('importFailed');
+    if (!entry || !stillOpen()) return failed('importFailed');
+    const size = await pngSize(target);
+    return { ok: true, rel: entry.rel, entry, ...(size ? { size } : {}) };
   }
 
   async function findFile(shot) {
@@ -292,4 +312,4 @@ function createCapture({
   };
 }
 
-module.exports = { createCapture };
+module.exports = { pngSize, createCapture };

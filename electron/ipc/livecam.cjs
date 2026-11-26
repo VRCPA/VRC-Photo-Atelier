@@ -117,6 +117,22 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     if (hasAny) livecam.sendLens(clean);
   });
 
+  ipcMain.handle('livecam:setVl2', (event, name, value) => {
+    checkCaller(event);
+    if (typeof name !== 'string' || !(typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)))) {
+      return { ok: false, error: 'vl2Unsupported' };
+    }
+    return livecam.setVl2Setting(name, value);
+  });
+
+  ipcMain.handle('livecam:touchFocus', (event, x, y) => {
+    checkCaller(event);
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
+      return { ok: false, error: 'vl2Unsupported' };
+    }
+    return livecam.touchFocus(x, y);
+  });
+
   // ---- Spout 预览 ----
   ipcMain.handle('livecam:previewStart', (event) => {
     checkCaller(event);

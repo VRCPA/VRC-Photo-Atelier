@@ -27,6 +27,7 @@ const LOCAL_ADJ_SCHEMA = {
 
 const TOOLS = [
   ...require('./mcp-comic-tools.cjs'),
+  ...require('./mcp-livecam-tools.cjs'),
   {
     name: 'get_editor_state',
     title: 'Get editor state',
@@ -229,13 +230,14 @@ const INSTRUCTIONS = [
   'Use comic_* tools for comics. The existing get_preview, undo and redo tools always target photo adjustments and can switch to Develop. Comic coordinates are page pixels, with angles in degrees. Respect missing-image errors and close open UI dialogs before comic edits.',
   'Prefer small, deliberate changes and check the preview after each step. VRChat lighting is often emissive: protect highlights before raising exposure.',
   'The user can see every change live in the app window.',
+  'livecam_* tools remote-control the VRChat camera through VirtualLens2 and appear only when the user allows it. Call livecam_get_state first; ask the user to open the in-game camera when it is closed. Any manual input by the user stops a camera move: do not fight it.',
   'Users can disable individual tools in Settings > AI Access. Only call tools currently advertised by tools/list; refresh the list after changing tool settings.',
 ].join(' ');
 
-function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTools = () => [] }) {
-  const toolEnabled = name => {
+function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTools = () => [], isToolAvailable = () => true }) {
+  const toolListed = name => {
     const disabled = getDisabledTools();
-    return !Array.isArray(disabled) || !disabled.includes(name);
+    return (!Array.isArray(disabled) || !disabled.includes(name)) && isToolAvailable(name);
   };
   let server = null;
   let state = { running: false, port: 0, error: null };
@@ -279,13 +281,14 @@ function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTo
         };
       }
       if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
-      if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: TOOLS.filter(t => toolEnabled(t.name)) } };
+      if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: TOOLS.filter(t => toolListed(t.name)) } };
       if (method === 'tools/call') {
         const name = params && params.name;
         if (!TOOLS.some((t) => t.name === name)) return rpcError(id, -32602, `Unknown tool: ${name}`);
         const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
         try {
-          if (!toolEnabled(name)) throw new Error(`Tool "${name}" is disabled in Settings > AI Access.`);
+          if (!isToolAvailable(name)) throw new Error(`Tool "${name}" is not available: the user has not allowed AI to control Live Cam (Settings > AI Access > Tools > Live Cam), or VirtualLens2 mode is off.`);
+          if (!toolListed(name)) throw new Error(`Tool "${name}" is disabled in Settings > AI Access.`);
           const result = await callTool(name, args);
           return { jsonrpc: '2.0', id, result };
         } catch (err) {

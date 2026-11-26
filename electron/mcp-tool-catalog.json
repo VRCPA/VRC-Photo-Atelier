@@ -18,5 +18,14 @@
       "comic_add_text", "comic_update_text", "comic_text_layer", "comic_select",
       "comic_undo", "comic_redo", "comic_save", "comic_get_preview", "comic_export_png"
     ]
+  },
+  {
+    "id": "livecam",
+    "tools": [
+      "livecam_get_state", "livecam_set_session", "livecam_move", "livecam_set_pose",
+      "livecam_set_lens", "livecam_set_focus", "livecam_set_world_lock", "livecam_set_visibility",
+      "livecam_set_grade", "livecam_play_path", "livecam_stop_path", "livecam_capture",
+      "livecam_get_preview", "livecam_set_advanced"
+    ]
   }
 ]

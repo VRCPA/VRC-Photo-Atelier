@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Accordion, Button, Checkbox, SearchField } from '@heroui/react';
-import { Columns3, Image } from 'lucide-react';
+import { Accordion, Button, Checkbox, Modal, SearchField } from '@heroui/react';
+import { Columns3, Image, TriangleAlert, Video } from 'lucide-react';
 import { getSettings, updateSettings, useSettings } from '../settings/settings';
-import { MCP_TOOL_CATEGORIES, MCP_TOOL_NAMES } from '../mcp/toolCatalog';
+import { LIVECAM_DEFAULT_OFF, MCP_TOOL_CATEGORIES, MCP_TOOL_NAMES } from '../mcp/toolCatalog';
+import { vrcpa } from '../workspace/bridge';
 import { type DictKey, useT } from '../i18n';
 import { SettingRow, Toggle } from './ui';
 
@@ -48,7 +49,8 @@ export function McpToolSettings() {
       onExpandedChange={keys => { if (!search) setExpanded(new Set(keys)); }}>
       {categories.map(category => {
         const enabled = category.tools.filter(name => !disabled.has(name)).length;
-        const Icon = category.id === 'photo' ? Image : Columns3;
+        const Icon = category.id === 'photo' ? Image : category.id === 'livecam' ? Video : Columns3;
+        const gated = category.id === 'livecam' && !s.mcp.livecam;
         return <Accordion.Item key={category.id} id={category.id} className="mcp-tool-category">
           <div className="mcp-category-header">
             <Accordion.Heading>
@@ -76,7 +78,8 @@ export function McpToolSettings() {
           </div>
           <Accordion.Panel>
             <Accordion.Body className="mcp-category-body">
-              {category.visible.map(name => <div key={name} className={`mcp-tool-row${disabled.has(name) ? ' is-off' : ''}`}>
+              {category.id === 'livecam' && <LiveCamAccess />}
+              {category.visible.map(name => <div key={name} className={`mcp-tool-row${disabled.has(name) || gated ? ' is-off' : ''}`}>
                 <SettingRow label={title(name)} description={<code>{name}</code>}>
                   <Toggle ariaLabel={title(name)} isSelected={!disabled.has(name)} onChange={value => setEnabled([name], value)} />
                 </SettingRow>
@@ -89,4 +92,49 @@ export function McpToolSettings() {
     {categories.length === 0 && <p className="mcp-tools-empty" role="status">{t('mcp.tools.noResults')}</p>}
     <p className="settings-group-hint mcp-tools-note">{t('mcp.tools.refreshHint')}</p>
   </div>;
+}
+
+/** 「相机推流」分组顶部的总开关：AI 会实时操控游戏内相机，开启前单独确认一次 */
+function LiveCamAccess() {
+  const t = useT();
+  const s = useSettings();
+  const [confirm, setConfirm] = useState(false);
+  const supported = !!vrcpa?.livecam;
+  const enable = () => {
+    const mcp = getSettings().mcp;
+    const disabledTools = mcp.livecamInit ? mcp.disabledTools : [...new Set([...mcp.disabledTools, ...LIVECAM_DEFAULT_OFF])];
+    updateSettings({ mcp: { ...mcp, livecam: true, livecamInit: true, disabledTools } });
+    setConfirm(false);
+  };
+  return <>
+    <div className="mcp-livecam-access">
+      <SettingRow label={t('mcp.livecam.allow')} description={<>
+        {t('mcp.livecam.allowDesc')}
+        {!supported && <span className="mcp-livecam-note">{t('livecam.settingWinOnly')}</span>}
+        {supported && !s.livecam.enabled && <span className="mcp-livecam-note">{t('mcp.livecam.needMode')}</span>}
+      </>} disabled={!supported}>
+        <Toggle ariaLabel={t('mcp.livecam.allow')} isSelected={supported && s.mcp.livecam} isDisabled={!supported}
+          onChange={value => value ? setConfirm(true) : updateSettings({ mcp: { ...getSettings().mcp, livecam: false } })} />
+      </SettingRow>
+    </div>
+    <Modal.Backdrop variant="blur" isOpen={confirm} onOpenChange={value => { if (!value) setConfirm(false); }}>
+      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
+        <Modal.Header>
+          <Modal.Icon className="modal-icon"><TriangleAlert size={18} /></Modal.Icon>
+          <Modal.Heading>{t('mcp.livecam.confirmTitle')}</Modal.Heading>
+        </Modal.Header>
+        <Modal.Body>
+          <ul className="mcp-livecam-points">
+            <li>{t('mcp.livecam.confirm1')}</li>
+            <li>{t('mcp.livecam.confirm2')}</li>
+            <li>{t('mcp.livecam.confirm3')}</li>
+          </ul>
+        </Modal.Body>
+        <Modal.Footer className="comic-dialog-actions">
+          <Button variant="ghost" onPress={() => setConfirm(false)}>{t('common.cancel')}</Button>
+          <Button variant="primary" onPress={enable}>{t('mcp.livecam.confirmOk')}</Button>
+        </Modal.Footer>
+      </Modal.Dialog></Modal.Container>
+    </Modal.Backdrop>
+  </>;
 }

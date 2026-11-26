@@ -17,6 +17,7 @@ app.whenReady().then(async () => {
         setSettings: async value => localStorage.setItem('fixture-settings', JSON.stringify(value)),
         mcpInfo: async () => ({running:true,port:39517,token:'isolated-test-token',exePath:'VRCPA.exe',bridgePath:'mcp-stdio.cjs'}),
         onMcpStatus: () => () => {},
+        livecam: {},
         aiKeyStatus: async () => ({keys:{},defaults:{anthropic:'claude',openai:'gpt',gemini:'gemini',compat:''}})
       };</script>
       <script type="module" src="/scripts/test-mcp-settings-ui.tsx"></script></body></html>`;
@@ -44,8 +45,8 @@ app.whenReady().then(async () => {
     await check('document.querySelectorAll(".mcp-section-trigger[aria-expanded=true]").length === 1', 'only connection settings start expanded');
     await screenshot('overview-dark');
     await click('.mcp-section:nth-child(2) .mcp-section-trigger');
-    await until('document.querySelectorAll(".mcp-tool-category").length === 2');
-    await check('document.querySelectorAll(".mcp-category-trigger[aria-expanded=false]").length === 2', 'tool categories start collapsed');
+    await until('document.querySelectorAll(".mcp-tool-category").length === 3');
+    await check('document.querySelectorAll(".mcp-category-trigger[aria-expanded=false]").length === 3', 'tool categories start collapsed');
     await click('.mcp-category-toggle input');
     await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 15', 'photo category checkbox disables all 15 photo tools');
     await click('.mcp-category-trigger');
@@ -57,14 +58,24 @@ app.whenReady().then(async () => {
     await click('.mcp-category-toggle input');
     await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 0', 'partial category checkbox enables the entire category');
     await click('.mcp-tools-actions button:last-child');
-    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 36', 'disable all applies to both categories');
+    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 50', 'disable all applies to every category');
     await click('.mcp-tools-actions button:first-child');
-    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 0', 'enable all restores both categories');
+    await check('window.__mcpSettings.getSettings().mcp.disabledTools.length === 0', 'enable all restores every category');
     await run(`document.querySelector('.mcp-section-trigger').focus()`);
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
     win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
     await until('document.querySelector(".mcp-section-trigger").getAttribute("aria-expanded") === "false"');
     checks.push('accordion supports keyboard collapse');
+    await run(`document.querySelectorAll('.mcp-category-trigger')[2].click()`);
+    await until(`document.querySelectorAll('.mcp-category-trigger')[2].getAttribute('aria-expanded') === 'true'`);
+    await until(`document.querySelectorAll('.mcp-tool-category')[2].querySelectorAll('.mcp-tool-row').length === 14`);
+    await check('document.querySelector(".mcp-livecam-access [role=switch]").getAttribute("aria-checked") !== "true"', 'live cam tools start disallowed');
+    await run(`(() => { const el = document.querySelector('.mcp-livecam-access [role=switch]'); (el.querySelector('input') || el).click(); })()`);
+    await until(`[...document.querySelectorAll('[role=dialog]')].some(d => d.textContent.includes('允许 AI 操控 VRChat 相机'))`);
+    await run(`(() => { const dialog = [...document.querySelectorAll('[role=dialog]')].find(d => d.textContent.includes('允许 AI 操控 VRChat 相机'));
+      [...dialog.querySelectorAll('button')].find(b => b.textContent.trim() === '允许').click(); })()`);
+    await until('window.__mcpSettings.getSettings().mcp.livecam === true');
+    await check(`window.__mcpSettings.getSettings().mcp.disabledTools.join() === 'livecam_get_preview,livecam_set_advanced' || window.__mcpSettings.getSettings().mcp.disabledTools.length === 0`, 'live cam consent disables the preview and advanced tools by default');
     await run(`window.__mcpSettings.updateSettings({mcp:{...window.__mcpSettings.getSettings().mcp,disabledTools:['set_adjustments']}})`);
     await run(`document.querySelector('.settings-panel:has(.mcp-sections)').scrollTop = 0`);
     await screenshot('tools-dark');

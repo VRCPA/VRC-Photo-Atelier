@@ -6,7 +6,7 @@
 
 const http = require('node:http');
 const { queryMdns } = require('./mdns.cjs');
-const { OSC_ADDR } = require('./session.cjs');
+const { OSC_ADDR, VL2_SETTINGS, normalizeVl2Value } = require('./session.cjs');
 
 const DEFAULT_OSC_PORT = 9000;
 const HTTP_TIMEOUT_MS = 1500;
@@ -224,6 +224,52 @@ function interpret(map) {
   const rawWorldLock = worldLockHit?.entry.type === 'f' ? toFiniteNumber(unwrapValue(worldLockHit.entry)) : null;
   const worldLocked = rawWorldLock === null ? null : rawWorldLock > 0.5;
 
+  // VL2 对焦 / 遮罩 / 输出（读写）与版本、输出尺寸（只读）
+  const settingHits = {};
+  for (const [name, spec] of Object.entries(VL2_SETTINGS)) {
+    if (spec.key === 'vl2ItemMask') continue;
+    settingHits[name] = getParam(OSC_ADDR[spec.key]);
+  }
+  // 道具遮罩（VL2 2.12.4 新增）参数名未写进文档：取除自己 / 其他玩家 / UI 之外的 VirtualLens2_*Mask
+  const knownMasks = new Set(['VirtualLens2_LocalPlayerMask', 'VirtualLens2_RemotePlayerMask', 'VirtualLens2_UIMask']);
+  let itemMaskHit = null;
+  for (const [norm, hit] of normalizedParams) {
+    if (/^VirtualLens2_\w*Mask$/.test(norm) && !knownMasks.has(norm) && /item|pickup/i.test(norm)) { itemMaskHit = hit; break; }
+  }
+  settingHits.items = itemMaskHit;
+  const touchHits = {
+    vl2TouchOverride: getParam(OSC_ADDR.vl2TouchOverride),
+    vl2TouchX: getParam(OSC_ADDR.vl2TouchX),
+    vl2TouchY: getParam(OSC_ADDR.vl2TouchY),
+  };
+  const versionHit = getParam(OSC_ADDR.vl2Version);
+  const resXHit = getParam(OSC_ADDR.vl2ResX);
+  const resYHit = getParam(OSC_ADDR.vl2ResY);
+
+  /** @type {Record<string, boolean | number | null> | null} */
+  let vl2Settings = null;
+  const paramTypes = {};
+  if (enableHit) {
+    vl2Settings = {};
+    for (const [name, hit] of Object.entries(settingHits)) {
+      const spec = VL2_SETTINGS[name];
+      if (!hit) { vl2Settings[name] = null; continue; }
+      paramTypes[spec.key] = hit.entry.type;
+      const raw = unwrapValue(hit.entry);
+      vl2Settings[name] = normalizeVl2Value(name, typeof raw === 'boolean' ? raw : toFiniteNumber(raw));
+    }
+    for (const [key, hit] of Object.entries(touchHits)) if (hit) paramTypes[key] = hit.entry.type;
+  }
+  const version = toFiniteNumber(unwrapValue(versionHit?.entry));
+  const resX = toFiniteNumber(unwrapValue(resXHit?.entry));
+  const resY = toFiniteNumber(unwrapValue(resYHit?.entry));
+  const vl2Info = enableHit ? {
+    version: version !== null && version > 0 ? Math.trunc(version) : null,
+    outputWidth: resX !== null && resX > 0 ? Math.trunc(resX) : null,
+    outputHeight: resY !== null && resY > 0 ? Math.trunc(resY) : null,
+    touch: Boolean(touchHits.vl2TouchOverride && touchHits.vl2TouchX && touchHits.vl2TouchY),
+  } : null;
+
   const vl2 = enableHit && extPoseHit ? 'ok' : 'fail';
   const rig = camXHit && camYHit && camZHit && camYawHit && camPitchHit ? 'ok' : 'fail';
 
@@ -333,6 +379,8 @@ function interpret(map) {
     ...(streamingEntry ? { cameraStreaming: OSC_ADDR.cameraStreaming } : {}),
     ...(captureEntry ? { cameraCapture: OSC_ADDR.cameraCapture } : {}),
   };
+  for (const [name, hit] of Object.entries(settingHits)) if (hit) addresses[VL2_SETTINGS[name].key] = hit.address;
+  for (const [key, hit] of Object.entries(touchHits)) if (hit) addresses[key] = hit.address;
 
   // VRChat keeps OSCQuery and built-in avatar parameters alive with OSC disabled,
   // but removes the camera control nodes from its advertised camera namespace.
@@ -350,6 +398,9 @@ function interpret(map) {
     lensRanges,
     camera,
     vl2Values,
+    vl2Settings,
+    vl2Info,
+    paramTypes,
     addresses,
   };
 }

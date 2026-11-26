@@ -1,0 +1,282 @@
+/* 相机推流 · 运镜曲线窗口（仿 AE Flow） */
+.livecam-curve-row { gap: 6px; }
+.livecam-curve-badge {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.livecam-curve-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: color-mix(in srgb, #000 58%, transparent);
+}
+.livecam-curve-win {
+  display: flex;
+  flex-direction: column;
+  width: min(960px, 100%);
+  max-height: calc(100vh - 28px);
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--glass-strong);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 30px 90px #000a, 0 2px 8px #0006;
+}
+.livecam-curve-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--group) 70%, transparent);
+}
+.livecam-curve-head h3 { margin: 0; font-size: 13px; font-weight: 650; color: var(--fg); }
+.livecam-curve-sub { font-size: 11px; color: var(--fg-3); }
+.livecam-curve-dots { display: inline-flex; gap: 5px; margin-right: 2px; }
+.livecam-curve-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--hairline); }
+.livecam-curve-dots i:first-child { background: color-mix(in srgb, var(--destructive) 75%, transparent); }
+.livecam-curve-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--fg-2);
+  background: none;
+  cursor: pointer;
+}
+.livecam-curve-close:hover { color: var(--fg); background: var(--group); border-color: var(--hairline); }
+
+.livecam-curve-channels { display: flex; gap: 4px; padding: 8px 12px 0; }
+.livecam-curve-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  font-size: 11.5px;
+  color: var(--fg-3);
+  background: none;
+  cursor: pointer;
+}
+.livecam-curve-channel[aria-selected="true"] {
+  color: var(--fg);
+  background: var(--group);
+  border-color: var(--hairline);
+}
+.livecam-curve-channel:disabled { cursor: not-allowed; opacity: .6; }
+.livecam-curve-channel small {
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  color: var(--fg-3);
+  background: color-mix(in srgb, var(--fg-3) 12%, transparent);
+}
+
+.livecam-curve-body {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr) 232px;
+  gap: 12px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  overflow: auto;
+}
+.livecam-curve-body h4 { margin: 0 0 6px; font-size: 11px; font-weight: 650; color: var(--fg-2); }
+
+/* ---------- 时间轴：所有关键帧排成一条线 ---------- */
+.livecam-curve-timeline-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+.livecam-curve-timeline-head { display: flex; align-items: center; gap: 8px; }
+.livecam-curve-timeline-head h4 { margin: 0; font-size: 11px; font-weight: 650; color: var(--fg-2); }
+.livecam-curve-selinfo { font-size: 10.5px; color: var(--fg-3); }
+.livecam-curve-timeline-actions { margin-left: auto; display: flex; gap: 2px; }
+.livecam-curve-mini-btn-text {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--fg-3);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.livecam-curve-mini-btn-text:hover:not(:disabled) { color: var(--fg); background: var(--group); border-color: var(--hairline); }
+.livecam-curve-mini-btn-text:disabled { opacity: .4; cursor: not-allowed; }
+
+.livecam-curve-timeline {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+}
+.livecam-curve-timeline-bg { fill: color-mix(in srgb, var(--bg, #000) 24%, transparent); }
+.livecam-curve-timeline-tick { stroke: color-mix(in srgb, var(--fg-3) 38%, transparent); stroke-width: 1; }
+.livecam-curve-timeline-label { fill: var(--fg-3); font-size: 9px; }
+.livecam-curve-timeline-seg {
+  fill: color-mix(in srgb, var(--fg-3) 16%, transparent);
+  cursor: pointer;
+  transition: fill .12s ease;
+}
+.livecam-curve-timeline-seg:hover { fill: color-mix(in srgb, var(--fg-3) 26%, transparent); }
+.livecam-curve-timeline-seg.is-eased { fill: color-mix(in srgb, var(--accent) 42%, transparent); }
+.livecam-curve-timeline-seg.is-sel { fill: color-mix(in srgb, var(--accent) 68%, transparent); }
+.livecam-curve-timeline-key { cursor: grab; outline: none; }
+.livecam-curve-timeline-key:active { cursor: grabbing; }
+.livecam-curve-timeline-key rect {
+  fill: var(--glass-strong);
+  stroke: color-mix(in srgb, var(--fg-3) 55%, transparent);
+  stroke-width: 1.4;
+}
+.livecam-curve-timeline-key.is-sel rect { stroke: var(--accent); fill: color-mix(in srgb, var(--accent) 22%, var(--glass-strong)); }
+.livecam-curve-timeline-key:focus-visible rect { stroke: var(--fg); stroke-width: 2; }
+.livecam-curve-timeline-keypin { fill: color-mix(in srgb, var(--fg-3) 80%, transparent); pointer-events: none; }
+.livecam-curve-timeline-key.is-sel .livecam-curve-timeline-keypin { fill: var(--accent); }
+.livecam-curve-timeline-keynum { fill: var(--fg-3); font-size: 8.5px; pointer-events: none; }
+.livecam-curve-timeline-warn { fill: var(--warning, #e0a03a); font-size: 9px; font-weight: 700; pointer-events: none; }
+.livecam-curve-timeline-band {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+.livecam-curve-timeline-play { stroke: var(--fg); stroke-width: 1.5; opacity: .75; pointer-events: none; }
+.livecam-curve-apply { margin: 0; font-size: 10px; line-height: 1.4; color: var(--fg-3); }
+
+.livecam-curve-presets { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.livecam-curve-preset-list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; align-content: start; }
+.livecam-curve-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 3px 3px;
+  border-radius: 9px;
+  border: 1px solid var(--hairline);
+  background: var(--group);
+  color: var(--fg-2);
+  font-size: 10.5px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.livecam-curve-preset:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline)); color: var(--fg); }
+.livecam-curve-preset[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--group));
+}
+.livecam-curve-preset:disabled { cursor: not-allowed; opacity: .45; }
+.livecam-curve-mini { width: 46px; height: 30px; }
+.livecam-curve-mini polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.livecam-curve-graph { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.livecam-curve-graph svg { width: 100%; height: auto; touch-action: none; }
+.livecam-curve-plot { fill: color-mix(in srgb, var(--bg, #000) 26%, transparent); }
+.livecam-curve-grid { stroke: var(--hairline); stroke-width: 1; stroke-dasharray: 2 4; }
+.livecam-curve-axis { stroke: color-mix(in srgb, var(--fg-3) 45%, transparent); stroke-width: 1; }
+.livecam-curve-tangent { stroke: color-mix(in srgb, var(--accent) 35%, transparent); stroke-width: 1; stroke-dasharray: 3 3; }
+.livecam-curve-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; }
+.livecam-curve-tick { fill: var(--fg-3); font-size: 9px; }
+.livecam-curve-handle { cursor: grab; outline: none; }
+.livecam-curve-handle:active { cursor: grabbing; }
+.livecam-curve-handle:focus-visible rect { stroke: var(--fg); stroke-width: 2; }
+.livecam-curve-handle rect { fill: var(--accent); stroke: var(--glass-strong); stroke-width: 1.5; }
+.livecam-curve-hit { fill: transparent; }
+.livecam-curve-hint { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--fg-3); }
+
+.livecam-curve-keys { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.livecam-curve-keylist { display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 0; list-style: none; max-height: 250px; overflow-y: auto; }
+.livecam-curve-keylist li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  color: var(--fg-2);
+}
+.livecam-curve-keylist li.is-segment { border-color: color-mix(in srgb, var(--accent) 32%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.livecam-curve-keydot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--group);
+  color: var(--fg-2);
+  font-size: 10px;
+  cursor: pointer;
+}
+.livecam-curve-keydot[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.livecam-curve-keytime { flex: none; width: 62px; }
+.livecam-curve-keytime input { width: 100%; height: 24px; padding: 0 4px; font-size: 11px; }
+.livecam-curve-holdbtn {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  color: var(--fg-3);
+  background: none;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.livecam-curve-holdbtn[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline)); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.livecam-curve-del {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg-3);
+  cursor: pointer;
+}
+.livecam-curve-del:hover:not(:disabled) { color: var(--destructive); background: color-mix(in srgb, var(--destructive) 10%, transparent); }
+.livecam-curve-del:disabled { opacity: .35; cursor: not-allowed; }
+.livecam-curve-keyactions { display: flex; flex-wrap: wrap; gap: 5px; }
+.livecam-curve-duration { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--fg-2); }
+.livecam-curve-duration input { width: 74px; height: 24px; padding: 0 6px; font-size: 11px; }
+
+.livecam-curve-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--group) 55%, transparent);
+}
+.livecam-curve-total { font-size: 11px; color: var(--fg-3); }
+.livecam-curve-ease { margin-left: auto; font-size: 11px; color: var(--accent); }
+
+@media (max-width: 900px) {
+  .livecam-curve-body { grid-template-columns: 1fr; }
+  .livecam-curve-preset-list { grid-template-columns: repeat(4, 1fr); }
+}

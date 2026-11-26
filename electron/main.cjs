@@ -162,9 +162,17 @@ function mcpCallRenderer(name, args) {
   });
 }
 
+/** 相机推流工具：仅 Windows、开启 VirtualLens2 模式且用户允许 AI 操控相机时列出 */
+function mcpToolAvailable(name) {
+  if (!name.startsWith('livecam_')) return true;
+  const s = config.settings;
+  return process.platform === 'win32' && s?.livecam?.enabled === true && s?.mcp?.livecam === true;
+}
+
 const mcp = createMcpServer({
   getToken: () => (mcpAllowed() ? mcpToken() : null),
   getDisabledTools: () => mcpSettings().disabledTools,
+  isToolAvailable: mcpToolAvailable,
   callTool: mcpCallRenderer,
   version: require('../package.json').version,
 });

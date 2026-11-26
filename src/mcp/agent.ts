@@ -33,6 +33,7 @@ import {
 } from '../constants/defaults';
 import { isPhotoDirty } from '../workspace/workspace';
 import { createComicTools } from './comicAgent';
+import { createLiveCamTools } from './livecamAgent';
 import { getComicController } from './comicBridge';
 import { getSettings } from '../settings/settings';
 import { getLut } from '../lut/lutStore';
@@ -456,6 +457,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
 
   const tools: Record<string, (a: Args) => Promise<McpToolResult>> = {
     ...createComicTools(mode => ctx().setModuleMode(mode)),
+    ...createLiveCamTools({ setModuleMode: (mode) => ctx().setModuleMode(mode), applyPatch: applyGlobalPatch }),
     async get_editor_state() {
       const capabilities = await modelCapabilities();
       const c = ctx();
@@ -470,6 +472,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
             module: c.moduleMode,
             comic: { supported: true, ready: getComicController()?.snapshot().ready ?? false, active: getComicController()?.snapshot().active ?? false,
               has_project: !!getComicController()?.snapshot().project, tools_prefix: 'comic_' },
+            live_cam: { enabled: getSettings().livecam.enabled, ai_control_allowed: getSettings().mcp.livecam, tools_prefix: 'livecam_' },
             current_photo: c.hasPhoto
               ? {
                   ...photoSummary(c, p),
@@ -727,7 +730,7 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
         throw new Error(`Tool "${name}" is disabled in Settings > AI Access.`);
       }
       onActivity(name);
-      if (!name.startsWith('comic_') && !['list_photos', 'get_editor_state', 'select_photo'].includes(name) && ctx().hasPhoto) {
+      if (!name.startsWith('comic_') && !name.startsWith('livecam_') && !['list_photos', 'get_editor_state', 'select_photo'].includes(name) && ctx().hasPhoto) {
         await ctx().ensureHydrated?.(ctx().currentPhoto.id);
         await waitFor(() => ctx().currentPhoto.sidecarState !== 'summary', 5000, 'saved photo history');
       }

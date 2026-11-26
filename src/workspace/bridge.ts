@@ -7,6 +7,7 @@ import type {
   LiveLens,
   LivePose,
   LiveShotResult,
+  Vl2SettingName,
 } from '../livecam/types';
 
 export interface GalleryVisible {
@@ -197,6 +198,10 @@ export interface LiveCamBridge {
   endSession(): Promise<void>;
   sendPose(pose: LivePose): void;            // fire-and-forget
   sendLens(patch: Partial<LiveLens>): void;  // fire-and-forget
+  /** 修改一项 VL2 设置（对焦、遮罩、输出、疑难修正）；结束会话时复原 */
+  setVl2(name: Vl2SettingName, value: boolean | number): Promise<LiveCamResult>;
+  /** 模拟触屏：x 从左到右、y 从下到上，-1..1 */
+  touchFocus(x: number, y: number): Promise<LiveCamResult>;
   onStatus(cb: (s: LiveCamStatus) => void): () => void;
   previewStart(): Promise<LiveCamResult>;
   previewStop(): Promise<void>;

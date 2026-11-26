@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { getPose, setPose } from './pose';
 import { integrate, shapeJoystick, wheelStep } from './poseMath';
+import { getSettings } from '../settings/settings';
 import type { LookDir } from './types';
 
 export interface UseLiveControlsOptions {
@@ -25,6 +26,9 @@ const EDGE_HOLD_MS = 1200;
 const BUTTON_LOOK_DEG_PER_SEC = 60;
 const MAX_DT_SEC = 0.1;
 const MOVE_KEYS = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE'];
+
+/** 运动优先：手动操控也每帧直发；自动 / 操控优先保持 33 ms 节流 */
+const motionOpts = () => (getSettings().livecam.motion === 'motion' ? { immediate: true } : {});
 
 function isTextEditable(el: Element | null): boolean {
   if (!el) return false;
@@ -156,7 +160,7 @@ export function useLiveControls({
     const anyMove = forward !== 0 || right !== 0 || lift !== 0 || yawDeg !== 0 || pitchDeg !== 0;
     if (anyMove) {
       const res = integrate(getPose(), { forward, right, lift }, { yawDeg, pitchDeg }, speedRef.current, dt);
-      setPose(res.pose, 'user');
+      setPose(res.pose, 'user', motionOpts());
       if (res.atEdge) markEdge();
     }
 
@@ -250,7 +254,7 @@ export function useLiveControls({
       if (!Number.isFinite(notches) || notches === 0) return;
       notifyIfTransitioningFromIdle();
       const res = wheelStep(getPose(), notches, speedRef.current);
-      setPose(res.pose, 'user');
+      setPose(res.pose, 'user', motionOpts());
       if (res.atEdge) markEdge();
       if (!hasContinuousInput()) idleRef.current = true;
     };

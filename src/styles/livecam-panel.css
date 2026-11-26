@@ -1,37 +1,253 @@
-/* 相机推流 · 底部操作面板 */
-.livecam-panel {
+/* 相机推流 · 底部操作台：会话 → 机位 → 镜头·对焦 → 拍摄（从左到右按操作顺序） */
+.livecam-deck {
   display: grid;
-  grid-template-columns: 212px 1px minmax(296px, 1fr) minmax(216px, 280px) 1px 292px;
-  column-gap: 14px;
-  min-height: 192px;
-  padding: 12px 14px;
+  grid-template-columns: 236px minmax(340px, 1fr) minmax(320px, min(430px, 30vw)) 150px;
+  gap: 8px;
   flex-shrink: 0;
+  user-select: none;
+}
+.livecam-blk {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 184px;
+  padding: 10px 14px 12px;
   overflow: hidden;
   border-radius: 18px;
   background: var(--glass);
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-card);
-  user-select: none;
 }
-.livecam-sep { width: 1px; align-self: stretch; background: var(--hairline); }
-.livecam-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
-.livecam-block-title {
-  margin: 0; height: 14px; line-height: 14px;
-  font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--fg-3);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.livecam-blk-head { display: flex; align-items: center; gap: 4px; height: 22px; }
+.livecam-blk-head .livecam-blk-title { flex: 1; }
+.livecam-blk-title {
+  margin: 0;
+  height: 22px;
+  line-height: 22px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--fg-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.livecam-deck .livecam-mini-btn { height: 22px; min-width: 22px; padding: 0 7px; gap: 4px; font-size: 11.5px; }
+.livecam-deck .livecam-icon-btn { width: 24px; height: 24px; min-width: 24px; padding: 0; }
+
+/* 通用行（开关） */
+.livecam-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.livecam-row:focus { outline: none; }
+.livecam-row-label {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--fg-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.livecam-row:has(.vrcpa-switch[data-disabled]) .livecam-row-label { color: var(--fg-3); }
+.livecam-row > .vrcpa-switch[data-disabled] {
+  --switch-control-bg-checked: var(--switch-control-bg);
+  --switch-control-bg-checked-hover: var(--switch-control-bg-hover);
 }
 
-/* ① 拍摄 */
-.livecam-shoot-main { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
+/* 原因与提示（写在控件旁边，不只靠悬停） */
+.livecam-reason {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--warning-text);
+}
+.livecam-reason a,
+.livecam-reason button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+}
+.livecam-reason a:hover,
+.livecam-reason button:hover { text-decoration: underline; }
+.livecam-note { display: flex; align-items: center; gap: 5px; margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--fg-3); }
+
+/* 滑块：读不到值时显示「—」，没有把手 */
+.livecam-slider[data-disabled] { opacity: .5; }
+.livecam-slider-na .pro-slider-label,
+.livecam-slider-na .pro-slider-value { color: var(--fg-3); }
+.livecam-slider-na .pro-slider-track-wrap { display: flex; align-items: center; height: 20px; }
+.livecam-na-track { display: block; width: 100%; height: 4px; border-radius: 99px; background: var(--slider-track); }
+
+/* A · 会话 */
+.livecam-cam {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 6px 0 12px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.livecam-cam-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fg-3);
+}
+.livecam-cam[data-state='on'] .livecam-cam-dot {
+  background: var(--danger-text);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--danger-text) 25%, transparent);
+  animation: livecam-rec 1.6s ease-in-out infinite;
+}
+.livecam-cam[data-state='opening'] .livecam-cam-dot,
+.livecam-cam[data-state='closing'] .livecam-cam-dot { background: var(--warning-text); box-shadow: none; animation: livecam-pulse 1.2s ease-in-out infinite; }
+@keyframes livecam-rec { 50% { opacity: .55; } }
+.livecam-cam-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.livecam-cam-text strong { font-size: 12.5px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.livecam-cam-text small { font-size: 10.5px; line-height: 1.3; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.livecam-deck .livecam-cam-btn { flex: none; height: 28px; min-width: 52px; padding: 0 12px; font-size: 12px; }
+
+.livecam-line { display: flex; align-items: center; gap: 6px; min-height: 22px; font-size: 11.5px; color: var(--fg-2); }
+.livecam-line-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
+.livecam-line[data-tone='ok'] .livecam-line-dot { background: var(--success-text); }
+.livecam-line[data-tone='fail'] .livecam-line-dot { background: var(--danger-text); }
+.livecam-line[data-tone='warn'] .livecam-line-dot { background: var(--warning-text); }
+.livecam-line[data-tone='warn'] .livecam-line-text { color: var(--warning-text); }
+.livecam-line[data-tone='idle'] .livecam-line-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-3); }
+.livecam-line-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.livecam-deck .livecam-line-more { flex: none; height: 22px; min-width: 0; padding: 0 6px; font-size: 11.5px; color: var(--accent); }
+
+/* B · 机位 */
+.livecam-move-body { display: flex; align-items: center; gap: 14px; flex: 1; min-height: 0; }
+.livecam-move-pad { display: flex; align-items: center; gap: 8px; flex: none; }
+.livecam-move-pad[data-disabled] { opacity: .4; pointer-events: none; }
+.livecam-move-side { display: flex; flex-direction: column; gap: 0; flex: 1; min-width: 0; }
+.livecam-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.livecam-joystick {
+  position: relative;
+  flex: none;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: var(--fill);
+  border: 1px solid var(--hairline);
+  touch-action: none;
+  cursor: grab;
+}
+.livecam-joystick::before,
+.livecam-joystick::after { content: ''; position: absolute; background: var(--hairline); pointer-events: none; }
+.livecam-joystick::before { left: 50%; top: 11px; bottom: 11px; width: 1px; }
+.livecam-joystick::after { top: 50%; left: 11px; right: 11px; height: 1px; }
+.livecam-joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -18px 0 0 -18px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--fg-3);
+  box-shadow: 0 0 0 .5px var(--border), var(--shadow-card);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), background-color .12s, color .12s;
+}
+.livecam-joystick[data-active] { cursor: grabbing; }
+.livecam-joystick[data-active] .livecam-joystick-knob {
+  transition: background-color .12s, color .12s;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.livecam-lift { display: flex; flex-direction: column; gap: 4px; }
+.livecam-hold-btn {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--fg-2);
+  cursor: pointer;
+  touch-action: none;
+  transition: background-color .12s, color .12s;
+}
+.livecam-hold-btn:hover { background: var(--fill-2); color: var(--fg); }
+.livecam-hold-btn[data-pressed] { background: var(--accent); color: var(--accent-foreground); }
+.livecam-hold-btn:disabled { opacity: .4; cursor: not-allowed; }
+.livecam-hold-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.livecam-lift .livecam-hold-btn { width: 28px; height: 38px; }
+.livecam-dpad { display: grid; grid-template-columns: repeat(3, 25px); grid-template-rows: repeat(3, 25px); gap: 3px; }
+.livecam-dpad .livecam-hold-btn { width: 25px; height: 25px; }
+.livecam-dpad-up { grid-area: 1 / 2; }
+.livecam-dpad-left { grid-area: 2 / 1; }
+.livecam-dpad-center { grid-area: 2 / 2; display: grid; place-items: center; color: var(--fg-3); }
+.livecam-dpad-right { grid-area: 2 / 3; }
+.livecam-dpad-down { grid-area: 3 / 2; }
+
+/* C · 镜头 · 对焦 */
+.livecam-lens-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; flex: 1; min-height: 0; }
+.livecam-lens-list { display: flex; flex-direction: column; min-width: 0; }
+.livecam-focus { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--hairline); }
+.livecam-focus-head { display: flex; align-items: center; justify-content: space-between; height: 24px; font-size: 12.5px; color: var(--fg-2); }
+.livecam-focus-seg .toggle-button { height: 24px; padding-inline: 6px; font-size: 11.5px; }
+
+/* D · 拍摄 */
+.livecam-blk-shoot { align-items: stretch; }
+.livecam-shoot-main { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 2px 0 2px; }
 .livecam-shutter {
-  flex: none; display: grid; place-items: center; width: 60px; height: 60px; padding: 4px;
-  border: 3px solid var(--fg); border-radius: 50%; background: transparent; color: var(--inverse-fg);
-  cursor: pointer; transition: opacity .12s ease-out;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 4px;
+  border: 3px solid var(--fg);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--inverse-fg);
+  cursor: pointer;
+  transition: opacity .12s ease-out;
 }
 .livecam-shutter-disc {
-  display: grid; place-items: center; width: 100%; height: 100%;
-  border-radius: 50%; background: var(--fg); transition: transform .12s ease-out;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--fg);
+  transition: transform .12s ease-out;
 }
+.livecam-shutter[data-countdown] { border-color: var(--warning-text); }
+.livecam-shutter[data-countdown] .livecam-shutter-disc { background: var(--warning-text); color: #fff; }
+.livecam-shutter-count { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .livecam-shutter:not(:disabled):hover .livecam-shutter-disc { transform: scale(.94); }
 .livecam-shutter:not(:disabled):active .livecam-shutter-disc { transform: scale(.86); }
 .livecam-shutter:disabled { opacity: .35; cursor: not-allowed; }
@@ -41,97 +257,13 @@
   from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--fg) 45%, transparent); }
   to { box-shadow: 0 0 0 14px color-mix(in oklab, var(--fg) 0%, transparent); }
 }
-.livecam-shoot-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-.livecam-shoot-text strong { font-size: 13px; font-weight: 600; color: var(--fg); }
-.livecam-toggle-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.livecam-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
-.livecam-toggle-label {
-  min-width: 0; font-size: 12px; line-height: 1.25; color: var(--fg-2);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.livecam-toggle-row:focus { outline: none; }
-.livecam-toggle-row:has(> .vrcpa-switch[data-disabled]) > .livecam-toggle-label { color: var(--fg-3); }
-.livecam-toggle-row > .vrcpa-switch[data-disabled] {
-  --switch-control-bg-checked: var(--switch-control-bg);
-  --switch-control-bg-checked-hover: var(--switch-control-bg-hover);
-}
-
-/* ② 机位 */
-.livecam-move-pad { display: flex; align-items: center; justify-content: center; gap: 18px; height: 96px; }
-.livecam-move-pad[data-disabled] { opacity: .4; pointer-events: none; }
-.livecam-move-sliders { display: flex; gap: 12px; }
-.livecam-move-sliders > * { flex: 1; min-width: 0; }
-.livecam-joystick {
-  position: relative; flex: none; width: 96px; height: 96px; border-radius: 50%;
-  background: var(--fill); border: 1px solid var(--hairline); touch-action: none; cursor: grab;
-}
-.livecam-joystick::before,
-.livecam-joystick::after { content: ''; position: absolute; background: var(--hairline); pointer-events: none; }
-.livecam-joystick::before { left: 50%; top: 12px; bottom: 12px; width: 1px; }
-.livecam-joystick::after { top: 50%; left: 12px; right: 12px; height: 1px; }
-.livecam-joystick-knob {
-  position: absolute; left: 50%; top: 50%; z-index: 1; display: grid; place-items: center;
-  width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
-  background: var(--surface); color: var(--fg-3);
-  box-shadow: 0 0 0 .5px var(--border), var(--shadow-card);
-  transition: transform .18s cubic-bezier(.22, 1, .36, 1), background-color .12s, color .12s;
-}
-.livecam-joystick[data-active] { cursor: grabbing; }
-.livecam-joystick[data-active] .livecam-joystick-knob {
-  transition: background-color .12s, color .12s; background: var(--accent); color: var(--accent-foreground);
-}
-.livecam-lift { display: flex; flex-direction: column; gap: 4px; }
-.livecam-hold-btn {
-  display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px;
-  background: var(--fill); color: var(--fg-2); cursor: pointer; touch-action: none;
-  transition: background-color .12s, color .12s;
-}
-.livecam-hold-btn:hover { background: var(--fill-2); color: var(--fg); }
-.livecam-hold-btn[data-pressed] { background: var(--accent); color: var(--accent-foreground); }
-.livecam-hold-btn:disabled { opacity: .4; cursor: not-allowed; }
-.livecam-hold-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.livecam-lift .livecam-hold-btn { width: 34px; height: 46px; }
-.livecam-dpad { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); gap: 3px; }
-.livecam-dpad .livecam-hold-btn { width: 30px; height: 30px; }
-.livecam-dpad-up { grid-area: 1 / 2; }
-.livecam-dpad-left { grid-area: 2 / 1; }
-.livecam-dpad-center { grid-area: 2 / 2; display: grid; place-items: center; color: var(--fg-3); }
-.livecam-dpad-right { grid-area: 2 / 3; }
-.livecam-dpad-down { grid-area: 3 / 2; }
-
-/* ③ 镜头 */
-.livecam-lens-list { display: flex; flex-direction: column; min-width: 0; }
-.livecam-lens-list[data-disabled] { opacity: .4; pointer-events: none; }
-
-/* ④ 连接 */
-.livecam-link-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 24px; }
-.livecam-link-actions { display: flex; align-items: center; gap: 2px; }
-.livecam-panel .livecam-mini-btn { height: 24px; min-width: 24px; padding: 0 8px; gap: 4px; font-size: 12px; }
-.livecam-panel .livecam-mini-btn.vrcpa-icon-btn { width: 24px; padding: 0; }
-.livecam-switches { display: flex; gap: 6px; margin-bottom: 2px; }
-.livecam-panel .livecam-switch { flex: 1; min-width: 0; height: 32px; justify-content: flex-start; gap: 6px; padding: 0 10px; }
-.livecam-switch-label { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.livecam-switch-state { margin-left: auto; font-size: 11px; opacity: .7; }
-.livecam-status-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.livecam-status-row, .livecam-status-action { display: flex; align-items: center; gap: 8px; height: 18px; font-size: 12px; }
-.livecam-status-action {
-  width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 4px;
-  background: transparent; color: inherit; text-align: left; cursor: pointer;
-}
-.livecam-status-action:hover .livecam-status-label { text-decoration: underline; }
-.livecam-status-action:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.livecam-status-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); }
-.livecam-status-label { flex: 1; min-width: 0; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.livecam-status-value { flex: none; max-width: 55%; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.livecam-status-row[data-state='ok'] .livecam-status-dot { background: var(--success-text); }
-.livecam-status-row[data-state='fail'] .livecam-status-dot { background: var(--danger-text); }
-.livecam-status-row[data-state='fail'] .livecam-status-value { color: var(--danger-text); }
-.livecam-status-row[data-state='checking'] .livecam-status-dot { animation: livecam-pulse 1.2s ease-in-out infinite; }
-.livecam-status-row[data-state='off'] .livecam-status-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-3); }
 @keyframes livecam-pulse { 50% { opacity: .3; } }
+
+/* 开始前清单（「详情」弹层） */
+.livecam-ck-popover { width: 320px; padding: 14px; }
 
 @media (prefers-reduced-motion: reduce) {
   .livecam-shutter[data-capturing],
-  .livecam-status-row[data-state='checking'] .livecam-status-dot { animation: none; }
+  .livecam-cam-dot { animation: none !important; }
   .livecam-joystick-knob { transition: none; }
 }

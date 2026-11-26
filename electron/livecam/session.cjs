@@ -31,7 +31,61 @@ const OSC_ADDR = Object.freeze({
   camRoll: '/avatar/parameters/VRCPA_CamRoll',
   anchorWorldLock: '/avatar/parameters/VRCPA_AnchorWorldLock',
   avatarChange: '/avatar/change',
+  // VL2 对焦、遮罩、输出（官方开发者文档 · OSC 参数一览）
+  vl2AfMode: '/avatar/parameters/VirtualLens2_AFMode',
+  vl2AfSpeed: '/avatar/parameters/VirtualLens2_AFSpeed',
+  vl2TrackingSpeed: '/avatar/parameters/VirtualLens2_TrackingSpeed',
+  vl2FocusLock: '/avatar/parameters/VirtualLens2_FocusLock',
+  vl2Distance: '/avatar/parameters/VirtualLens2_Distance',
+  vl2TouchOverride: '/avatar/parameters/VirtualLens2_TouchOverride',
+  vl2TouchX: '/avatar/parameters/VirtualLens2_TouchOverrideX',
+  vl2TouchY: '/avatar/parameters/VirtualLens2_TouchOverrideY',
+  vl2LocalMask: '/avatar/parameters/VirtualLens2_LocalPlayerMask',
+  vl2RemoteMask: '/avatar/parameters/VirtualLens2_RemotePlayerMask',
+  vl2UiMask: '/avatar/parameters/VirtualLens2_UIMask',
+  vl2Resolution: '/avatar/parameters/VirtualLens2_Resolution',
+  vl2FarPlane: '/avatar/parameters/VirtualLens2_FarPlane',
+  vl2DepthEnabler: '/avatar/parameters/VirtualLens2_DepthEnabler',
+  vl2DepthCleaner: '/avatar/parameters/VirtualLens2_DepthCleaner',
+  vl2Version: '/avatar/parameters/VirtualLens2_Version',
+  vl2ResX: '/avatar/parameters/VirtualLens2_Resolution_X',
+  vl2ResY: '/avatar/parameters/VirtualLens2_Resolution_Y',
 });
+
+/**
+ * 可由本软件修改的 VL2 设置（白名单）。key = OSC_ADDR 键；道具遮罩的参数名文档未写，按 OSCQuery 树探测（vl2ItemMask）。
+ * 首次修改时记下原值，结束会话时复原。
+ */
+const VL2_SETTINGS = Object.freeze({
+  afMode: { key: 'vl2AfMode', type: 'int', min: 0, max: 2 },
+  afSpeed: { key: 'vl2AfSpeed', type: 'int', min: 0, max: 3 },
+  trackingSpeed: { key: 'vl2TrackingSpeed', type: 'int', min: 0, max: 3 },
+  focusLock: { key: 'vl2FocusLock', type: 'bool' },
+  distance: { key: 'vl2Distance', type: 'float', min: 0, max: 1 },
+  localPlayer: { key: 'vl2LocalMask', type: 'bool' },
+  remotePlayer: { key: 'vl2RemoteMask', type: 'bool' },
+  ui: { key: 'vl2UiMask', type: 'bool' },
+  items: { key: 'vl2ItemMask', type: 'bool' },
+  resolution: { key: 'vl2Resolution', type: 'int', min: 0, max: 3 },
+  farPlane: { key: 'vl2FarPlane', type: 'int', min: 0, max: 2 },
+  depthEnabler: { key: 'vl2DepthEnabler', type: 'bool' },
+  depthCleaner: { key: 'vl2DepthCleaner', type: 'int', min: 0, max: 2 },
+});
+
+/** 设置值规范化：bool → boolean；int → 整数并夹紧；float → 夹紧。非法返回 null */
+function normalizeVl2Value(name, value) {
+  const spec = VL2_SETTINGS[name];
+  if (!spec) return null;
+  if (spec.type === 'bool') {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'number' && Number.isFinite(value)) return value >= 0.5;
+    return null;
+  }
+  if (typeof value === 'boolean') value = value ? 1 : 0;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const v = Math.max(spec.min, Math.min(spec.max, value));
+  return spec.type === 'int' ? Math.round(v) : v;
+}
 
 const POSE_KEYS = [
   ['x', 'camX'],
@@ -49,6 +103,8 @@ const LENS_KEYS = [
 ];
 
 const EPS = 1e-4;
+/** 位姿用更细的阈值：60 Hz 直发时，缓动尾段每 tick 的变化会低于 1e-4，被合并回台阶 */
+const POSE_EPS = 2e-5;
 const ZERO_POSE = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
 
 function clamp(v, min, max) {
@@ -110,6 +166,7 @@ function createSession(deps = {}) {
   const verifyTimeoutMs = deps.verifyTimeoutMs ?? 2000;
   const verifyPollMs = deps.verifyPollMs ?? 200;
   const capturePulseMs = deps.capturePulseMs ?? 100; // true → 100ms → false 脉冲触发一次快门
+  const touchHoldMs = deps.touchHoldMs ?? 400;        // 模拟触屏：TouchOverride 保持 1 的时长
   const readCurrent = deps.readCurrent ?? null;
   const onChange = deps.onChange ?? (() => {});
 
@@ -138,7 +195,14 @@ function createSession(deps = {}) {
     pose: null,
     lens: null,
     lensRanges: null,
+    vl2Settings: null,
+    paramTypes: {},
   };
+
+  /** 本次会话中改过的 VL2 设置的原值（结束会话时复原） @type {Map<string, boolean | number>} */
+  const vl2Originals = new Map();
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let touchTimer = null;
 
   let lastPose = { ...ZERO_POSE };
   let userMovedPose = false;
@@ -160,6 +224,15 @@ function createSession(deps = {}) {
       onChange();
       return false;
     }
+  }
+
+  /** 按 OSCQuery 报告的参数类型编码（未知时按 fallback） */
+  function typedArg(key, value, fallback) {
+    const type = pollState.paramTypes?.[key];
+    const kind = type === 'T' || type === 'F' ? 'bool' : type === 'f' ? 'float' : type === 'i' ? 'int' : fallback;
+    if (kind === 'bool') return bool(Boolean(value));
+    if (kind === 'float') return float(Number(value));
+    return int(Math.round(Number(value)));
   }
 
   function supportedPoseKeys() {
@@ -198,6 +271,7 @@ function createSession(deps = {}) {
     const avatarChanged = Boolean(prevAvatarId && next.avatarId && next.avatarId !== prevAvatarId);
     if (avatarChanged) {
       takeover = false;
+      vl2Originals.clear();
       sentPose = null;
       sentLens = {};
       if (next.pose) {
@@ -259,6 +333,9 @@ function createSession(deps = {}) {
 
   function onOscLost() {
     snapshot = null;
+    vl2Originals.clear();
+    if (touchTimer) clearTimeout(touchTimer);
+    touchTimer = null;
     camera = 'off';
     takeover = false;
     sentPose = null;
@@ -429,6 +506,7 @@ function createSession(deps = {}) {
         await sendOne('vl2ExternalPose', [int(0)]);
         await sendOne('vl2Enable', [int(snap.vl2Enable)]);
       }
+      await restoreVl2Settings();
 
       snapshot = null;
       takeover = false;
@@ -492,6 +570,7 @@ function createSession(deps = {}) {
         const snap = snapshot;
         await sendOne('vl2Enable', [int(snap ? snap.vl2Enable : 0)]);
         snapshot = null;
+        await restoreVl2Settings();
       }
       takeover = false;
       onChange();
@@ -503,6 +582,7 @@ function createSession(deps = {}) {
     if (opPromise) {
       try { await opPromise; } catch { /* ignore */ }
     }
+    await restoreVl2Settings();
     if (camera !== 'off') {
       await setCamera(false);
     } else if (takeover) {
@@ -560,7 +640,7 @@ function createSession(deps = {}) {
     const nextSent = prev ? { ...prev } : {};
     for (const [axis, key] of supportedPoseKeys()) {
       const v = next[axis];
-      if (Math.abs(v - prev?.[axis]) < EPS) continue;
+      if (Math.abs(v - prev?.[axis]) < POSE_EPS) continue;
       nextSent[axis] = v;
       void sendOne(key, [float(v)]);
     }
@@ -582,6 +662,70 @@ function createSession(deps = {}) {
       void sendOne(key, [float(clamped)]);
     }
     return sentAny;
+  }
+
+  /**
+   * 修改一项 VL2 设置（白名单见 VL2_SETTINGS）。首次修改时记下原值。
+   * @param {string} name
+   * @param {unknown} value
+   */
+  async function setVl2Setting(name, value) {
+    const spec = VL2_SETTINGS[name];
+    if (!spec) return { ok: false, error: 'vl2Unsupported' };
+    if (pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+    if (!pollState.addresses?.[spec.key]) return { ok: false, error: 'vl2Unsupported' };
+    const v = normalizeVl2Value(name, value);
+    if (v === null) return { ok: false, error: 'vl2Unsupported' };
+    if (!vl2Originals.has(name)) {
+      const current = pollState.vl2Settings?.[name];
+      if (current !== null && current !== undefined) vl2Originals.set(name, current);
+    }
+    if (!(await sendOne(spec.key, [typedArg(spec.key, v, spec.type)]))) return { ok: false, error: 'oscUnavailable' };
+    return { ok: true };
+  }
+
+  /**
+   * 模拟触屏（点对焦 / 选脸）：先发坐标，再让 TouchOverride 保持 1 一小段时间。
+   * x 从左到右、y 从下到上，范围 -1..1。连续点击会延长按住时间并更新坐标。
+   */
+  async function touchFocus(x, y) {
+    if (pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+    const a = pollState.addresses || {};
+    if (!a.vl2TouchOverride || !a.vl2TouchX || !a.vl2TouchY) return { ok: false, error: 'vl2Unsupported' };
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: 'vl2Unsupported' };
+    if (!(await sendOne('vl2TouchX', [typedArg('vl2TouchX', clamp(x, -1, 1), 'float')]))) return { ok: false, error: 'oscUnavailable' };
+    if (!(await sendOne('vl2TouchY', [typedArg('vl2TouchY', clamp(y, -1, 1), 'float')]))) return { ok: false, error: 'oscUnavailable' };
+    if (touchTimer) clearTimeout(touchTimer);
+    else if (!(await sendOne('vl2TouchOverride', [typedArg('vl2TouchOverride', true, 'bool')]))) return { ok: false, error: 'oscUnavailable' };
+    touchTimer = setTimeout(() => {
+      touchTimer = null;
+      void sendOne('vl2TouchOverride', [typedArg('vl2TouchOverride', false, 'bool')]);
+    }, touchHoldMs);
+    if (typeof touchTimer.unref === 'function') touchTimer.unref();
+    return { ok: true };
+  }
+
+  /** 把本次会话改过的 VL2 设置恢复原值 */
+  async function restoreVl2Settings() {
+    if (touchTimer) {
+      clearTimeout(touchTimer);
+      touchTimer = null;
+      if (pollState.osc === 'ok' && pollState.addresses?.vl2TouchOverride) {
+        await sendOne('vl2TouchOverride', [typedArg('vl2TouchOverride', false, 'bool')]);
+      }
+    }
+    const entries = [...vl2Originals];
+    vl2Originals.clear();
+    if (pollState.osc !== 'ok') return;
+    for (const [name, value] of entries) {
+      const spec = VL2_SETTINGS[name];
+      if (pollState.addresses?.[spec.key]) await sendOne(spec.key, [typedArg(spec.key, value, spec.type)]);
+    }
+  }
+
+  /** 本次会话是否改过 VL2 设置（用于提示「已复原」） */
+  function hasVl2Changes() {
+    return vl2Originals.size > 0;
   }
 
   /**
@@ -609,6 +753,9 @@ function createSession(deps = {}) {
     endSession,
     setPose,
     setLens,
+    setVl2Setting,
+    touchFocus,
+    hasVl2Changes,
     sendCapture,
     closeTransport,
   };
@@ -616,5 +763,7 @@ function createSession(deps = {}) {
 
 module.exports = {
   OSC_ADDR,
+  VL2_SETTINGS,
+  normalizeVl2Value,
   createSession,
 };

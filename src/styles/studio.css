@@ -3162,6 +3162,24 @@ html.light .library-card-tag {
   color: var(--fg-3);
   opacity: 0.65;
 }
+.mcp-livecam-access .setting-row {
+  padding: 10px 0 12px;
+}
+.mcp-livecam-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--warning-text);
+}
+.mcp-livecam-points {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--fg-2);
+}
 .mcp-tools-empty {
   padding: 20px 10px;
   font-size: 12px;

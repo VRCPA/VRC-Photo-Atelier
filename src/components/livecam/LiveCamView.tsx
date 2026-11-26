@@ -4,11 +4,16 @@ import { guideAnchor } from '../../guide/anchors';
 import type { SettingsTabKey } from '../../guide/types';
 import { useT, type DictKey } from '../../i18n';
 import type { LutImportSummary } from '../../lut/lutStore';
-import { updateSettings, useSettings } from '../../settings/settings';
+import { updateSettings, useSettings, type LiveGuideSettings, LIVE_GUIDE_STYLES } from '../../settings/settings';
 import type { DevelopParams, ModuleMode, PresetItem } from '../../types/editor';
+import { clearAiActivity, useAiActivity } from '../../livecam/aiControl';
+import { type LiveBookmark, getBookmarks, saveBookmark } from '../../livecam/bookmarks';
 import { createLiveDockRestriction } from '../../livecam/caps';
 import { createSpoutFrameSource } from '../../livecam/frameSource';
+import { compareShotToVl2, useLastShotSize, VL2_RESOLUTION_LABEL } from '../../livecam/lastShot';
 import { applyLivePreset, getLiveParamsSnapshot, resetLiveParams, updateLiveParams, useLiveParams } from '../../livecam/liveParams';
+import { keyframePath, presetPath, transitionPath, validatePath, type PathProblem } from '../../livecam/path';
+import { getPathState, playPath, stopPath, usePathPlayer } from '../../livecam/pathPlayer';
 import { adoptRemotePose, getPose, resetPose, setPose } from '../../livecam/pose';
 import { ROLL_RANGE_DEG, sliderFromSpeed, speedFromSlider } from '../../livecam/poseMath';
 import { liveCamActions, useLiveCamStatus } from '../../livecam/session';
@@ -16,12 +21,21 @@ import type { LiveShotResult } from '../../livecam/types';
 import { useLiveControls } from '../../livecam/useLiveControls';
 import { useLiveEngine } from '../../livecam/useLiveEngine';
 import { useLiveLens } from '../../livecam/useLiveLens';
+import { useVl2Settings } from '../../livecam/useVl2';
+import { registerLiveCamController } from '../../mcp/livecamBridge';
 import { LeftSidebar } from '../LeftSidebar';
 import { RightDevelopDock } from '../RightDevelopDock';
+import { Segmented } from '../ui';
+import { LiveCamCameraPanel } from './LiveCamCameraPanel';
 import { LiveCamControlPanel } from './LiveCamControlPanel';
+import { LiveCamGuides, useCanvasBox } from './LiveCamGuides';
 import { LiveCamOnboarding } from './LiveCamOnboarding';
+import { LiveCamShotsPanel } from './LiveCamShotsPanel';
+import { draftDuration, draftKeys, evenDraftKeys, getPathDraft, setPathDraft } from '../../livecam/pathDraft';
 import { LiveCamStageOverlay } from './LiveCamStageOverlay';
 import '../../styles/livecam.css';
+import '../../styles/livecam-side.css';
+import '../../styles/livecam-curve.css';
 
 /* ---------------- 顶层功能开关守卫（App.tsx 仅调用此 hook） ---------------- */
 
@@ -70,6 +84,8 @@ const EMPTY_HISTOGRAM = {
 };
 
 const TAKEOVER_HINT_COOLDOWN_MS = 5000;
+const TIMER_SECONDS = 3;
+const THUMB_WIDTH = 160;
 
 export interface LiveCamViewProps {
   presets: PresetItem[];
@@ -97,24 +113,34 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const settings = useSettings();
   const status = useLiveCamStatus();
   const liveParams = useLiveParams();
+  const guide = settings.livecam.guide;
   const avatar = status.osc === 'ok' ? status.avatarId ?? '' : null;
   const lensContext = status.vl2 === 'ok' ? avatar : null;
   const poseContext = status.rig === 'ok' && avatar !== null
     ? `${avatar}:${status.pose?.roll === undefined ? 5 : 6}`
     : null;
   const { lens, setLens } = useLiveLens(status.lens, lensContext, status.controlReadVersion);
+  const { settings: vl2, setVl2 } = useVl2Settings(status.vl2Settings, (code) => showToast(t(`livecam.err.${code}` as DictKey)));
+  const lastShot = useLastShotSize();
+  const aiActivity = useAiActivity();
+  const pathState = usePathPlayer();
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [presetCategory, setPresetCategory] = useState('all');
+  const [leftTab, setLeftTab] = useState<'presets' | 'shots'>('presets');
+  const [rightTab, setRightTab] = useState<'grade' | 'camera'>('grade');
   const [preview, setPreview] = useState(true);
   const [bypass, setBypass] = useState(false);
   const [cameraReqBusy, setCameraReqBusy] = useState(false);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [worldLockBusy, setWorldLockBusy] = useState(false);
   const [shutterState, setShutterState] = useState<'ready' | 'sending' | 'cooldown' | 'captured'>('ready');
+  const [countdown, setCountdown] = useState<number | null>(null);
   const [flashKey, setFlashKey] = useState(0);
+  const [af, setAf] = useState<{ x: number; y: number; key: number } | null>(null);
+  const [pathProblem, setPathProblem] = useState<string | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(() => !settings.livecam.onboardingSeen);
   const [docVisible, setDocVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
@@ -124,8 +150,15 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const lastTakeoverHintAtRef = useRef(-Infinity);
   const takeoverBusyRef = useRef(false);
   const shutterRef = useRef<{ timer?: ReturnType<typeof setTimeout> } | null>(null);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const statusRef = useRef(status);
   statusRef.current = status;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const lensRef = useRef(lens);
+  lensRef.current = lens;
+  const vl2Ref = useRef(vl2);
+  vl2Ref.current = vl2;
 
   // 页面可见性监听（隐藏时视为不活跃）
   useEffect(() => {
@@ -146,12 +179,23 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     return () => {
       clearTimeout(shutterRef.current?.timer);
       shutterRef.current = null;
+      if (countdownRef.current) clearInterval(countdownRef.current);
+      countdownRef.current = null;
+      if (getPathState().source === 'ui') stopPath('user');
     };
   }, []);
 
   useEffect(() => {
     adoptRemotePose(status.pose, poseContext, status.controlReadVersion);
   }, [status.pose, poseContext, status.controlReadVersion]);
+
+  // 关相机 / 换模型 / 断开时停止运镜
+  useEffect(() => {
+    if (status.camera !== 'on' && status.takeover === false) stopPath('camera');
+  }, [status.camera, status.takeover]);
+  useEffect(() => {
+    stopPath('avatar');
+  }, [status.avatarId]);
 
   // Spout 帧来源：仅在 preview 开启且相机非关闭（或已在接收）时激活
   const spoutSource = useMemo(() => createSpoutFrameSource(), []);
@@ -172,6 +216,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const hasFrame = previewActive && engineHasFrame;
   const canGrade = preview && hasFrame;
   const restriction = useMemo(() => createLiveDockRestriction(t('livecam.locked')), [t]);
+  const canvasBox = useCanvasBox(canvasRef, stageRef, `${previewActive}:${hasFrame}`);
+  const rollSupported = status.rig === 'ok' && status.pose?.roll !== undefined;
 
   const showTakeoverHint = useCallback(() => {
     const now = performance.now();
@@ -203,8 +249,9 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     [showToast, t],
   );
 
-  // 首次操作控制器时的自动接管 / 提示规则
+  // 首次操作控制器时的自动接管 / 提示规则；任何手动操作都会停止运镜
   const handleFirstInput = useCallback(() => {
+    stopPath('user');
     const s = statusRef.current;
     if (s.takeover) return;
     if (s.camera === 'off') {
@@ -224,13 +271,20 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     setPose({ ...getPose(), roll: degrees / ROLL_RANGE_DEG }, 'user');
   }, [handleFirstInput]);
 
+  const handleResetPose = useCallback(() => {
+    stopPath('user');
+    resetPose();
+  }, []);
+
   const handleWorldLockChange = useCallback(async (on: boolean) => {
     setWorldLockBusy(true);
     try {
       const result = await liveCamActions.setWorldLock(on);
-      if (!result.ok && result.error) showToast(t(`livecam.err.${result.error}`));
+      if (!result.ok && result.error) showToast(t(`livecam.err.${result.error}` as DictKey));
+      return result.ok;
     } catch {
       showToast(t('livecam.err.oscUnavailable'));
+      return false;
     } finally {
       setWorldLockBusy(false);
     }
@@ -238,8 +292,9 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
 
   const canCapture = status.camera === 'on' && !!onShutter;
 
-  const handleCapture = useCallback(() => {
-    if (!canCapture || !onShutter || shutterRef.current) return;
+  /** 立即按快门；返回是否触发成功（运镜拍摄点也用它） */
+  const fireShutter = useCallback((): Promise<boolean> => {
+    if (statusRef.current.camera !== 'on' || !onShutter || shutterRef.current) return Promise.resolve(false);
     const operation: { timer?: ReturnType<typeof setTimeout> } = {};
     shutterRef.current = operation;
     setShutterState('sending');
@@ -248,17 +303,55 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
       shutterRef.current = null;
       setShutterState('ready');
     };
-    void onShutter(getLiveParamsSnapshot()).then((shot) => {
-      if (shutterRef.current !== operation) return;
+    return onShutter(getLiveParamsSnapshot()).then((shot) => {
+      if (shutterRef.current !== operation) return !!shot?.ok;
       if (shot?.ok) setFlashKey((k) => k + 1);
       if (!shot?.cooldownMs) {
         unlock();
-        return;
+        return !!shot?.ok;
       }
       setShutterState(shot.ok ? 'captured' : 'cooldown');
       operation.timer = setTimeout(unlock, shot.cooldownMs);
-    }, unlock);
-  }, [canCapture, onShutter]);
+      return !!shot.ok;
+    }, () => {
+      unlock();
+      return false;
+    });
+  }, [onShutter]);
+
+  const cancelCountdown = useCallback(() => {
+    if (countdownRef.current) clearInterval(countdownRef.current);
+    countdownRef.current = null;
+    setCountdown(null);
+  }, []);
+
+  /** 快门按钮 / 空格：定时拍摄时先倒数，倒数中再按一次取消 */
+  const handleShutterPress = useCallback(() => {
+    if (countdownRef.current) {
+      cancelCountdown();
+      return;
+    }
+    if (statusRef.current.camera !== 'on' || shutterRef.current) return;
+    if (!settingsRef.current.livecam.timer) {
+      void fireShutter();
+      return;
+    }
+    let left = TIMER_SECONDS;
+    setCountdown(left);
+    countdownRef.current = setInterval(() => {
+      left -= 1;
+      if (left > 0) {
+        setCountdown(left);
+        return;
+      }
+      cancelCountdown();
+      void fireShutter();
+    }, 1000);
+  }, [cancelCountdown, fireShutter]);
+
+  useEffect(() => {
+    if (status.camera !== 'on') cancelCountdown();
+  }, [status.camera, cancelCountdown]);
 
   const speedMps = settings.livecam.moveSpeed;
   const speedSlider = sliderFromSpeed(speedMps);
@@ -269,7 +362,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     active: docVisible,
     speedMps,
     onFirstInput: handleFirstInput,
-    onCapture: handleCapture,
+    onCapture: handleShutterPress,
   });
 
   const handleCameraChange = useCallback(
@@ -291,26 +384,25 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     [showToast, t],
   );
 
-  const handleAutoEditChange = useCallback(
-    (autoEdit: boolean) => {
-      updateSettings({ livecam: { ...settings.livecam, autoEdit } });
-    },
-    [settings.livecam],
-  );
+  const updateLivecam = useCallback((patch: Partial<typeof settings.livecam>) => {
+    const current = settingsRef.current.livecam;
+    updateSettings({ livecam: { ...current, ...patch } });
+  }, []);
+
+  const updateGuide = useCallback((patch: Partial<LiveGuideSettings>) => {
+    const current = settingsRef.current.livecam;
+    updateSettings({ livecam: { ...current, guide: { ...current.guide, ...patch } } });
+  }, []);
 
   const handleSpeedSliderChange = useCallback(
-    (sliderVal: number) => {
-      updateSettings({ livecam: { ...settings.livecam, moveSpeed: speedFromSlider(sliderVal) } });
-    },
-    [settings.livecam],
+    (sliderVal: number) => updateLivecam({ moveSpeed: speedFromSlider(sliderVal) }),
+    [updateLivecam],
   );
 
   const handleCloseOnboarding = useCallback(() => {
     setOnboardingOpen(false);
-    if (!settings.livecam.onboardingSeen) {
-      updateSettings({ livecam: { ...settings.livecam, onboardingSeen: true } });
-    }
-  }, [settings.livecam]);
+    if (!settingsRef.current.livecam.onboardingSeen) updateLivecam({ onboardingSeen: true });
+  }, [updateLivecam]);
 
   const handleOpenManual = useCallback(() => {
     handleCloseOnboarding();
@@ -358,6 +450,205 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     [onImportLutFiles],
   );
 
+  /* ---------------- 点画面对焦 ---------------- */
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const canvas = canvasRef.current;
+      if (e.button !== 0 || !canvas || e.target !== canvas) return;
+      const s = statusRef.current;
+      if (s.osc !== 'ok' || s.vl2 !== 'ok') return;
+      if (!s.vl2Info?.touch) {
+        showToast(t('livecam.focus.noTouch'));
+        return;
+      }
+      const r = canvas.getBoundingClientRect();
+      const u = (e.clientX - r.left) / r.width;
+      const v = (e.clientY - r.top) / r.height;
+      if (u < 0 || u > 1 || v < 0 || v > 1) return;
+      const f = vl2Ref.current;
+      // 手动对焦时点画面 = 切回点对焦
+      if (f && typeof f.distance === 'number' && f.distance > 0) setVl2('distance', 0);
+      if (f && f.afMode !== null && f.afMode !== 0 && f.afMode !== 1) setVl2('afMode', 0);
+      setAf({ x: u, y: v, key: performance.now() });
+      void liveCamActions.touchFocus(u * 2 - 1, 1 - v * 2).then((res) => {
+        if (!res.ok && res.error) showToast(t(`livecam.err.${res.error}` as DictKey));
+      });
+    };
+    el.addEventListener('pointerdown', onPointerDown);
+    return () => el.removeEventListener('pointerdown', onPointerDown);
+  }, [setVl2, showToast, t]);
+
+  useEffect(() => {
+    if (!af) return;
+    const id = window.setTimeout(() => setAf(null), 1400);
+    return () => window.clearTimeout(id);
+  }, [af]);
+
+  /* ---------------- 机位书签与运镜 ---------------- */
+
+  const canMove = status.osc === 'ok' && status.rig === 'ok';
+
+  const captureThumb = useCallback((): string | null => {
+    const canvas = canvasRef.current;
+    if (!canvas || !canvas.width || !canvas.height) return null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = THUMB_WIDTH;
+      c.height = Math.round((THUMB_WIDTH * canvas.height) / canvas.width);
+      c.getContext('2d')?.drawImage(canvas, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.72);
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const handleSaveBookmark = useCallback((slot: number) => {
+    if (!canMove) return;
+    const existing = getBookmarks().find((b) => b.slot === slot);
+    const f = vl2Ref.current;
+    saveBookmark({
+      slot,
+      name: existing?.name ?? '',
+      pose: { ...getPose(), roll: getPose().roll ?? 0 } as LiveBookmark['pose'],
+      lens: statusRef.current.vl2 === 'ok' ? { ...lensRef.current } : null,
+      focus: f ? { afMode: typeof f.afMode === 'number' ? f.afMode : null, distance: typeof f.distance === 'number' ? f.distance : null } : null,
+      thumb: hasFrame ? captureThumb() : existing?.thumb ?? null,
+    });
+    showToast(t('livecam.bm.saved', { n: slot }));
+  }, [canMove, captureThumb, hasFrame, showToast, t]);
+
+  const handleRecallBookmark = useCallback((b: LiveBookmark) => {
+    if (!canMove) return;
+    void playPath(transitionPath(getPose(), b.pose), { source: 'ui', label: `bookmark:${b.slot}` });
+    if (b.lens && statusRef.current.vl2 === 'ok') setLens(b.lens);
+    if (b.focus) {
+      if (b.focus.afMode !== null) setVl2('afMode', b.focus.afMode);
+      if (b.focus.distance !== null) setVl2('distance', b.focus.distance);
+    }
+  }, [canMove, setLens, setVl2]);
+
+  const describeProblem = useCallback((problem: PathProblem): string => {
+    if (problem.kind === 'range') {
+      return t(problem.axis === 'pitch' ? 'livecam.path.problemPitch' : 'livecam.path.problemRange', { t: problem.t, axis: problem.axis.toUpperCase() });
+    }
+    return t(problem.kind === 'shots' ? 'livecam.path.problemShots' : 'livecam.path.problemDuration');
+  }, [t]);
+
+  const handlePlayPath = useCallback(async () => {
+    const d = getPathDraft();
+    const start = getPose();
+    const path = d.preset === 'custom'
+      ? keyframePath(draftKeys(d))
+      : presetPath(d.preset, start, d.options[d.preset]);
+    const shots = d.shots.filter((s) => s <= draftDuration(d));
+    const problem = validatePath(path, shots);
+    if (problem) {
+      setPathProblem(describeProblem(problem));
+      return;
+    }
+    setPathProblem(null);
+    const s = statusRef.current;
+    if (d.lockWorld && s.worldLocked === false) {
+      const ok = await handleWorldLockChange(true);
+      if (!ok) return;
+    }
+    if (d.preset === 'custom') {
+      // 先平滑移到第一个关键帧
+      const first = path.sample(0).pose;
+      const reason = await playPath(transitionPath(getPose(), first), { source: 'ui', label: 'path:move' });
+      if (reason !== 'done') return;
+    }
+    const reason = await playPath(path, { source: 'ui', label: `path:${d.preset}`, shots, capture: fireShutter });
+    if (reason === 'done' && shots.length > 0) showToast(t('livecam.path.doneShots', { n: getPathState().shotsTaken }));
+  }, [describeProblem, fireShutter, handleWorldLockChange, showToast, t]);
+
+  const handleAddKey = useCallback(() => {
+    const d = getPathDraft();
+    const pose = { ...getPose(), roll: getPose().roll ?? 0 } as LiveBookmark['pose'];
+    setPathDraft({ keys: evenDraftKeys([...d.keys, { pose }]) });
+  }, []);
+
+  /* ---------------- 页面快捷键：O / Shift+O · 1–9 / Ctrl+1–9 · Esc ---------------- */
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (document.querySelector('[role=dialog]')) return;
+      if (e.code === 'KeyO' && !e.ctrlKey) {
+        e.preventDefault();
+        const g = settingsRef.current.livecam.guide;
+        if (e.shiftKey) updateGuide({ orientation: ((g.orientation + 1) % 4) as LiveGuideSettings['orientation'] });
+        else updateGuide({ style: LIVE_GUIDE_STYLES[(LIVE_GUIDE_STYLES.indexOf(g.style) + 1) % LIVE_GUIDE_STYLES.length] });
+        return;
+      }
+      if (e.key === 'Escape' && getPathState().playing) {
+        e.preventDefault();
+        stopPath('user');
+        return;
+      }
+      const digit = /^Digit([1-9])$/.exec(e.code);
+      if (!digit || e.shiftKey) return;
+      const slot = Number(digit[1]);
+      e.preventDefault();
+      if (e.ctrlKey) handleSaveBookmark(slot);
+      else {
+        const b = getBookmarks().find((x) => x.slot === slot);
+        if (b) handleRecallBookmark(b);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleRecallBookmark, handleSaveBookmark, updateGuide]);
+
+  /* ---------------- MCP：与界面共用同一套操作 ---------------- */
+
+  const hasFrameRef = useRef(hasFrame);
+  hasFrameRef.current = hasFrame;
+  const mcpRef = useRef({ setVl2, setLens, handleCameraChange, handleTakeoverChange, handleWorldLockChange, fireShutter });
+  mcpRef.current = { setVl2, setLens, handleCameraChange, handleTakeoverChange, handleWorldLockChange, fireShutter };
+  useEffect(() => registerLiveCamController(() => ({
+    status: () => statusRef.current,
+    vl2: () => vl2Ref.current,
+    setVl2: (name, value) => mcpRef.current.setVl2(name, value),
+    setLens: (patch) => mcpRef.current.setLens(patch),
+    setCamera: async (on) => {
+      const res = await liveCamActions.setCamera(on);
+      if (res.ok && on) manualTakeoverOffRef.current = false;
+      return res;
+    },
+    setTakeover: (on) => liveCamActions.setTakeover(on),
+    setWorldLock: async (on) => (await mcpRef.current.handleWorldLockChange(on)) === true,
+    touch: (u, v) => {
+      setAf({ x: u, y: v, key: performance.now() });
+      return liveCamActions.touchFocus(u * 2 - 1, 1 - v * 2);
+    },
+    capture: () => mcpRef.current.fireShutter(),
+    canvas: () => canvasRef.current,
+    hasFrame: () => hasFrameRef.current,
+  })), []);
+
+  /* ---------------- AI 操控横幅与分辨率提醒 ---------------- */
+
+  const aiBanner = pathState.playing && pathState.source === 'ai'
+    ? t('livecam.ai.path', { t: pathState.t.toFixed(1), d: pathState.duration.toFixed(1) })
+    : aiActivity ? t('livecam.ai.active') : null;
+  const handleStopAi = useCallback(() => {
+    stopPath('user');
+    clearAiActivity();
+    showToast(t('livecam.ai.stopped'));
+  }, [showToast, t]);
+
+  const vl2Res = typeof vl2?.resolution === 'number' ? vl2.resolution : null;
+  const match = lastShot && vl2Res !== null ? compareShotToVl2(lastShot, vl2Res) : null;
+  const resolutionWarning = match && match !== 'match' && lastShot && vl2Res !== null
+    ? t('livecam.out.pill', { w: lastShot.width, h: lastShot.height, vl2: VL2_RESOLUTION_LABEL[vl2Res] })
+    : null;
+
   const noop = useCallback(() => {}, []);
 
   const cameraBusy = status.camera === 'opening' || status.camera === 'closing' || cameraReqBusy;
@@ -365,35 +656,59 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   return (
     <>
       <div className="studio-main-workspace livecam-workspace">
-        <div
-          className={`livecam-side-slot ${!canGrade ? 'is-live-disabled' : ''}`}
-          aria-disabled={!canGrade || undefined}
-          inert={!canGrade}
-        >
-          <LeftSidebar
-            visibleSections={['presets']}
-            activeCategory={presetCategory}
-            setActiveCategory={setPresetCategory}
-            presets={presets}
-            activePresetId={liveParams.activePresetId}
-            presetIntensity={liveParams.presetIntensity}
-            onApplyPreset={handleApplyPreset}
-            onChangePresetIntensity={handleChangePresetIntensity}
-            onSaveCustomPreset={handleSaveCustomPreset}
-            onImportLutFiles={handleImportLutFiles}
-            onDeleteLutPreset={onDeleteLutPreset}
-            missingLut={missingLut}
-          />
+        <div className="livecam-side-slot">
+          <div className="livecam-side-tabs">
+            <Segmented
+              ariaLabel={t('livecam.tab.left')}
+              value={leftTab}
+              onChange={setLeftTab}
+              options={[{ id: 'presets', label: t('livecam.tab.presets') }, { id: 'shots', label: t('livecam.tab.shots') }]}
+            />
+          </div>
+          {leftTab === 'presets' ? (
+            <div className={`livecam-grade-slot ${!canGrade ? 'is-live-disabled' : ''}`} aria-disabled={!canGrade || undefined} inert={!canGrade}>
+              <LeftSidebar
+                visibleSections={['presets']}
+                activeCategory={presetCategory}
+                setActiveCategory={setPresetCategory}
+                presets={presets}
+                activePresetId={liveParams.activePresetId}
+                presetIntensity={liveParams.presetIntensity}
+                onApplyPreset={handleApplyPreset}
+                onChangePresetIntensity={handleChangePresetIntensity}
+                onSaveCustomPreset={handleSaveCustomPreset}
+                onImportLutFiles={handleImportLutFiles}
+                onDeleteLutPreset={onDeleteLutPreset}
+                missingLut={missingLut}
+              />
+            </div>
+          ) : (
+            <LiveCamShotsPanel
+              status={status}
+              canSave={canMove}
+              onSaveBookmark={handleSaveBookmark}
+              onRecallBookmark={handleRecallBookmark}
+              onAddKey={handleAddKey}
+              onPlay={() => void handlePlayPath()}
+              onStop={() => stopPath('user')}
+              motion={settings.livecam.motion}
+              onMotion={(motion) => updateLivecam({ motion })}
+              problem={pathProblem}
+            />
+          )}
         </div>
-
         <main className="center-stage livecam-center" {...guideAnchor('livecam-stage')}>
           <div
             ref={stageRef}
             className="livecam-canvas-wrap"
             tabIndex={-1}
             data-locked={controls.pointerLocked || undefined}
+            data-focusable={(status.vl2Info?.touch && hasFrame) || undefined}
           >
             <canvas key={previewActive ? 'preview' : 'idle'} ref={canvasRef} className="livecam-canvas" />
+            {hasFrame && canvasBox && (
+              <LiveCamGuides box={canvasBox} guide={guide} canvasRef={canvasRef} levelEnabled={guide.level && rollSupported} af={af} />
+            )}
             <LiveCamStageOverlay
               status={status}
               preview={preview}
@@ -406,41 +721,56 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
               onEnableCamera={() => void handleCameraChange(true)}
               onEnablePreview={() => setPreview(true)}
               onOpenHelp={() => setOnboardingOpen(true)}
+              guide={guide}
+              onGuideChange={updateGuide}
+              rollSupported={rollSupported}
+              touchFocus={status.vl2Info?.touch === true}
+              countdown={countdown}
+              aiBanner={aiBanner}
+              onStopAi={handleStopAi}
+              resolutionWarning={resolutionWarning}
             />
           </div>
         </main>
-
-        <div
-          className={`livecam-side-slot ${!canGrade ? 'is-live-disabled' : ''}`}
-          aria-disabled={!canGrade || undefined}
-          inert={!canGrade}
-        >
-          <RightDevelopDock
-            restriction={restriction}
-            onResetGrade={resetLiveParams}
-            activeTool="develop"
-            onChangeActiveTool={noop}
-            params={liveParams}
-            onUpdateParams={updateLiveParams}
-            onCommit={noop}
-            histogramData={canGrade && histogram ? histogram : EMPTY_HISTOGRAM}
-            showClipping={false}
-            onToggleClipping={noop}
-            cursorRgb={null}
-          />
+        <div className="livecam-side-slot">
+          <div className="livecam-side-tabs">
+            <Segmented
+              ariaLabel={t('livecam.tab.right')}
+              value={rightTab}
+              onChange={setRightTab}
+              options={[{ id: 'grade', label: t('livecam.tab.grade') }, { id: 'camera', label: t('livecam.tab.camera') }]}
+            />
+          </div>
+          {rightTab === 'grade' ? (
+            <div className={`livecam-grade-slot ${!canGrade ? 'is-live-disabled' : ''}`} aria-disabled={!canGrade || undefined} inert={!canGrade}>
+              <RightDevelopDock
+                restriction={restriction}
+                onResetGrade={resetLiveParams}
+                activeTool="develop"
+                onChangeActiveTool={noop}
+                params={liveParams}
+                onUpdateParams={updateLiveParams}
+                onCommit={noop}
+                histogramData={canGrade && histogram ? histogram : EMPTY_HISTOGRAM}
+                showClipping={false}
+                onToggleClipping={noop}
+                cursorRgb={null}
+              />
+            </div>
+          ) : (
+            <LiveCamCameraPanel status={status} vl2={vl2} onVl2={setVl2} />
+          )}
         </div>
       </div>
-
       <LiveCamControlPanel
         status={status}
-        canCapture={canCapture}
-        shutterBusy={shutterState !== 'ready'}
-        capturing={shutterState === 'captured'}
-        onCapture={handleCapture}
-        autoEdit={settings.livecam.autoEdit}
-        onAutoEditChange={handleAutoEditChange}
+        cameraBusy={cameraBusy}
+        onCameraChange={(on) => void handleCameraChange(on)}
+        preview={preview}
+        onPreviewChange={setPreview}
         takeoverBusy={takeoverBusy}
         onTakeoverChange={(v) => void handleTakeoverChange(v, false)}
+        onOpenHelp={() => setOnboardingOpen(true)}
         moveEnabled={status.rig === 'ok'}
         onJoystick={controls.setJoystick}
         onLift={controls.setLift}
@@ -448,17 +778,22 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
         speedSlider={speedSlider}
         onSpeedSliderChange={handleSpeedSliderChange}
         onRollChange={handleRollChange}
-        lensEnabled={status.vl2 === 'ok'}
+        onResetPose={handleResetPose}
+        worldLockBusy={worldLockBusy}
+        onWorldLockChange={(on) => void handleWorldLockChange(on)}
         lens={lens}
         onLensChange={setLens}
-        cameraBusy={cameraBusy}
-        onCameraChange={(on) => void handleCameraChange(on)}
-        preview={preview}
-        onPreviewChange={setPreview}
-        onResetPose={resetPose}
-        worldLockBusy={worldLockBusy}
-        onWorldLockChange={handleWorldLockChange}
-        onOpenHelp={() => setOnboardingOpen(true)}
+        vl2={vl2}
+        onVl2={setVl2}
+        canCapture={canCapture}
+        shutterBusy={shutterState !== 'ready'}
+        capturing={shutterState === 'captured'}
+        countdown={countdown}
+        onCapture={handleShutterPress}
+        autoEdit={settings.livecam.autoEdit}
+        onAutoEditChange={(autoEdit) => updateLivecam({ autoEdit })}
+        timer={settings.livecam.timer}
+        onTimerChange={(timer) => updateLivecam({ timer })}
       />
 
       <LiveCamOnboarding

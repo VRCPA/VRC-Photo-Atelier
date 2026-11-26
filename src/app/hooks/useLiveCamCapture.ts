@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { commitHistory, newHistoryStamp } from '../../develop/history';
 import { t, timeString } from '../../i18n';
-import { createShotSequencer, mergeLiveGrade } from '../../livecam/capture';
+import { createShotSequencer, cropToAspect, mergeLiveGrade } from '../../livecam/capture';
+import { setLastShotSize } from '../../livecam/lastShot';
 import type { LiveShotResult } from '../../livecam/types';
 import { getSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
@@ -65,14 +66,20 @@ export function useLiveCamCapture({
               : t('livecam.toast.importFailed', { err: t(`livecam.err.${result.error}`) }));
             return;
           }
+          setLastShotSize(result.size);
           const id = `${root}|${result.rel}`;
           if (!photoStore.find(id)) addEntriesToGallery(root, [result.entry]);
           await ensureHydrated(id);
           if (!inWorkspace() || !photoStore.find(id)) return;
           const stamp = newHistoryStamp(timeString());
-          photoStore.update(id, (photo) => commitHistory({
-            ...photo, params: mergeLiveGrade(photo.params, liveParams), pendingEdit: true,
-          }, t('livecam.history.grade'), undefined, stamp));
+          const guide = getSettings().livecam.guide;
+          photoStore.update(id, (photo) => {
+            let params = mergeLiveGrade(photo.params, liveParams);
+            const w = result.size?.width ?? photo.width;
+            const h = result.size?.height ?? photo.height;
+            if (guide.cropOnEdit && guide.aspect !== 'original') params = cropToAspect(params, w, h, guide.aspect);
+            return commitHistory({ ...photo, params, pendingEdit: true }, t('livecam.history.grade'), undefined, stamp);
+          });
           if (sequencer.isLatest(sequence)) {
             openPhotoInDevelop(id);
             showToast(t('livecam.toast.opened', { name: nameOf(result.entry) }));

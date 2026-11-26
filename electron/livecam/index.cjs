@@ -55,6 +55,8 @@ function createLiveCam(opts = {}) {
     pose: null,
     lens: null,
     lensRanges: null,
+    vl2Settings: null,
+    vl2Info: null,
   };
 
   let spoutStatus = { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null };
@@ -119,6 +121,8 @@ function createLiveCam(opts = {}) {
       pose: checks.pose ? { ...checks.pose } : null,
       lens: checks.lens ? { ...checks.lens } : null,
       lensRanges: checks.lensRanges ? { ...checks.lensRanges } : null,
+      vl2Settings: checks.vl2Settings ? { ...checks.vl2Settings } : null,
+      vl2Info: checks.vl2Info ? { ...checks.vl2Info } : null,
       spout: { ...spoutStatus },
       error: s.error,
     };
@@ -216,6 +220,8 @@ function createLiveCam(opts = {}) {
         checks.pose = info.pose;
         checks.lens = info.lens;
         checks.lensRanges = info.lensRanges;
+        checks.vl2Settings = info.vl2Settings;
+        checks.vl2Info = info.vl2Info;
         session.applyPollSnapshot({ osc: 'ok', ...info });
         emitIfChanged();
       } finally {
@@ -235,6 +241,8 @@ function createLiveCam(opts = {}) {
     checks.pose = null;
     checks.lens = null;
     checks.lensRanges = null;
+    checks.vl2Settings = null;
+    checks.vl2Info = null;
     session.applyPollSnapshot({
       osc: 'fail',
       worldLocked: null,
@@ -247,6 +255,9 @@ function createLiveCam(opts = {}) {
       pose: null,
       lens: null,
       lensRanges: null,
+      vl2Settings: null,
+      vl2Info: null,
+      paramTypes: {},
     });
     if (t - oscFailSince >= oscLostMs && session.hasActiveSession()) {
       session.onOscLost();
@@ -342,6 +353,19 @@ function createLiveCam(opts = {}) {
     session.setLens(patch);
   }
 
+  /** 写入后立即读回一次，让界面尽快显示 VRChat 确认的值 */
+  async function setVl2Setting(name, value) {
+    if (!supported || disposed) return { ok: false, error: 'unsupported' };
+    const res = await session.setVl2Setting(name, value);
+    if (res.ok) setTimeout(() => { void pollOsc(); }, 120);
+    return res;
+  }
+
+  function touchFocus(x, y) {
+    if (!supported || disposed) return Promise.resolve({ ok: false, error: 'unsupported' });
+    return session.touchFocus(x, y);
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -362,6 +386,8 @@ function createLiveCam(opts = {}) {
     endSession,
     sendPose,
     sendLens,
+    setVl2Setting,
+    touchFocus,
     previewStart: () => (supported ? spout.start() : Promise.resolve({ ok: false, error: 'unsupported' })),
     previewStop: () => (supported ? spout.stop() : Promise.resolve()),
     ackFrame: (seq) => { if (supported && typeof spout.ackFrame === 'function') spout.ackFrame(seq); },
