@@ -32,11 +32,19 @@
 
 /* 轨道底板与分区线 */
 .lc-tl-bg {
-  fill: color-mix(in srgb, var(--bg, #000) 22%, transparent);
+  fill: color-mix(in srgb, var(--surface-secondary) 86%, transparent);
 }
 
 .lc-tl-ruler-bg {
-  fill: color-mix(in srgb, var(--group) 55%, transparent);
+  fill: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+
+:is(.dark, [data-theme="dark"]) .lc-tl-bg {
+  fill: color-mix(in srgb, var(--well) 68%, transparent);
+}
+
+:is(.dark, [data-theme="dark"]) .lc-tl-ruler-bg {
+  fill: color-mix(in srgb, var(--group) 65%, transparent);
 }
 
 .lc-tl-lane-sep {
@@ -210,8 +218,12 @@
   pointer-events: none;
 }
 
+.lc-tl-play-ruler {
+  opacity: 0.22;
+}
+
 .lc-tl-play-grip {
-  fill: var(--fg);
+  fill: var(--accent);
   pointer-events: none;
 }
 

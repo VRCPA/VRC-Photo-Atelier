@@ -125,6 +125,9 @@ async function main() {
 
     const initial = await run(`(() => {
       const winEl = document.querySelector('.livecam-curve-win');
+      const canvasEl = document.querySelector('.livecam-canvas-wrap');
+      const winRect = winEl.getBoundingClientRect();
+      const canvasRect = canvasEl.getBoundingClientRect();
       const labels = [...document.querySelectorAll('.lc-tl-ruler .lc-tl-label')].map(el => el.textContent.trim());
       const keys = document.querySelectorAll('.lc-tl-key').length;
       const inputs = [...document.querySelectorAll('.lc-key-time input')].map(i => Number(i.value));
@@ -135,6 +138,8 @@ async function main() {
         inputs,
         overflowX: winEl.scrollWidth > winEl.clientWidth + 1,
         toolbarWrap: toolbar.scrollHeight > 36,
+        canvasHeight: canvasRect.height,
+        noOverlap: canvasRect.bottom <= winRect.top + 1,
       };
     })()`);
     assert.equal(initial.keys, 3, 'timeline renders 3 key dots');
@@ -143,6 +148,8 @@ async function main() {
     assert.deepEqual(initial.inputs, [0, 3, 6], '3 keys spread at 0, 3, 6 s');
     assert.equal(initial.overflowX, false, 'no horizontal overflow at 1280x720');
     assert.equal(initial.toolbarWrap, false, 'toolbar stays on one line at 1280x720');
+    assert.ok(initial.canvasHeight >= 160, `preview canvas stays visible above dock (${initial.canvasHeight}px)`);
+    assert.equal(initial.noOverlap, true, 'docked curve drawer does not overlap preview canvas');
 
     // 3. 验证 960x640 窗口尺寸也不横向滚动、工具条不换行
     win.setSize(960, 640);
@@ -212,12 +219,26 @@ async function main() {
     assert.equal(tabsState.anyDisabled, false, 'no channel tab disabled');
     assert.equal(tabsState.hasSoonText, false, 'no coming-soon badge remains');
 
-    // 切到「光圈」→ 创建起止关键帧 → 校验数值曲线图、HeroUI 滑块与光学读数 → 套用缓入 → 切换缓动视图
+    // 切到「光圈」→ 创建起止关键帧 → 校验光学网格、无超尺寸图标、HeroUI 滑块与光学读数 → 套用缓入 → 切换缓动视图
     await run(`
       [...document.querySelectorAll('.livecam-curve-tabs [role="tab"]')]
         .find(el => el.textContent.includes('光圈')).click(); true
     `);
     await until('document.querySelector(".livecam-lens-empty")', 'aperture empty state');
+    const emptyIconCheck = await run(`(() => {
+      const icons = [...document.querySelectorAll('.livecam-curve-win button svg:not(.livecam-curve-mini)')];
+      const maxW = Math.max(0, ...icons.map(el => el.getBoundingClientRect().width));
+      const hasGrid = Boolean(document.querySelector('.livecam-lens-svg'));
+      return { maxW, hasGrid };
+    })()`);
+    assert.equal(emptyIconCheck.hasGrid, true, 'optical coordinate grid renders in empty state');
+    assert.ok(emptyIconCheck.maxW <= 24, `button icons stay normal size (max ${emptyIconCheck.maxW}px <= 24px)`);
+    if (process.env.VRCPA_CURVE_SNAP_DIR) {
+      await delay(260);
+      fs.mkdirSync(process.env.VRCPA_CURVE_SNAP_DIR, { recursive: true });
+      fs.writeFileSync(path.join(process.env.VRCPA_CURVE_SNAP_DIR, '1-aperture-empty-dark.png'), (await win.webContents.capturePage()).toPNG());
+    }
+
     await clickButton('.livecam-lens-empty-actions', '创建起止关键帧');
     await until('document.querySelectorAll(".livecam-lens-node").length === 2', 'aperture start & end nodes');
     const apertureState = await run(`(() => ({
@@ -237,8 +258,14 @@ async function main() {
     await clickButton('.livecam-curve-presets', '缓入');
     await delay(100);
     assert.equal(await run('document.querySelectorAll(".lc-tl-span").length'), 1, 'aperture ease span rendered');
+    if (process.env.VRCPA_CURVE_SNAP_DIR) {
+      fs.writeFileSync(path.join(process.env.VRCPA_CURVE_SNAP_DIR, '2-aperture-value-dark.png'), (await win.webContents.capturePage()).toPNG());
+    }
     await clickButton('.livecam-curve-mode-seg', '缓动');
     await until('document.querySelectorAll(".livecam-curve-handle").length === 2', 'ease handles in lens ease mode');
+    if (process.env.VRCPA_CURVE_SNAP_DIR) {
+      fs.writeFileSync(path.join(process.env.VRCPA_CURVE_SNAP_DIR, '3-aperture-ease-dark.png'), (await win.webContents.capturePage()).toPNG());
+    }
 
     // 切到「曝光」和「焦距」分别添加关键帧
     for (const chLabel of ['曝光', '焦距']) {
@@ -247,11 +274,20 @@ async function main() {
           .find(el => el.textContent.includes(${JSON.stringify(chLabel)})).click(); true
       `);
       await until('document.querySelector(".livecam-lens-empty")', `${chLabel} empty state`);
-      await clickButton('.livecam-lens-empty-actions', '添加关键帧');
+      await clickButton('.lc-key-actions', '添加关键帧');
       await until('document.querySelectorAll(".livecam-lens-node").length === 1', `${chLabel} key added`);
     }
 
-    // 8. 切换三语确认无裸 key 泄漏
+    // 8. 切换三语确认无裸 key 泄漏，并在亮色主题下验证截图
+    if (process.env.VRCPA_CURVE_SNAP_DIR) {
+      await run(`window.__vrcpa.updateSettings({ language: 'ja', theme: 'light' }); true`);
+      await delay(120);
+      await run(`[...document.querySelectorAll('.livecam-curve-tabs [role="tab"]')][1].click(); true`);
+      await delay(100);
+      fs.writeFileSync(path.join(process.env.VRCPA_CURVE_SNAP_DIR, '4-aperture-value-light-ja.png'), (await win.webContents.capturePage()).toPNG());
+      await run(`window.__vrcpa.updateSettings({ theme: 'dark' }); true`);
+      await delay(80);
+    }
     for (const lang of ['en', 'ja', 'zh']) {
       await run(`window.__vrcpa.updateSettings({ language: ${JSON.stringify(lang)} }); true`);
       await delay(80);

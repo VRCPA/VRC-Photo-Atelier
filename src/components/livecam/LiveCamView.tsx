@@ -28,6 +28,7 @@ import { RightDevelopDock } from '../RightDevelopDock';
 import { Segmented } from '../ui';
 import { LiveCamCameraPanel } from './LiveCamCameraPanel';
 import { LiveCamControlPanel } from './LiveCamControlPanel';
+import { LiveCamCurveWindow } from './LiveCamCurveWindow';
 import { LiveCamGuides, useCanvasBox } from './LiveCamGuides';
 import { LiveCamOnboarding } from './LiveCamOnboarding';
 import { LiveCamShotsPanel } from './LiveCamShotsPanel';
@@ -142,6 +143,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const [flashKey, setFlashKey] = useState(0);
   const [af, setAf] = useState<{ x: number; y: number; key: number } | null>(null);
   const [pathProblem, setPathProblem] = useState<string | null>(null);
+  const [curveOpen, setCurveOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(() => !settings.livecam.onboardingSeen);
   const [docVisible, setDocVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
@@ -715,13 +717,11 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
             <LiveCamShotsPanel
               status={status}
               canSave={canMove}
-              lens={lens}
-              onPreviewLens={handlePreviewLens}
+              curveOpen={curveOpen}
+              onToggleCurve={() => setCurveOpen((v) => !v)}
               onSaveBookmark={handleSaveBookmark}
               onRecallBookmark={handleRecallBookmark}
               onAddKey={handleAddKey}
-              onAddKeyAt={handleAddKeyAt}
-              onScrub={handleScrub}
               onPlay={() => void handlePlayPath()}
               onStop={() => stopPath('user')}
               motion={settings.livecam.motion}
@@ -795,39 +795,57 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
           )}
         </div>
       </div>
-      <LiveCamControlPanel
-        status={status}
-        cameraBusy={cameraBusy}
-        onCameraChange={(on) => void handleCameraChange(on)}
-        preview={preview}
-        onPreviewChange={setPreview}
-        takeoverBusy={takeoverBusy}
-        onTakeoverChange={(v) => void handleTakeoverChange(v, false)}
-        onOpenHelp={() => setOnboardingOpen(true)}
-        moveEnabled={status.rig === 'ok'}
-        onJoystick={controls.setJoystick}
-        onLift={controls.setLift}
-        onLook={controls.setLook}
-        speedSlider={speedSlider}
-        onSpeedSliderChange={handleSpeedSliderChange}
-        onRollChange={handleRollChange}
-        onResetPose={handleResetPose}
-        worldLockBusy={worldLockBusy}
-        onWorldLockChange={(on) => void handleWorldLockChange(on)}
-        lens={lens}
-        onLensChange={setLens}
-        vl2={vl2}
-        onVl2={setVl2}
-        canCapture={canCapture}
-        shutterBusy={shutterState !== 'ready'}
-        capturing={shutterState === 'captured'}
-        countdown={countdown}
-        onCapture={handleShutterPress}
-        autoEdit={settings.livecam.autoEdit}
-        onAutoEditChange={(autoEdit) => updateLivecam({ autoEdit })}
-        timer={settings.livecam.timer}
-        onTimerChange={(timer) => updateLivecam({ timer })}
-      />
+      {curveOpen ? (
+        <LiveCamCurveWindow
+          open={curveOpen}
+          onClose={() => setCurveOpen(false)}
+          onAddKey={handleAddKey}
+          onAddKeyAt={handleAddKeyAt}
+          onScrub={handleScrub}
+          onPlay={() => void handlePlayPath()}
+          onStop={() => stopPath('user')}
+          playing={pathState.playing && pathState.source === 'ui' && pathState.label.startsWith('path:')}
+          playhead={pathState.t}
+          lens={lens}
+          lensRanges={status.lensRanges}
+          vl2Ok={status.osc === 'ok' && status.vl2 === 'ok'}
+          onPreviewLens={handlePreviewLens}
+        />
+      ) : (
+        <LiveCamControlPanel
+          status={status}
+          cameraBusy={cameraBusy}
+          onCameraChange={(on) => void handleCameraChange(on)}
+          preview={preview}
+          onPreviewChange={setPreview}
+          takeoverBusy={takeoverBusy}
+          onTakeoverChange={(v) => void handleTakeoverChange(v, false)}
+          onOpenHelp={() => setOnboardingOpen(true)}
+          moveEnabled={status.rig === 'ok'}
+          onJoystick={controls.setJoystick}
+          onLift={controls.setLift}
+          onLook={controls.setLook}
+          speedSlider={speedSlider}
+          onSpeedSliderChange={handleSpeedSliderChange}
+          onRollChange={handleRollChange}
+          onResetPose={handleResetPose}
+          worldLockBusy={worldLockBusy}
+          onWorldLockChange={(on) => void handleWorldLockChange(on)}
+          lens={lens}
+          onLensChange={setLens}
+          vl2={vl2}
+          onVl2={setVl2}
+          canCapture={canCapture}
+          shutterBusy={shutterState !== 'ready'}
+          capturing={shutterState === 'captured'}
+          countdown={countdown}
+          onCapture={handleShutterPress}
+          autoEdit={settings.livecam.autoEdit}
+          onAutoEditChange={(autoEdit) => updateLivecam({ autoEdit })}
+          timer={settings.livecam.timer}
+          onTimerChange={(timer) => updateLivecam({ timer })}
+        />
+      )}
 
       <LiveCamOnboarding
         open={onboardingOpen}

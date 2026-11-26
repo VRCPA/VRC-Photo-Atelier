@@ -44,16 +44,19 @@ test('a delayed pitch read cannot undo a vertical move when yaw starts', () => {
   assert.deepEqual(readback.merge(local, ZERO_POSE, 2600), ZERO_POSE);
 });
 
-test('the 30 Hz path sends each sample immediately despite early and late ticks', async (t) => {
+test('the 30 Hz path sends and displays each changed sample immediately despite early and late ticks', async (t) => {
+  const React = require('react');
   const { getSettings, updateSettings } = require('../src/settings/settings.ts');
   const { liveCamActions } = require('../src/livecam/session.ts');
-  const { resetPose } = require('../src/livecam/pose.ts');
+  const { resetPose, usePose } = require('../src/livecam/pose.ts');
   const { playPath, stopPath } = require('../src/livecam/pathPlayer.ts');
   const previous = getSettings().livecam;
   const sent = [];
+  const displayed = [];
   const samples = [];
   let now = 0;
   let tick;
+  let unsubscribe;
   t.mock.method(performance, 'now', () => now);
   t.mock.method(globalThis, 'setInterval', (callback, interval) => {
     assert.equal(interval, 33);
@@ -64,9 +67,14 @@ test('the 30 Hz path sends each sample immediately despite early and late ticks'
   t.mock.method(globalThis, 'setTimeout', () => 2);
   t.mock.method(globalThis, 'clearTimeout', () => {});
   t.mock.method(liveCamActions, 'sendPose', (pose) => sent.push([now, pose.x]));
+  t.mock.method(React, 'useSyncExternalStore', (subscribe, getSnapshot) => {
+    unsubscribe = subscribe(() => displayed.push([now, getSnapshot().x]));
+    return getSnapshot();
+  });
 
   updateSettings({ livecam: { ...previous, motion: 'control' } });
   try {
+    usePose();
     const playback = playPath({
       duration: 0.1,
       sample(time) {
@@ -81,7 +89,9 @@ test('the 30 Hz path sends each sample immediately despite early and late ticks'
     }
     assert.equal(await playback, 'done');
     assert.deepEqual([...sent], samples);
+    assert.deepEqual(displayed, samples);
   } finally {
+    unsubscribe?.();
     stopPath('user');
     resetPose();
     updateSettings({ livecam: previous });

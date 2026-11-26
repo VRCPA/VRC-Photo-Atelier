@@ -109,7 +109,7 @@ export function LiveCamEaseGraph({ curve: baseCurve, disabled = false, onCommit 
   });
 
   return (
-    <svg ref={svgRef} viewBox={`0 0 ${GW} ${GH}`} role="img" aria-label={t('livecam.curve.graph')}>
+    <svg ref={svgRef} viewBox={`0 0 ${GW} ${GH}`} className="livecam-curve-svg" role="img" aria-label={t('livecam.curve.graph')}>
       <rect x={px(0)} y={py(1)} width={px(1) - px(0)} height={py(0) - py(1)} className="livecam-curve-plot" />
       {[0.25, 0.5, 0.75].map((v) => (
         <g key={v}>

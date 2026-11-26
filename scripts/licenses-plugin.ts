@@ -122,3 +122,127 @@ export function thirdPartyNotices(): Plugin {
     },
   };
 }
+
+export interface MitPackageEntry {
+  name: string;
+  version: string;
+  license: 'MIT';
+  url: string | null;
+  copyright: string | null;
+}
+
+const RUNTIME_GRAPH_ROOTS = [
+  'react',
+  'react-dom',
+  '@heroui/react',
+  '@heroui/styles',
+  'lucide-react',
+  'mp4-muxer',
+  'onnxruntime-web',
+  '@napolab/texture-bridge',
+  '@anthropic-ai/sdk',
+];
+const SINGLE_RUNTIME_PKGS = ['electron', 'tailwindcss'];
+
+function normalizePackageUrl(pj: Record<string, unknown>): string | null {
+  let raw = typeof pj.homepage === 'string' ? pj.homepage.trim() : '';
+  if (!raw) {
+    const repo = pj.repository;
+    const repoUrl = typeof repo === 'string'
+      ? repo
+      : (repo && typeof repo === 'object' && typeof (repo as { url?: unknown }).url === 'string'
+        ? (repo as { url: string }).url
+        : '');
+    raw = repoUrl.trim().replace(/^git\+/, '').replace(/\.git$/, '').replace(/^git:\/\//, 'https://');
+    if (raw && !/^https?:\/\//.test(raw) && /^[\w.-]+\/[\w.-]+$/.test(raw)) {
+      raw = `https://github.com/${raw}`;
+    }
+  }
+  return /^https?:\/\//i.test(raw) ? raw : null;
+}
+
+function extractCopyright(dir: string, name: string): string | null {
+  const txt = licenseText(dir, name);
+  if (!txt) return null;
+  const match = txt.match(/Copyright[^\r\n]*/i);
+  return match ? match[0].trim() : null;
+}
+
+/** 收集应用运行时与打包产物中使用的 MIT 协议第三方包 */
+export function collectMitPackages(): MitPackageEntry[] {
+  const visited = new Map<string, MitPackageEntry | null>();
+
+  const addPkg = (dir: string, recurse: boolean) => {
+    const pjPath = path.join(dir, 'package.json');
+    if (!fs.existsSync(pjPath)) return;
+    const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8')) as Record<string, unknown>;
+    const name = typeof pj.name === 'string' ? pj.name : '';
+    if (!name || visited.has(name)) return;
+    if (name.startsWith('@types/') || name === 'undici-types') {
+      visited.set(name, null);
+      return;
+    }
+    const rawLic = pj.license;
+    const lic = typeof rawLic === 'string'
+      ? rawLic
+      : (rawLic && typeof rawLic === 'object' && typeof (rawLic as { type?: unknown }).type === 'string'
+        ? (rawLic as { type: string }).type
+        : 'UNKNOWN');
+    const version = typeof pj.version === 'string' ? pj.version : '';
+    visited.set(
+      name,
+      lic === 'MIT'
+        ? {
+            name,
+            version,
+            license: 'MIT',
+            url: normalizePackageUrl(pj),
+            copyright: extractCopyright(dir, name),
+          }
+        : null,
+    );
+    if (recurse && pj.dependencies && typeof pj.dependencies === 'object') {
+      for (const dep of Object.keys(pj.dependencies as Record<string, unknown>)) {
+        visit(dep, dir, true);
+      }
+    }
+  };
+
+  const visit = (name: string, from: string, recurse: boolean) => {
+    for (let dir = from; ; ) {
+      const cand = path.join(dir, 'node_modules', name);
+      if (fs.existsSync(path.join(cand, 'package.json'))) {
+        addPkg(cand, recurse);
+        return;
+      }
+      const up = path.dirname(dir);
+      if (up === dir) return;
+      dir = up;
+    }
+  };
+
+  for (const name of RUNTIME_GRAPH_ROOTS) visit(name, ROOT, true);
+  for (const name of SINGLE_RUNTIME_PKGS) visit(name, ROOT, false);
+
+  return [...visited.values()]
+    .filter((entry): entry is MitPackageEntry => entry !== null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const VIRTUAL_MIT_ID = 'virtual:mit-packages';
+const RESOLVED_VIRTUAL_MIT_ID = `\0${VIRTUAL_MIT_ID}`;
+
+/** 提供 virtual:mit-packages 虚拟模块，供「设置 → 关于」折叠展示 MIT 依赖包 */
+export function mitPackagesVirtual(): Plugin {
+  return {
+    name: 'vrcpa-mit-packages-virtual',
+    resolveId(id) {
+      if (id === VIRTUAL_MIT_ID) return RESOLVED_VIRTUAL_MIT_ID;
+      return null;
+    },
+    load(id) {
+      if (id !== RESOLVED_VIRTUAL_MIT_ID) return null;
+      return `export default ${JSON.stringify(collectMitPackages())};\n`;
+    },
+  };
+}

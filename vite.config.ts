@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
-import { collectLicenses, thirdPartyNotices } from './scripts/licenses-plugin';
+import { collectLicenses, mitPackagesVirtual, thirdPartyNotices } from './scripts/licenses-plugin';
 import assetManifest from './scripts/assets.manifest.json';
 
 // Explicit allowlist: old optional models left in public/ must never enter a release.
@@ -53,7 +53,7 @@ function serveOrtRaw(): Plugin {
 
 export default defineConfig({
   publicDir: false,
-  plugins: [serveOrtRaw(), react(), tailwindcss(), thirdPartyNotices(), bundledRuntimeAssets()],
+  plugins: [serveOrtRaw(), react(), tailwindcss(), mitPackagesVirtual(), thirdPartyNotices(), bundledRuntimeAssets()],
   server: {
     port: 5173,
     host: true,

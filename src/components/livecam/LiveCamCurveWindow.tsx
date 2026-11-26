@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Button, Tabs, ToggleButton } from '@heroui/react';
-import { Aperture, Focus, LineChart, Play, RotateCcw, Square, SunMedium, Video, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Button, ButtonGroup, Tabs, ToggleButton } from '@heroui/react';
+import { Aperture, Focus, LineChart, Magnet, Play, RotateCcw, SlidersHorizontal, Square, SunMedium, Video, X } from 'lucide-react';
 import { useT, type DictKey } from '../../i18n';
 import { lensDisplay } from '../../livecam/lens';
 import {
@@ -91,6 +90,10 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
   const [view, setView] = useState<TimeView>(() => fitView(draftDuration(getPathDraft())));
   const [snap, setSnap] = useState(true);
   const [scrub, setScrub] = useState(0);
+  const [dockHeight, setDockHeight] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
+  const dockRef = useRef<HTMLElement | null>(null);
+  const resizeDrag = useRef<{ pointerId: number; startY: number; startH: number } | null>(null);
 
   const custom = d.preset === 'custom';
   const presetId = custom ? null : (d.preset as Exclude<PathPreset, 'custom'>);
@@ -297,27 +300,70 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
 
   const activePlayhead = p.playing ? p.playhead : scrub;
   const chName = t(`livecam.curve.ch.${channel}` as DictKey);
+  const easeSummary = !spanMode
+    ? (activePreset ? t(`livecam.curve.preset.${activePreset}` as DictKey) : t('livecam.curve.custom'))
+    : span
+      ? (span.preset === 'custom' ? t('livecam.curve.custom') : t(`livecam.curve.preset.${span.preset}` as DictKey))
+      : hasSpan ? t('livecam.curve.preset.linear') : '';
 
-  return createPortal(
-    <div className="livecam-curve-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={t('livecam.curve.title')} className="livecam-curve-win">
-        <header className="livecam-curve-head">
-          <span className="livecam-curve-dots" aria-hidden><i /><i /><i /></span>
-          <LineChart size={14} />
+  const minDockH = 236;
+  const maxDockH = () => Math.max(300, Math.round(window.innerHeight * 0.65));
+
+  const onResizeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startH = dockRef.current?.getBoundingClientRect().height ?? 316;
+    resizeDrag.current = { pointerId: e.pointerId, startY: e.clientY, startH };
+    setResizing(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = resizeDrag.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const next = Math.round(clamp(drag.startH + (drag.startY - e.clientY), minDockH, maxDockH()));
+    setDockHeight(next);
+  };
+  const onResizeEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (resizeDrag.current?.pointerId !== e.pointerId) return;
+    resizeDrag.current = null;
+    setResizing(false);
+  };
+
+  return (
+    <section
+      ref={dockRef}
+      role="region"
+      aria-label={t('livecam.curve.title')}
+      className={`livecam-curve-win is-docked${resizing ? ' is-resizing' : ''}`}
+      style={dockHeight !== null ? { height: `${dockHeight}px` } : undefined}
+    >
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={t('livecam.curve.resizeHandle')}
+        tabIndex={0}
+        className="livecam-curve-resizer"
+        onPointerDown={onResizeDown}
+        onPointerMove={onResizeMove}
+        onPointerUp={onResizeEnd}
+        onPointerCancel={onResizeEnd}
+        onDoubleClick={() => setDockHeight(null)}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          const cur = dockHeight ?? Math.round(dockRef.current?.getBoundingClientRect().height ?? 316);
+          setDockHeight(Math.round(clamp(cur + (e.key === 'ArrowUp' ? 24 : -24), minDockH, maxDockH())));
+        }}
+      >
+        <span className="livecam-curve-resizer-pill" aria-hidden />
+      </div>
+
+      <header className="livecam-curve-head">
+        <div className="livecam-curve-head-brand">
+          <LineChart size={14} className="livecam-curve-head-icon" aria-hidden />
           <h3>{t('livecam.curve.title')}</h3>
           <span className="livecam-curve-sub">{selLabel}</span>
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            className="livecam-curve-close"
-            aria-label={t('livecam.curve.close')}
-            onPress={p.onClose}
-            autoFocus
-          >
-            <X size={15} />
-          </Button>
-        </header>
+        </div>
 
         <div className="livecam-curve-channels">
           <Tabs
@@ -346,103 +392,162 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
           </Tabs>
         </div>
 
-        <div className="livecam-curve-toolbar" role="toolbar" aria-label={t('livecam.curve.timeline')}>
-          <Button size="sm" variant="ghost" className="livecam-curve-tb-btn" onPress={() => setView(fitView(duration))}>
-            {t('livecam.curve.fit')}
-          </Button>
-          <Tip tip={t('livecam.curve.zoomOut')} placement="bottom">
-            <Button size="sm" variant="ghost" className="livecam-curve-tb-btn" aria-label={t('livecam.curve.zoomOut')}
-              onPress={() => setView(zoomView(view, duration, 1.25, (view.start + view.end) / 2))}>−</Button>
-          </Tip>
-          <Tip tip={t('livecam.curve.zoomIn')} placement="bottom">
-            <Button size="sm" variant="ghost" className="livecam-curve-tb-btn" aria-label={t('livecam.curve.zoomIn')}
-              onPress={() => setView(zoomView(view, duration, 1 / 1.25, (view.start + view.end) / 2))}>+</Button>
-          </Tip>
-          <ToggleButton size="sm" className="livecam-curve-tb-btn livecam-curve-snap-btn" isSelected={snap} onChange={setSnap}>
-            {t('livecam.curve.snap')}
-          </ToggleButton>
-          <span className="livecam-curve-toolbar-gap" />
-          <span className="livecam-curve-selinfo">{selLabel}</span>
-          <span className="livecam-curve-toolbar-gap" />
-          {custom && (
-            <label className="livecam-curve-duration">
-              <span>{t('livecam.curve.duration')}</span>
-              <input
-                className="vrcpa-input"
-                type="number"
-                step={0.5}
-                min={1}
-                max={120}
-                value={Number(d.customDuration.toFixed(1))}
-                onChange={(e) => {
-                  const value = Number(e.currentTarget.value);
-                  if (!Number.isFinite(value)) return;
-                  const customDuration = clamp(value, 1, 120);
-                  const current = getPathDraft();
-                  commitPathDraft({
-                    customDuration,
-                    keys: current.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
-                    lensTracks: clampLensTracksDuration(current.lensTracks, customDuration),
-                    shots: current.shots.filter((s) => s <= customDuration),
-                  });
-                }}
-              />
-            </label>
-          )}
-        </div>
-
-        <div className="livecam-curve-timeline-row">
-          {isPose ? (
-            <LiveCamCurveTimeline<DraftKey>
-              duration={duration}
-              keys={custom ? d.keys : placeholderKeys}
-              spans={custom ? d.spans : []}
-              shots={custom ? d.shots : []}
-              selected={custom ? validSel : [0, 1]}
-              playhead={activePlayhead}
-              playing={p.playing}
-              editable={custom && d.keys.length >= 2}
-              minKeys={2}
-              view={view}
-              snap={snap}
-              onView={setView}
-              onSelect={setSelected}
-              onChange={(next) => { if (custom) setPathDraft(next); }}
-              onCommit={() => commitPathDraft({})}
-              onInsertAt={(sec) => { if (p.onAddKeyAt) p.onAddKeyAt(sec); else p.onAddKey(); }}
-              onScrub={(sec) => { setScrub(sec); p.onScrub?.(sec); }}
-              onFocus={setFocus}
-            />
+        <div className="livecam-curve-head-actions">
+          {p.playing ? (
+            <Button size="sm" variant="secondary" className="livecam-mini-btn livecam-curve-preview" onPress={p.onStop}>
+              <Square size={11} />{t('livecam.curve.stop')}
+            </Button>
           ) : (
-            <LiveCamCurveTimeline<LensKey>
-              duration={duration}
-              keys={lensTrack!.keys}
-              spans={lensTrack!.spans}
-              shots={d.shots}
-              selected={validSel}
-              playhead={activePlayhead}
-              playing={p.playing}
-              editable
-              minKeys={0}
-              emptyHint={t('livecam.curve.lensTimelineEmpty', { ch: chName })}
-              formatKeyTip={(k, idx) => `#${idx + 1} · ${fmtSec(k.t)} · ${lensDisplay(lensChannel!, k.value, p.lensRanges ?? null)}`}
-              view={view}
-              snap={snap}
-              onView={setView}
-              onSelect={setSelected}
-              onChange={(next) => setLensTrack(lensChannel!, next, false)}
-              onCommit={() => commitPathDraft({})}
-              onInsertAt={(sec) => insertLensKey(sec)}
-              onScrub={(sec) => { setScrub(sec); p.onScrub?.(sec); }}
-              onFocus={setFocus}
-            />
+            <Button size="sm" variant="primary" className="livecam-mini-btn livecam-curve-preview" onPress={p.onPlay}>
+              <Play size={11} />{t('livecam.curve.preview')}
+            </Button>
           )}
-          <p className="livecam-curve-hint">{t('livecam.curve.timeHint')}</p>
+          <span className="livecam-curve-total">
+            {isPose
+              ? (custom ? `${d.keys.length} ${t('livecam.curve.keys')} · ${d.customDuration.toFixed(1)} s` : `${duration} s`)
+              : `${chName} · ${lensTrack!.keys.length} ${t('livecam.curve.keys')} · ${duration.toFixed(1)} s`}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="livecam-mini-btn livecam-curve-deck-btn"
+            onPress={p.onClose}
+          >
+            <SlidersHorizontal size={11.5} />
+            <span>{t('livecam.curve.backToDeck')}</span>
+          </Button>
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            className="livecam-curve-close"
+            aria-label={t('livecam.curve.close')}
+            onPress={p.onClose}
+          >
+            <X size={14} />
+          </Button>
         </div>
+      </header>
 
-        <div className="livecam-curve-body">
+      <div className="livecam-curve-workspace">
+        <div className="livecam-curve-main">
+          <div className="livecam-curve-toolbar" role="toolbar" aria-label={t('livecam.curve.timeline')}>
+            <ButtonGroup size="sm" variant="ghost" className="livecam-curve-zoom-group">
+              <Button className="livecam-curve-tb-btn" onPress={() => setView(fitView(duration))}>
+                {t('livecam.curve.fit')}
+              </Button>
+              <Tip tip={t('livecam.curve.zoomOut')} placement="bottom">
+                <Button className="livecam-curve-tb-btn" aria-label={t('livecam.curve.zoomOut')}
+                  onPress={() => setView(zoomView(view, duration, 1.25, (view.start + view.end) / 2))}>−</Button>
+              </Tip>
+              <Tip tip={t('livecam.curve.zoomIn')} placement="bottom">
+                <Button className="livecam-curve-tb-btn" aria-label={t('livecam.curve.zoomIn')}
+                  onPress={() => setView(zoomView(view, duration, 1 / 1.25, (view.start + view.end) / 2))}>+</Button>
+              </Tip>
+            </ButtonGroup>
+            <ToggleButton size="sm" className="livecam-curve-tb-btn livecam-curve-snap-btn" isSelected={snap} onChange={setSnap}>
+              <Magnet size={11} />
+              {t('livecam.curve.snap')}
+            </ToggleButton>
+            {easeSummary && <span className="livecam-curve-ease">{easeSummary}</span>}
+            <span className="livecam-curve-toolbar-gap" />
+            {custom ? (
+              <label className="livecam-curve-duration">
+                <span>{t('livecam.curve.duration')}</span>
+                <input
+                  className="vrcpa-input"
+                  type="number"
+                  step={0.5}
+                  min={1}
+                  max={120}
+                  value={Number(d.customDuration.toFixed(1))}
+                  onChange={(e) => {
+                    const value = Number(e.currentTarget.value);
+                    if (!Number.isFinite(value)) return;
+                    const customDuration = clamp(value, 1, 120);
+                    const current = getPathDraft();
+                    commitPathDraft({
+                      customDuration,
+                      keys: current.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
+                      lensTracks: clampLensTracksDuration(current.lensTracks, customDuration),
+                      shots: current.shots.filter((s) => s <= customDuration),
+                    });
+                  }}
+                />
+              </label>
+            ) : (
+              <span className="livecam-curve-dur-pill">{duration.toFixed(1)} s</span>
+            )}
+          </div>
+
+          <div className="livecam-curve-timeline-row">
+            {isPose ? (
+              <LiveCamCurveTimeline<DraftKey>
+                duration={duration}
+                keys={custom ? d.keys : placeholderKeys}
+                spans={custom ? d.spans : []}
+                shots={custom ? d.shots : []}
+                selected={custom ? validSel : [0, 1]}
+                playhead={activePlayhead}
+                playing={p.playing}
+                editable={custom && d.keys.length >= 2}
+                minKeys={2}
+                view={view}
+                snap={snap}
+                onView={setView}
+                onSelect={setSelected}
+                onChange={(next) => { if (custom) setPathDraft(next); }}
+                onCommit={() => commitPathDraft({})}
+                onInsertAt={(sec) => { if (p.onAddKeyAt) p.onAddKeyAt(sec); else p.onAddKey(); }}
+                onScrub={(sec) => { setScrub(sec); p.onScrub?.(sec); }}
+                onFocus={setFocus}
+              />
+            ) : (
+              <LiveCamCurveTimeline<LensKey>
+                duration={duration}
+                keys={lensTrack!.keys}
+                spans={lensTrack!.spans}
+                shots={d.shots}
+                selected={validSel}
+                playhead={activePlayhead}
+                playing={p.playing}
+                editable
+                minKeys={0}
+                formatKeyTip={(k, idx) => `#${idx + 1} · ${fmtSec(k.t)} · ${lensDisplay(lensChannel!, k.value, p.lensRanges ?? null)}`}
+                view={view}
+                snap={snap}
+                onView={setView}
+                onSelect={setSelected}
+                onChange={(next) => setLensTrack(lensChannel!, next, false)}
+                onCommit={() => commitPathDraft({})}
+                onInsertAt={(sec) => insertLensKey(sec)}
+                onScrub={(sec) => { setScrub(sec); p.onScrub?.(sec); }}
+                onFocus={setFocus}
+              />
+            )}
+            <p className="livecam-curve-hint">{t('livecam.curve.timeHint')}</p>
+          </div>
+
           <aside className="livecam-curve-presets">
-            <h4>{t('livecam.curve.presets')}</h4>
+            <div className="livecam-curve-presets-head">
+              <h4>{t('livecam.curve.presets')}</h4>
+              <span className="livecam-curve-apply">
+                {!spanMode
+                  ? t('livecam.curve.speedNote')
+                  : hasSpan
+                    ? t('livecam.curve.applySpan', { a: spanFrom + 1, b: spanTo + 1 })
+                    : t('livecam.curve.needKeys')}
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="livecam-mini-btn livecam-curve-reset-btn"
+                isDisabled={spanMode && !span}
+                onPress={resetCurve}
+              >
+                <RotateCcw size={11} />{t('livecam.curve.reset')}
+              </Button>
+            </div>
             <div className="livecam-curve-preset-list">
               {EASE_PRESETS.map((preset) => {
                 const spanable = curveIsSpanable({ out: preset.out, in: preset.in });
@@ -465,42 +570,29 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
                 );
               })}
             </div>
-            <p className="livecam-curve-apply">
-              {!spanMode
-                ? t('livecam.curve.speedNote')
-                : hasSpan
-                  ? t('livecam.curve.applySpan', { a: spanFrom + 1, b: spanTo + 1 })
-                  : t('livecam.curve.needKeys')}
-            </p>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="livecam-mini-btn"
-              isDisabled={spanMode && !span}
-              onPress={resetCurve}
-            >
-              <RotateCcw size={11} />{t('livecam.curve.reset')}
-            </Button>
           </aside>
+        </div>
 
-          <div className="livecam-curve-graph">
-            {!isPose && lensTrack!.keys.length > 0 && (
+        <div className="livecam-curve-graph">
+            {!isPose && (
               <div className="livecam-curve-graph-head">
                 <span className="livecam-curve-graph-title">
                   {chName}
                   {!p.vl2Ok && <small>{t('livecam.curve.lensOffline')}</small>}
                 </span>
-                <Segmented<'value' | 'ease'>
-                  ariaLabel={t('livecam.curve.graphMode')}
-                  value={lensGraphMode}
-                  onChange={setLensGraphMode}
-                  fullWidth={false}
-                  className="livecam-curve-mode-seg"
-                  options={[
-                    { id: 'value', label: t('livecam.curve.modeValue') },
-                    { id: 'ease', label: t('livecam.curve.modeEase') },
-                  ]}
-                />
+                {lensTrack!.keys.length >= 2 && (
+                  <Segmented<'value' | 'ease'>
+                    ariaLabel={t('livecam.curve.graphMode')}
+                    value={lensGraphMode}
+                    onChange={setLensGraphMode}
+                    fullWidth={false}
+                    className="livecam-curve-mode-seg"
+                    options={[
+                      { id: 'value', label: t('livecam.curve.modeValue') },
+                      { id: 'ease', label: t('livecam.curve.modeEase') },
+                    ]}
+                  />
+                )}
               </div>
             )}
 
@@ -529,6 +621,7 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
                   view={view}
                   snap={snap}
                   playhead={activePlayhead}
+                  currentValue={currentLensVal(lensChannel!)}
                   ranges={p.lensRanges ?? null}
                   onSelect={setSelected}
                   onFocus={setFocus}
@@ -536,12 +629,9 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
                   onCommit={() => commitPathDraft({})}
                   onInsertAt={(sec, val) => insertLensKey(sec, val)}
                   onInitPair={handleInitLensPair}
-                  onAddKey={handleAddLensKey}
                   onPreviewValue={previewLensChannel}
                 />
-                {lensTrack!.keys.length > 0 && (
-                  <p className="livecam-curve-hint">{t('livecam.curve.lensGraphHint')}</p>
-                )}
+                <p className="livecam-curve-hint">{t('livecam.curve.lensGraphHint')}</p>
               </>
             )}
           </div>
@@ -595,30 +685,6 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
             />
           )}
         </div>
-
-        <footer className="livecam-curve-foot">
-          {p.playing ? (
-            <Button size="sm" variant="secondary" className="livecam-curve-preview" onPress={p.onStop}>
-              <Square size={12} />{t('livecam.curve.stop')}
-            </Button>
-          ) : (
-            <Button size="sm" variant="primary" className="livecam-curve-preview" onPress={p.onPlay}>
-              <Play size={12} />{t('livecam.curve.preview')}
-            </Button>
-          )}
-          <span className="livecam-curve-total">
-            {isPose
-              ? (custom ? `${d.keys.length} ${t('livecam.curve.keys')} · ${d.customDuration.toFixed(1)} s` : `${duration} s`)
-              : `${chName} · ${lensTrack!.keys.length} ${t('livecam.curve.keys')} · ${duration.toFixed(1)} s`}
-          </span>
-          <span className="livecam-curve-ease">
-            {!spanMode
-              ? (activePreset ? t(`livecam.curve.preset.${activePreset}` as DictKey) : t('livecam.curve.custom'))
-              : selLabel}
-          </span>
-        </footer>
-      </div>
-    </div>,
-    document.body,
+      </section>
   );
 }

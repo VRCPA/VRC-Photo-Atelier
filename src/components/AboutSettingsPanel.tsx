@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, Button, Card, Chip, Link, Spinner } from '@heroui/react';
-import { ArrowUpRight, Check, Copy, ExternalLink, Lock, RefreshCw } from 'lucide-react';
+import { Avatar, Button, Card, Chip, Disclosure, Link, Spinner } from '@heroui/react';
+import { ArrowUpRight, Check, Copy, ExternalLink, Lock, RefreshCw, Scale } from 'lucide-react';
+import MIT_PACKAGES from 'virtual:mit-packages';
 import { ABOUT_META, APP_INFO, checkForUpdates } from '../about/aboutMeta';
 import type { UpdateCheckResult } from '../workspace/bridge';
 import { useT } from '../i18n';
@@ -294,6 +295,61 @@ export const AboutSettingsPanel: React.FC = () => {
             </li>
           ))}
         </ul>
+      </div>
+
+      <div className="settings-group about-mit-group">
+        <Disclosure className="about-mit-disclosure">
+          <Disclosure.Heading className="about-mit-heading">
+            <Disclosure.Trigger className="about-mit-trigger">
+              <span className="about-mit-trigger-main">
+                <span className="about-brand-icon about-mit-icon" aria-hidden="true">
+                  <Scale size={14} />
+                </span>
+                <span className="about-mit-title">{t('about.mitTitle')}</span>
+                <Chip size="sm" variant="soft" className="about-mit-count mono">
+                  {t('about.mitCount', { count: MIT_PACKAGES.length })}
+                </Chip>
+              </span>
+              <Disclosure.Indicator className="about-mit-indicator" />
+            </Disclosure.Trigger>
+          </Disclosure.Heading>
+          <Disclosure.Content className="about-mit-content">
+            <Disclosure.Body className="about-mit-body">
+              <p className="about-mit-desc">{t('about.mitDesc')}</p>
+              <ul role="list" className="about-mit-list">
+                {MIT_PACKAGES.map((pkg) => (
+                  <li key={`${pkg.name}@${pkg.version}`} className="about-mit-item">
+                    <div className="about-mit-pkg">
+                      {pkg.url ? (
+                        <Link
+                          href={pkg.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={t('about.mitOpenRepo', { name: pkg.name })}
+                          className="about-mit-link"
+                        >
+                          <span className="about-mit-name mono">{pkg.name}</span>
+                          <ArrowUpRight size={11} className="about-mit-ext" aria-hidden="true" />
+                        </Link>
+                      ) : (
+                        <span className="about-mit-name mono">{pkg.name}</span>
+                      )}
+                      {pkg.copyright && (
+                        <span className="about-mit-copyright">{pkg.copyright}</span>
+                      )}
+                    </div>
+                    <div className="about-mit-meta">
+                      {pkg.version && <span className="about-mit-version mono">v{pkg.version}</span>}
+                      <Chip size="sm" variant="soft" className="about-mit-license">
+                        {pkg.license}
+                      </Chip>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure.Body>
+          </Disclosure.Content>
+        </Disclosure>
       </div>
     </div>
   );

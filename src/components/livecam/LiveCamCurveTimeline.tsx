@@ -16,14 +16,14 @@ import {
 
 const W = 1000;
 const H = 116;
-const PAD = 12;
+const PAD = 18;
 const PLOT_W = W - PAD * 2;
 
-const RULER_TOP = 14;
+const RULER_TOP = 11;
 const RULER_BOTTOM = 36;
-const RULER_MAJOR_H = 7;
-const RULER_MINOR_H = 4;
-const RULER_LABEL_Y = 26;
+const RULER_MAJOR_H = 6;
+const RULER_MINOR_H = 3.5;
+const RULER_LABEL_Y = 24;
 
 const KEY_LANE_TOP = 40;
 const KEY_LANE_BOTTOM = 70;
@@ -42,10 +42,11 @@ const SHOT_HALF_W = 4;
 const SHOT_H = 6;
 const SHOT_HIT_R = 9;
 
-const PLAY_TOP = RULER_TOP;
-const PLAY_BOTTOM = 104;
+const PLAY_GRIP_TOP = 3;
 const PLAY_GRIP_HALF_W = 4.5;
-const PLAY_GRIP_H = 6;
+const PLAY_GRIP_H = 6.5;
+const PLAY_TOP = RULER_BOTTOM;
+const PLAY_BOTTOM = 106;
 
 const BAND_DRAG_PX = 3;
 const SNAP_PREVIEW_TOL = 0.05;
@@ -758,12 +759,13 @@ export function LiveCamCurveTimeline<K extends TimelineKey = TimelineKey>(p: Liv
         <line x1={xOf(snapLine)} x2={xOf(snapLine)} y1={PLAY_TOP} y2={PLAY_BOTTOM} className="lc-tl-snapline" />
       )}
 
-      {/* 播放头（竖线 + 顶部三角抓手） */}
+      {/* 播放头（顶部三角抓手置于标尺上方，避免遮挡 0s 等刻度文字） */}
       {playVisible && (
         <g aria-hidden>
+          <line x1={playX} x2={playX} y1={PLAY_GRIP_TOP + PLAY_GRIP_H} y2={RULER_BOTTOM} className="lc-tl-play lc-tl-play-ruler" />
           <line x1={playX} x2={playX} y1={PLAY_TOP} y2={PLAY_BOTTOM} className="lc-tl-play" />
           <polygon
-            points={`${playX - PLAY_GRIP_HALF_W},${PLAY_TOP} ${playX + PLAY_GRIP_HALF_W},${PLAY_TOP} ${playX},${PLAY_TOP + PLAY_GRIP_H}`}
+            points={`${playX - PLAY_GRIP_HALF_W},${PLAY_GRIP_TOP} ${playX + PLAY_GRIP_HALF_W},${PLAY_GRIP_TOP} ${playX},${PLAY_GRIP_TOP + PLAY_GRIP_H}`}
             className="lc-tl-play-grip"
           />
         </g>

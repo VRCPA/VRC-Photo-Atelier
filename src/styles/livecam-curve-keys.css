@@ -90,9 +90,18 @@
   height: 22px;
   padding: 0 5px;
   border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--field-background);
+  color: var(--field-foreground);
   font-size: 11px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+
+.lc-key-time input:focus-visible {
+  border-color: var(--accent);
 }
 
 .lc-key-unit {

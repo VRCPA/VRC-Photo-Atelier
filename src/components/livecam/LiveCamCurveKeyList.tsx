@@ -203,18 +203,19 @@ export function LiveCamCurveKeyList<K extends KeyListItem = KeyListItem>({
       )}
 
       <div className="lc-key-actions">
-        <Button size="sm" variant="ghost" className="livecam-mini-btn" onPress={onAddKey}>
+        <Button size="sm" variant="secondary" className="livecam-mini-btn" onPress={onAddKey}>
           <Plus size={11} />{t(lens ? 'livecam.curve.addLens' : 'livecam.curve.add')}
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="livecam-mini-btn"
-          isDisabled={keys.length < 2}
-          onPress={() => onChange({ keys: evenTimedKeys(keys, duration), spans: [] })}
-        >
-          {t('livecam.curve.spread')}
-        </Button>
+        {keys.length >= 2 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="livecam-mini-btn"
+            onPress={() => onChange({ keys: evenTimedKeys(keys, duration), spans: [] })}
+          >
+            {t('livecam.curve.spread')}
+          </Button>
+        )}
         {lens && onClear && keys.length > 0 && (
           <Button size="sm" variant="ghost" className="livecam-mini-btn danger-hover" onPress={onClear}>
             <Eraser size={11} />{t('livecam.curve.clearChannel')}

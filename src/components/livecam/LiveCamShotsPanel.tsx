@@ -12,21 +12,18 @@ import {
 } from '../../livecam/pathDraft';
 import { usePathPlayer } from '../../livecam/pathPlayer';
 import { LIVECAM_MOTION_MODES, type LiveCamMotion } from '../../settings/settings';
-import type { LiveCamStatus, LiveLens } from '../../livecam/types';
+import type { LiveCamStatus } from '../../livecam/types';
 import { ProSlider } from '../ProSlider';
 import { IconButton, Segmented, Tip, Toggle } from '../ui';
-import { LiveCamCurveWindow } from './LiveCamCurveWindow';
 
 export interface LiveCamShotsPanelProps {
   status: LiveCamStatus;
   canSave: boolean;
-  lens: LiveLens;
-  onPreviewLens?: (patch: Partial<LiveLens>) => void;
+  curveOpen: boolean;
+  onToggleCurve: () => void;
   onSaveBookmark: (slot: number) => void;
   onRecallBookmark: (b: LiveBookmark) => void;
   onAddKey: () => void;
-  onAddKeyAt?: (t: number) => void;
-  onScrub?: (t: number) => void;
   onPlay: () => void;
   onStop: () => void;
   /** 位姿发送策略 */
@@ -44,7 +41,6 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
   const d = usePathDraft();
   const player = usePathPlayer();
   const [editing, setEditing] = useState<number | null>(null);
-  const [curveOpen, setCurveOpen] = useState(false);
   const duration = draftDuration(d);
   const opts = d.preset === 'custom' ? null : d.options[d.preset];
   const setOpt = (patch: Partial<PathOptions>) => {
@@ -193,12 +189,15 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
           )}
           <div className="livecam-cp-row livecam-curve-row">
             <Tip tip={t(canCurve ? 'livecam.curve.tip' : 'livecam.curve.needKeys')} placement="right">
-              <Button size="sm" variant="ghost" className="livecam-mini-btn livecam-curve-open"
-                isDisabled={!canCurve} onPress={() => setCurveOpen(true)}>
-                <LineChart size={12} />{t('livecam.curve.open')}
+              <Button size="sm" variant="secondary" className="livecam-curve-open"
+                data-active={p.curveOpen || undefined}
+                aria-expanded={p.curveOpen}
+                isDisabled={!canCurve && !p.curveOpen} onPress={p.onToggleCurve}>
+                <LineChart size={12} />
+                <span>{t('livecam.curve.open')}</span>
+                {eased && <span className="livecam-curve-badge">{t('livecam.curve.eased')}</span>}
               </Button>
             </Tip>
-            {eased && <span className="livecam-curve-badge">{t('livecam.curve.eased')}</span>}
           </div>
           <div className="livecam-cp-col">
             <div className="livecam-cp-row">
@@ -257,21 +256,6 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
           </div>
         </section>
       </div>
-      <LiveCamCurveWindow
-        open={curveOpen}
-        onClose={() => setCurveOpen(false)}
-        onAddKey={p.onAddKey}
-        onAddKeyAt={p.onAddKeyAt}
-        onScrub={p.onScrub}
-        onPlay={p.onPlay}
-        onStop={p.onStop}
-        playing={playingUi}
-        playhead={player.t}
-        lens={p.lens}
-        lensRanges={p.status.lensRanges}
-        vl2Ok={p.status.osc === 'ok' && p.status.vl2 === 'ok'}
-        onPreviewLens={p.onPreviewLens}
-      />
     </aside>
   );
 }
