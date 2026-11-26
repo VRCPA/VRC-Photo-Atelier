@@ -70,7 +70,7 @@ export interface LiveCamStatus {
   supported: boolean;
   vrchat: LiveCheck;          // VRChat.exe 是否在运行
   osc: LiveCheck;             // 能否连上 VRChat 的 OSC（OSCQuery 可达）
-  vrcCamera: LiveCheck;       // VRChat 内置相机是否已在游戏内打开（Zoom 为有限数且 Mode > 0）
+  vrcCamera: LiveCheck;       // 由 OSC 相机模式、Zoom 和当前推流会话的回读判定
   vl2: LiveCheck;             // 当前模型有 VirtualLens2_Enable 与 VirtualLens2_ExternalPose
   rig: LiveCheck;             // 当前模型有 5 个 VRCPA_Cam*（= 「VRCPA 插件」）
   avatarId: string | null;

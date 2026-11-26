@@ -225,6 +225,16 @@ test('interpret handles full VL2+rig, missing VL2, missing rig, spaced names, an
     hasZoomNode: true,
   });
 
+  const photoWithUnavailableZoom = interpret(buildFullMap({
+    '/usercamera/Zoom': { type: 'f', value: ['NaN'] },
+  }));
+  assert.equal(photoWithUnavailableZoom.camera.open, true);
+
+  const closedWithRetainedZoom = interpret(buildFullMap({
+    '/usercamera/Mode': { type: 'i', value: [0] },
+  }));
+  assert.equal(closedWithRetainedZoom.camera.open, false);
+
   // Closed camera: Zoom="NaN" forces open=false even if stale Mode=2 was queued
   const closedWithQueuedMode = interpret(buildFullMap({
     '/usercamera/Mode': { type: 'i', value: [2] },
@@ -315,6 +325,7 @@ test('OSC disconnects when the camera namespace is empty, even with built-in ava
     checkVrchatRunning: async () => 'ok',
     discover: async () => ({ httpUrl: 'http://fake', oscHost: '127.0.0.1', oscPort: 9000, fromEnv: true }),
     readTree: async () => tree,
+    sessionDeps: { transport: { send: async () => {} } },
     vrchatPollMs: 60000,
     oscPollMs: 60000,
     onStatusPush: () => {},
@@ -495,6 +506,47 @@ test('camera guard: never sends /usercamera/* when VRChat camera is closed (open
   );
 });
 
+test('a stream with unavailable Zoom loses its session confirmation on camera close or OSC loss', async (t) => {
+  const interrupted = {
+    'camera closes': (state) => ({ ...state, camera: { ...state.camera, mode: 0, open: false } }),
+    'OSC becomes unavailable': (state) => ({ ...state, osc: 'fail', camera: null }),
+  };
+  for (const [name, interruption] of Object.entries(interrupted)) {
+    await t.test(name, async () => {
+      const { session, state, sent } = makeHarness({
+        camera: {
+          mode: 1, streaming: false, hasModeNode: true, hasStreamingNode: true, hasZoomNode: true,
+          get open() { return this.mode === 1; },
+        },
+      });
+      assert.deepEqual(await session.setCamera(true), { ok: true });
+      assert.equal(session.getState().vrcCameraOpen, true);
+
+      const streamed = { ...state, camera: { ...state.camera } };
+      session.applyPollSnapshot(interruption(state));
+      assert.notEqual(session.getState().vrcCameraOpen, true);
+      session.applyPollSnapshot(streamed);
+      assert.equal(session.getState().vrcCameraOpen, false);
+      sent.length = 0;
+      assert.deepEqual(await session.sendCapture(), { ok: false, error: 'vrcCameraClosed' });
+      assert.deepEqual(await session.setCamera(false), { ok: true });
+      assert.equal(sent.some(({ address }) => address.startsWith('/usercamera/')), false);
+    });
+  }
+});
+
+test('starting a stream requires a fresh OSC read even with Photo mode in the last poll', async () => {
+  const state = interpret(buildFullMap({ '/usercamera/Zoom': { type: 'f', value: ['NaN'] } }));
+  const sent = [];
+  const session = createSession({
+    readCurrent: async () => { throw new Error('OSCQuery unavailable'); },
+    transport: { send: async (address) => { sent.push(address); } },
+  });
+  session.applyPollSnapshot({ ...state, osc: 'ok' });
+  assert.deepEqual(await session.setCamera(true), { ok: false, error: 'oscUnavailable' });
+  assert.deepEqual(sent, []);
+});
+
 test('setCamera(false) preserves pre-existing Stream mode=2 and Streaming=true', async () => {
   const { session, sent } = makeHarness({
     camera: { mode: 2, streaming: true, hasModeNode: true, hasStreamingNode: true },
@@ -648,6 +700,7 @@ test('createLiveCam marks fresh control reads and completes the full fake-vrchat
       if (address === OSC_ADDR.cameraCapture && value === true) shutterPressed();
     },
   });
+  srv.state.values.set(OSC_ADDR.cameraZoom, 'NaN');
   const pushes = [];
   const originalCreateSocket = dgram.createSocket;
   let opened = 0;
@@ -695,6 +748,9 @@ test('createLiveCam marks fresh control reads and completes the full fake-vrchat
     assert.deepEqual(await lc.setCamera(true), { ok: true });
     assert.equal(srv.state.values.get('/usercamera/Mode'), 2);
     assert.equal(srv.state.values.get('/usercamera/Streaming'), true);
+    await lc.pollNow();
+    assert.equal(srv.state.values.get(OSC_ADDR.cameraZoom), 'NaN');
+    assert.equal(lc.getStatus().vrcCamera, 'ok');
     assert.equal(srv.state.values.get('/avatar/parameters/VirtualLens2_Enable'), 1);
     assert.equal(srv.state.values.get('/avatar/parameters/VirtualLens2_ExternalPose'), 1);
 

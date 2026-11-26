@@ -47,7 +47,6 @@ function createLiveCam(opts = {}) {
   const checks = {
     vrchat: 'unknown',
     osc: 'unknown',
-    vrcCamera: 'unknown',
     vl2: 'unknown',
     rig: 'unknown',
     avatarId: null,
@@ -62,8 +61,10 @@ function createLiveCam(opts = {}) {
   let spoutStatus = { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null };
 
   async function readFreshFromOsc() {
-    if (!cachedEndpoint) return null;
-    const map = await readTreeFn(cachedEndpoint.httpUrl);
+    const endpoint = cachedEndpoint;
+    if (!endpoint) return null;
+    const map = await readTreeFn(endpoint.httpUrl);
+    if (endpoint !== cachedEndpoint) return null;
     const info = interpret(map);
     return { osc: info.oscEnabled ? 'ok' : 'fail', ...info };
   }
@@ -110,7 +111,7 @@ function createLiveCam(opts = {}) {
       supported,
       vrchat: checks.vrchat,
       osc: checks.osc,
-      vrcCamera: checks.vrcCamera,
+      vrcCamera: s.vrcCameraOpen === null ? 'unknown' : s.vrcCameraOpen ? 'ok' : 'fail',
       vl2: checks.vl2,
       rig: checks.rig,
       avatarId: checks.avatarId,
@@ -212,7 +213,6 @@ function createLiveCam(opts = {}) {
         }
         oscFailSince = null;
         checks.osc = 'ok';
-        checks.vrcCamera = info.camera?.open === true ? 'ok' : info.camera?.open === false ? 'fail' : 'unknown';
         checks.vl2 = info.vl2;
         checks.rig = info.rig;
         checks.avatarId = info.avatarId;
@@ -235,7 +235,6 @@ function createLiveCam(opts = {}) {
     const t = now();
     if (oscFailSince === null) oscFailSince = t;
     checks.osc = 'fail';
-    checks.vrcCamera = 'unknown';
     checks.vl2 = 'unknown';
     checks.rig = 'unknown';
     checks.pose = null;

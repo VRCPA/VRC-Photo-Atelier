@@ -182,6 +182,8 @@ function createSession(deps = {}) {
 
   /** @type {{ mode: number, streaming: boolean, vl2Enable: number, externalPose: number, hasCamera: boolean } | null} */
   let snapshot = null;
+  // 从已确认的拍照模式启动后，允许用本次会话的推流回读替代无效的 Zoom。
+  let photoStreamSession = false;
 
   let pollState = {
     osc: 'unknown',
@@ -251,14 +253,19 @@ function createSession(deps = {}) {
     return true;
   }
 
-  function applyPollSnapshot(next) {
-    const prevAvatarId = pollState.avatarId;
-    const prevRollAddress = pollState.addresses.camRoll;
+  function mergePollState(next, addresses) {
     pollState = {
       ...pollState,
       ...next,
-      addresses: { ...(next.addresses || {}) },
+      addresses: { ...addresses },
     };
+    if (pollState.osc !== 'ok' || pollState.camera?.mode === 0) photoStreamSession = false;
+  }
+
+  function applyPollSnapshot(next) {
+    const prevAvatarId = pollState.avatarId;
+    const prevRollAddress = pollState.addresses.camRoll;
+    mergePollState(next, next.addresses);
 
     if (next.pose && !userMovedPose && !prevAvatarId) {
       lastPose = { ...ZERO_POSE, ...next.pose };
@@ -308,6 +315,7 @@ function createSession(deps = {}) {
   }
 
   function setEndpoint(ep) {
+    if (endpoint !== ep) photoStreamSession = false;
     endpoint = ep;
   }
 
@@ -320,9 +328,18 @@ function createSession(deps = {}) {
     return camera !== 'off' || takeover;
   }
 
+  function getCameraOpen(state = pollState) {
+    if (state.osc !== 'ok') return null;
+    const reported = state.camera;
+    if (photoStreamSession && (camera === 'on' || camera === 'closing') &&
+        reported?.mode === 2 && reported.streaming === true) return true;
+    return reported?.open ?? null;
+  }
+
   function getState() {
     return {
       camera,
+      vrcCameraOpen: getCameraOpen(),
       takeover,
       worldLocked: pollState.worldLocked,
       error,
@@ -333,6 +350,7 @@ function createSession(deps = {}) {
 
   function onOscLost() {
     snapshot = null;
+    photoStreamSession = false;
     vl2Originals.clear();
     if (touchTimer) clearTimeout(touchTimer);
     touchTimer = null;
@@ -354,13 +372,11 @@ function createSession(deps = {}) {
 
   async function readFresh() {
     const fresh = await readCurrentState();
-    if (fresh) {
-      pollState = {
-        ...pollState,
-        ...fresh,
-        addresses: { ...(fresh.addresses || pollState.addresses || {}) },
-      };
+    if (!fresh) {
+      photoStreamSession = false;
+      return null;
     }
+    mergePollState(fresh, fresh.addresses ?? pollState.addresses);
     return pollState;
   }
 
@@ -385,6 +401,7 @@ function createSession(deps = {}) {
       try {
         return await fn();
       } finally {
+        if (camera === 'off') photoStreamSession = false;
         busy = false;
         opPromise = null;
       }
@@ -404,19 +421,20 @@ function createSession(deps = {}) {
           return { ok: false, error: 'oscUnavailable' };
         }
         const fresh = await readFresh();
-        if (fresh.osc !== 'ok') {
+        if (fresh?.osc !== 'ok') {
           error = 'oscUnavailable';
           onChange();
           return { ok: false, error };
         }
         // 门禁：VRChat 内置相机未打开时绝不发 /usercamera/* 指令（避免客户端挂起缓存）
-        if (fresh.camera?.open === false) {
+        if (getCameraOpen(fresh) === false) {
           error = 'vrcCameraClosed';
           onChange();
           return { ok: false, error: 'vrcCameraClosed' };
         }
 
         camera = 'opening';
+        photoStreamSession = fresh.camera?.mode === 1;
         error = null;
         onChange();
 
@@ -457,15 +475,15 @@ function createSession(deps = {}) {
           return { ok: false, error: 'oscUnavailable' };
         }
 
-        // 4. 2 秒内读回 Mode 校验（仅当树里有该节点且值不符时标记 cameraNoResponse，不自动回滚）
+        // 4. 2 秒内校验 Mode。Zoom 无效时，再等一次 Streaming 回读确认推流。
         if (readCurrent) {
           const deadline = now() + verifyTimeoutMs;
           let mismatched = false;
           while (true) {
-            const check = await readFresh();
-            const hasMode = Boolean(check.camera?.hasModeNode);
-            const modeVal = check.camera?.mode;
-            if (!hasMode || modeVal === null || modeVal === 2) {
+            const check = (await readFresh()) ?? pollState;
+            const reported = check.camera;
+            const waitingForStream = photoStreamSession && reported?.open === false && reported.streaming === false;
+            if (!reported?.hasModeNode || reported.mode === null || (reported.mode === 2 && !waitingForStream)) {
               mismatched = false;
               break;
             }
@@ -493,12 +511,12 @@ function createSession(deps = {}) {
       onChange();
 
       const snap = snapshot ?? { mode: 1, streaming: false, vl2Enable: 0, externalPose: 0, hasCamera: true };
-      const fresh = await readFresh();
+      const fresh = (await readFresh()) ?? pollState;
       // 相机关闭保护：
       // 1) 若用户已在游戏里手动把相机关闭（open === false），绝不补发 /usercamera/*，避免 VRChat 缓存关机指令导致下次点开相机被秒关；
       // 2) 若相机仍开着，先复原 Streaming（确保关闭 VRCSender1），等待 80ms 再复原 Mode。
       if (fresh.osc === 'ok') {
-        if (fresh.camera?.open !== false) {
+        if (getCameraOpen(fresh) !== false) {
           await sendOne('cameraStreaming', [bool(snap.streaming)]);
           if (streamOffToModeDelayMs > 0) await sleep(streamOffToModeDelayMs);
           await sendOne('cameraMode', [int(snap.mode)]);
@@ -538,7 +556,7 @@ function createSession(deps = {}) {
         if (takeover) return { ok: true };
 
         error = null;
-        const fresh = await readFresh();
+        const fresh = (await readFresh()) ?? pollState;
         if (fresh.osc !== 'ok') {
           error = 'oscUnavailable';
           onChange();
@@ -733,7 +751,7 @@ function createSession(deps = {}) {
    */
   async function sendCapture() {
     if (pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
-    if (pollState.camera?.open === false) return { ok: false, error: 'vrcCameraClosed' };
+    if (getCameraOpen() === false) return { ok: false, error: 'vrcCameraClosed' };
     const ok1 = await sendOne('cameraCapture', [bool(true)]);
     if (!ok1) return { ok: false, error: 'oscUnavailable' };
     if (capturePulseMs > 0) await sleep(capturePulseMs);

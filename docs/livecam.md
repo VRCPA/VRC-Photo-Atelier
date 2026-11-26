@@ -133,7 +133,7 @@ npx electron scripts/test-livecam-desktop.cjs
 
 ## 已知行为与限制
 
-- VRChat 内置相机未打开时，`/usercamera/*` 会被游戏挂起且 `/usercamera/Zoom` 返回 `"NaN"`；必须先在游戏内打开相机后再开启推流或拍照。
+- 必须先在游戏内打开相机。关闭时（`Mode=0`）发送 `/usercamera/*` 指令可能被游戏挂起。游戏重启后，拍照模式（`Mode=1`）的 `Zoom` 也可能返回 `"NaN"`，仍可从拍照模式开启推流。切换后若 `Zoom` 仍无效，本软件用 `Mode=2` 和 `Streaming=true` 的回读确认此次推流。
 - 推流 Spout 发送端名为 `VRCSender1`。仅关闭相机（`Mode=0`）不会销毁发送端，关闭推流时需先将 `/usercamera/Streaming` 设为 `false`，再复原 `Mode`。
 - 游戏内关闭 OSC 时，OSCQuery 仍可能返回部分通用 Avatar 参数，需以 `/usercamera/*` 节点是否存在判断 OSC 连接状态。
 - 仅支持 Windows 桌面版（依赖 Spout 共享纹理）。若强制结束进程，无法自动复原，需在游戏内手动恢复相机与 VirtualLens2 状态。
