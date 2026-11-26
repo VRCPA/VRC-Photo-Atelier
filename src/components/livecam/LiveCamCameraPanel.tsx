@@ -4,6 +4,7 @@ import { useT, type DictKey } from '../../i18n';
 import { compareShotToVl2, useLastShotSize, VL2_RESOLUTION_LABEL, VL2_RESOLUTION_LONG } from '../../livecam/lastShot';
 import type { LiveCamStatus, Vl2SettingName, Vl2Settings } from '../../livecam/types';
 import { Segmented, Toggle } from '../ui';
+import { LiveCamOutputGroup, type LiveCamOutputGroupProps } from './LiveCamOutputGroup';
 
 const SPEEDS = ['0', '1', '2', '3'] as const;
 
@@ -13,10 +14,11 @@ function versionText(v: number | null): string | null {
 }
 
 /** 右栏「相机」页：偶尔才调的 VL2 设置。没有画面时也能改。 */
-export function LiveCamCameraPanel({ status, vl2, onVl2 }: {
+export function LiveCamCameraPanel({ status, vl2, onVl2, output }: {
   status: LiveCamStatus;
   vl2: Vl2Settings | null;
   onVl2: (name: Vl2SettingName, value: boolean | number) => void;
+  output?: LiveCamOutputGroupProps;
 }) {
   const t = useT();
   const [fixOpen, setFixOpen] = useState(false);
@@ -56,6 +58,7 @@ export function LiveCamCameraPanel({ status, vl2, onVl2 }: {
   return (
     <aside className="side-panel right-panel livecam-cp" aria-label={t('livecam.tab.camera')}>
       <div className="livecam-cp-scroll">
+        {output && <LiveCamOutputGroup {...output} />}
         {!ok && (
           <p className="livecam-cp-notice">
             <TriangleAlert size={13} />

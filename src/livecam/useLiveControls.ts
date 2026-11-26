@@ -11,7 +11,7 @@ export interface UseLiveControlsOptions {
   speedMps: number;
   sensitivityDegPerPx?: number;              // 默认 0.15
   onFirstInput: () => void;                  // 每次「从静止到开始操作」时调用一次，用于触发自动接管或提示
-  onCapture: () => void;                     // Space
+  onCapture: () => void;                     // Space or left-click during pointer-locked control
 }
 
 export interface LiveControls {
@@ -344,6 +344,13 @@ export function useLiveControls({
 
     document.addEventListener('pointerlockchange', onPointerLockChange);
     document.addEventListener('pointerlockerror', onPointerLockError);
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !activeRef.current || !pointerLockedRef.current || !rightButtonHeldRef.current) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      onCaptureRef.current();
+    };
+    window.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -353,6 +360,7 @@ export function useLiveControls({
     return () => {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       document.removeEventListener('pointerlockerror', onPointerLockError);
+      window.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

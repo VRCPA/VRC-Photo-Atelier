@@ -4,6 +4,7 @@
 'use strict';
 
 const { app, BrowserWindow } = require('electron');
+const { validOptions } = require('../livecam/vcam.cjs');
 const { createLiveCam } = require('../livecam/index.cjs');
 
 function isMainFrame(event) {
@@ -39,6 +40,7 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
 
   const livecam = createLiveCam({
     getWindow: getPrimaryWindow,
+    getPrintMode: () => ctx?.getConfig?.()?.settings?.livecam?.printMode === true,
     getWorkspace: () => ctx?.getWorkspace?.() ?? null,
     getVrcImport: () => ctx?.getVrcImport?.() ?? null,
     getPictures: () => app.getPath('pictures'),
@@ -63,10 +65,17 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     await livecam.setActive(active);
   });
 
-  ipcMain.handle('livecam:setCamera', async (event, on) => {
+  ipcMain.handle('livecam:setCamera', async (event, on, opts) => {
     checkCaller(event);
     if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
-    return livecam.setCamera(on);
+    if (opts?.printMode !== undefined && typeof opts.printMode !== 'boolean') return { ok: false, error: 'oscUnavailable' };
+    return livecam.setCamera(on, opts);
+  });
+
+  ipcMain.handle('livecam:setPrintMode', async (event, on) => {
+    checkCaller(event);
+    if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
+    return livecam.setPrintMode(on);
   });
 
   ipcMain.handle('livecam:setTakeover', async (event, on) => {
@@ -167,6 +176,15 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     return livecam.awaitShot(shotId);
   });
 
+  ipcMain.handle('livecam:vcamStart', (event, opts) => {
+    checkCaller(event);
+    if (!validOptions(opts)) return { ok: false, error: 'vcamUnavailable' };
+    return livecam.vcamStart({ width: opts.width, height: opts.height, fps: opts.fps });
+  });
+  ipcMain.handle('livecam:vcamStop', (event) => { checkCaller(event); return livecam.vcamStop(); });
+  ipcMain.handle('livecam:vcamInstallDriver', (event) => { checkCaller(event); return livecam.vcamInstallDriver(); });
+  ipcMain.handle('livecam:vcamUninstallDriver', (event) => { checkCaller(event); return livecam.vcamUninstallDriver(); });
+  ipcMain.handle('livecam:vcamRefreshDriver', (event) => { checkCaller(event); return livecam.vcamRefreshDriver(); });
   return livecam;
 }
 

@@ -4,6 +4,8 @@
  */
 'use strict';
 
+const CAMERA_MODE = Object.freeze({ off: 0, photo: 1, stream: 2, emoji: 3, multilayer: 4, print: 5, drone: 6 });
+
 const dgram = require('node:dgram');
 const { encodeMessage, int, float, bool } = require('./osc-codec.cjs');
 
@@ -161,6 +163,8 @@ function createUdpTransport(getEndpoint) {
 function createSession(deps = {}) {
   const sleep = deps.sleep ?? defaultSleep;
   const now = deps.now ?? (() => Date.now());
+  let printMode = Boolean(deps.printMode);
+  const streamToPrintDelayMs = deps.streamToPrintDelayMs ?? 150;
   const modeToStreamDelayMs = deps.modeToStreamDelayMs ?? 300;
   const streamOffToModeDelayMs = deps.streamOffToModeDelayMs ?? 80;
   const verifyTimeoutMs = deps.verifyTimeoutMs ?? 2000;
@@ -332,7 +336,7 @@ function createSession(deps = {}) {
     if (state.osc !== 'ok') return null;
     const reported = state.camera;
     if (photoStreamSession && (camera === 'on' || camera === 'closing') &&
-        reported?.mode === 2 && reported.streaming === true) return true;
+        (reported?.mode === CAMERA_MODE.stream || reported?.mode === CAMERA_MODE.print) && reported.streaming === true) return true;
     return reported?.open ?? null;
   }
 
@@ -340,6 +344,8 @@ function createSession(deps = {}) {
     return {
       camera,
       vrcCameraOpen: getCameraOpen(),
+      vrcCameraMode: pollState.camera?.mode ?? null,
+      printMode,
       takeover,
       worldLocked: pollState.worldLocked,
       error,
@@ -410,9 +416,10 @@ function createSession(deps = {}) {
     return p;
   }
 
-  async function setCamera(on) {
+  async function setCamera(on, opts = {}) {
     if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
     if (on) {
+      if (typeof opts?.printMode === 'boolean') printMode = opts.printMode;
       return runSerial(async () => {
         if (camera === 'on') return { ok: true };
         if (pollState.osc !== 'ok') {
@@ -476,6 +483,14 @@ function createSession(deps = {}) {
         }
 
         // 4. 2 秒内校验 Mode。Zoom 无效时，再等一次 Streaming 回读确认推流。
+        let warning;
+        if (printMode) {
+          if (streamToPrintDelayMs > 0) await sleep(streamToPrintDelayMs);
+          if (!(await sendOne('cameraMode', [int(CAMERA_MODE.print)]))) {
+            camera = 'off'; onChange();
+            return { ok: false, error: 'oscUnavailable' };
+          }
+        }
         if (readCurrent) {
           const deadline = now() + verifyTimeoutMs;
           let mismatched = false;
@@ -483,7 +498,7 @@ function createSession(deps = {}) {
             const check = (await readFresh()) ?? pollState;
             const reported = check.camera;
             const waitingForStream = photoStreamSession && reported?.open === false && reported.streaming === false;
-            if (!reported?.hasModeNode || reported.mode === null || (reported.mode === 2 && !waitingForStream)) {
+            if (!reported?.hasModeNode || reported.mode === null || (reported.mode === (printMode ? CAMERA_MODE.print : CAMERA_MODE.stream) && !waitingForStream)) {
               mismatched = false;
               break;
             }
@@ -491,12 +506,15 @@ function createSession(deps = {}) {
             if (now() >= deadline) break;
             await sleep(Math.min(verifyPollMs, Math.max(0, deadline - now())));
           }
-          if (mismatched) error = 'cameraNoResponse';
+          if (mismatched) {
+            if (printMode && pollState.camera?.mode === CAMERA_MODE.stream && pollState.camera.streaming === true) warning = 'printUnavailable';
+            else error = 'cameraNoResponse';
+          }
         }
 
         camera = 'on';
         onChange();
-        return { ok: true };
+        return warning ? { ok: true, warning } : { ok: true };
       });
     }
 
@@ -529,6 +547,32 @@ function createSession(deps = {}) {
       snapshot = null;
       takeover = false;
       camera = 'off';
+      onChange();
+      return { ok: true };
+    });
+  }
+
+  async function setPrintMode(on) {
+    if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
+    printMode = on;
+    onChange();
+    if (camera !== 'on') return { ok: true };
+    return runSerial(async () => {
+      if (camera !== 'on') return { ok: true };
+      const fresh = await readFresh();
+      if (fresh?.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+      if (getCameraOpen(fresh) === false) return { ok: false, error: 'vrcCameraClosed' };
+      const target = on ? CAMERA_MODE.print : CAMERA_MODE.stream;
+      if (!(await sendOne('cameraMode', [int(target)]))) return { ok: false, error: 'oscUnavailable' };
+      if (readCurrent) {
+        const deadline = now() + verifyTimeoutMs;
+        while (true) {
+          const reported = ((await readFresh()) ?? pollState).camera;
+          if (!reported?.hasModeNode || reported.mode === null || reported.mode === target) break;
+          if (now() >= deadline) { onChange(); return { ok: false, error: on ? 'printUnavailable' : 'cameraNoResponse' }; }
+          await sleep(Math.min(verifyPollMs, Math.max(0, deadline - now())));
+        }
+      }
       onChange();
       return { ok: true };
     });
@@ -766,6 +810,7 @@ function createSession(deps = {}) {
     hasActiveSession,
     getState,
     setCamera,
+    setPrintMode,
     setTakeover,
     setWorldLock,
     endSession,
@@ -780,6 +825,7 @@ function createSession(deps = {}) {
 }
 
 module.exports = {
+  CAMERA_MODE,
   OSC_ADDR,
   VL2_SETTINGS,
   normalizeVl2Value,

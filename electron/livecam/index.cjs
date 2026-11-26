@@ -8,6 +8,7 @@
 const { checkVrchatRunning } = require('./vrchat-process.cjs');
 const { discover, readTree, interpret } = require('./oscquery.cjs');
 const { createSession } = require('./session.cjs');
+const { createVcam, IDLE_STATUS: VCAM_IDLE } = require('./vcam.cjs');
 const { createSpout } = require('./spout.cjs');
 const { createCapture } = require('./capture.cjs');
 
@@ -43,6 +44,7 @@ function createLiveCam(opts = {}) {
   let cachedEndpoint = null;
   let oscFailSince = null;
   let lastSentJson = '';
+  let outputShutdown = 0;
 
   const checks = {
     vrchat: 'unknown',
@@ -58,6 +60,8 @@ function createLiveCam(opts = {}) {
     vl2Info: null,
   };
 
+  let vcamStatus = { ...VCAM_IDLE };
+  let driverRefreshed = false;
   let spoutStatus = { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null };
 
   async function readFreshFromOsc() {
@@ -90,6 +94,12 @@ function createLiveCam(opts = {}) {
   });
   spoutStatus = spout.status();
 
+  const vcam = (opts.createVcam ?? createVcam)({
+    ...opts.vcamDeps, platform, getWindow,
+    onStatus: (next) => { vcamStatus = next; syncPolling(); emitIfChanged(); },
+  });
+  vcamStatus = vcam.status();
+
   let shutterPulse = Promise.resolve();
   const capture = (opts.createCapture ?? createCapture)({
     getWorkspace: opts.getWorkspace,
@@ -117,6 +127,8 @@ function createLiveCam(opts = {}) {
       avatarId: checks.avatarId,
       controlReadVersion: checks.controlReadVersion,
       camera: s.camera,
+      vrcCameraMode: s.vrcCameraMode,
+      printMode: s.printMode,
       takeover: s.takeover,
       worldLocked: s.worldLocked,
       pose: checks.pose ? { ...checks.pose } : null,
@@ -125,6 +137,7 @@ function createLiveCam(opts = {}) {
       vl2Settings: checks.vl2Settings ? { ...checks.vl2Settings } : null,
       vl2Info: checks.vl2Info ? { ...checks.vl2Info } : null,
       spout: { ...spoutStatus },
+      vcam: { ...vcam.status() },
       error: s.error,
     };
   }
@@ -146,7 +159,11 @@ function createLiveCam(opts = {}) {
   }
 
   function shouldPoll() {
-    return supported && !disposed && (active || session.hasActiveSession());
+    return supported && !disposed && (active || session.hasActiveSession() || hasVirtualOutput());
+  }
+
+  function hasVirtualOutput() {
+    return vcamStatus.state === 'running' || vcamStatus.state === 'starting';
   }
 
   function pollProcess() {
@@ -222,7 +239,9 @@ function createLiveCam(opts = {}) {
         checks.lensRanges = info.lensRanges;
         checks.vl2Settings = info.vl2Settings;
         checks.vl2Info = info.vl2Info;
+        const previousCameraMode = session.getState().vrcCameraMode;
         session.applyPollSnapshot({ osc: 'ok', ...info });
+        if (previousCameraMode > 0 && info.camera?.mode === 0 && hasVirtualOutput()) await vcam.stop();
         emitIfChanged();
       } finally {
         oscPromise = null;
@@ -258,9 +277,10 @@ function createLiveCam(opts = {}) {
       vl2Info: null,
       paramTypes: {},
     });
-    if (t - oscFailSince >= oscLostMs && session.hasActiveSession()) {
+    if (t - oscFailSince >= oscLostMs && (session.hasActiveSession() || hasVirtualOutput())) {
       session.onOscLost();
       void spout.stop();
+      void vcam.stop();
       syncPolling();
     }
     emitIfChanged();
@@ -304,17 +324,21 @@ function createLiveCam(opts = {}) {
   async function setActive(next) {
     if (!supported || disposed) return;
     active = Boolean(next);
+    if (active && !driverRefreshed) { driverRefreshed = true; void vcam.refreshDriver(); }
     syncPolling();
   }
 
-  async function setCamera(on) {
-    if (!supported) return { ok: false, error: 'unsupported' };
-    if (!on) await shutterPulse;
-    const res = await session.setCamera(on);
-    if (!on && res.ok) await spout.stop();
-    syncPolling();
-    emitIfChanged();
-    return res;
+  async function setCamera(on, camOpts = {}) {
+    if (!supported || disposed) return { ok: false, error: 'unsupported' };
+    if (!on) outputShutdown++;
+    try {
+      if (!on) { await vcam.stop(); await shutterPulse; }
+      const res = await session.setCamera(on, { printMode: camOpts?.printMode ?? opts.getPrintMode?.() });
+      if (!on && res.ok) await spout.stop();
+      syncPolling();
+      emitIfChanged();
+      return res;
+    } finally { if (!on) outputShutdown--; }
   }
 
   async function setTakeover(on) {
@@ -333,13 +357,17 @@ function createLiveCam(opts = {}) {
   }
 
   async function endSession() {
-    if (!supported) return;
-    capture.cancelPending?.();
-    await shutterPulse;
-    await spout.stop().catch(() => {});
-    await session.endSession();
-    syncPolling();
-    emitIfChanged();
+    if (!supported || disposed) return;
+    outputShutdown++;
+    try {
+      await vcam.stop();
+      capture.cancelPending?.();
+      await shutterPulse;
+      await spout.stop().catch(() => {});
+      await session.endSession();
+      syncPolling();
+      emitIfChanged();
+    } finally { outputShutdown--; }
   }
 
   function sendPose(pose) {
@@ -372,6 +400,7 @@ function createLiveCam(opts = {}) {
     stopPolling();
     session.closeTransport();
     spout.dispose();
+    void vcam.dispose();
     capture.dispose();
   }
 
@@ -380,6 +409,12 @@ function createLiveCam(opts = {}) {
     getStatus: buildStatus,
     setActive,
     setCamera,
+    setPrintMode: async (on) => {
+      if (!supported || disposed) return { ok: false, error: 'unsupported' };
+      const result = await session.setPrintMode(on);
+      emitIfChanged();
+      return result;
+    },
     setTakeover,
     setWorldLock,
     endSession,
@@ -387,6 +422,15 @@ function createLiveCam(opts = {}) {
     sendLens,
     setVl2Setting,
     touchFocus,
+    vcamStart: (options) => {
+      if (!supported || disposed) return Promise.resolve({ ok: false, error: 'unsupported' });
+      if (outputShutdown) return Promise.resolve({ ok: false, error: 'busy' });
+      return vcam.start(options);
+    },
+    vcamStop: () => vcam.stop(),
+    vcamInstallDriver: () => vcam.installDriver(),
+    vcamUninstallDriver: () => vcam.uninstallDriver(),
+    vcamRefreshDriver: () => vcam.refreshDriver(),
     previewStart: () => (supported ? spout.start() : Promise.resolve({ ok: false, error: 'unsupported' })),
     previewStop: () => (supported ? spout.stop() : Promise.resolve()),
     ackFrame: (seq) => { if (supported && typeof spout.ackFrame === 'function') spout.ackFrame(seq); },

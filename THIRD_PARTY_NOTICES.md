@@ -49,3 +49,7 @@ Electron and Chromium licenses ship as `LICENSE.electron.txt` and `LICENSES.chro
 
 Adobe and Lightroom are trademarks of Adobe Inc. VRChat is a trademark of VRChat Inc. X is a trademark of X Corp.
 VRC Photo Atelier is an independent project. It is not affiliated with, endorsed by, or sponsored by any of these companies.
+
+## softcam
+
+Windows virtual camera based on [tshino/softcam](https://github.com/tshino/softcam), MIT. Full license: `licenses/softcam-LICENSE.txt`. Microsoft DirectShow BaseClasses: `licenses/softcam-baseclasses-LICENSE.txt` (MIT, Microsoft Corporation), with original copyright headers retained.

@@ -209,6 +209,21 @@
 .livecam-onb-step-arrow { position: absolute; top: 11px; right: -11px; color: var(--fg-3); }
 .livecam-onb-note { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--fg-3); }
 
+/* 虚拟摄像头状态胶囊 */
+.livecam-hud-vcam { color: var(--fg-2); }
+.livecam-hud-vcam[data-connected] { color: var(--success-text); }
+.livecam-hud-vcam-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning-text);
+}
+.livecam-hud-vcam[data-live] .livecam-hud-vcam-dot {
+  background: var(--success-text);
+  box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--success-text) 24%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .livecam-flash { display: none; }
   .livecam-countdown, .livecam-af { animation: none; }

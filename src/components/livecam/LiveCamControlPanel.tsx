@@ -77,6 +77,12 @@ function SessionBlock(p: LiveCamControlPanelProps) {
   const t = useT();
   const s = p.status;
   const on = s.camera === 'on';
+  const isPrint = s.vrcCameraMode === 5;
+  const camDescKey: DictKey = !on
+    ? 'livecam.cam.offDesc'
+    : s.spout.state === 'receiving'
+      ? (isPrint ? 'livecam.cam.onPrintDesc' : 'livecam.cam.onDesc')
+      : (isPrint ? 'livecam.cam.waitingPrintDesc' : 'livecam.cam.waitingDesc');
   const moving = s.camera === 'opening' || s.camera === 'closing';
   const line = sessionLine(s, p.preview);
   const lineText = line.kind === 'ready'
@@ -91,7 +97,7 @@ function SessionBlock(p: LiveCamControlPanelProps) {
         <span className="livecam-cam-dot" aria-hidden />
         <div className="livecam-cam-text">
           <strong>{t(`livecam.cam.${s.camera}` as DictKey)}</strong>
-          <small>{t(on ? (s.spout.state === 'receiving' ? 'livecam.cam.onDesc' : 'livecam.cam.waitingDesc') : 'livecam.cam.offDesc')}</small>
+          <small>{t(camDescKey)}</small>
         </div>
         <Tip tip={t('livecam.cameraTip')} placement="top">
           <Button

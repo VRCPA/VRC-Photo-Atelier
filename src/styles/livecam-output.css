@@ -1,0 +1,44 @@
+/* 相机推流 · 右栏「推流与输出」卡片（Print 模式 + Windows 虚拟摄像头） */
+.livecam-out-group { gap: 8px; }
+.livecam-out-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.livecam-out-sep { height: 1px; background: var(--hairline); margin: 2px 0; }
+.livecam-out-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.livecam-out-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.livecam-out-ico { flex: none; color: var(--fg-2); }
+.livecam-out-toggle-wrap { display: inline-flex; align-items: center; flex: none; }
+.livecam-out-toggle-wrap:focus { outline: none; }
+.livecam-out-chip {
+  flex: none;
+  height: 20px;
+  font-size: 10.5px;
+  font-weight: 600;
+  gap: 4px;
+}
+.livecam-out-driver {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+.livecam-out-btn {
+  flex: none;
+  height: 24px;
+  min-width: 0;
+  padding: 0 9px;
+  gap: 4px;
+  font-size: 11px;
+}
+.livecam-out-btn-danger:hover:not(:disabled) {
+  color: var(--danger-text);
+}

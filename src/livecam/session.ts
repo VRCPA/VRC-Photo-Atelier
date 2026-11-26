@@ -64,6 +64,11 @@ export function useLiveCamStatus(): LiveCamStatus {
 const UNSUPPORTED: LiveCamResult = { ok: false, error: 'unsupported' };
 
 export const liveCamActions = {
+  vcamStart: (opts: { width: number; height: number; fps: number }) => vrcpa?.livecam?.vcamStart(opts) ?? Promise.resolve(UNSUPPORTED),
+  vcamStop: () => vrcpa?.livecam?.vcamStop() ?? Promise.resolve(),
+  vcamInstallDriver: () => vrcpa?.livecam?.vcamInstallDriver() ?? Promise.resolve(UNSUPPORTED),
+  vcamUninstallDriver: () => vrcpa?.livecam?.vcamUninstallDriver() ?? Promise.resolve(UNSUPPORTED),
+  vcamRefreshDriver: () => vrcpa?.livecam?.vcamRefreshDriver() ?? Promise.resolve(EMPTY_LIVECAM_STATUS.vcam),
   /** 直接向主进程读取最新状态（相机推流页未打开时使用） */
   getStatus(): Promise<LiveCamStatus> {
     const api = vrcpa?.livecam;
@@ -75,10 +80,13 @@ export const liveCamActions = {
     if (!api) return Promise.resolve();
     return api.setActive(active);
   },
-  setCamera(on: boolean): Promise<LiveCamResult> {
+  setPrintMode(on: boolean): Promise<LiveCamResult> {
+    return vrcpa?.livecam?.setPrintMode(on) ?? Promise.resolve(UNSUPPORTED);
+  },
+  setCamera(on: boolean, opts?: { printMode?: boolean }): Promise<LiveCamResult> {
     const api = vrcpa?.livecam;
     if (!api) return Promise.resolve(UNSUPPORTED);
-    return api.setCamera(on);
+    return api.setCamera(on, opts);
   },
   setTakeover(on: boolean): Promise<LiveCamResult> {
     const api = vrcpa?.livecam;

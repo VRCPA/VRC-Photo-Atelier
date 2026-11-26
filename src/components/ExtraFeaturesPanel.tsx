@@ -8,6 +8,8 @@ import { useT, DictKey } from '../i18n';
 import { SettingRow, Toggle } from './ui';
 import { updateSettings, useSettings } from '../settings/settings';
 import { guideAnchor } from '../guide/anchors';
+import { liveCamActions, useLiveCamStatus } from '../livecam/session';
+import { useVcamDriver } from '../livecam/useLiveVcam';
 
 export function ExtraFeaturesPanel() {
   const t = useT();
@@ -67,6 +69,7 @@ export function ExtraFeaturesPanel() {
             onChange={(enabled) => updateSettings({ livecam: { ...s.livecam, enabled } })}
           />
         </SettingRow>
+        {liveSupported && s.livecam.enabled && <VcamDriverSettingRow />}
       </section>
       <section className="settings-group extra-gpu">
         <SettingRow
@@ -114,6 +117,30 @@ export function ExtraFeaturesPanel() {
         </p>
       )}
     </div>
+  );
+}
+
+function VcamDriverSettingRow() {
+  const t = useT();
+  const status = useLiveCamStatus();
+  const showToast = (message: string) => { toast(message, { timeout: 3500 }); };
+  const driver = useVcamDriver(showToast);
+  const state = status.vcam.driver;
+  const installed = state === 'installed';
+  const needsAction = state === 'not_installed' || state === 'mismatch';
+  useEffect(() => { void liveCamActions.vcamRefreshDriver().catch(() => {}); }, []);
+  return (
+    <SettingRow label={t('livecam.vcam.extraTitle')} description={t('livecam.vcam.extraDesc')}>
+      <Chip size="sm" variant="soft" color={installed ? 'success' : needsAction || state === 'unavailable' ? 'warning' : 'default'}>
+        {t(`livecam.vcam.driver.${state}` as DictKey)}
+      </Chip>
+      <Button size="sm" variant={installed ? 'ghost' : 'primary'}
+        isDisabled={driver.busy || (!installed && !needsAction)}
+        onPress={installed ? driver.uninstall : driver.install}>
+        {driver.busy ? <Loader2 size={13} className="spin" /> : installed ? <Trash2 size={13} /> : <Download size={13} />}
+        {t(installed ? 'livecam.vcam.uninstall' : state === 'mismatch' ? 'livecam.vcam.reinstall' : 'livecam.vcam.install')}
+      </Button>
+    </SettingRow>
   );
 }
 

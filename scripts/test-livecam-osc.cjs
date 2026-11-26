@@ -373,7 +373,7 @@ function makeHarness(initial = {}) {
       send: async (address, args) => {
         sent.push({ address, args });
         // Echo camera mode/streaming into fake state so readCurrent sees them
-        if (address === OSC_ADDR.cameraMode && state.camera) state.camera.mode = args[0].value;
+        if (address === OSC_ADDR.cameraMode && state.camera && !(initial.noVrcPlus && args[0].value === 5)) state.camera.mode = args[0].value;
         if (address === OSC_ADDR.cameraStreaming && state.camera) state.camera.streaming = args[0].value;
         if (address === OSC_ADDR.vl2Enable) state.vl2Values.enable = args[0].value;
         if (address === OSC_ADDR.vl2ExternalPose) state.vl2Values.externalPose = args[0].value;
@@ -889,3 +889,22 @@ test('createLiveCam stops all polling when setActive(false) and no session is ac
     lc.dispose();
   }
 });
+
+for (const noVrcPlus of [false, true]) {
+  test(`Print opening, live toggle and restore (noVrcPlus=${noVrcPlus})`, async () => {
+    const { session, sent, state } = makeHarness({ noVrcPlus });
+    assert.deepEqual(await session.setCamera(true, { printMode: true }), noVrcPlus ? { ok: true, warning: 'printUnavailable' } : { ok: true });
+    assert.equal(session.getState().takeover, true);
+    assert.equal(session.getState().camera, 'on');
+    assert.deepEqual(sent.slice(-3).map(m => [m.address, m.args[0].value]), [[OSC_ADDR.cameraMode, 2], [OSC_ADDR.cameraStreaming, true], [OSC_ADDR.cameraMode, 5]]);
+    state.camera.open = false;
+    session.applyPollSnapshot(state);
+    assert.equal(session.getState().vrcCameraOpen, true);
+    assert.deepEqual(await session.sendCapture(), { ok: true });
+    assert.deepEqual(await session.setPrintMode(false), { ok: true });
+    assert.deepEqual(await session.setPrintMode(true), noVrcPlus ? { ok: false, error: 'printUnavailable' } : { ok: true });
+    assert.deepEqual(await session.setCamera(false), { ok: true });
+    assert.equal(state.camera.mode, 1);
+    assert.equal(state.camera.streaming, false);
+  });
+}

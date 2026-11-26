@@ -294,6 +294,9 @@ export class WebGLPhotoEngine {
   private viewTex: Tex | null = null;
   private halfTex: Tex | null = null;
   private histTex: Tex | null = null;
+  private liveOutputTex: Tex | null = null;
+  private liveOutputSlots: Array<{ pbo: WebGLBuffer; sync: WebGLSync | null; width: number; height: number; order: number }> = [];
+  private liveOutputOrder = 0;
   private liveHistogramBuffer: WebGLBuffer | null = null;
   private liveHistogramRead: { sync: WebGLSync; bytes: number } | null = null;
   private lastParams: DevelopParams | null = null;
@@ -2497,6 +2500,74 @@ export class WebGLPhotoEngine {
     return histogramFromPixels(px);
   }
 
+  public requestLiveOutputFrame(width: number, height: number): boolean {
+    if (this.disposed || !this.liveMode || !this.viewTex || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > Math.min(3840, this.maxTex) || height > Math.min(3840, this.maxTex)) return false;
+    const gl = this.gl;
+    if (this.liveOutputTex && (this.liveOutputTex.w !== width || this.liveOutputTex.h !== height)) this.disposeLiveOutput();
+    if (!this.liveOutputTex) this.liveOutputTex = this.makeTex(width, height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    while (this.liveOutputSlots.length < 2) {
+      const pbo = gl.createBuffer();
+      if (!pbo) { this.disposeLiveOutput(); return false; }
+      this.liveOutputSlots.push({ pbo, sync: null, width, height, order: 0 });
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, width * height * 4, gl.STREAM_READ);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    }
+    const slot = this.liveOutputSlots.find(s => !s.sync);
+    if (!slot) return false;
+    // viewTex already honors bypass in developInto. It excludes DOM/SVG HUD.
+    const source = this.viewTex;
+    const read = this.fbo([source]);
+    const draw = this.fbo([this.liveOutputTex]);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
+    gl.clearBufferfv(gl.COLOR, 0, new Float32Array([0, 0, 0, 1]));
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+    const scale = Math.min(width / source.w, height / source.h);
+    const w = Math.round(source.w * scale), h = Math.round(source.h * scale);
+    const x = Math.floor((width - w) / 2), y = Math.floor((height - h) / 2);
+    // The develop pipeline stores its first image row at texture y=0 (the
+    // screen presenter flips it). readPixels already yields top-to-bottom here.
+    gl.blitFramebuffer(0, 0, source.w, source.h, x, y, x + w, y + h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, draw);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, slot.pbo);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    slot.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    slot.order = ++this.liveOutputOrder;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.flush();
+    if (!slot.sync) { this.disposeLiveOutput(); return false; }
+    return true;
+  }
+
+  public pollLiveOutputFrame(): { width: number; height: number; buffer: ArrayBuffer } | null {
+    let slot: typeof this.liveOutputSlots[number] | undefined;
+    for (const candidate of this.liveOutputSlots) {
+      if (candidate.sync && (!slot || candidate.order < slot.order)) slot = candidate;
+    }
+    if (!slot?.sync) return null;
+    const gl = this.gl;
+    const ready = gl.clientWaitSync(slot.sync, 0, 0);
+    if (ready === gl.TIMEOUT_EXPIRED) return null;
+    gl.deleteSync(slot.sync); slot.sync = null;
+    if (ready === gl.WAIT_FAILED) return null;
+    const buffer = new ArrayBuffer(slot.width * slot.height * 4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, slot.pbo);
+    try { gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, new Uint8Array(buffer)); }
+    finally { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }
+    return { width: slot.width, height: slot.height, buffer };
+  }
+
+  public disposeLiveOutput(): void {
+    for (const slot of this.liveOutputSlots) {
+      if (slot.sync) this.gl.deleteSync(slot.sync);
+      this.gl.deleteBuffer(slot.pbo);
+    }
+    this.liveOutputSlots = [];
+    this.liveOutputOrder = 0;
+    this.freeTex(this.liveOutputTex); this.liveOutputTex = null;
+  }
+
   public requestLiveHistogram(): void {
     if (!this.liveMode || !this.viewTex || this.liveHistogramRead || this.lastOptions.bypass) return;
     const gl = this.gl;
@@ -2584,6 +2655,7 @@ export class WebGLPhotoEngine {
   }
 
   public dispose() {
+    this.disposeLiveOutput();
     if (this.disposed) return;
     this.disposed = true;
     const gl = this.gl;

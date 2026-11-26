@@ -59,6 +59,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/sync-contributors.mjs
+      - name: Build Windows virtual camera
+        if: matrix.platform == 'windows-x64'
+        run: npm run build:vcam
       - name: Restore assets, type check and build
         run: npm run build
       - name: Verify runtime assets

@@ -190,7 +190,7 @@ export const App: React.FC = () => {
   }, []);
 
   const liveCamEnabled = settings.livecam.enabled && !!vrcpa?.livecam;
-  const { liveCamOn } = useLiveCamFeatureGuard({ enabled: liveCamEnabled, moduleMode, setModuleMode, showToast });
+  const { liveCamOn, vcamRunning } = useLiveCamFeatureGuard({ enabled: liveCamEnabled, moduleMode, setModuleMode, showToast });
 
   const { metadataEdits, hydrationError, ensureHydrated } = useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, showToast });
 
@@ -972,8 +972,10 @@ export const App: React.FC = () => {
 
       <MoreFeaturesView photos={photos} active={moduleMode === 'more'} onEditPhoto={stableOpenPhotoInDevelop} getPhotos={photoStore.get} />
 
-      {moduleMode === 'livecam' && (
+      {liveCamEnabled && (moduleMode === 'livecam' || vcamRunning) && (
+        <div className="livecam-bg-host" hidden={moduleMode !== 'livecam'}>
         <LiveCamView
+          pageActive={moduleMode === 'livecam'}
           onShutter={onLiveShutter}
           presets={presets}
           missingLut={null}
@@ -987,6 +989,7 @@ export const App: React.FC = () => {
             setSettingsOpen(true);
           }}
         />
+        </div>
       )}
 
       {moduleMode !== 'more' && moduleMode !== 'livecam' && <>

@@ -5,7 +5,11 @@ import { ensureLutAssets } from '../lut/lutStore';
 import type { DevelopParams } from '../types/editor';
 import type { FrameSource, LiveFrame } from './frameSource';
 
+import type { VcamOutputController } from './vcamOutput';
+export interface LiveOutputConfig { enabled: boolean; width: number; height: number; fps: number; controller: VcamOutputController }
 export interface UseLiveEngineOptions {
+  output?: LiveOutputConfig | null;
+  keepAlive?: boolean;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   containerRef: RefObject<HTMLElement | null>;   // 用于适应窗口尺寸（ResizeObserver）
   source: FrameSource | null;                    // null = 预览关闭，不收帧
@@ -33,7 +37,13 @@ export function useLiveEngine({
   params,
   bypass,
   active,
+  output = null,
+  keepAlive = false,
 }: UseLiveEngineOptions): LiveEngineState {
+  const running = active || keepAlive;
+  const timingRef = useRef({ active, keepAlive, output });
+  timingRef.current = { active, keepAlive, output };
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const engineRef = useRef<WebGLPhotoEngine | null>(null);
   const paramsRef = useRef<DevelopParams>(params);
   const bypassRef = useRef<boolean>(bypass);
@@ -64,6 +74,7 @@ export function useLiveEngine({
   const renderOnceRef = useRef<() => void>(() => {});
   renderOnceRef.current = () => {
     rafRef.current = 0;
+    timerRef.current = null;
     const engine = engineRef.current;
     const canvas = canvasRef.current;
     if (!engine || !canvas) {
@@ -82,7 +93,7 @@ export function useLiveEngine({
       try {
         const fitted = fitContainSize(cont.w, cont.h, frame.width, frame.height);
         const visibleEdge = Math.max(fitted.w, fitted.h) * dpr;
-        const viewWorkDim = Math.max(ADAPTIVE_LOW_DIM, Math.ceil(visibleEdge / 128) * 128);
+        const viewWorkDim = Math.max(ADAPTIVE_LOW_DIM, output?.enabled ? Math.max(output.width, output.height) : 0, Math.ceil(visibleEdge / 128) * 128);
         engine.setMaxWorkDim(Math.min(workCapRef.current, viewWorkDim));
         engine.setFrame(frame.image, frame.width, frame.height);
         const prevSize = frameSizeRef.current;
@@ -109,13 +120,22 @@ export function useLiveEngine({
     if (canvas.style.width !== `${fitted.w}px`) canvas.style.width = `${fitted.w}px`;
     if (canvas.style.height !== `${fitted.h}px`) canvas.style.height = `${fitted.h}px`;
 
+    // Hidden containers can round a 16:9 fit down to 1×1. Keep the output
+    // drawing buffer proportional to the source rather than that CSS fit.
+    const outputScale = output?.enabled
+      ? Math.max(
+        fitted.w * dpr / curSize.w,
+        fitted.h * dpr / curSize.h,
+        Math.min(workCapRef.current, Math.max(output.width, output.height)) / Math.max(curSize.w, curSize.h),
+      )
+      : null;
     const view: ViewportView = {
       x: 0,
       y: 0,
       w: 1,
       h: 1,
-      canvasW: Math.max(1, Math.round(fitted.w * dpr)),
-      canvasH: Math.max(1, Math.round(fitted.h * dpr)),
+      canvasW: Math.max(1, Math.round(outputScale === null ? fitted.w * dpr : curSize.w * outputScale)),
+      canvasH: Math.max(1, Math.round(outputScale === null ? fitted.h * dpr : curSize.h * outputScale)),
     };
 
     try {
@@ -124,6 +144,16 @@ export function useLiveEngine({
       if (readyHistogram) setHistogram(readyHistogram);
       const t0 = performance.now();
       engine.render(currentParams, { bypass: bypassRef.current, view });
+      if (output?.enabled) {
+        // Only allocate a transferable CPU buffer when transport can accept it.
+        if (output.controller.canSend()) {
+          const ready = engine.pollLiveOutputFrame();
+          if (ready) output.controller.sendFrame(ready.width, ready.height, ready.buffer);
+        }
+        // Prefetch while the previous frame is cooling down/in flight. The two
+        // PBO slots bound GPU work; gating here on canSend halves background fps.
+        engine.requestLiveOutputFrame(output.width, output.height);
+      }
       const elapsed = performance.now() - t0;
 
       const now = performance.now();
@@ -173,22 +203,41 @@ export function useLiveEngine({
       console.error('Live engine render error:', err);
     }
 
-    if (dirtyRef.current || pendingFrameRef.current) {
+    if (dirtyRef.current || pendingFrameRef.current || output?.enabled) {
       dirtyRef.current = false;
-      rafRef.current = requestAnimationFrame(() => renderOnceRef.current());
+      scheduleRender();
     }
   };
 
   const scheduleRender = useCallback(() => {
     if (!engineRef.current) return;
-    if (!rafRef.current) {
-      rafRef.current = requestAnimationFrame(() => renderOnceRef.current());
+    if (!rafRef.current && timerRef.current === null) {
+      const timing = timingRef.current;
+      if (timing.keepAlive && (!timing.active || document.hidden)) {
+        timerRef.current = setTimeout(() => renderOnceRef.current(), Math.max(8, Math.floor(1000 / (timing.output?.fps ?? 30))));
+      } else rafRef.current = requestAnimationFrame(() => renderOnceRef.current());
     } else {
       dirtyRef.current = true;
     }
   }, []);
 
-  // 监听容器尺寸变化
+  useEffect(() => {
+    if (!output?.enabled) engineRef.current?.disposeLiveOutput();
+    scheduleRender();
+  }, [output?.enabled, output?.width, output?.height, output?.fps, scheduleRender]);
+  useEffect(() => {
+    const reschedule = () => {
+      cancelAnimationFrame(rafRef.current); rafRef.current = 0;
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = null;
+      scheduleRender();
+    };
+    reschedule();
+    document.addEventListener('visibilitychange', reschedule);
+    return () => document.removeEventListener('visibilitychange', reschedule);
+  }, [active, keepAlive, scheduleRender]);
+
+  // Container size
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -206,13 +255,13 @@ export function useLiveEngine({
     return () => ro.disconnect();
   }, [containerRef, active, source, scheduleRender]);
 
-  // 引擎与帧源生命周期：只在 active && source 时创建；离开页面或关闭预览立即 dispose
+  // 引擎与帧源生命周期：预览可见或输出保活时创建；两者结束后释放。
   useEffect(() => {
     setHasFrame(false);
     setFrameSize(null);
     setHistogram(null);
     setRenderMs(0);
-    if (!active || !source) return;
+    if (!running || !source) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -245,6 +294,8 @@ export function useLiveEngine({
         cancelAnimationFrame(rafRef.current);
         rafRef.current = 0;
       }
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = null;
       dirtyRef.current = false;
       unsub();
       source.stop();
@@ -257,13 +308,13 @@ export function useLiveEngine({
       hasFrameRef.current = false;
       frameSizeRef.current = null;
     };
-  }, [active, source, canvasRef, scheduleRender]);
+  }, [running, source, canvasRef, scheduleRender]);
 
   // 参数或原图切换时无新帧也重绘最后一帧
   useEffect(() => {
-    if (!active || !source || !hasFrameRef.current) return;
+    if (!running || !source || !hasFrameRef.current) return;
     scheduleRender();
-  }, [params, bypass, active, source, scheduleRender]);
+  }, [params, bypass, running, source, scheduleRender]);
 
   return {
     hasFrame,

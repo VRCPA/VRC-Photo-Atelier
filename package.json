@@ -18,7 +18,8 @@
     "sandbox": "node scripts/sandbox.mjs",
     "sandbox:fresh": "node scripts/sandbox.mjs --fresh",
     "pack": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win dir",
-    "dist": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win nsis"
+    "dist": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && vite build && electron-builder --win nsis",
+    "build:vcam": "node scripts/build-vcam.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -92,7 +93,17 @@
         "nsis"
       ],
       "icon": "build/icon.png",
-      "artifactName": "VRCPA-Setup-${version}.${ext}"
+      "artifactName": "VRCPA-Setup-${version}.${ext}",
+      "extraResources": [
+        {
+          "from": "build/vcam/",
+          "to": "vcam",
+          "filter": [
+            "*.dll",
+            "*.node"
+          ]
+        }
+      ]
     },
     "mac": {
       "extraResources": [
@@ -124,7 +135,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "VRC Photo Atelier"
+      "shortcutName": "VRC Photo Atelier",
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {

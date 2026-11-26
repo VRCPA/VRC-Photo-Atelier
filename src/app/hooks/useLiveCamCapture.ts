@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { commitHistory, newHistoryStamp } from '../../develop/history';
-import { t, timeString } from '../../i18n';
+import { t, timeString, hasKey } from '../../i18n';
 import { createShotSequencer, cropToAspect, mergeLiveGrade } from '../../livecam/capture';
 import { setLastShotSize } from '../../livecam/lastShot';
 import type { LiveShotResult } from '../../livecam/types';
@@ -41,7 +41,7 @@ export function useLiveCamCapture({
       const shot = await bridge.capture({ track });
       if (!inWorkspace()) return shot;
       if (!shot.ok) {
-        if (shot.error !== 'captureCooldown') showToast(t(`livecam.err.${shot.error ?? 'importFailed'}`));
+        if (shot.error !== 'captureCooldown') showToast(t(hasKey(`livecam.err.${shot.error}`) ? `livecam.err.${shot.error}` as Parameters<typeof t>[0] : 'livecam.err.importFailed'));
         return shot;
       }
       showToast(t('livecam.toast.captured'));
@@ -63,7 +63,7 @@ export function useLiveCamCapture({
           if (!result.ok) {
             showToast(result.error === 'shotTimeout'
               ? t('livecam.toast.timeout')
-              : t('livecam.toast.importFailed', { err: t(`livecam.err.${result.error}`) }));
+              : t('livecam.toast.importFailed', { err: t(hasKey(`livecam.err.${result.error}`) ? `livecam.err.${result.error}` as Parameters<typeof t>[0] : 'livecam.err.importFailed') }));
             return;
           }
           setLastShotSize(result.size);

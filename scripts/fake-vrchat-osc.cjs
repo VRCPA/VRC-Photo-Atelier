@@ -74,6 +74,7 @@ async function savePhoto(album, date) {
 
 function parseArgs(argv) {
   const opts = {
+    noVrcPlus: false,
     noVl2: false,
     noRig: false,
     noCameraValues: false,
@@ -84,6 +85,7 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--no-vrc-plus') { opts.noVrcPlus = true; continue; }
     if (a === '--no-vl2') opts.noVl2 = true;
     else if (a === '--no-rig') opts.noRig = true;
     else if (a === '--no-camera-values') opts.noCameraValues = true;
@@ -279,7 +281,7 @@ function startFakeServer(opts = {}) {
     }
     const types = msg.args.map((a) => a.type).join('');
     const vals = msg.args.map((a) => a.value);
-    if (vals.length > 0) {
+    if (vals.length > 0 && !(opts.noVrcPlus && msg.address === '/usercamera/Mode' && vals[0] === 5)) {
       state.values.set(msg.address, vals[0]);
       if (msg.address === '/usercamera/Mode' && vals[0] === 0) {
         state.values.set('/usercamera/Zoom', 'NaN');

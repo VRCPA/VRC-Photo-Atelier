@@ -74,7 +74,15 @@ export const DEFAULT_LIVE_GUIDE: LiveGuideSettings = {
 export const LIVECAM_MOTION_MODES = ['auto', 'control', 'motion'] as const;
 export type LiveCamMotion = typeof LIVECAM_MOTION_MODES[number];
 
+export const LIVECAM_VCAM_RES = ['720p', '1080p'] as const;
+export type LiveVcamResolution = typeof LIVECAM_VCAM_RES[number];
+export const LIVECAM_VCAM_FPS = [30, 60] as const;
+export type LiveVcamFps = typeof LIVECAM_VCAM_FPS[number];
+export interface LiveVcamSettings { resolution: LiveVcamResolution; fps: LiveVcamFps }
+export const DEFAULT_LIVE_VCAM: LiveVcamSettings = { resolution: '1080p', fps: 30 };
 export interface LiveCamSettings {
+  vcam: LiveVcamSettings;
+  printMode: boolean;
   /** 设置 → 额外功能 → VirtualLens2 模式 */
   enabled: boolean;
   /** 首次引导弹窗是否已看过 */
@@ -90,7 +98,7 @@ export interface LiveCamSettings {
   guide: LiveGuideSettings;
 }
 export const DEFAULT_LIVECAM: LiveCamSettings = {
-  enabled: false, onboardingSeen: false, autoEdit: true, moveSpeed: 1, timer: false, motion: 'auto', guide: DEFAULT_LIVE_GUIDE,
+  vcam: DEFAULT_LIVE_VCAM, printMode: false, enabled: false, onboardingSeen: false, autoEdit: true, moveSpeed: 1, timer: false, motion: 'auto', guide: DEFAULT_LIVE_GUIDE,
 };
 export const MCP_DEFAULT_PORT = 39517;
 
@@ -297,6 +305,11 @@ export function sanitizeSettings(input: any): AppSettings {
     livecam: {
       enabled: bool(s.livecam?.enabled, DEFAULT_LIVECAM.enabled),
       onboardingSeen: bool(s.livecam?.onboardingSeen, DEFAULT_LIVECAM.onboardingSeen),
+      vcam: {
+        resolution: pick(s.livecam?.vcam?.resolution, LIVECAM_VCAM_RES, DEFAULT_LIVE_VCAM.resolution),
+        fps: s.livecam?.vcam?.fps === 60 ? 60 : 30,
+      },
+      printMode: bool(s.livecam?.printMode, DEFAULT_LIVECAM.printMode),
       autoEdit: bool(s.livecam?.autoEdit, DEFAULT_LIVECAM.autoEdit),
       moveSpeed: num(s.livecam?.moveSpeed, 0.1, 10, DEFAULT_LIVECAM.moveSpeed),
       timer: bool(s.livecam?.timer, DEFAULT_LIVECAM.timer),

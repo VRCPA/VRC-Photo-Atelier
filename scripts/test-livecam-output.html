@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<pre id="result">Running…</pre>
+<script type="module">
+import { WebGLPhotoEngine } from '/src/engine/WebGLEngine.ts';
+import { createDefaultParams } from '/src/constants/defaults.ts';
+
+const check = (value, message) => { if (!value) throw new Error(message); };
+const delay = () => new Promise(resolve => setTimeout(resolve, 10));
+try {
+  const source = document.createElement('canvas');
+  source.width = 128; source.height = 256;
+  const ctx = source.getContext('2d');
+  ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#0000ff'; ctx.fillRect(0, 128, 128, 128);
+  const canvas = document.createElement('canvas');
+  const engine = new WebGLPhotoEngine(canvas);
+  const gl = canvas.getContext('webgl2');
+  const read = async () => {
+    for (let n = 0; n < 200; n++) {
+      const frame = engine.pollLiveOutputFrame();
+      if (frame) return frame;
+      await delay();
+    }
+    throw new Error('GPU timeout');
+  };
+  check(!engine.requestLiveOutputFrame(1280, 720), 'No output before live frame');
+  check(!engine.liveOutputTex && engine.liveOutputSlots.length === 0, 'Disabled output allocates no resources');
+  engine.setFrame(source, 128, 256);
+  const params = createDefaultParams();
+  params.exposure = -2;
+  const samples = [];
+  for (const [width, height] of [[1280, 720], [1920, 1080], [1280, 720]]) {
+    for (const bypass of [true, false]) {
+      engine.render(params, { bypass, view: { x: 0, y: 0, w: 1, h: 1, canvasW: 128, canvasH: 256 } });
+      check(engine.requestLiveOutputFrame(width, height), 'First PBO');
+      check(engine.requestLiveOutputFrame(width, height), 'Second PBO');
+      check(!engine.requestLiveOutputFrame(width, height), 'Double PBO capacity');
+      const first = await read(), second = await read();
+      check(first.buffer !== second.buffer, 'Each frame owns an independent transferable buffer');
+      check(first.width === width && first.height === height, 'Rebuild has no stale frame dimensions');
+      const bytes = new Uint8Array(first.buffer);
+      const pixel = (x, y) => Array.from(bytes.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+      samples.push({ bypass, width, height, top: pixel(width / 2, 50), bottom: pixel(width / 2, height - 50), black: pixel(10, height / 2), size: first.buffer.byteLength });
+      check(engine.pollLiveOutputFrame() === null, 'Both slots drained');
+    }
+  }
+
+  // A failed second allocation must release the first PBO and target texture.
+  engine.disposeLiveOutput();
+  const createBuffer = gl.createBuffer;
+  let allocations = 0;
+  gl.createBuffer = function () { return ++allocations === 2 ? null : createBuffer.call(this); };
+  try { check(!engine.requestLiveOutputFrame(1280, 720), 'Allocation failure rejected'); }
+  finally { gl.createBuffer = createBuffer; }
+  check(!engine.liveOutputTex && engine.liveOutputSlots.length === 0, 'Allocation failure cleans all output resources');
+
+  const fenceSync = gl.fenceSync;
+  gl.fenceSync = () => null;
+  try { check(!engine.requestLiveOutputFrame(1280, 720), 'Missing fence rejected'); }
+  finally { gl.fenceSync = fenceSync; }
+  check(!engine.liveOutputTex && engine.liveOutputSlots.length === 0, 'Missing fence cleans output resources');
+
+  check(engine.requestLiveOutputFrame(1280, 720), 'Recovers after failed allocation/fence');
+  const clientWaitSync = gl.clientWaitSync;
+  gl.clientWaitSync = () => gl.TIMEOUT_EXPIRED;
+  try { check(engine.pollLiveOutputFrame() === null, 'Timeout remains non-blocking'); }
+  finally { gl.clientWaitSync = clientWaitSync; }
+  await read();
+  engine.disposeLiveOutput(); engine.disposeLiveOutput();
+  check(!engine.liveOutputTex && engine.liveOutputSlots.length === 0, 'Dispose is idempotent');
+  check(gl.getError() === gl.NO_ERROR, 'Output leaves no WebGL errors');
+  engine.dispose();
+  check(!engine.requestLiveOutputFrame(1280, 720), 'Disposed engine cannot allocate new output');
+  document.querySelector('#result').textContent = JSON.stringify({ samples });
+} catch (error) {
+  document.querySelector('#result').textContent = JSON.stringify({ error: error.stack });
+}
+</script>

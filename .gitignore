@@ -66,3 +66,6 @@ tmp/
 *.bak
 task/
 profile_output/
+
+# Generated Windows virtual camera binaries
+build/vcam/

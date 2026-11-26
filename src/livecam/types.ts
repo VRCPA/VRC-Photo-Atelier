@@ -5,6 +5,8 @@ export type LiveCameraState = 'off' | 'opening' | 'on' | 'closing';
 export type LiveSpoutState = 'off' | 'starting' | 'waiting' | 'receiving' | 'error';
 
 export type LiveCamErrorCode =
+  | 'vcamUnavailable' | 'vcamNotInstalled' | 'vcamDriverBusy' | 'vcamUacCancelled' | 'vcamInstallFailed'
+  | 'printUnavailable'
   | 'unsupported'        // 非 Windows 桌面版
   | 'vrchatNotRunning'
   | 'oscUnavailable'     // 找不到 VRChat OSCQuery / 发送失败
@@ -66,7 +68,20 @@ export interface LiveSpoutStatus {
   error: LiveCamErrorCode | null;
 }
 
+export type LiveVcamDriverState = 'unknown' | 'not_installed' | 'installed' | 'mismatch' | 'unavailable';
+export type LiveVcamState = 'off' | 'starting' | 'running' | 'error';
+export interface LiveVcamStatus {
+  driver: LiveVcamDriverState;
+  state: LiveVcamState;
+  deviceName: string;
+  width: number;
+  height: number;
+  fps: number;
+  connected: boolean;
+  error: LiveCamErrorCode | null;
+}
 export interface LiveCamStatus {
+  vcam: LiveVcamStatus;
   supported: boolean;
   vrchat: LiveCheck;          // VRChat.exe 是否在运行
   osc: LiveCheck;             // 能否连上 VRChat 的 OSC（OSCQuery 可达）
@@ -75,6 +90,8 @@ export interface LiveCamStatus {
   rig: LiveCheck;             // 当前模型有 5 个 VRCPA_Cam*（= 「VRCPA 插件」）
   avatarId: string | null;
   controlReadVersion: number; // Incremented only on a new OSCQuery read.
+  vrcCameraMode: number | null;
+  printMode: boolean;
   camera: LiveCameraState;
   takeover: boolean;          // 本软件已让 VL2 跟随 CameraPOS（Enable=1 且 ExternalPose=1）
   worldLocked: boolean | null; // null 表示当前 Avatar 未提供世界锁定参数
@@ -87,7 +104,7 @@ export interface LiveCamStatus {
   error: LiveCamErrorCode | null; // 最近一次操作失败的原因；下一次成功操作后清空
 }
 
-export interface LiveCamResult { ok: boolean; error?: LiveCamErrorCode }
+export interface LiveCamResult { ok: boolean; error?: LiveCamErrorCode; warning?: LiveCamErrorCode }
 export interface LiveShotResult { ok: boolean; shotId?: string; error?: LiveCamErrorCode; cooldownMs?: number }
 export type LiveAwaitResult =
   | { ok: true; rel: string; entry: WorkspaceEntry; size?: { width: number; height: number } }
@@ -97,6 +114,8 @@ export type LookDir = 'up' | 'down' | 'left' | 'right';
 
 export const EMPTY_LIVECAM_STATUS: LiveCamStatus = {
   supported: false, vrchat: 'unknown', osc: 'unknown', vrcCamera: 'unknown', vl2: 'unknown', rig: 'unknown',
+  vcam: { driver: 'unknown', state: 'off', deviceName: 'VRCPA Virtual Camera', width: 0, height: 0, fps: 0, connected: false, error: null },
+  vrcCameraMode: null, printMode: false,
   avatarId: null, controlReadVersion: 0, camera: 'off', takeover: false, worldLocked: null, pose: null, lens: null, lensRanges: null,
   vl2Settings: null, vl2Info: null,
   spout: { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null }, error: null,

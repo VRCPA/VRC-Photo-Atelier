@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import { Eye, EyeOff, Gauge, Loader2, Sparkles, TriangleAlert } from 'lucide-react';
+import { Eye, EyeOff, Gauge, Loader2, Sparkles, TriangleAlert, Video } from 'lucide-react';
 import { useT } from '../../i18n';
 import type { LiveCamStatus } from '../../livecam/types';
 import type { LiveGuideSettings } from '../../settings/settings';
@@ -30,6 +30,9 @@ export interface LiveCamStageOverlayProps {
   onStopAi: () => void;
   /** 上一张照片与 VL2 内部分辨率不一致时的提醒 */
   resolutionWarning: string | null;
+  vcamEnabled?: boolean;
+  vcamBusy?: boolean;
+  onVcamToggle?: () => void;
 }
 
 export type StageCardKind = 'checklist' | 'preview' | 'waiting' | null;
@@ -49,6 +52,8 @@ export function LiveCamStageOverlay(p: LiveCamStageOverlayProps) {
     : p.pointerLocked ? 'livecam.stage.locked' : p.touchFocus ? 'livecam.stage.lockHintFocus' : 'livecam.stage.lockHint';
   const { sender, width, height, fps } = s.spout;
   const showTools = p.preview && p.hasFrame;
+  const vcamEnabled = p.vcamEnabled || s.vcam.state === 'running' || s.vcam.state === 'starting';
+  const vcamLive = s.vcam.state === 'running' && p.hasFrame;
 
   return (
     <div className="livecam-overlay">
@@ -71,12 +76,29 @@ export function LiveCamStageOverlay(p: LiveCamStageOverlayProps) {
           )}
         </div>
       )}
-      {showTools && (
+      {(showTools || vcamEnabled) && (
         <div className="livecam-hud-left">
-          <span className="livecam-hud-pill livecam-hud-info">
-            {[sender, `${width}×${height}`, `${Math.round(fps)} fps`].filter(Boolean).join(' · ')}
-          </span>
-          {p.resolutionWarning && (
+          {showTools && (
+            <span className="livecam-hud-pill livecam-hud-info">
+              {[sender, `${width}×${height}`, `${Math.round(fps)} fps`].filter(Boolean).join(' · ')}
+            </span>
+          )}
+          {vcamEnabled && (
+            <span
+              className="livecam-hud-pill livecam-hud-vcam"
+              data-connected={s.vcam.connected || undefined}
+              data-live={vcamLive || undefined}
+            >
+              <span className="livecam-hud-vcam-dot" aria-hidden />
+              {vcamLive
+                ? t(s.vcam.connected ? 'livecam.vcam.hudConnected' : 'livecam.vcam.hud', {
+                    h: s.vcam.height,
+                    fps: Math.round(s.vcam.fps),
+                  })
+                : t('livecam.vcam.hudWaiting')}
+            </span>
+          )}
+          {showTools && p.resolutionWarning && (
             <Tip tip={t('livecam.out.mismatchTip')} placement="bottom">
               <TipTrigger as="div" className="livecam-hud-pill livecam-hud-warn" tabIndex={-1}>
                 <TriangleAlert size={12} />
@@ -112,6 +134,15 @@ export function LiveCamStageOverlay(p: LiveCamStageOverlayProps) {
             isActive={p.guide.peaking}
             className="livecam-tb-icon"
             onPress={() => p.onGuideChange({ peaking: !p.guide.peaking })}
+          />
+          <IconButton
+            icon={<Video size={14} />}
+            label={t('livecam.vcam.title')}
+            tip={t('livecam.vcam.quickTip')}
+            isActive={vcamEnabled}
+            isDisabled={p.vcamBusy || !p.onVcamToggle}
+            className="livecam-tb-icon"
+            onPress={p.onVcamToggle}
           />
           <Tip tip={t('livecam.stage.originalTip')} placement="bottom">
             <TipTrigger

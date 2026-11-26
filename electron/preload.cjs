@@ -41,6 +41,10 @@ if (process.platform === 'win32') {
       }
     });
   }
+  ipcRenderer.on('livecam:vcamPort', (event) => {
+    const port = event.ports?.[0];
+    if (port) window.postMessage({ __vrcpaLiveVcam: 'port' }, '*', [port]);
+  });
   ipcRenderer.on('livecam:framePort', (event) => {
     const port = event.ports && event.ports[0];
     if (!port) return;
@@ -151,7 +155,13 @@ contextBridge.exposeInMainWorld('vrcpa', {
         livecam: {
           getStatus: () => ipcRenderer.invoke('livecam:getStatus'),
           setActive: (active) => ipcRenderer.invoke('livecam:setActive', active),
-          setCamera: (on) => ipcRenderer.invoke('livecam:setCamera', on),
+          vcamStart: (opts) => ipcRenderer.invoke('livecam:vcamStart', opts),
+          vcamStop: () => ipcRenderer.invoke('livecam:vcamStop'),
+          vcamInstallDriver: () => ipcRenderer.invoke('livecam:vcamInstallDriver'),
+          vcamUninstallDriver: () => ipcRenderer.invoke('livecam:vcamUninstallDriver'),
+          vcamRefreshDriver: () => ipcRenderer.invoke('livecam:vcamRefreshDriver'),
+          setCamera: (on, opts) => ipcRenderer.invoke('livecam:setCamera', on, opts),
+          setPrintMode: (on) => ipcRenderer.invoke('livecam:setPrintMode', on),
           setTakeover: (on) => ipcRenderer.invoke('livecam:setTakeover', on),
           setWorldLock: (on) => ipcRenderer.invoke('livecam:setWorldLock', on),
           endSession: () => ipcRenderer.invoke('livecam:endSession'),

@@ -635,59 +635,69 @@ async function verifyLiveCamMcp({ run, until, messages, fake, win }) {
   assert.equal((await names()).filter((n) => n.startsWith('livecam_')).length, 12, 'tools return when allowed again');
 }
 
-async function verifyCameraKeyboard({ win, run, until, messages, fake }) {
-  win.webContents.focus();
-  const debug = win.webContents.debugger;
-  debug.attach('1.3');
-  const send = (method, args) => debug.sendCommand(method, args);
-  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  const { x, y } = await run(`(() => {
-    const rect = document.querySelector('.livecam-canvas-wrap').getBoundingClientRect();
-    document.querySelector('.livecam-lens-list input').focus();
-    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
-  })()`);
-  const mouse = (type, buttons) => send('Input.dispatchMouseEvent', { type, x, y, button: 'right', buttons, clickCount: 1 });
-  const key = (type, letter) => send('Input.dispatchKeyEvent', {
-    type, key: letter.toLowerCase(), code: `Key${letter}`, windowsVirtualKeyCode: letter.charCodeAt(0),
-  });
-  try {
-    await mouse('mousePressed', 2);
-    for (const [letter, address, direction] of [
-      ['W', OSC_ADDR.camZ, -1], ['S', OSC_ADDR.camZ, 1],
-      ['A', OSC_ADDR.camX, 1], ['D', OSC_ADDR.camX, -1],
-      ['Q', OSC_ADDR.camY, -1], ['E', OSC_ADDR.camY, 1],
-    ]) {
-      const before = fake.state.values.get(address);
-      const offset = messages.length;
-      await key('keyDown', letter);
-      try {
-        if (letter === 'W') {
-          await until('document.pointerLockElement?.matches(".livecam-canvas-wrap[data-locked]")', 'right-click pointer lock');
-          assert.ok(await run('document.activeElement === document.pointerLockElement'), 'right-click transfers focus from the lens slider');
-        }
-        const deadline = Date.now() + 2500;
-        while (Date.now() < deadline && !messages.slice(offset).some(([axis, value]) =>
-          axis === address && (value - before) * direction > 0.005)) await delay(20);
-        assert.ok(messages.slice(offset).some(([axis, value]) =>
-          axis === address && (value - before) * direction > 0.005), `${letter} sends motion on ${address}`);
-      } finally {
-        await key('keyUp', letter);
-      }
-      await delay(60);
-    }
-    await mouse('mouseReleased', 0);
-    await until('document.pointerLockElement === null', 'releasing the right mouse button exits pointer lock');
-    await delay(60);
-    const offset = messages.length;
-    await key('keyDown', 'W');
-    await delay(1200);
-    await key('keyUp', 'W');
-    assert.ok(!messages.slice(offset).some(([address]) => address === OSC_ADDR.camZ), 'W does not move the camera after release');
-  } finally {
-    await mouse('mouseReleased', 0);
-    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
-    debug.detach();
-  }
+async function verifyCameraKeyboard({ win, run, until, messages, fake }) {
+  await run('window.__vrcpa.updateSettings({ livecam: { ...window.__vrcpa.settings().livecam, autoEdit: false } })');
+  win.webContents.focus();
+  const debug = win.webContents.debugger;
+  debug.attach('1.3');
+  const send = (method, args) => debug.sendCommand(method, args);
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const { x, y } = await run(`(() => {
+    const rect = document.querySelector('.livecam-canvas-wrap').getBoundingClientRect();
+    document.querySelector('.livecam-lens-list input').focus();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+  })()`);
+  const mouse = (type, buttons) => send('Input.dispatchMouseEvent', { type, x, y, button: 'right', buttons, clickCount: 1 });
+  const key = (type, letter) => send('Input.dispatchKeyEvent', {
+    type, key: letter.toLowerCase(), code: `Key${letter}`, windowsVirtualKeyCode: letter.charCodeAt(0),
+  });
+  try {
+    await mouse('mousePressed', 2);
+    for (const [letter, address, direction] of [
+      ['W', OSC_ADDR.camZ, -1], ['S', OSC_ADDR.camZ, 1],
+      ['A', OSC_ADDR.camX, 1], ['D', OSC_ADDR.camX, -1],
+      ['Q', OSC_ADDR.camY, -1], ['E', OSC_ADDR.camY, 1],
+    ]) {
+      const before = fake.state.values.get(address);
+      const offset = messages.length;
+      await key('keyDown', letter);
+      try {
+        if (letter === 'W') {
+          await until('document.pointerLockElement?.matches(".livecam-canvas-wrap[data-locked]")', 'right-click pointer lock');
+          assert.ok(await run('document.activeElement === document.pointerLockElement'), 'right-click transfers focus from the lens slider');
+        }
+        const deadline = Date.now() + 2500;
+        while (Date.now() < deadline && !messages.slice(offset).some(([axis, value]) =>
+          axis === address && (value - before) * direction > 0.005)) await delay(20);
+        assert.ok(messages.slice(offset).some(([axis, value]) =>
+          axis === address && (value - before) * direction > 0.005), `${letter} sends motion on ${address}`);
+      } finally {
+        await key('keyUp', letter);
+      }
+      await delay(60);
+    }
+    const shotOffset = messages.length;
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 3, clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 2, clickCount: 1 });
+    const shotDeadline = Date.now() + 3000;
+    while (!messages.slice(shotOffset).some(([a, v]) => a === OSC_ADDR.cameraCapture && v === false) && Date.now() < shotDeadline) await delay(20);
+    assert.ok(messages.slice(shotOffset).some(([a, v]) => a === OSC_ADDR.cameraCapture && v === true));
+    assert.ok(messages.slice(shotOffset).some(([a, v]) => a === OSC_ADDR.cameraCapture && v === false));
+    assert.ok(!messages.slice(shotOffset).some(([a]) => a === OSC_ADDR.vl2TouchOverride));
+    assert.ok(await run('document.pointerLockElement?.matches(".livecam-canvas-wrap[data-locked]")'));
+    await mouse('mouseReleased', 0);
+    await until('document.pointerLockElement === null', 'releasing the right mouse button exits pointer lock');
+    await delay(60);
+    const offset = messages.length;
+    await key('keyDown', 'W');
+    await delay(1200);
+    await key('keyUp', 'W');
+    assert.ok(!messages.slice(offset).some(([address]) => address === OSC_ADDR.camZ), 'W does not move the camera after release');
+  } finally {
+    await mouse('mouseReleased', 0);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+    debug.detach();
+  }
 }
 
 async function stress({ run, click, until, nextFrame, tab, preview, camera, frame, mode, getStatus, profile, seconds }) {

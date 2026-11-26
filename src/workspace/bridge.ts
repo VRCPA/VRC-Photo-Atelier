@@ -4,6 +4,7 @@ import type {
   LiveAwaitResult,
   LiveCamResult,
   LiveCamStatus,
+  LiveVcamStatus,
   LiveLens,
   LivePose,
   LiveShotResult,
@@ -188,10 +189,16 @@ export type UpdateCheckResult =
   | { status: 'error'; currentVersion: string; releasesUrl: string; message: string };
 
 export interface LiveCamBridge {
+  vcamStart(opts: { width: number; height: number; fps: number }): Promise<LiveCamResult>;
+  vcamStop(): Promise<void>;
+  vcamInstallDriver(): Promise<LiveCamResult>;
+  vcamUninstallDriver(): Promise<LiveCamResult>;
+  vcamRefreshDriver(): Promise<LiveVcamStatus>;
   getStatus(): Promise<LiveCamStatus>;
   /** 页面可见或会话进行中时为 true；为 false 且无会话时主进程停止轮询 */
   setActive(active: boolean): Promise<void>;
-  setCamera(on: boolean): Promise<LiveCamResult>;
+  setPrintMode(on: boolean): Promise<LiveCamResult>;
+  setCamera(on: boolean, opts?: { printMode?: boolean }): Promise<LiveCamResult>;
   setTakeover(on: boolean): Promise<LiveCamResult>;
   setWorldLock(on: boolean): Promise<LiveCamResult>;
   /** 结束会话并复原（关闭 VirtualLens2 模式时调用） */

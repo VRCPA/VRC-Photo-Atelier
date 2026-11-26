@@ -21,6 +21,7 @@ import type { LiveShotResult } from '../../livecam/types';
 import { useLiveControls } from '../../livecam/useLiveControls';
 import { useLiveEngine } from '../../livecam/useLiveEngine';
 import { useLiveLens } from '../../livecam/useLiveLens';
+import { useLiveVcam } from '../../livecam/useLiveVcam';
 import { useVl2Settings } from '../../livecam/useVl2';
 import { registerLiveCamController } from '../../mcp/livecamBridge';
 import { LeftSidebar } from '../LeftSidebar';
@@ -46,7 +47,7 @@ export function useLiveCamFeatureGuard(opts: {
   moduleMode: ModuleMode;
   setModuleMode: Dispatch<SetStateAction<ModuleMode>>;
   showToast: (msg: string) => void;
-}): { liveCamOn: boolean } {
+}): { liveCamOn: boolean; vcamRunning: boolean } {
   const { enabled, moduleMode, setModuleMode, showToast } = opts;
   const t = useT();
   const status = useLiveCamStatus();
@@ -71,7 +72,10 @@ export function useLiveCamFeatureGuard(opts: {
     }
   }, [enabled, moduleMode, setModuleMode, showToast, t]);
 
-  return { liveCamOn: status.camera === 'on' || status.camera === 'opening' };
+  return {
+    liveCamOn: status.camera === 'on' || status.camera === 'opening',
+    vcamRunning: status.vcam.state === 'running' || status.vcam.state === 'starting',
+  };
 }
 
 /* ---------------- 空直方图占位（与 App 初始值写法一致） ---------------- */
@@ -90,6 +94,7 @@ const TIMER_SECONDS = 3;
 const THUMB_WIDTH = 160;
 
 export interface LiveCamViewProps {
+  pageActive?: boolean;
   presets: PresetItem[];
   missingLut: { name: string } | null;
   onSaveCustomPreset: (name: string, fromParams?: DevelopParams) => void;
@@ -102,6 +107,7 @@ export interface LiveCamViewProps {
 }
 
 export const LiveCamView: React.FC<LiveCamViewProps> = ({
+  pageActive = true,
   presets,
   missingLut,
   onSaveCustomPreset,
@@ -136,6 +142,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const [preview, setPreview] = useState(true);
   const [bypass, setBypass] = useState(false);
   const [cameraReqBusy, setCameraReqBusy] = useState(false);
+  const [printBusy, setPrintBusy] = useState(false);
+  const printBusyRef = useRef(false);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [worldLockBusy, setWorldLockBusy] = useState(false);
   const [shutterState, setShutterState] = useState<'ready' | 'sending' | 'cooldown' | 'captured'>('ready');
@@ -163,6 +171,14 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const vl2Ref = useRef(vl2);
   vl2Ref.current = vl2;
 
+  const updateLivecam = useCallback((patch: Partial<typeof settings.livecam>) => {
+    const current = settingsRef.current.livecam;
+    updateSettings({ livecam: { ...current, ...patch } });
+  }, []);
+  const openCameraTab = useCallback(() => setRightTab('camera'), []);
+  const vcam = useLiveVcam({ status, settings: settings.livecam, updateLivecam, showToast, openCameraTab });
+  const uiActive = pageActive && docVisible;
+
   // 页面可见性监听（隐藏时视为不活跃）
   useEffect(() => {
     const onVis = () => setDocVisible(document.visibilityState !== 'hidden');
@@ -172,11 +188,11 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
 
   // 主进程轮询活跃态（卸载时不结束会话，仅 setActive(false)）
   useEffect(() => {
-    void liveCamActions.setActive(docVisible);
+    void liveCamActions.setActive(pageActive || vcam.active);
     return () => {
       void liveCamActions.setActive(false);
     };
-  }, [docVisible]);
+  }, [pageActive, vcam.active]);
 
   useEffect(() => {
     return () => {
@@ -204,8 +220,9 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const spoutSource = useMemo(() => createSpoutFrameSource(), []);
   const cameraHasPreview = status.camera === 'opening' || status.camera === 'on' ||
     (!cameraReqBusy && status.camera === 'off' && status.spout.state === 'receiving');
-  const activeSource = preview && cameraHasPreview ? spoutSource : null;
-  const previewActive = docVisible && activeSource !== null;
+  const activeSource = (preview || vcam.active) && cameraHasPreview ? spoutSource : null;
+  const engineActive = activeSource !== null && (uiActive || vcam.active);
+  const previewActive = uiActive && preview && activeSource !== null;
 
   const { hasFrame: engineHasFrame, histogram } = useLiveEngine({
     canvasRef,
@@ -213,7 +230,9 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     source: activeSource,
     params: liveParams,
     bypass,
-    active: docVisible,
+    active: uiActive,
+    keepAlive: vcam.active,
+    output: vcam.output,
   });
 
   const hasFrame = previewActive && engineHasFrame;
@@ -356,13 +375,22 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     if (status.camera !== 'on') cancelCountdown();
   }, [status.camera, cancelCountdown]);
 
+  useEffect(() => {
+    if (uiActive) return;
+    setBypass(false);
+    cancelCountdown();
+    setCurveOpen(false);
+    setOnboardingOpen(false);
+    if (getPathState().source === 'ui') stopPath('user');
+  }, [uiActive, cancelCountdown]);
+
   const speedMps = settings.livecam.moveSpeed;
   const speedSlider = sliderFromSpeed(speedMps);
 
   const controls = useLiveControls({
     targetRef: stageRef,
     enabled: status.rig === 'ok',
-    active: docVisible,
+    active: uiActive,
     speedMps,
     onFirstInput: handleFirstInput,
     onCapture: handleShutterPress,
@@ -372,7 +400,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     async (on: boolean) => {
       setCameraReqBusy(true);
       try {
-        const res = await liveCamActions.setCamera(on);
+        const res = await liveCamActions.setCamera(on, { printMode: settingsRef.current.livecam.printMode });
         if (!res.ok) {
           if (res.error) showToast(t(`livecam.err.${res.error}` as DictKey));
           return;
@@ -380,6 +408,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
         if (on) {
           manualTakeoverOffRef.current = false;
         }
+        if (res.warning) showToast(t(`livecam.err.${res.warning}` as DictKey));
       } finally {
         setCameraReqBusy(false);
       }
@@ -387,10 +416,21 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     [showToast, t],
   );
 
-  const updateLivecam = useCallback((patch: Partial<typeof settings.livecam>) => {
-    const current = settingsRef.current.livecam;
-    updateSettings({ livecam: { ...current, ...patch } });
-  }, []);
+  const handlePrintModeChange = useCallback(async (on: boolean) => {
+    if (printBusyRef.current) return;
+    printBusyRef.current = true;
+    setPrintBusy(true);
+    updateLivecam({ printMode: on });
+    try {
+      const result = await liveCamActions.setPrintMode(on);
+      if (!result.ok && result.error) showToast(t(`livecam.err.${result.error}` as DictKey));
+    } catch {
+      showToast(t('livecam.err.oscUnavailable'));
+    } finally {
+      printBusyRef.current = false;
+      setPrintBusy(false);
+    }
+  }, [showToast, t, updateLivecam]);
 
   const updateGuide = useCallback((patch: Partial<LiveGuideSettings>) => {
     const current = settingsRef.current.livecam;
@@ -456,9 +496,11 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   /* ---------------- 点画面对焦 ---------------- */
 
   useEffect(() => {
+    if (!uiActive) return;
     const el = stageRef.current;
     if (!el) return;
     const onPointerDown = (e: PointerEvent) => {
+      if (document.pointerLockElement === el || (e.buttons & 2) !== 0) return;
       const canvas = canvasRef.current;
       if (e.button !== 0 || !canvas || e.target !== canvas) return;
       const s = statusRef.current;
@@ -482,7 +524,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     };
     el.addEventListener('pointerdown', onPointerDown);
     return () => el.removeEventListener('pointerdown', onPointerDown);
-  }, [setVl2, showToast, t]);
+  }, [uiActive, setVl2, showToast, t]);
 
   useEffect(() => {
     if (!af) return;
@@ -605,6 +647,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   /* ---------------- 页面快捷键：O / Shift+O · 1–9 / Ctrl+1–9 · Esc ---------------- */
 
   useEffect(() => {
+    if (!uiActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
@@ -634,7 +677,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleRecallBookmark, handleSaveBookmark, updateGuide]);
+  }, [uiActive, handleRecallBookmark, handleSaveBookmark, updateGuide]);
 
   /* ---------------- MCP：与界面共用同一套操作 ---------------- */
 
@@ -648,7 +691,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     setVl2: (name, value) => mcpRef.current.setVl2(name, value),
     setLens: (patch) => mcpRef.current.setLens(patch),
     setCamera: async (on) => {
-      const res = await liveCamActions.setCamera(on);
+      const res = await liveCamActions.setCamera(on, { printMode: settingsRef.current.livecam.printMode });
       if (res.ok && on) manualTakeoverOffRef.current = false;
       return res;
     },
@@ -738,7 +781,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
             data-locked={controls.pointerLocked || undefined}
             data-focusable={(status.vl2Info?.touch && hasFrame) || undefined}
           >
-            <canvas key={previewActive ? 'preview' : 'idle'} ref={canvasRef} className="livecam-canvas" />
+            <canvas key={engineActive ? 'engine' : 'idle'} ref={canvasRef} className="livecam-canvas" hidden={!preview || !engineHasFrame} />
             {hasFrame && canvasBox && (
               <LiveCamGuides box={canvasBox} guide={guide} canvasRef={canvasRef} levelEnabled={guide.level && rollSupported} af={af} />
             )}
@@ -762,6 +805,9 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
               aiBanner={aiBanner}
               onStopAi={handleStopAi}
               resolutionWarning={resolutionWarning}
+              vcamEnabled={vcam.active}
+              vcamBusy={vcam.busy}
+              onVcamToggle={() => vcam.toggle(!vcam.active)}
             />
           </div>
         </main>
@@ -791,7 +837,21 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
               />
             </div>
           ) : (
-            <LiveCamCameraPanel status={status} vl2={vl2} onVl2={setVl2} />
+            <LiveCamCameraPanel status={status} vl2={vl2} onVl2={setVl2} output={{
+              status,
+              printMode: settings.livecam.printMode,
+              printBusy,
+              onPrintModeChange: (on) => void handlePrintModeChange(on),
+              vcamEnabled: vcam.active,
+              vcamBusy: vcam.busy,
+              vcamResolution: settings.livecam.vcam.resolution,
+              vcamFps: settings.livecam.vcam.fps,
+              onVcamToggle: vcam.toggle,
+              onVcamResolutionChange: (resolution) => vcam.configure({ resolution }),
+              onVcamFpsChange: (fps) => vcam.configure({ fps }),
+              onVcamInstallDriver: vcam.install,
+              onVcamUninstallDriver: vcam.uninstall,
+            }} />
           )}
         </div>
       </div>
