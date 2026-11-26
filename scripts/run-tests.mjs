@@ -37,6 +37,7 @@ const NODE_TESTS = [
   'meta-patches',
   'optional-models',
   'pack-indexer',
+  'photo-actions',
   'photo-store',
   'shortcuts',
   'sidecar-summary',

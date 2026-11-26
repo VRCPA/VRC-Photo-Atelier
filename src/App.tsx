@@ -15,15 +15,12 @@ import type {
   MaskLayer,
   MaskSettingsClip,
   ModuleMode,
-  PhotoAiPrivacy,
   PhotoItem,
   PresetItem,
-  SnapshotItem,
 } from './types/editor';
 import {
   BUILTIN_PRESETS,
   DEFAULT_LIGHT_POS,
-  presetName,
   cloneParams,
   createDefaultParams,
 } from './constants/defaults';
@@ -31,7 +28,7 @@ import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePres
   type LutImportSummary } from './lut/lutStore';
 import { decodeUserImageFile } from './engine/imageLoader';
 import { vrcpa } from './platform/bridge';
-import { isPhotoDirty, sameAiPrivacy, sanitizeAiPrivacy } from './workspace/workspace';
+import { isPhotoDirty } from './workspace/workspace';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { PORTRAIT_KINDS } from './ai/developMasks';
@@ -47,7 +44,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop } from './components/ui';
 import type { BrushSettings } from './components/MaskingPanel';
 import { t, timeString, useT } from './i18n';
-import { MCP_TERMS_VERSION, TAG_COLORS, createTag, getSettings, updateSettings, useSettings } from './settings/settings';
+import { MCP_TERMS_VERSION, updateSettings, useSettings } from './settings/settings';
 import { VrcInfoCard } from './components/VrcInfoCard';
 import { PhotoContextMenu } from './components/PhotoContextMenu';
 import { openBorderEditor } from './borders/bridge';
@@ -60,8 +57,7 @@ import { startGuide, stopGuide } from './guide/store';
 import type { SettingsTabKey } from './guide/types';
 import { ManualDialog } from './components/guide/ManualDialog';
 import { TopBar } from './app/TopBar';
-import { mergePresetParams } from './develop/presets';
-import { savePhotoEdits, useAutoSave } from './app/hooks/useAutoSave';
+import { useAutoSave } from './app/hooks/useAutoSave';
 import { useCanvasInteraction } from './app/hooks/useCanvasInteraction';
 import { useStableCallback } from './app/hooks/useStableCallback';
 import { publishStudioDiagnostics, useDevelopEngine } from './app/hooks/useDevelopEngine';
@@ -70,7 +66,7 @@ import { useKeyboardShortcuts } from './app/hooks/useKeyboardShortcuts';
 import { useViewport } from './app/hooks/useViewport';
 import { useWorkspaceHydration, useWorkspaceSession } from './app/hooks/useWorkspaceSession';
 import { useLiveCamCapture } from './app/hooks/useLiveCamCapture';
-import { commitHistory, jumpHistory, newHistoryStamp } from './develop/history';
+import { useStudioController } from './app/hooks/useStudioController';
 import type { DragMode } from './develop/dragMode';
 import { createPhotoStore, usePhotos, type PhotoStore } from './state/photoStore';
 
@@ -195,26 +191,30 @@ export const App: React.FC = () => {
 
   const { metadataEdits, hydrationError, ensureHydrated } = useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, showToast });
 
-  const savePhotos = useCallback(
-    (ids: string[], quiet = false) => savePhotoEdits({ ids, quiet, photoStore, ensureHydrated, metadataEdits, showToast }),
-    [showToast, ensureHydrated]
-  );
-
-  const dirtyIds = () => photoStore.get().filter(isPhotoDirty).map((p) => p.id);
-
-  /** 有未保存修改时询问：保存 / 不保存 / 取消。返回 false 表示用户取消 */
-  const resolveUnsaved = useCallback(async (): Promise<boolean> => {
-    const ids = dirtyIds();
-    if (!ids.length || !vrcpa) return true;
-    const choice = await vrcpa.askUnsaved(ids.length);
-    if (choice === 'cancel') return false;
-    if (choice === 'save') {
-      const n = await savePhotos(ids, true);
-      if (n < ids.length) return false;
-    }
-    return true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savePhotos]);
+  const autoLocateRef = useRef<((p: DevelopParams) => { x: number; y: number } | null) | null>(null);
+  const {
+    savePhotos, resolveUnsaved, handleUpdateParams, handleCommitHistory, handleJumpHistory,
+    handleUndo, handleRedo, handleResetAll, handleApplyPreset, createSnapshot, applySnapshot, deleteSnapshot,
+    updatePhotoMeta, togglePhotoTag, updateAiPrivacy, createPhotoTag, deleteTag, deletePhoto, buildAgentContext,
+  } = useStudioController({
+    photoStore, currentPhoto, currentPhotoId, ensureHydrated, metadataEdits, showToast,
+    locateLight: next => autoLocateRef.current?.(next) ?? null,
+    getEngine: () => engineRef.current,
+    selectPhoto: id => {
+      setCurrentPhotoId(id);
+      setActiveMaskId(null);
+      setActiveComponentId(null);
+    },
+    onPhotoRemoved: id => {
+      markScanPhotoRemoved(id);
+      setSbState(previous => {
+        if (!(id in previous)) return previous;
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
+    },
+  });
 
   const resetSelection = () => {
     setActiveMaskId(null);
@@ -263,39 +263,6 @@ export const App: React.FC = () => {
 
   /* ------------------------------ 参数 / 历史 ------------------------------ */
 
-  const autoLocateRef = useRef<((p: DevelopParams) => { x: number; y: number } | null) | null>(null);
-
-  const handleUpdateParams = useCallback(
-    (patch: Partial<DevelopParams> | ((params: DevelopParams) => Partial<DevelopParams> | null)) => {
-      if (currentPhoto.sidecarState === 'summary') return;
-      photoStore.update(currentPhoto.id, (p) => {
-        const next = typeof patch === 'function' ? patch(p.params) : patch;
-        if (!next) return p;
-        let merged: DevelopParams = { ...p.params, ...next };
-        const prevLightSum = (p.params.flareAmount ?? 0) + (p.params.leakAmount ?? 0) + (p.params.raysAmount ?? 0);
-        const nextLightSum = (merged.flareAmount ?? 0) + (merged.leakAmount ?? 0) + (merged.raysAmount ?? 0);
-        const atDefaultLight =
-          Math.abs((p.params.lightX ?? DEFAULT_LIGHT_POS.x) - DEFAULT_LIGHT_POS.x) < 1e-4 &&
-          Math.abs((p.params.lightY ?? DEFAULT_LIGHT_POS.y) - DEFAULT_LIGHT_POS.y) < 1e-4;
-        if (prevLightSum <= 0 && nextLightSum > 0 && atDefaultLight && next.lightX === undefined && next.lightY === undefined) {
-          const found = autoLocateRef.current?.(merged);
-          if (found) merged = { ...merged, lightX: found.x, lightY: found.y };
-        }
-        return { ...p, params: merged, pendingEdit: true };
-      });
-    },
-    [currentPhoto.id, currentPhoto.sidecarState]
-  );
-
-  const handleCommitHistory = useCallback(
-    (label: string, explicitParams?: DevelopParams) => {
-      if (currentPhoto.sidecarState === 'summary') return;
-      const stamp = newHistoryStamp(timeString());
-      photoStore.update(currentPhoto.id, (p) => commitHistory(p, label, explicitParams, stamp));
-    },
-    [currentPhoto.id, currentPhoto.sidecarState]
-  );
-
   const agentCtxRef = useRef<AgentContext>(null!);
   const {
     glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
@@ -323,44 +290,6 @@ export const App: React.FC = () => {
     handleUpdateParams({ lightX: found.x, lightY: found.y });
     handleCommitHistory(t('history.lightSource'));
   }, [currentPhoto.id, engineRef, loadedPhotoIdRef, params, handleUpdateParams, handleCommitHistory, showToast]);
-
-  const handleJumpHistory = useCallback(
-    (targetIdx: number) => {
-      if (currentPhoto.sidecarState === 'summary') return;
-      photoStore.update(currentPhoto.id, (p) => jumpHistory(p, targetIdx));
-    },
-    [currentPhoto.id, currentPhoto.sidecarState]
-  );
-
-  const handleUndo = useCallback(() => {
-    if (currentPhoto.historyIndex > 0) {
-      handleJumpHistory(currentPhoto.historyIndex - 1);
-      showToast(t('toast.undo', { label: currentPhoto.history[currentPhoto.historyIndex].label }));
-    }
-  }, [currentPhoto, handleJumpHistory, showToast]);
-
-  const handleRedo = useCallback(() => {
-    if (currentPhoto.historyIndex < currentPhoto.history.length - 1) {
-      handleJumpHistory(currentPhoto.historyIndex + 1);
-      showToast(t('toast.redo', { label: currentPhoto.history[currentPhoto.historyIndex + 1].label }));
-    }
-  }, [currentPhoto, handleJumpHistory, showToast]);
-
-  const handleResetAll = useCallback(() => {
-    const fresh = createDefaultParams();
-    handleUpdateParams(fresh);
-    handleCommitHistory(t('hist.resetAll'), fresh);
-    showToast(t('toast.resetAll'));
-  }, [handleUpdateParams, handleCommitHistory, showToast]);
-
-  const handleApplyPreset = (preset: PresetItem, notify = true) => {
-    const merged = mergePresetParams(params, preset);
-    try { ensureLutAssets(merged, engineRef.current); }
-    catch (error) { console.warn('Could not upload preset LUT', error); }
-    handleUpdateParams(merged);
-    handleCommitHistory(t('hist.preset', { name: presetName(preset) }), merged);
-    if (notify) showToast(t('toast.presetApplied', { name: presetName(preset) }));
-  };
 
   const onImportLutFiles = async (files: File[], opts: { apply: boolean }): Promise<LutImportSummary> => {
     const photoId = hasPhoto ? currentPhoto.id : null;
@@ -425,37 +354,6 @@ export const App: React.FC = () => {
     showToast(t('toast.pasted'));
   }, [copiedParams, params.crop, handleUpdateParams, handleCommitHistory, showToast]);
 
-  const updatePhotoMeta = useCallback(
-    (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>) => {
-      metadataEdits.current.set(id, { ...metadataEdits.current.get(id), ...patch });
-      photoStore.update(id, (p) => ({ ...p, ...patch, metaDirty: true }));
-    },
-    []
-  );
-
-  /** 给照片加上 / 去掉一个自定义标签 */
-  const togglePhotoTag = useCallback(
-    async (id: string, tagId: string) => {
-      if (!await ensureHydrated(id).catch(() => null)) return;
-      photoStore.update(id, (p) => {
-        const list = p.tags ?? [];
-        return { ...p, tags: list.includes(tagId) ? list.filter((x) => x !== tagId) : [...list, tagId], metaDirty: true };
-      });
-    },
-    [ensureHydrated]
-  );
-
-  /** 「AI 可见范围」对话框保存：发送模式与手动遮挡框随照片写入 .vrcpa */
-  const updateAiPrivacy = useCallback(
-    async (id: string, next: PhotoAiPrivacy) => {
-      if (!await ensureHydrated(id).catch(() => null)) return false;
-      const value = sanitizeAiPrivacy(next);
-      photoStore.update(id, (p) => (sameAiPrivacy(p.aiPrivacy, value) ? p : { ...p, aiPrivacy: value, metaDirty: true }));
-      return true;
-    },
-    [ensureHydrated]
-  );
-
   const openAiVisibility = useCallback(
     async (id: string) => {
       await ensureHydrated(id).catch(() => null);
@@ -464,66 +362,11 @@ export const App: React.FC = () => {
     [ensureHydrated]
   );
 
-  /** 新建标签（同名复用已有的），返回标签 id */
-  const createPhotoTag = useCallback((name: string) => {
-    const s = getSettings();
-    const trimmed = name.trim().slice(0, 24);
-    if (!trimmed) return null;
-    const existing = s.tags.find((x) => x.name === trimmed);
-    if (existing) return existing.id;
-    const tag = createTag(trimmed, TAG_COLORS[s.tags.length % TAG_COLORS.length]);
-    updateSettings({ tags: [...s.tags, tag] });
-    return tag.id;
-  }, []);
-
-  // 打开工作目录时，若设置里没有某个标签（换电脑 / 重置过设置），用保存文件里的定义恢复
-  /** 删除标签：同时清掉照片上的标记与对应的定义 */
-  const deleteTag = useCallback(async (id: string) => {
-    for (const photo of photoStore.get()) {
-      if (photo.sidecarState === 'summary') await ensureHydrated(photo.id).catch(() => {});
-    }
-    const s = getSettings();
-    updateSettings({ tags: s.tags.filter((x) => x.id !== id) });
-    photoStore.set((prev) =>
-      prev.map((p) =>
-        p.tags?.includes(id)
-          ? { ...p, tags: p.tags.filter((x) => x !== id), tagDefs: (p.tagDefs ?? []).filter((x) => x.id !== id), metaDirty: true }
-          : p
-      )
-    );
-  }, [ensureHydrated]);
-
-  /* ------------------------------ AI 接入（MCP） ------------------------------ */
-
-  const agentCtx: AgentContext = {
-    workspace,
-    get photos() { return photoStore.get(); },
-    currentPhoto,
-    hasPhoto,
-    params,
-    moduleMode,
-    presets,
-    tags: settings.tags,
-    aiStatus: aiStatus[currentPhoto.id] ?? {},
-    engine: engineRef.current,
-    loadedPhotoId,
-    selectPhoto: (id) => {
-      setCurrentPhotoId(id);
-      setActiveMaskId(null);
-      setActiveComponentId(null);
-    },
-    setModuleMode,
-    commit: (label, next) => handleCommitHistory(label, next),
-    undo: handleUndo,
-    redo: handleRedo,
-    applyPreset: handleApplyPreset,
-    autoTone: handleAutoTone,
-    save: (ids) => savePhotos(ids, true),
-    ensureHydrated,
-    updateMeta: updatePhotoMeta,
-    createTag: createPhotoTag,
-  };
-  agentCtxRef.current = agentCtx;
+  agentCtxRef.current = buildAgentContext({
+    workspace, hasPhoto, moduleMode, presets, tags: settings.tags,
+    aiStatus: aiStatus[currentPhoto.id] ?? {}, engine: engineRef.current, loadedPhotoId,
+    setModuleMode, autoTone: handleAutoTone,
+  });
 
   useEffect(() => {
     if (!vrcpa?.onMcpCall) return;
@@ -551,42 +394,6 @@ export const App: React.FC = () => {
   }, [aiActivity]);
   const aiBusy = !!aiActivity && aiNow - aiActivity.at < 8000;
 
-  /** 删除照片：图片与它的 .vrcpa 保存文件一起移到回收站；成功后从列表里移除 */
-  const deletePhoto = useCallback(
-    async (id: string) => {
-      const photo = photoStore.find(id);
-      if (!photo) return false;
-      if (!vrcpa?.deletePhoto || !photo.relPath) {
-        showToast(t('toast.deleteUnavailable'));
-        return false;
-      }
-      const r = await vrcpa.deletePhoto(photo.relPath);
-      if (!r.ok) {
-        showToast(t('toast.deleteFailed', { err: r.error ?? '' }));
-        return false;
-      }
-      markScanPhotoRemoved(id);
-      const latest = photoStore.get();
-      const idx = latest.findIndex((p) => p.id === id);
-      const next = idx < 0 ? null : latest[idx + 1] ?? latest[idx - 1] ?? null;
-      photoStore.set((prev) => prev.filter((p) => p.id !== id));
-      if (currentPhotoId === id) {
-        setCurrentPhotoId(next ? next.id : '');
-        setActiveMaskId(null);
-        setActiveComponentId(null);
-      }
-      setSbState((s) => {
-        if (!(id in s)) return s;
-        const n = { ...s };
-        delete n[id];
-        return n;
-      });
-      showToast(t('toast.deleted', { name: photo.name }));
-      return true;
-    },
-    [currentPhotoId, showToast]
-  );
-
   useEffect(() => {
     publishStudioDiagnostics({
       params, engineRef, aiStatus, photos, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
@@ -600,27 +407,9 @@ export const App: React.FC = () => {
     applyPreset: useStableCallback(handleApplyPreset),
     changePresetIntensity: useStableCallback((presetIntensity: number) => handleUpdateParams({ presetIntensity })),
     saveCustomPreset: useStableCallback(handleSaveCustomPreset),
-    createSnapshot: useStableCallback(() => {
-      if (currentPhoto.sidecarState === 'summary') return;
-      const now = timeString();
-      const name = t('left.snapshotName', { n: currentPhoto.snapshots.length + 1, time: now });
-      const snap: SnapshotItem = {
-        id: `snap-${Date.now()}`,
-        name,
-        timestamp: now,
-        params: cloneParams(params),
-      };
-      photoStore.update(currentPhoto.id, (p) => ({ ...p, snapshots: [snap, ...p.snapshots], metaDirty: true }));
-      showToast(t('toast.snapshot', { name }));
-    }),
-    applySnapshot: useStableCallback((snap: SnapshotItem) => {
-      const cloned = cloneParams(snap.params);
-      handleUpdateParams(cloned);
-      handleCommitHistory(t('hist.snapshot', { name: snap.name }), cloned);
-    }),
-    deleteSnapshot: useStableCallback((id: string) => {
-      if (currentPhoto.sidecarState !== 'summary') photoStore.update(currentPhoto.id, (p) => ({ ...p, snapshots: p.snapshots.filter((s) => s.id !== id), metaDirty: true }));
-    }),
+    createSnapshot,
+    applySnapshot,
+    deleteSnapshot,
     jumpHistory: useStableCallback(handleJumpHistory),
     resetAll: useStableCallback(handleResetAll),
     importLutFiles: useStableCallback(onImportLutFiles),
@@ -737,7 +526,7 @@ export const App: React.FC = () => {
     savePhotos([currentPhoto.id]);
   };
   const handleSaveAll = () => {
-    const ids = dirtyIds();
+    const ids = photoStore.get().filter(isPhotoDirty).map(p => p.id);
     if (!ids.length) showToast(t('toast.nothingToSave'));
     else savePhotos(ids);
   };
