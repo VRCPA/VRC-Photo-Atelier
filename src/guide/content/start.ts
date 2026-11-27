@@ -7,6 +7,54 @@ export const guideStart: GuideCategory = {
   title: { zh: '入门', ja: 'はじめに', en: 'Getting started' },
   topics: [
     {
+      id: 'start-quickstart',
+      icon: Compass,
+      steps: [
+        { id: 'open-photo', target: 'lib-first-card', fallback: { target: 'top-import', hintKey: 'guide.quickstart.openPhotoFallback' }, prepare: [{ type: 'module', mode: 'library' }], advanceWhen: 'enterDevelop' },
+        { id: 'presets', target: 'left-presets', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
+        { id: 'mcp', target: 'top-mcp', fallback: { target: 'top-settings', hintKey: 'guide.quickstart.mcpFallback' }, secondaryAction: { type: 'openSettings', tab: 'mcp', labelKey: 'guide.openMcpSettings' } },
+        { id: 'manual', target: 'top-manual', primaryFinishAction: { type: 'openManual', labelKey: 'guide.openManual' } },
+      ],
+      text: {
+        zh: {
+          title: '快速上手',
+          summary: '从打开照片开始，了解预设、AI 接入与手册，找到适合自己的修图起点。',
+          howTo: ['双击图库照片，或点「下一步」打开第一张。', '展开预设选择风格，再了解 AI 接入和手册。'],
+          tips: ['目录为空时可等待照片同步，或先继续了解界面。'],
+          steps: {
+            'open-photo': { title: '打开一张照片', body: '双击照片进入「修改照片」后会自动继续。也可以点「下一步」打开第一张；暂无照片时仍可继续。' },
+            presets: { title: '使用预设', body: '这里已展开预设区。选择一种风格作为起点，之后还可以在右侧微调。' },
+            mcp: { title: 'AI 接入（MCP）', body: '连接支持 MCP 的 AI 助手，让它协助调整照片。可先打开设置了解接入方式，关掉设置后继续本步骤。' },
+            manual: { title: '随时打开手册', body: '手册提供各项功能的说明与交互引导。点击「打开手册」继续探索，或点「完成」开始使用。' },
+          },
+        },
+        ja: {
+          title: 'クイックスタート',
+          summary: '写真を開き、プリセット、AI 連携、マニュアルを順に確認します。',
+          howTo: ['写真をダブルクリックするか「次へ」で最初の写真を開きます。', 'プリセットを確認し、AI 連携とマニュアルへ進みます。'],
+          tips: ['写真がなくても、同期を待つかガイドを続けられます。'],
+          steps: {
+            'open-photo': { title: '写真を開く', body: '写真をダブルクリックして現像画面に入ると自動で進みます。「次へ」でも最初の写真を開けます。写真がなくても続けられます。' },
+            presets: { title: 'プリセットを使う', body: 'プリセット欄を開きました。好みのスタイルを選び、右側のパネルで調整できます。' },
+            mcp: { title: 'AI 連携（MCP）', body: 'MCP 対応の AI アシスタントと連携し、写真の調整を相談できます。設定を閉じるとこのステップに戻ります。' },
+            manual: { title: 'マニュアルを開く', body: '各機能の説明とガイドを確認できます。「マニュアルを開く」で続きを見るか、「完了」でガイドを終了します。' },
+          },
+        },
+        en: {
+          title: 'Quick start',
+          summary: 'Open a photo, explore presets and AI connections, then find the manual for your next steps.',
+          howTo: ['Double-click a photo, or choose Next to open the first one.', 'Explore presets, then AI connections and the manual.'],
+          tips: ['With an empty folder, wait for photos to sync or continue exploring the interface.'],
+          steps: {
+            'open-photo': { title: 'Open a photo', body: 'Double-click a photo to enter Develop and advance automatically. Next opens the first photo for you, or continues if the folder is empty.' },
+            presets: { title: 'Use presets', body: 'The presets section is open. Choose a look as a starting point, then fine-tune it with the controls on the right.' },
+            mcp: { title: 'AI connections (MCP)', body: 'Connect an MCP-compatible AI assistant to help adjust your photos. Open settings to explore the connection options, then close them to resume this step.' },
+            manual: { title: 'Open the manual', body: 'The manual has feature descriptions and interactive tours. Choose Open manual to explore, or Done to finish this tour.' },
+          },
+        },
+      },
+    },
+    {
       // 依据：App.tsx、LeftSidebar.tsx、RightDevelopDock.tsx、Filmstrip.tsx
       id: 'start-overview',
       icon: LayoutDashboard,

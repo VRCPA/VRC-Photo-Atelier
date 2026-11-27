@@ -37,6 +37,7 @@ interface SettingsModalProps {
   onDeleteTag: (id: string) => void;
   /** 打开时直接显示的分页 */
   initialTab?: SettingsTabKey;
+  onReplayOnboarding?: () => void;
 }
 
 const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = [
@@ -106,7 +107,7 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
 );
 
 /** 软件设置（对标 Lightroom “首选项”）：修改即时生效并保存 */
-export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, vrcImportState = null, onBrowseDir, onResetDone, onDeleteTag, initialTab }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, vrcImportState = null, onBrowseDir, onResetDone, onDeleteTag, initialTab, onReplayOnboarding }) => {
   const t = useT();
   const s = useSettings();
   const [tab, setTab] = useState<SettingsTabKey>('general');
@@ -311,6 +312,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                     isDisabled={!isDesktop}
                     onChange={(openLastWorkspace) => updateSettings({ openLastWorkspace })}
                   />
+                </SettingRow>
+                <SettingRow label={t('onboarding.replay')} description={t('onboarding.replayDesc')} disabled={!isDesktop || !workspace}>
+                  <Button size="sm" variant="secondary" isDisabled={!isDesktop || !workspace} onPress={() => onReplayOnboarding?.()}>{t('onboarding.replayBtn')}</Button>
                 </SettingRow>
                 </div>
               </Tabs.Panel>

@@ -12,6 +12,7 @@ const locales = ['zh', 'ja', 'en'];
 // Ordered topics, requirements, and settings tabs for the built-in manual.
 const expectedCatalog = {
   start: [
+    ['start-quickstart'],
     ['start-overview'],
     ['start-workspace', 'desktop'],
     ['start-save', 'desktop', 'saving'],
@@ -73,7 +74,7 @@ const interfaceKeys = [
   'manual', 'manualTip', 'title', 'nav', 'search', 'noResult', 'summary', 'howTo', 'tips',
   'start', 'stepCount', 'openSettings', 'req.photo', 'req.photoLink', 'req.desktop', 'req.vrcPhoto',
   'prev', 'next', 'done', 'end', 'endTip', 'progress', 'backToManual', 'targetMissing',
-  'relocate', 'tourLabel', 'announce',
+  'relocate', 'tourLabel', 'announce', 'openMcpSettings', 'openManual',
 ].map((key) => 'guide.' + key).concat('keys.manual');
 
 function loadGuide() {
@@ -217,6 +218,15 @@ test('steps have unique IDs, known targets and valid preparation actions', () =>
         assert.ok(step.target && step.target !== step.fallback.target, label + ' / fallback needs a distinct primary target');
         assert.ok(knownAnchors.has(step.fallback.target), label + ' / unknown fallback target: ' + step.fallback.target);
       }
+      if (step.advanceWhen !== undefined) assert.equal(step.advanceWhen, 'enterDevelop', label);
+      if (step.secondaryAction) {
+        assert.equal(step.secondaryAction.type, 'openSettings', label);
+        assert.ok(['general', 'saving', 'storage', 'export', 'extra', 'mcp', 'shortcuts', 'about'].includes(step.secondaryAction.tab), label);
+      }
+      if (step.primaryFinishAction) {
+        assert.equal(step.primaryFinishAction.type, 'openManual', label);
+        assert.equal(step, topic.steps.at(-1), label + ' / finish action belongs to the last step');
+      }
       if (step.prepare === undefined) continue;
       assert.ok(Array.isArray(step.prepare), label + ' prepare must be an array');
       for (const action of step.prepare) {
@@ -294,10 +304,36 @@ test('guide interface strings exist in all locale dictionaries', () => {
   for (const topic of topics) {
     for (const step of topic.steps) {
       if (step.fallback) keys.add(step.fallback.hintKey);
+      if (step.secondaryAction) keys.add(step.secondaryAction.labelKey);
+      if (step.primaryFinishAction) keys.add(step.primaryFinishAction.labelKey);
     }
   }
   for (const locale of locales) {
+    Object.keys(guide[locale]).filter(key => key.startsWith('guide.')).forEach(key => keys.add(key));
     for (const key of keys) checkCopy(errors, guide[locale][key], key, locale);
   }
   assert.equal(errors.length, 0, errors.join('\n'));
+});
+
+test('onboarding copy has exactly the agreed keys in all three locales', () => {
+  const errors = [];
+  const keys = ['title', 'subtitle', 'stepIndicator', 'enhance.title', 'enhance.desc', 'vl2.title', 'vl2.desc', 'vl2.unavailable',
+    'self.title', 'self.desc', 'autoCopy.title', 'autoCopy.desc', 'autoCopy.overlapHint', 'autoCopy.readyHint',
+    'autoCopy.skip', 'autoCopy.continue', 'autoCopy.back', 'replay', 'replayDesc', 'replayBtn'].map(key => 'onboarding.' + key).sort();
+  for (const locale of locales) {
+    assert.deepEqual(Object.keys(guide[locale]).filter(key => key.startsWith('onboarding.')).sort(), keys);
+    for (const key of keys) checkCopy(errors, guide[locale][key], key, locale);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('quick start preserves the four-step onboarding contract', () => {
+  const topic = topics.find(({ id }) => id === 'start-quickstart');
+  assert.equal(topic.requires, undefined);
+  assert.deepEqual(topic.steps, [
+    { id: 'open-photo', target: 'lib-first-card', fallback: { target: 'top-import', hintKey: 'guide.quickstart.openPhotoFallback' }, prepare: [{ type: 'module', mode: 'library' }], advanceWhen: 'enterDevelop' },
+    { id: 'presets', target: 'left-presets', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
+    { id: 'mcp', target: 'top-mcp', fallback: { target: 'top-settings', hintKey: 'guide.quickstart.mcpFallback' }, secondaryAction: { type: 'openSettings', tab: 'mcp', labelKey: 'guide.openMcpSettings' } },
+    { id: 'manual', target: 'top-manual', primaryFinishAction: { type: 'openManual', labelKey: 'guide.openManual' } },
+  ]);
 });

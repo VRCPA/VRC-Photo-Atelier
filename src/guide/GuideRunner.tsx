@@ -1,11 +1,11 @@
 import { Button } from '@heroui/react';
-import { X } from 'lucide-react';
+import { Settings2, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from '../components/ui';
 import { useT, type DictKey } from '../i18n';
 import type { GuideAnchorId } from './anchors';
-import { getGuideHost } from './bridge';
+import { getGuideHost, subscribeGuideHostState } from './bridge';
 import { findTopic, isGuideActive, moveGuideStep, stopGuide, useGuideState } from './store';
 import { guideText, renderGuideText } from './text';
 import type { GuidePlacement, GuideStep, GuideTopic } from './types';
@@ -175,6 +175,7 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
   const card = useRef<HTMLElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const sequence = useRef(0);
+  const [hasOpenModal, setHasOpenModal] = useState(() => !!document.querySelector(MODAL));
   const [retry, setRetry] = useState(0);
   const [slow, setSlow] = useState(false);
   const [position, setPosition] = useState<Position>();
@@ -191,6 +192,24 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
   const last = shownIndex === topic.steps.length - 1;
   const missing = !pending && step.target !== null && spotlight === null;
   const placement = step.placement ?? 'auto';
+
+  useLayoutEffect(() => {
+    const check = () => setHasOpenModal(!!document.querySelector(MODAL));
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-exiting', 'role'] });
+    check();
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (pending || hasOpenModal || shownStep.advanceWhen !== 'enterDevelop') return;
+    const advance = () => {
+      const host = getGuideHost()?.getState();
+      if (host?.moduleMode === 'develop' && host.hasPhoto) moveGuideStep(state, 1);
+    };
+    advance();
+    return subscribeGuideHostState(advance);
+  }, [state, pending, hasOpenModal, shownStep]);
 
   const placeCard = useCallback((target: Spotlight | null, side: GuidePlacement) => {
     if (!card.current) return;
@@ -210,10 +229,11 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
 
   useLayoutEffect(() => {
     const root = document.documentElement;
+    if (hasOpenModal) return;
     root.classList.add('guide-active');
     next.current?.focus({ preventScroll: true });
     return () => root.classList.remove('guide-active');
-  }, []);
+  }, [hasOpenModal]);
 
   useEffect(() => () => {
     // Restore focus after the card is gone, unless a new guide or a modal took over.
@@ -223,6 +243,7 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
   }, []);
 
   useLayoutEffect(() => {
+    if (hasOpenModal) return;
     const token = ++sequence.current;
     let frame = 0;
     let followTimer = 0;
@@ -231,6 +252,7 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
     let observed = new Set<Element>();
     let lastBox: Spotlight | null | undefined;
     let searching = true;
+    const unsubscribeHost = subscribeGuideHostState(() => { if (!searching) follow(); });
     const slowTimer = window.setTimeout(() => setSlow(true), 150);
     const current = () => sequence.current === token;
     const onFrame = (callback: FrameRequestCallback) => {
@@ -306,7 +328,10 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
     setMoving(false);
     setSlow(false);
     onFrame(() => {
-      for (const action of step.prepare ?? []) getGuideHost()?.run(action);
+      // Resuming after a modal only remeasures: preparation may close overlays or change modules.
+      if (resolved?.state !== state || resolved.retry !== retry) {
+        for (const action of step.prepare ?? []) getGuideHost()?.run(action);
+      }
       onFrame(() => onFrame((time) => {
         deadline = time + 1500;
         search(time);
@@ -319,12 +344,13 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
       window.clearTimeout(moveTimer);
       window.clearInterval(followTimer);
       observer?.disconnect();
+      unsubscribeHost();
       if (!searching) {
         window.removeEventListener('resize', follow);
         document.removeEventListener('scroll', follow, true);
       }
     };
-  }, [state, step, retry, placement, placeCard]);
+  }, [state, step, retry, placement, placeCard, hasOpenModal]);
 
   useLayoutEffect(() => {
     if (!pending && card.current?.contains(document.activeElement)) next.current?.focus({ preventScroll: true });
@@ -350,6 +376,8 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [state, pending]);
+
+  if (hasOpenModal) return null;
 
   const hole = spotlight && {
     x: spotlight.left, y: spotlight.top, width: width(spotlight), height: height(spotlight), rx: spotlight.radius,
@@ -390,6 +418,12 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
             <h2 className="guide-card-title" id={`${id}-title`}>{title}</h2>
             {spotlight?.hintKey && <p className="guide-card-fallback guide-card-hint form-hint is-wrap">{t(spotlight.hintKey)}</p>}
             <p className="guide-card-body">{renderGuideText(body)}</p>
+            {shownStep.secondaryAction?.type === 'openSettings' && (
+              <Button size="sm" variant="secondary" onPress={() => {
+                const action = shownStep.secondaryAction;
+                if (action) getGuideHost()?.openSettings(action.tab);
+              }}><Settings2 size={14} />{t(shownStep.secondaryAction.labelKey)}</Button>
+            )}
             {missing && (
               <div className="guide-card-missing">
                 <p className="guide-card-hint form-hint is-wrap">{t('guide.targetMissing')}</p>
@@ -405,13 +439,19 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
               <Button size="sm" variant="ghost" className="guide-card-return" aria-disabled={pending || undefined} onPress={() => {
                 if (pending) return;
                 stopGuide();
-                getGuideHost()?.openManual(topic.id);
-              }}>{t('guide.backToManual')}</Button>
+                if (!shownStep.primaryFinishAction) getGuideHost()?.openManual(topic.id);
+              }}>{t(shownStep.primaryFinishAction ? 'guide.done' : 'guide.backToManual')}</Button>
             ) : <Button size="sm" variant="ghost" className="guide-card-end" onPress={stopGuide}>{t('guide.end')}</Button>}
             <Button size="sm" variant="secondary" isDisabled={shownIndex === 0} aria-disabled={pending || undefined}
               onPress={() => { if (!pending) moveGuideStep(state, -1); }}>{t('guide.prev')}</Button>
             <Button ref={next} size="sm" variant="primary" aria-disabled={pending || undefined}
-              onPress={() => { if (!pending) moveGuideStep(state, 1); }}>{t(last ? 'guide.done' : 'guide.next')}</Button>
+              onPress={() => {
+                if (pending) return;
+                if (last && shownStep.primaryFinishAction?.type === 'openManual') {
+                  stopGuide();
+                  getGuideHost()?.openManual();
+                } else moveGuideStep(state, 1);
+              }}>{t(last ? shownStep.primaryFinishAction?.labelKey ?? 'guide.done' : 'guide.next')}</Button>
           </div>
         </div>
         {position?.direction && <span aria-hidden="true" className="guide-card-arrow" style={{ '--guide-arrow': `${position.arrow}px` } as CSSProperties} />}

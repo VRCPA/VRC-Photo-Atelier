@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
       })()`,
       'exactly one scene tier shows the recommended badge',
     );
-    await check('!!document.querySelector(".extra-builtin-hint")', 'face card renders built-in availability hint');
+    await check('!document.querySelector(".extra-builtin-hint")', 'no standalone built-in face card when no optional face model is listed');
     await check('[...document.querySelectorAll(".extra-panel [title]")].every(el => !(el.getAttribute("title") || "").trim())', 'zero native title tooltips inside extra panel');
     await check('!/\\bextra\\.[a-z]/i.test(document.querySelector(".extra-panel").textContent || "")', 'no raw extra.* keys in onboarding');
 

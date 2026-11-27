@@ -4,6 +4,8 @@ export interface GuideHostState {
   hasPhoto: boolean;
   isDesktop: boolean;
   hasVrcPhoto: boolean;          // 当前照片带 VRChat 信息
+  moduleMode?: 'library' | 'develop' | 'livecam' | 'more';
+  mcpEnabled?: boolean;
 }
 
 export interface GuideHost {
@@ -16,6 +18,16 @@ export interface GuideHost {
 export type MoreFeatureKey = 'comic' | 'card' | 'border';
 
 let currentHost: GuideHost | null = null;
+const stateListeners = new Set<() => void>();
+
+export function subscribeGuideHostState(listener: () => void): () => void {
+  stateListeners.add(listener);
+  return () => { stateListeners.delete(listener); };
+}
+
+export function notifyGuideHostState(): void {
+  stateListeners.forEach((listener) => listener());
+}
 let activateMore: ((feature: MoreFeatureKey) => void) | null = null;
 
 export function registerGuideHost(host: GuideHost): () => void {

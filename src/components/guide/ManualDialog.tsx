@@ -15,6 +15,7 @@ export interface ManualDialogProps {
   onClose(): void;
   onStartGuide(topicId: string): void;
   onOpenSettings(tab: SettingsTabKey): void;
+  onReplayOnboarding?: () => void;
 }
 
 const LAST_TOPIC_KEY = 'vrcpa.guide.lastTopic';
@@ -95,6 +96,7 @@ export const ManualDialog: React.FC<ManualDialogProps> = ({
   onClose,
   onStartGuide,
   onOpenSettings,
+  onReplayOnboarding,
 }) => {
   const t = useT();
   const [selectedId, setSelectedId] = useState<string>(() => resolveInitialTopicId(initialTopicId));
@@ -237,6 +239,7 @@ export const ManualDialog: React.FC<ManualDialogProps> = ({
                   <p className="empty-hint guide-nav-empty">{t('guide.noResult')}</p>
                 )}
               </div>
+              {hostState.isDesktop && onReplayOnboarding && <Button size="sm" variant="secondary" className="guide-replay-btn" onPress={onReplayOnboarding}>{t('onboarding.replayBtn')}</Button>}
             </nav>
 
             {/* 右：详情 */}

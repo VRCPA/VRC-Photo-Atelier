@@ -9,6 +9,13 @@ export interface ManualHintProps {
 }
 
 const HINT_SEEN_KEY = 'vrcpa.guide.hintSeen';
+const hintListeners = new Set<() => void>();
+let hintSeen = false;
+
+export function markManualHintSeen(): void {
+  writeHintSeen();
+  hintListeners.forEach((listener) => listener());
+}
 const SHOW_DELAY_MS = 1500;
 const AUTO_HIDE_MS = 12000;
 const MANUAL_BUTTON_SELECTOR = '[data-guide="top-manual"]';
@@ -17,13 +24,14 @@ const OPEN_MODAL_SELECTOR =
 
 function readHintSeen(): boolean {
   try {
-    return localStorage.getItem(HINT_SEEN_KEY) === '1';
+    return hintSeen || localStorage.getItem(HINT_SEEN_KEY) === '1';
   } catch {
-    return false;
+    return hintSeen;
   }
 }
 
 function writeHintSeen(): void {
+  hintSeen = true;
   try {
     localStorage.setItem(HINT_SEEN_KEY, '1');
   } catch {
@@ -52,6 +60,12 @@ export const ManualHint: React.FC<ManualHintProps> = ({ onOpenManual: _onOpenMan
   const guideState = useGuideState();
   const [visible, setVisible] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    const hide = () => setVisible(false);
+    hintListeners.add(hide);
+    return () => { hintListeners.delete(hide); };
+  }, []);
 
   const dismiss = useCallback(() => {
     writeHintSeen();

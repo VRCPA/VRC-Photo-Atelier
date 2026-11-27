@@ -38,6 +38,7 @@ const NODE_TESTS = [
   'mcp-tool-settings',
   'meta-cache-unit',
   'meta-patches',
+  'onboarding-flow',
   'optional-models',
   'pack-indexer',
   'photo-actions',
@@ -83,6 +84,7 @@ const DESKTOP_TESTS = [
   { name: 'thumbnails', needs: [] },
   { name: 'workspace-desktop', needs: ['dist'] },
   { name: 'workspace-loading', needs: [] },
+  { name: 'workspace-onboarding', needs: ['dist'] },
 ];
 
 const require = createRequire(import.meta.url);
@@ -96,7 +98,11 @@ const unknown = names.find(name => !catalog.some(test => test.name === name));
 
 function run(command, args, timeout) {
   return new Promise(resolve => {
-    const child = spawn(command, args, { cwd: root, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
+    // GUI Electron (including pack-indexer launched by a Node test) must not inherit
+    // the host editor's Node-only mode. This affects test children only.
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(command, args, { cwd: root, env, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
     const output = [];
     let failure = '';
     child.stdout.on('data', chunk => output.push(chunk));

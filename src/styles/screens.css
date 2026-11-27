@@ -669,6 +669,47 @@
 .vrc-import-error {
   color: var(--danger-text);
 }
+.vrc-import-settings.is-embedded {
+  min-width: 0;
+  padding-inline: 12px;
+}
+.vrc-import-settings.is-embedded .setting-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.vrc-import-settings.is-embedded .setting-row-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.vrc-import-settings.is-embedded .setting-row-control {
+  max-width: 100%;
+  margin-left: auto;
+}
+.vrc-import-settings.is-embedded .setting-select {
+  width: min(190px, 100%);
+  min-width: 0;
+}
+.vrc-import-settings.is-embedded .vrc-import-path {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.vrc-import-settings.is-embedded .vrc-import-actions > .button {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding-block: 6px;
+  white-space: normal;
+}
+.vrc-import-notice {
+  margin: 0 0 11px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  color: var(--fg-2);
+  background: var(--fill);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 
 .shortcut-row {
   display: flex;

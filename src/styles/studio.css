@@ -3726,9 +3726,6 @@ html.light .library-card-tag {
   font-size: 12px;
   line-height: 1.45;
 }
-.extra-model-name + .extra-builtin-hint {
-  margin-top: 8px;
-}
 .extra-scene-card {
   container-type: inline-size;
   container-name: extra-scene;

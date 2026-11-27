@@ -51,11 +51,12 @@ import { openBorderEditor } from './borders/bridge';
 import { createAgent, type AgentContext } from './mcp/agent';
 import { parseVrcMeta, readPngTextChunks } from './vrchat/metadata';
 import { guideAnchor } from './guide/anchors';
-import { activateMoreFeature, registerGuideHost, type GuideHost } from './guide/bridge';
+import { activateMoreFeature, notifyGuideHostState, registerGuideHost, type GuideHost } from './guide/bridge';
 import { GuideRunner } from './guide/GuideRunner';
 import { startGuide, stopGuide } from './guide/store';
 import type { SettingsTabKey } from './guide/types';
 import { ManualDialog } from './components/guide/ManualDialog';
+import { WorkspaceOnboardingModal } from './components/guide/WorkspaceOnboardingModal';
 import { TopBar } from './app/TopBar';
 import { useAutoSave } from './app/hooks/useAutoSave';
 import { useCanvasInteraction } from './app/hooks/useCanvasInteraction';
@@ -65,6 +66,7 @@ import { useExportActions } from './app/hooks/useExportActions';
 import { useKeyboardShortcuts } from './app/hooks/useKeyboardShortcuts';
 import { useViewport } from './app/hooks/useViewport';
 import { useWorkspaceHydration, useWorkspaceSession } from './app/hooks/useWorkspaceSession';
+import { useWorkspaceOnboarding } from './app/hooks/useWorkspaceOnboarding';
 import { useLiveCamCapture } from './app/hooks/useLiveCamCapture';
 import { useStudioController } from './app/hooks/useStudioController';
 import type { DragMode } from './develop/dragMode';
@@ -222,12 +224,17 @@ export const App: React.FC = () => {
     setActiveTool('develop');
   };
 
+  const { onboardingOpen, handleWorkspaceOpened, completeOnboarding, dismissOnboarding, replayOnboarding, cancelPendingTour } = useWorkspaceOnboarding({
+    isDesktop: !!vrcpa, liveCamSupported: !!vrcpa?.livecam, setModuleMode, setSettingsOpen, setManualOpen, cancelGuideStart,
+  });
+  const cancelWorkspaceGuideStart = useCallback(() => { cancelGuideStart(); cancelPendingTour(); }, [cancelGuideStart, cancelPendingTour]);
+
   const {
     workspace, wsReady, wsBusy, wsError, recentWs, setRecentWs, workspaceLoad, metaProgress, vrcAsk, vrcImportState,
     loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, addEntriesToGallery, answerVrcFolder,
   } = useWorkspaceSession({
     photoStore, photos, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
-    showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings,
+    showToast, resolveUnsaved, cancelGuideStart: cancelWorkspaceGuideStart, resetSelection, settings, onWorkspaceOpened: handleWorkspaceOpened,
   });
   const studioVisible = !vrcpa || (!!workspace && wsReady);
 
@@ -440,7 +447,8 @@ export const App: React.FC = () => {
     setSettingsOpen(true);
   };
 
-  const hostState = { hasPhoto, isDesktop: !!vrcpa, hasVrcPhoto: !!currentPhoto.vrc };
+  const hostState = { hasPhoto, isDesktop: !!vrcpa, hasVrcPhoto: !!currentPhoto.vrc, moduleMode, mcpEnabled: showAiVisibility };
+  useEffect(() => notifyGuideHostState(), [hostState.hasPhoto, hostState.isDesktop, hostState.hasVrcPhoto, hostState.moduleMode, hostState.mcpEnabled]);
   let openedDevelopPhoto = false;
   const ensureGuideDevelop = () => {
     if (!hasPhoto) return false;
@@ -672,6 +680,7 @@ export const App: React.FC = () => {
       onDeleteTag={deleteTag}
       initialTab={settingsTab}
       onResetDone={() => showToast(t('settings.resetDone'))}
+      onReplayOnboarding={replayOnboarding}
     />
   );
 
@@ -1167,7 +1176,12 @@ export const App: React.FC = () => {
           }, 200);
         }}
         onOpenSettings={openGuideSettings}
+        onReplayOnboarding={replayOnboarding}
       />
+      <WorkspaceOnboardingModal open={onboardingOpen} workspace={workspace}
+        vrcImportState={vrcImportState?.workspace === workspace ? vrcImportState : null}
+        liveCamSupported={!!vrcpa?.livecam} liveCamEnabled={settings.livecam.enabled}
+        onClose={dismissOnboarding} onComplete={completeOnboarding} />
       <GuideRunner />
       <VrcWorkspaceDialog ask={vrcAsk} onConfirm={() => answerVrcFolder(true)} onCancel={() => answerVrcFolder(false)} />
       <PhotoContextMenu

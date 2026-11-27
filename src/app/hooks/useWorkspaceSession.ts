@@ -81,6 +81,7 @@ interface WorkspaceSessionOptions {
   cancelGuideStart: () => void;
   resetSelection: () => void;
   settings: Pick<AppSettings, 'tags'>;
+  onWorkspaceOpened?: (info: { dir: string; auto: boolean }) => void;
 }
 
 interface WorkspaceSession {
@@ -94,7 +95,7 @@ interface WorkspaceSession {
   metaProgress: MetaProgress | null;
   vrcAsk: { dir: string; vrcDir: string } | null;
   vrcImportState: VrcImportState | null;
-  loadWorkspace: (open: () => Promise<WorkspacePick | null>) => Promise<void>;
+  loadWorkspace: (open: () => Promise<WorkspacePick | null>, options?: { auto?: boolean }) => Promise<void>;
   refreshWorkspace: () => Promise<void>;
   stopWorkspaceScan: () => void;
   markScanPhotoRemoved: (id: string) => void;
@@ -106,7 +107,7 @@ interface WorkspaceSession {
 
 export function useWorkspaceSession({
   photoStore, photos, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
-  showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings,
+  showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings, onWorkspaceOpened,
 }: WorkspaceSessionOptions): WorkspaceSession {
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [vrcImportState, setVrcImportState] = useState<VrcImportState | null>(null);
@@ -344,7 +345,7 @@ export function useWorkspaceSession({
   }, [workspaceLoad, metadataSettled]);
 
   const loadWorkspace = useCallback(
-    async (open: () => Promise<WorkspacePick | null>) => {
+    async (open: () => Promise<WorkspacePick | null>, options?: { auto?: boolean }) => {
       if (!vrcpa || openingWorkspace.current) return;
       openingWorkspace.current = true;
       try {
@@ -368,6 +369,7 @@ export function useWorkspaceSession({
         setWorkspace(dir);
         setModuleMode('library');
         setWsReady(true);
+        onWorkspaceOpened?.({ dir, auto: Boolean(options?.auto) });
         void runWorkspaceScan(dir);
       } catch (err) {
         console.error(err);
@@ -380,7 +382,7 @@ export function useWorkspaceSession({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [resolveUnsaved, showToast, askVrcFolder, runWorkspaceScan, cancelWorkspaceScan, cancelGuideStart]
+    [resolveUnsaved, showToast, askVrcFolder, runWorkspaceScan, cancelWorkspaceScan, cancelGuideStart, onWorkspaceOpened]
   );
 
   // 启动：按设置自动打开上次的工作目录
@@ -388,7 +390,7 @@ export function useWorkspaceSession({
     if (!vrcpa) return;
     vrcpa.getState().then((st) => {
       setRecentWs(st.recent);
-      if (st.lastWorkspace && getSettings().openLastWorkspace) loadWorkspace(() => vrcpa!.openWorkspace(st.lastWorkspace!));
+      if (st.lastWorkspace && getSettings().openLastWorkspace) loadWorkspace(() => vrcpa!.openWorkspace(st.lastWorkspace!), { auto: true });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

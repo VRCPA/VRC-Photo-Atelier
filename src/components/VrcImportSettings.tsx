@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Chip, ProgressBar } from '@heroui/react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { getLocale, LOCALE_TAG, useT } from '../i18n';
@@ -6,7 +6,16 @@ import { vrcpa } from '../platform/bridge';
 import type { VrcImportCandidate, VrcImportError, VrcImportFrequency, VrcImportState } from '../platform/bridge';
 import { SelectField, SettingRow, Toggle } from './ui';
 
-export function VrcImportSettings({ workspace, state }: { workspace: string | null; state: VrcImportState | null }) {
+export interface VrcImportSettingsProps {
+  workspace: string | null;
+  state: VrcImportState | null;
+  embedded?: boolean;
+  autoStartSetup?: boolean;
+  onConfigured?: () => void;
+  overlapNotice?: string;
+}
+
+export function VrcImportSettings({ workspace, state, embedded = false, autoStartSetup = false, onConfigured, overlapNotice }: VrcImportSettingsProps) {
   const t = useT();
   const importer = vrcpa?.vrcImport;
   const [stage, setStage] = useState<'source' | 'frequency' | null>(null);
@@ -15,10 +24,15 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<VrcImportError | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
-  if (!importer) return null;
+  const autoStarted = useRef<string | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const perform = async (action: (root: string) => Promise<{ error?: VrcImportError }>) => {
-    if (!workspace || busy) return;
+    if (!importer || !workspace || busy) return;
     setError(null);
     setBusy(true);
     try {
@@ -32,7 +46,7 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
   };
 
   const findSource = (manual: boolean) => perform(async (root) => {
-    const reply = await (manual ? importer.choose(root) : importer.detect(root));
+    const reply = await (manual ? importer!.choose(root) : importer!.detect(root));
     if (reply.candidate || reply.error) {
       setCandidate(reply.candidate ?? null);
       setSuggestion(reply.path ?? null);
@@ -56,6 +70,12 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
   const report = state?.progress ?? state?.last;
   const needsSource = state?.last?.error === 'sourceUnavailable' || state?.last?.error === 'sourceChanged';
   const canConfigure = Boolean(workspace && state && !(state.last?.error === 'io' && !state.source));
+  useEffect(() => {
+    if (!importer || !autoStartSetup || !canConfigure || busy || state?.enabled || (state?.source && !needsSource) || autoStarted.current === workspace) return;
+    autoStarted.current = workspace;
+    setup();
+  }, [importer, autoStartSetup, canConfigure, busy, state?.enabled, state?.source, needsSource, workspace]);
+  if (!importer) return null;
   const frequencyControl = (value: VrcImportFrequency, change: (value: VrcImportFrequency) => void) => (
     <SelectField<VrcImportFrequency> ariaLabel={t('vrcImport.frequency')} value={value} onChange={change}
       options={options} isDisabled={busy} className="setting-select" />
@@ -63,8 +83,8 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
 
   return (
     <>
-      <h4 className="settings-group-title">{t('vrcImport.title')}</h4>
-      <div className="settings-group vrc-import-settings">
+      {!embedded && <h4 className="settings-group-title">{t('vrcImport.title')}</h4>}
+      <div className={`settings-group vrc-import-settings${embedded ? ' is-embedded' : ''}`} aria-busy={busy}>
         <SettingRow label={t('vrcImport.enable')} description={t(workspace ? 'vrcImport.description' : 'vrcImport.noWorkspace')}
           disabled={!canConfigure}>
           <Toggle ariaLabel={t('vrcImport.enable')} isSelected={Boolean(state?.enabled || stage)} isDisabled={!canConfigure || busy}
@@ -75,7 +95,11 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
                 setError(null);
                 if (!state?.enabled) return;
               }
-              void perform(root => importer.configure(root, { enabled, frequency: state?.frequency ?? 'manual' }));
+              void perform(async root => {
+                const reply = await importer.configure(root, { enabled, frequency: state?.frequency ?? 'manual' });
+                if (!reply.error && enabled && mounted.current) onConfigured?.();
+                return reply;
+              });
             }} />
         </SettingRow>
 
@@ -86,7 +110,7 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
                 <div className="vrc-import-source">
                   <div className="setting-row-label">{t('vrcImport.confirmSource')}</div>
                   <div className="setting-row-desc">{t('vrcImport.confirmHint')}</div>
-                  {(candidate || suggestion) && <div className="vrc-import-path" title={candidate?.path ?? suggestion ?? undefined}>
+                  {(candidate || suggestion) && <div className="vrc-import-path" title={embedded ? undefined : candidate?.path ?? suggestion ?? undefined}>
                     {candidate?.path ?? suggestion}
                   </div>}
                 </div>
@@ -109,7 +133,10 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
                   <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => { setStage('source'); setError(null); }}>{t('vrcImport.back')}</Button>
                   <Button size="sm" variant="primary" isDisabled={busy || !candidate} onPress={() => perform(async root => {
                     const reply = await importer.configure(root, { token: candidate?.token, enabled: true, frequency: draft });
-                    if (!reply.error) setStage(null);
+                    if (!reply.error) {
+                      setStage(null);
+                      if (mounted.current) onConfigured?.();
+                    }
                     return reply;
                   })}>{t('common.save')}</Button>
                 </div>
@@ -126,7 +153,7 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
                     {t(needsSource ? 'vrcImport.reconfirm' : 'vrcImport.confirmed')}
                   </Chip>
                 </div>
-                <div className="vrc-import-path" title={state.source}>{state.source}</div>
+                <div className="vrc-import-path" title={embedded ? undefined : state.source}>{state.source}</div>
               </div>
               <div className="vrc-import-actions">
                 <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => perform(root => importer.reveal(root))}>
@@ -156,7 +183,9 @@ export function VrcImportSettings({ workspace, state }: { workspace: string | nu
           </>
         )}
         {(error || (!stage && report?.error)) && (
-          <p className="vrc-import-error" role="alert">{t(`vrcImport.error.${error ?? report?.error}` as `vrcImport.error.${VrcImportError}`)}</p>
+          embedded && (error ?? report?.error) === 'overlap' && overlapNotice
+            ? <p className="vrc-import-notice" role="status">{overlapNotice}</p>
+            : <p className="vrc-import-error" role="alert">{t(`vrcImport.error.${error ?? report?.error}` as `vrcImport.error.${VrcImportError}`)}</p>
         )}
       </div>
     </>

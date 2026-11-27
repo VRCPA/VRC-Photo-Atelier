@@ -17,6 +17,17 @@ export type GuideAction =
   | { type: 'more'; feature: 'comic' | 'card' | 'border' }          // 隐含切到 more
   | { type: 'closeOverlays' };                                       // 关闭右键菜单 / 导出 / 设置等对话框
 
+export type GuideStepAdvanceCondition = 'enterDevelop';
+export interface GuideStepSecondaryAction {
+  type: 'openSettings';
+  tab: SettingsTabKey;
+  labelKey: DictKey;
+}
+export interface GuideStepPrimaryFinishAction {
+  type: 'openManual';
+  labelKey: DictKey;
+}
+
 export interface GuideStep {
   id: string;                     // 条目内唯一，kebab-case
   target: GuideAnchorId | null;   // null = 不高亮，卡片居中显示
@@ -24,6 +35,9 @@ export interface GuideStep {
   prepare?: GuideAction[];
   placement?: GuidePlacement;     // 默认 'auto'
   padding?: number;               // 聚光灯外扩，默认 6（px）
+  advanceWhen?: GuideStepAdvanceCondition;
+  secondaryAction?: GuideStepSecondaryAction;
+  primaryFinishAction?: GuideStepPrimaryFinishAction;
 }
 
 export interface GuideStepText { title: string; body: string }

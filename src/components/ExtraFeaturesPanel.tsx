@@ -176,13 +176,9 @@ export function ExtraFeaturesPanel() {
           <OptionalModelCard key={model.id} model={model} />
         ))}
         {grouped.scene.length > 0 && <SceneModelCard models={grouped.scene} advice={advice} />}
-        {grouped.faceparse.length === 0 ? (
-          <OptionalModelCard builtinHint />
-        ) : (
-          grouped.faceparse.map((model, index) => (
-            <OptionalModelCard key={model.id} model={model} builtinHint={index === 0} />
-          ))
-        )}
+        {grouped.faceparse.map((model, index) => (
+          <OptionalModelCard key={model.id} model={model} builtinHint={index === 0} />
+        ))}
         {grouped.aicheck.map((model) => (
           <OptionalModelCard key={model.id} model={model} />
         ))}
@@ -264,18 +260,8 @@ function TradeoffCopy({ model }: { model: OptionalModelStatus }) {
 }
 
 /** Single-model card. Face enhancement reuses it and only adds the built-in hint. */
-function OptionalModelCard({ model, builtinHint = false }: { model?: OptionalModelStatus; builtinHint?: boolean }) {
+function OptionalModelCard({ model, builtinHint = false }: { model: OptionalModelStatus; builtinHint?: boolean }) {
   const t = useT();
-  if (!model) {
-    return (
-      <section className="settings-group extra-model-card" aria-label={t('extra.slot.face')}>
-        <div className="extra-model-info">
-          <strong className="extra-model-name">{t('extra.slot.face')}</strong>
-          <p className="extra-builtin-hint">{t('extra.face.builtin')}</p>
-        </div>
-      </section>
-    );
-  }
   const slot = slotOfModel(model) ?? 'subject';
   return (
     <section className="settings-group extra-model-card" aria-label={t(SLOT_TITLE[slot])}>

@@ -5,7 +5,9 @@ const root = fs.mkdtempSync(path.resolve('tmp/hydration-library-'));
 const profile = fs.mkdtempSync(path.resolve('tmp/hydration-profile-'));
 process.env.VRCPA_USER_DATA = profile; app.setPath('userData', profile);
 fs.writeFileSync(path.join(profile, 'vrcpa-config.json'), JSON.stringify({ lastWorkspace: root, recent: [root], settings: {
-  language: 'zh', theme: 'dark', openLastWorkspace: true, libraryMode: 'standard', ambientBackground: false, autoSaveEnabled: false, saveOnSwitch: false,
+  // This established-user fixture deliberately switches workspaces later in the test.
+  // The onboarding regression separately covers legacy auto-restore with the flag absent.
+  language: 'zh', theme: 'dark', openLastWorkspace: true, workspaceOnboardingSeen: true, libraryMode: 'standard', ambientBackground: false, autoSaveEnabled: false, saveOnSwitch: false,
 } }));
 const png = nativeImage.createFromBitmap(Buffer.alloc(360 * 240 * 4, 150), { width: 360, height: 240 }).toPNG();
 const overlay = png.toString('base64');
