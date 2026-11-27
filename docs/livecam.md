@@ -58,9 +58,9 @@ flowchart LR
 
 相机的 Mode、Streaming、Capture 与模型的 VirtualLens2 和 VRCPA 参数定义在 [OSC_ADDR](../electron/livecam/session.cjs)。首次开相机记录原有状态，再发送位姿、开启 VL2 接管，切换到 Stream（`Mode=2`）后打开推流（`Streaming=true`）。若用户开启了「自动切换 Print 模式」（`settings.livecam.printMode`），则在 Stream 推流建立后再发送 `Mode=5` 切入 VRChat+ Print 模式，同时保持 Spout 推流不断流；若账号无 VRChat+ 会员导致 `Mode=5` 未生效，主进程自动退回 `Mode=2` 并返回非致命警告 `printUnavailable`，不影响正常推流与操控。会话进行中也可随时通过 `livecam:setPrintMode` 在 `Mode=5` 与 `Mode=2` 之间切换。关闭时先停虚拟摄像头，再复原 `Streaming`，再复原原 `Mode`，最后将 `ExternalPose` 清零并复原 VL2 开关。游戏相机已手动关闭时，只发送 VL2 复原指令。离开推流页默认暂停本地收帧（游戏相机继续工作）；**仅在虚拟摄像头运行时**，页面保持隐藏挂载并通过后台定时器维持推流与 GPU 输出，避免 OBS 黑屏。关闭功能或正常退出时结束会话。强制结束进程后，需要在游戏内手动检查相机和 VL2 状态。
 
-### 操控中左键拍照
+### 指针锁定与快门
 
-在画面区按住鼠标右键进入指针锁定飞行模式（WASD + 鼠标转动视角）时，直接单击鼠标左键即可触发快门拍照（或定时拍摄倒计时），无需松开右键或按 `Space`。实现通过 `mousedown` 组合键判断（`button === 0` 且已锁定）立即触发，同时在点击瞬间记录抑制标志屏蔽随后的 `click` 冒泡，避免误触 VirtualLens2 点对焦；松开右键退出锁定后，左键单击画面仍正常触发点对焦。
+指针锁定飞行模式下，左键 `mousedown` 触发快门，并抑制随后 `click` 的点对焦行为。退出锁定后，左键恢复点对焦。输入处理见 `src/livecam/useLiveControls.ts`。
 
 ### Windows 虚拟摄像头（OBS 等外部软件接入）
 
@@ -77,17 +77,13 @@ Windows 桌面版内置基于 MIT 开源项目 [tshino/softcam](https://github.c
 
 主进程限制快门每秒最多触发一次，冷却期间忽略拍照按钮和空格键的输入。快门前读取相册的有限目录作为基线。成片连续 750 ms 大小稳定后进入 300 ms 候选收集窗口。已启用 VRChat 同步的来源通过 SQLite 账本查询目标路径，其他来源使用现有工作区导入。连拍各自保留快门时的调色，最后一次快门可以自动打开修图。关闭自动修图后仅发送快门。
 
-## 界面
+## 界面集成
 
-页面分成画面区与下方控制台。控制台从左到右为：左栏分类页（机位与运镜 / 相机）、会话块、机位块、镜头 · 对焦块、拍摄块。画面右上角浮动工具栏放构图线、水平仪、峰值和分辨率提示；左侧显示开始前清单或 AI 状态。
-
-- **会话**：顶部是开始前清单，按 VRChat → OSC → 游戏相机 → VirtualLens2 → VRCPA 插件排序，未完成的步骤给出对应提示与跳转按钮。清单全部完成后出现「开启」；已开启时显示关闭、预览开关与推流状态。
-- **机位**：摇杆、升降、转向、移动速度、世界锁定与复位。横滚滑块只在模型提供 `VRCPA_CamRoll` 时出现，不再隐藏整个机位区；不可用时显示原因。
-- **发送频率**（运镜块内）：`自动` 手动操控 30 Hz、播放运镜 60 Hz；`操控优先` 全部 30 Hz；`运动优先` 全部 60 Hz（手动也每帧直发）。存于 `settings.livecam.motion`。
-- **镜头 · 对焦**：焦距、光圈、曝光，以及对焦方式（点 / 人脸 / 自拍 / 手动）、对焦距离、对焦锁定。左键点画面即把对焦点传给 VL2，需要 VirtualLens2 2.10.2 以上（读取 `_TouchOverride` 判断）。
-- **拍摄**：快门、定时 3 秒、拍后进入修图、最近一次成片尺寸。
-- **左栏「机位与运镜」**：9 个机位书签（数字键调用、`Ctrl+数字`保存、可重命名），环绕 / 推拉 / 升降 / 摇镜 / 自定义关键帧运镜，可加拍摄点并指定开始前固定世界。
-- **右栏「相机」**：顶部为「推流与输出」卡片（自动切换 Print 模式、虚拟摄像头开关、分辨率 `1080P / 720P`、帧率 `30 / 60 fps`、驱动状态与一键安装/卸载；即使模型未安装 VirtualLens2 也可独立使用），下方为对焦速度、人脸追踪速度、画面中显示（自己 / 其他玩家 / UI / 道具）、VL2 内部分辨率、深度修正等疑难开关。改过的 VL2 值在会话结束时复原。
+- **能力判定**：`readiness.ts` 区分推流与机位/镜头接管所需条件。VirtualLens2 或 VRCPA 插件缺失时，界面按能力显示不可用原因；横滚仅在提供 `VRCPA_CamRoll` 时显示。
+- **发送频率**：`settings.livecam.motion` 的自动模式为手动 30 Hz、运镜 60 Hz；操控优先统一 30 Hz，运动优先统一 60 Hz。
+- **对焦**：点画面对焦要求 VirtualLens2 提供 `_TouchOverride`（2.10.2 以上）；对焦、遮罩及输出设置经白名单写入，结束会话时复原。
+- **机位与拍摄**：9 个本地书签使用数字键调用、`Ctrl+数字`保存；预设和自定义运镜共用播放器及快门追踪。
+- **推流与输出**：Print 模式、虚拟摄像头及驱动管理集中在相机面板；虚拟摄像头可独立于 VirtualLens2 使用。
 
 ### 构图辅助
 
@@ -105,15 +101,12 @@ Windows 桌面版内置基于 MIT 开源项目 [tshino/softcam](https://github.c
 
 ### 运镜曲线窗口
 
-左栏「机位与运镜」里的「曲线」按钮会打开一个浮动窗口，按 AE Flow 的方式编辑速度：
+曲线窗口提供机位、光圈、曝光和焦距四条通道，编辑语义详见 [运镜曲线与时间轴](curve-timeline.md)。
 
-- 每段关键帧一条 cubic-bezier 曲线。两个手柄可直接拖动（也支持方向键微调），横轴是这一段的时间比例，纵轴是进度比例；曲线越陡，相机越快。
-- 预设：线性、平滑、缓入、缓出、缓入缓出、正弦、慢起、冲出、回弹、停留。「平滑」正好等于原来的 smoothstep（控制点 1/3,0 与 2/3,1）。
-- 曲线窗口顶部是一条时间轴：所有关键帧按时间排开，在轴上滑过即框选，拖动关键帧改时间（整组选中时一起平移），点两帧之间的条选中那一段。预设套到选中的每一段上，选几段就改几段。
-- 自定义运镜每一段独立；环绕 / 推拉 / 升降 / 摇镜整段共用一条曲线，写在 `PathOptions.curve`。
-- 关键帧时间按 0–1 的比例（`DraftKey.at`）保存，改总时长时整段等比例伸缩；窗口里改单帧时间会被夹在相邻两帧之间。「停留」让相机保持当前帧直到下一帧。
-- 通道页签由 `CURVE_CHANNELS` 生成：现在只有「机位」，光圈 / 曝光 / 焦距显示为即将支持。关键帧里其实已经能存这些镜头值，`keyframePath` 的 `lensAt` 会做线性插值；后续开放时只需把注册表里的 `enabled` 改成 true，并在窗口里加对应的曲线读写即可，不需要改数据格式。
-- 曲线窗口的播放按钮与左栏共用同一个播放器，任何手动输入、Esc 或关闭相机会立即停止。播放前 `validatePath` 会拒绝超出 ±10 米、俯仰超过 ±80°、时长越界、拍摄点间隔小于 1 秒或越界的运镜。播放以 60 Hz 直写位姿（绕过机位控件的 33 ms 节流），进度只以 10 Hz 推给界面，避免整页重渲染拖慢发送节拍；用户任何手动输入、Esc、关闭相机、切换 Avatar 都会停止播放。拍摄点在对应时间触发快门，Photo 冷却（1 秒）内会被跳过。
+- `DraftKey.t` 使用真实秒数。修改总时长只夹紧越界点，不按比例缩放已有时间。
+- 多帧选区通过 `EaseSpan.base` 保存未缓动时间，再按逆曲线重排中间帧；不支持不可逆的回弹曲线。单段手柄与 `hold` 控制逐段缓动和停留。
+- 镜头通道通过 `lensTracks` 独立存储，并可叠加在预设或自定义运镜上。编辑共用 50 步撤销/重做栈。
+- 播放前 `validatePath` 检查位移 ±10 米、俯仰 ±80°、时长和拍摄点间隔（至少 1 秒）。播放器以 60 Hz 写位姿、约 10 Hz 推送界面进度；手动输入、Esc、关闭相机或切换 Avatar 会停止播放。
 
 ## AI 与 MCP
 
@@ -123,9 +116,9 @@ Windows 桌面版内置基于 MIT 开源项目 [tshino/softcam](https://github.c
 
 主进程在 `isToolAvailable` 里检查平台为 Windows、VirtualLens2 模式开启、`mcp.livecam` 为真，三者缺一工具就不会出现在 `tools/list` 中。渲染端未打开相机推流页时，工具返回明确的错误而不是静默失败。
 
-## 本地联调
+## 本地模拟测试
 
-在一个 PowerShell 终端启动模拟器，在另一个终端设置变量并启动沙盒。
+调试仅针对 VRCPA 和本地模拟器，不对 VRChat 官方客户端进行调试、篡改或修改启动参数。在一个 PowerShell 终端启动模拟器，在另一个终端设置变量并启动沙盒。
 
 ```powershell
 node scripts/fake-vrchat-osc.cjs --album tmp/livecam-album
@@ -140,7 +133,9 @@ $env:VRCPA_LIVECAM_ALBUM = (Join-Path $PWD 'tmp/livecam-album')
 npm run sandbox
 ```
 
-模拟器 800 ms 后将一张 1920×1080 PNG 写入月份目录。交互终端按 `a` 换模型、按 `c` 切换游戏相机、按 `q` 退出。默认测试帧为 1280×720，`VRCPA_LIVECAM_FAKE_SPOUT=1080p` 可发送 1920×1080 的带帧号测试图案；`VRCPA_LIVECAM_FAKE_VCAM=1` 使用主进程模拟虚拟摄像头（无需安装或提权注册 DirectShow 驱动即可测试端到端帧流与 UI）。移除模拟环境变量后可连接真实游戏与原生虚拟摄像头。本地打包或验证原生虚拟摄像头二进制前需在 Windows x64（安装 MSVC 与 Windows SDK）运行 `npm run build:vcam`（产物输出至 `build/vcam/vrcpa-vcam.dll` 与 `build/vcam/vrcpa-vcam-bridge.node`，打包时自动随 `extraResources` 复制到 `resources/vcam/`）。桌面回归用例会自行启动随机端口的模拟器和独立配置。
+模拟器在快门后生成 PNG；按 `a` 换模型、`c` 切换模拟相机、`q` 退出。测试帧默认为 1280×720，`VRCPA_LIVECAM_FAKE_SPOUT=1080p` 可改为 1920×1080。`VRCPA_LIVECAM_FAKE_VCAM=1` 模拟虚拟摄像头，无需注册驱动。桌面回归用例自行创建随机端口模拟器和独立配置。
+
+原生虚拟摄像头构建需要 Windows x64、MSVC 与 Windows SDK。`npm run build:vcam` 输出 DLL 与 Node 桥到 `build/vcam/`，安装包通过 `extraResources` 复制到 `resources/vcam/`。
 
 ```powershell
 npm run build:vcam
@@ -149,7 +144,7 @@ npm test
 npm run test:desktop livecam-desktop livecam-keyboard livecam-curve-timeline livecam-output livecam-output-pipeline livecam-output-desktop engine-golden lut-engine
 ```
 
-30 分钟稳定性检查需直接运行 Electron 测试。它先执行 30 次页面切换、50 次预览切换和 20 次相机切换，然后每分钟记录帧率和各进程工作集。
+延长模拟压力测试时，通过环境变量指定持续秒数；测试记录帧率和进程工作集。
 
 ```powershell
 $env:VRCPA_TEST_LIVECAM_STRESS_SECONDS = '1800'

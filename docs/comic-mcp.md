@@ -1,6 +1,6 @@
 # Comic MCP tools
 
-The comic editor exposes 21 `comic_*` tools alongside the existing photo tools. Restart the desktop app after updating, then reconnect the MCP client so it fetches the new tool list. HTTP authentication and the existing stdio bridge are unchanged.
+The comic editor exposes 21 `comic_*` tools through the shared authenticated HTTP server and stdio bridge.
 
 Manage tool availability in **Settings → AI Access → MCP tools**. Photo editing and Comic panels are separate categories, with category checkboxes and individual switches. All tools are enabled by default, including when upgrading existing settings. Changes are saved immediately; disabled tools disappear from `tools/list` and cached calls are rejected. Refresh the client's tool list or reconnect if it caches tools. Comic workflows that use library photos also need the photo tool `list_photos` to be enabled.
 
@@ -71,4 +71,4 @@ Comic edits activate **More features → Comic Panels**, update the visible edit
 
 ## Development checks
 
-`npx electron scripts/test-comic-mcp.cjs` starts an isolated App and authenticated HTTP MCP server, then tests discovery, editing, shared UI/history, image imports/swaps, invalid input, previews, PNG downloads, persistence and missing assets. Test screenshots, files and profiles stay under the workspace's `tmp/` directory.
+Run `npm run test:desktop -- comic-mcp` to check tool discovery, editing, history, persistence and export in an isolated app. Test artifacts stay under `tmp/`.

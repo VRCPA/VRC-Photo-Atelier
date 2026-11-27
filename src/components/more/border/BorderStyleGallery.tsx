@@ -6,7 +6,7 @@ import { useT } from '../../../i18n';
 export interface BorderStyleGalleryProps {
   value: BorderStyleId;
   onChange: (id: BorderStyleId) => void;
-  /** 样式缩略图（73 用当前照片按 240px 长边渲染后给 objectURL）；缺失时显示占位 */
+  /** 当前照片的样式缩略图 objectURL；缺失时显示占位。 */
   thumbs: Partial<Record<BorderStyleId, string>>;
   disabled?: boolean;
 }

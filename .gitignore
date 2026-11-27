@@ -13,14 +13,14 @@ out/
 
 # ── 运行时资源（不进 git）──────────────────────────────
 # 这些文件由 `npm run fetch-assets` 按 scripts/assets.manifest.json 重建：
-#   public/models/    AI 模型 277MB，其中单个文件超过 GitHub 100MB 上限，推不上去
-#   public/ort/       onnxruntime-web 的 wasm，与 node_modules 内文件逐字节相同
-#   public/mediapipe/ MediaPipe 的 wasm，同样可从上一次 npm install 复原
+#   public/models/    清单中固定版本的 AI 模型
+#   public/ort/       从 onnxruntime-web 依赖复制的 WASM
+#   public/mediapipe/ 从 @mediapipe/tasks-vision 依赖复制的 WASM
 public/models/
 public/ort/
 public/mediapipe/
 
-# 注意：build/ 不放行 —— 里面是 electron-builder 的图标资源（build/icon.png），需要提交
+# build/ 包含 electron-builder 使用的图标和安装资源，需要提交
 
 # ── 日志 ──────────────────────────────────────────────
 *.log

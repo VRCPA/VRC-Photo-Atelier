@@ -2120,7 +2120,7 @@ export class WebGLPhotoEngine {
     };
   }
 
-  /** 光效开启时：develop 先画到 base，再由合成 pass 写入 target；关闭时直接画到 target（与现在相同） */
+  /** 光效开启时先渲染到 base，再合成到 target；关闭时直接渲染到 target。 */
   private developInto(
     target: Tex, w: number, h: number, prep: ReturnType<WebGLPhotoEngine['prepare']>,
     region: { x: number; y: number; w: number; h: number }, lod: number, display: boolean, options: RenderOptions,

@@ -1,4 +1,5 @@
 const { app, BrowserWindow } = require('electron');
+const assert = require('node:assert/strict');
 app.setPath('userData', require('node:path').resolve('tmp/large-library-test-profile'));
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { backgroundThrottling: false, offscreen: true } });
@@ -11,6 +12,30 @@ app.whenReady().then(async () => {
       if (result) break;
       await new Promise(r => setTimeout(r, 200));
     }
-    console.log(JSON.stringify(result, null, 2)); clearTimeout(timeout); app.exit(result?.ok ? 0 : 1);
+    assert.equal(result?.ok, true, JSON.stringify(result));
+    const run = code => win.webContents.executeJavaScript(code);
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const point = await run(`(() => {
+      const el = document.querySelector('.filmstrip-scroll');
+      el.scrollLeft = 2440;
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 20) };
+    })()`);
+    await pause(150);
+    const wheelChecks = [];
+    for (const [label, deltaX, deltaY, modifiers, direction] of [
+      ['mouse wheel moves right', 0, -120, [], 1],
+      ['reverse mouse wheel moves left', 0, 120, [], -1],
+      ['horizontal trackpad keeps native scrolling', -120, 0, [], 1],
+      ['shift-wheel moves right', 0, -120, ['shift'], 1],
+    ]) {
+      const before = await run('document.querySelector(".filmstrip-scroll").scrollLeft');
+      win.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaX, deltaY, modifiers, canScroll: true });
+      await pause(200);
+      const after = await run('document.querySelector(".filmstrip-scroll").scrollLeft');
+      assert.ok((after - before) * direction > 0, `${label}: ${before} -> ${after}`);
+      wheelChecks.push(label);
+    }
+    console.log(JSON.stringify({ ...result, wheelChecks }, null, 2)); clearTimeout(timeout); app.exit(0);
   } catch (error) { console.error(error); clearTimeout(timeout); app.exit(1); }
 });

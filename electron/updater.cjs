@@ -1,8 +1,7 @@
 /**
  * GitHub Releases update checker (main-process service).
- * While repository.visibility !== 'public', check() returns 'private-repo'
- * immediately without hitting the GitHub API. Flip visibility to 'public' in
- * electron/about-meta.json once the repository is public to enable live checks.
+ * Enabled when electron/about-meta.json sets repository.visibility to 'public';
+ * otherwise check() returns 'private-repo' without a network request.
  */
 
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;

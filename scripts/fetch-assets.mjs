@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 重建 public/ 下的运行时资源（ort / mediapipe 的 wasm + AI 模型）。
- * 这些文件不进 git（单文件超 GitHub 100MB 上限），靠本脚本按 scripts/assets.manifest.json 恢复。
+ * 按 scripts/assets.manifest.json 恢复固定版本并校验完整性，生成文件不提交到 Git。
  *
  *   node scripts/fetch-assets.mjs            缺失或校验失败时才复制/下载
  *   node scripts/fetch-assets.mjs --check    只校验现有文件，不写盘（退出码 1 表示有缺失）
@@ -92,7 +92,7 @@ async function viaFetch({ url, size, dest }, tmp) {
   }
 }
 
-/** 本机有 HTTPS 拦截（企业代理 / 杀软）时 fetch 会报证书错误，改用系统 curl（同样走系统信任库） */
+/** fetch 遇到证书错误时回退到使用系统信任库的 curl，兼容企业代理等环境。 */
 function viaCurl({ url }, tmp) {
   return new Promise((resolve, reject) => {
     const args = ['--fail', '--location', '--retry', '3', '--retry-delay', '2', '--no-progress-meter', '--output', tmp];

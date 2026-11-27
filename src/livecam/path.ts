@@ -250,7 +250,7 @@ function catmull(p0: number, p1: number, p2: number, p3: number, u: number): num
 /**
  * 自定义关键帧路径：位置用 Catmull-Rom，角度按最短方向，镜头线性。
  * 每段默认线性；关键帧带 ease 手柄时按 cubic-bezier 缓动，hold 则停在本帧直到下一帧。
- * lensChannels 为后续按通道 k 帧（光圈 / 曝光 / 焦距）预留。
+ * lensChannels 指定参与插值的镜头通道（光圈 / 曝光 / 焦距）。
  */
 export function keyframePath(
   input: PathKey[],

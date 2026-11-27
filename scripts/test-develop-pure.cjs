@@ -7,7 +7,7 @@ const { commitHistory, HISTORY_LIMIT, jumpHistory, newHistoryStamp } = require('
 const { dragMaskShape, extendBrushStroke } = require('../src/develop/maskDrag.ts');
 const { mergePresetParams } = require('../src/develop/presets.ts');
 
-// 参照：App.tsx 2026-11-19 handleDragMove 原文，禁止随被测实现修改。
+// 独立的裁剪行为基线；调整实现时保持该参照不变，以检出行为变化。
 function referenceCrop(dragMode, c0, du, dv) {
   let { x, y, w, h } = c0;
   const lockAspect = c0.aspectRatio !== 'free' && !(c0.aspectRatio === 'x' && c0.xSplit?.ratio === 'auto');
@@ -195,7 +195,7 @@ test('drag angles use the visible canvas center', () => {
   assert.equal(dragAngle(0.5, 1, 100, 100), Math.PI / 2);
 });
 
-// 参照：App.tsx 2026-11-24 handleApplyPreset 原文，禁止随被测实现修改。
+// 独立的预设合并基线；用于验证保留字段、默认值与参数清理行为。
 function referenceMergePreset(params, preset) {
   const merged = sanitizeParams({
     ...createDefaultParams(),
@@ -210,7 +210,7 @@ function referenceMergePreset(params, preset) {
   return merged;
 }
 
-test('mergePresetParams matches App.tsx 2026-11-24 handleApplyPreset across typical and random inputs', () => {
+test('mergePresetParams matches the independent baseline across typical and random inputs', () => {
   const random = rng(93);
   const masks = [{ id: 'm1', name: 'Mask 1', enabled: true, inverted: false, amount: 80, components: [], adjustments: {} }];
   const overlays = [{ id: 'ov1', name: 'T', kind: 'text', visible: true, locked: false, x: 0.2, y: 0.2, w: 0.3, h: 0.1, rotation: 0, opacity: 100, behindMaskId: null, text: 'hi', fontFamily: 'Inter', fontSize: 5, bold: false, vertical: false, align: 'left', color: '#ffffff', fill: '#000000', stroke: '#000000', strokeWidth: 0 }];

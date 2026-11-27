@@ -230,7 +230,7 @@ function interpret(map) {
     if (spec.key === 'vl2ItemMask') continue;
     settingHits[name] = getParam(OSC_ADDR[spec.key]);
   }
-  // 道具遮罩（VL2 2.12.4 新增）参数名未写进文档：取除自己 / 其他玩家 / UI 之外的 VirtualLens2_*Mask
+  // 道具遮罩兼容 VL2 2.12.4：匹配除自己 / 其他玩家 / UI 之外的 VirtualLens2_*Mask。
   const knownMasks = new Set(['VirtualLens2_LocalPlayerMask', 'VirtualLens2_RemotePlayerMask', 'VirtualLens2_UIMask']);
   let itemMaskHit = null;
   for (const [norm, hit] of normalizedParams) {

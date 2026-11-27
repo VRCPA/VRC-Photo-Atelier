@@ -75,11 +75,25 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       if (el.clientWidth <= 0) return;
       setViewport((prev) => (prev.left === el.scrollLeft && prev.width === el.clientWidth ? prev : { left: el.scrollLeft, width: el.clientWidth }));
     };
+    const onWheel = (event: WheelEvent) => {
+      // Keep horizontal trackpad gestures native; map vertical mouse wheels to the strip.
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? el.clientWidth : 1;
+      const before = el.scrollLeft;
+      el.scrollLeft += event.deltaY * unit;
+      if (el.scrollLeft !== before) event.preventDefault();
+    };
     const observer = new ResizeObserver(update);
     observer.observe(el);
     el.addEventListener('scroll', update, { passive: true });
+    el.addEventListener('wheel', onWheel, { passive: false });
     update();
-    return () => { observer.disconnect(); el.removeEventListener('scroll', update); };
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', update);
+      el.removeEventListener('wheel', onWheel);
+    };
   }, []);
   React.useEffect(() => {
     const el = stripRef.current;

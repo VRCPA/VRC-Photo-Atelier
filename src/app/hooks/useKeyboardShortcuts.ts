@@ -72,7 +72,7 @@ export function useKeyboardShortcuts({
       if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
       if (el.tagName !== 'INPUT') return false;
       const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
-      // 滑块 / 复选框 / 按钮获得焦点时快捷键照常生效（之前拖完滑块必须点一下界面才能撤销）
+      // 滑块、复选框和按钮获得焦点时仍允许全局快捷键。
       return !['range', 'checkbox', 'radio', 'button', 'submit', 'color', 'file'].includes(type);
     };
 

@@ -4267,8 +4267,7 @@ html.light .library-card-tag {
 }
 
 /* ------------------------- 导出 LUT 对话框 ------------------------- */
-/* 日文「Unity テクスチャ（PNG）」在 SettingRow 右侧放不下（按钮文字被裁切）。
-   格式和精度改为标签在上、分段控件整行在下。 */
+/* 标签与分段控件分行，给日文等较长的格式名称留出完整宽度。 */
 .lut-export-field {
   display: flex;
   flex-direction: column;

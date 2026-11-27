@@ -4,7 +4,7 @@
  * 并将遮挡后缩略图（长边 512）写入 tmp/ai-privacy-eval/（已 gitignore）。
  *
  * 用法：
- *   node scripts/eval-ai-privacy.cjs --dir "D:\样本\vrc" [--light|--strict] [--models-dir <path>]
+ *   node scripts/eval-ai-privacy.cjs --dir "<图片目录>" [--light|--strict] [--models-dir <path>]
  */
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');

@@ -3,7 +3,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { app, BrowserWindow } = require('electron');
 
-// Commit 1b7c6a8, ANGLE D3D11 on NVIDIA GeForce RTX 4080 SUPER.
+// Baselines use ANGLE D3D11; GPU and driver differences can change pixel hashes.
 // Includes the name, output size and SHA-256 of every RGBA buffer.
 const EXPECTED_PIXEL_FINGERPRINT = 'aa035c2fab8df8767a5f7cfa052a20bf0f79bfe9c250aebafa6812505d087f2d';
 app.setPath('userData', join(tmpdir(), 'vrcpa-engine-golden-' + process.pid));

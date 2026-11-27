@@ -361,7 +361,7 @@ test('lensTracks integrate with buildDraftPath, duration clamping, and undo/redo
   clearPathHistory();
 });
 
-/* ------------------------------ 秒制草稿、延长播放与整段采样（TODO-104） ------------------------------ */
+/* ------------------------------ 秒制草稿、延长播放与整段采样 ------------------------------ */
 
 test('keyframePath honors opts.duration beyond the last key and holds final pose', () => {
   const metric = (x) => ({ x, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 });

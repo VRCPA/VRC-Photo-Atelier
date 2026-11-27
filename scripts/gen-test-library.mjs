@@ -4,7 +4,7 @@
  *
  * 用纯 Node 生成 PNG（自己写 IHDR / IDAT / IEND 和 CRC），不依赖外部图片库。
  * 按比例混合 VRChat XMP、VRCX Description、.vrcpa 保存文件、损坏文件等类型，
- * 并输出 manifest.json（每个文件的期望结果），供验收脚本自动对比。
+ * 并输出 manifest.json（每个文件的期望结果），供自动化测试对比。
  *
  * 用法：
  *   node scripts/gen-test-library.mjs --out <目录> --count 10000 [--big 200] [--seed 1]

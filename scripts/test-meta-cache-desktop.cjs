@@ -110,7 +110,7 @@ app.whenReady().then(async () => {
     const target = await run('window.__vrcpa.photoList.find(p=>p.sidecarState==="summary" && p.rel!==window.__vrcpa.photoList[0].rel)');
     await run(`window.__vrcpa.updatePhotoMeta(${JSON.stringify(target.id)},{rating:2})`);
     await run(`window.__vrcpa.savePhotos([${JSON.stringify(target.id)}])`);
-    // Restore the private fixture for repeatable cache-performance runs.
+    // Restore the fixture for repeatable cache-performance runs.
     restoreFixtureFiles(); restoreFixtureFiles = () => {};
     const restoreEntries=removed.map(file=>{const stat=fs.statSync(path.join(root,file.rel));return {rel:file.rel,name:path.basename(file.rel),size:stat.size,mtime:stat.mtimeMs,hasSidecar:false}});
     indexer.start('test-fixture-restore',root,restoreEntries);

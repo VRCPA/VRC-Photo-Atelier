@@ -65,7 +65,7 @@ export interface FaceGeometryMaskInput {
   maxFaces?: number;
 }
 
-/** 供后续可选像素级人脸解析模型（如 EasyPortrait）接入的统一细化钩子 */
+/** 可选像素级人脸解析模型的统一细化接口。 */
 export interface OptionalFaceRefiner {
   refine(
     faces: ReadonlyArray<FaceLandmarksLike>,

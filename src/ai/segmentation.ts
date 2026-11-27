@@ -277,7 +277,7 @@ const SCENE_GROUPS: Record<string, number[]> = {
   ground: [3, 6, 11, 13, 46, 52, 91, 94, 53, 59],
 };
 
-// Candidate contracts; publication requires todo-124 artifact validation.
+// RGB input contracts; model artifacts must match the catalog and export validation.
 export const SCENE_MODEL_SPECS: Record<string, { size: number; mean: number[]; std: number[] }> = {
   scene: { size: 512, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225] },
   'scene-lite': { size: 512, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225] },
@@ -427,7 +427,7 @@ const CANVAS_FACE_RASTER: FaceRasterOps = {
   blur: blurF,
 };
 
-/** 供后续可选像素级人脸解析模型注册的细化钩子（默认无，始终以内置几何蒙版为基准） */
+/** 可选的人脸蒙版细化覆盖接口；未注册时按已安装模型选择细化路径。 */
 let optionalFaceRefiner: OptionalFaceRefiner | null = null;
 export function setOptionalFaceRefiner(refiner: OptionalFaceRefiner | null) {
   optionalFaceRefiner = refiner;
@@ -661,7 +661,7 @@ async function runPeople(src: HTMLCanvasElement, matteRaw: RawMask | null): Prom
     raster: CANVAS_FACE_RASTER,
   });
 
-  // 预留可选像素级人脸解析细化钩子（例如后续接入 EasyPortrait 8 类增强模型）
+  // 在几何蒙版上应用已注册的细化器；默认路径仅在可选模型可用时执行。
   const faceRefiner: OptionalFaceRefiner = optionalFaceRefiner ?? {
     refine: (faceList, masks) => refineEasyPortrait(full, faceList, masks, w, h),
   };

@@ -1,5 +1,5 @@
 // Run with Electron: npx electron scripts/test-lut-engine.cjs --baseline=tmp/lut-engine-baseline.json
-// In the unchanged engine checkout, copy the harness from the sampler-fix commit and use --record-baseline.
+// Use --record-baseline with a reviewed reference renderer; compare with the same GPU/ANGLE backend.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');

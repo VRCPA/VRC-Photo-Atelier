@@ -5,8 +5,7 @@
  *  - 认证：每个请求都必须带 `Authorization: Bearer <token>`；拒绝带浏览器 Origin 的请求（防 DNS 重绑定）
  *  - 工具调用转交给页面执行（页面持有照片、参数与 WebGL 引擎），结果原样返回
  *
- * 不依赖 MCP SDK：协议只用到 initialize / ping / tools/list / tools/call，手写 JSON-RPC 足够，
- * 也避免把一整套 HTTP 框架打进安装包。
+ * 通过 JSON-RPC 实现 initialize / ping / tools/list / tools/call。
  */
 const http = require('node:http');
 const crypto = require('node:crypto');

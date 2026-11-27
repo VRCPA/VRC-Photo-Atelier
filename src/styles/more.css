@@ -51,7 +51,7 @@
 .more-empty p { font-size: 12px; color: var(--fg-2); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .more-nav .tabs__indicator { transition: none; animation: none; } }
 
-/* Three module tabs need more room than the previous two-segment switch. */
+/* Reduce tab spacing to fit all three modules in a narrow top bar. */
 @container topbar (max-width: 1340px) {
   .module-tabs .tabs__tab { padding-inline: 10px; gap: 5px; }
 }

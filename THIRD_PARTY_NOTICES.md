@@ -21,7 +21,7 @@ bundled MediaPipe weights are Apache-2.0 on their own model cards. Provenance, v
 `licenses/SOURCES.md`. Both scene models were trained on ADE20K. The dataset has separate terms of use
 (<https://ade20k.csail.mit.edu/terms>, linked from
 [ADE20K@df5ee67](https://github.com/CSAILVision/ADE20K/blob/df5ee67bfe143f3e0cbd5d3929aeeb817a256cbc/README.md)).
-That terms page did not load on 2026-11-27, so this notice does not restate the dataset clause.
+This notice does not reproduce the dataset terms; review them separately before using or redistributing the models.
 The Apache-2.0 and MIT texts below are the licenses of the published model code and the exported weights.
 Forking this project's own code does not grant a model license. The GPL on this project's code does not
 give you rights to the models.
@@ -61,9 +61,8 @@ copyright notice for client-only are documented in `licenses/SOURCES.md`.
 
 ## Project artwork
 
-The maintainer confirmed on 2026-11-27 that the 19 tracked images and SVG files
-listed in `docs/third-party-assets.csv` were self-created. These are project-owned
-assets, not third-party stock material. This authorship declaration does not
+The project artwork and screenshots in `build/`, `docs/images/`, and `hint_img/`
+are created by the project maintainer. This authorship declaration does not
 claim ownership of third-party trademarks or other underlying rights shown in screenshots.
 
 ## Trademarks

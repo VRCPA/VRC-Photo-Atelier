@@ -6,7 +6,7 @@ export const HISTORY_LIMIT = 200;
 
 export interface HistoryStamp { id: string; timestamp: string }
 
-/** 生成一条历史记录的 id 与时间（id 格式与原代码相同） */
+/** 生成历史记录的 id 与时间。 */
 export function newHistoryStamp(timestamp: string): HistoryStamp {
   return { id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, timestamp };
 }

@@ -276,7 +276,7 @@ export function prepRatingInput(
   return { input, dims: [1, 3, RATING_SIZE, RATING_SIZE] };
 }
 
-/** 输出已是 softmax（实测和为 1），只做防御：若和偏离 1 超过 0.05 或存在负值则自己做 softmax */
+/** 接受概率或 logits：若总和偏离 1 超过 0.05 或存在负值，则应用 softmax。 */
 export function toRating(out: Float32Array): RatingResult {
   const a = out[0] ?? 0;
   const b = out[1] ?? 0;

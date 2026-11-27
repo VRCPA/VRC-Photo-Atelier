@@ -47,7 +47,7 @@ export function useAutoSave({ photoStore, currentPhotoId, workspace, settings, s
   return { lastAutoSave };
 }
 
-/** 标签是字符串数组：先比引用，再逐项比较（等价于原来的 JSON.stringify 比较，但不分配字符串） */
+/** 标签数组先比引用，再逐项比较，避免序列化分配。 */
 function sameTags(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;

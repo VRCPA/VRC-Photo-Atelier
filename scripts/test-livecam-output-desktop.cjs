@@ -199,7 +199,7 @@ async function main() {
     await run('document.fonts.ready.then(()=>true)');
     win.webContents.invalidate();
     await delay(500);
-    fs.writeFileSync(path.join(profile, 'stage-c-output.png'), (await win.webContents.capturePage()).toPNG());
+    fs.writeFileSync(path.join(profile, 'livecam-output.png'), (await win.webContents.capturePage()).toPNG());
 
     // Driver controls use only the fake implementation; never invoke UAC here.
     await click('.livecam-out-driver button');
@@ -240,8 +240,8 @@ async function main() {
     await click('.extra-livecam input[aria-label="VirtualLens2 模式"]');
     await until('(async () => { const s = await window.vrcpa.livecam.getStatus(); return s.camera === "off" && s.vcam.state === "off" && !document.querySelector(".livecam-bg-host") && document.querySelectorAll(".extra-livecam .setting-row").length === 1; })()', 'disable feature stops output and unmounts background view');
     assert.deepEqual(errors, []);
-    console.log('Stage C UI: Print/fallback, virtual output, resize, background pages/shortcuts, three languages/two themes, 280px panel, driver controls and shutdown passed');
-    console.log('UI screenshot:', path.join(profile, 'stage-c-output.png'));
+    console.log('Live Cam output UI: Print/fallback, virtual output, resize, background pages/shortcuts, localization, driver controls and shutdown passed');
+    console.log('UI screenshot:', path.join(profile, 'livecam-output.png'));
   } catch (error) {
     if (win && !win.isDestroyed()) {
       fs.writeFileSync(path.join(profile, 'failure.png'), (await win.webContents.capturePage()).toPNG());

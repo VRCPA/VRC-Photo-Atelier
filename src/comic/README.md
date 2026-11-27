@@ -46,7 +46,7 @@ quality value for JPEG and WebP. `exportComicPng(project, images, scale)` is its
 PNG wrapper. Export clamps sides to 16384 and total area to 64 Mi pixels.
 `comicExportSize` exposes the effective dimensions and scale for export dialogs.
 
-The text module is now the default renderer. A shared override can still be installed using:
+The text module is the default renderer. Install a shared override with:
 
 ```ts
 const unregister = registerComicTextDrawer((ctx, item) => drawTextItem(ctx, item, options));
@@ -90,14 +90,6 @@ object URLs are revoked after decoding. Missing sources get a hatched placeholde
   imports match unique filenames in the current library and show the standard
   missing-image placeholder until the matching file is scanned or replaced.
 
-## Verification
-
-Run `npx electron scripts/test-comic.cjs` from the repository root. The runner creates
-an isolated profile and local Vite server, tests geometry/rendering/storage/history,
-then tests App module integration and saves screenshots under `tmp/screenshots/`.
-Use `--engine-only` to skip App checks. The 14 built-in `COMIC_TEMPLATES` are
-automatically included in the geometry tests.
-
 ## Canvas and text integration
 
 ### Layout editing
@@ -115,7 +107,7 @@ pixels of width/height and 48² of area and are capped at 64 panels. Layout stay
 existing v1 split tree, so parallel neighboring edges, global gutters, history, storage
 and export use the same geometry as templates.
 
-The production toolbar's **Adjust layout** HeroUI toggle switches from image/text editing
+The toolbar's **Adjust layout** toggle switches from image/text editing
 to divider editing. Drag a line or its center grip to resize its neighboring regions;
 drag either endpoint along the split axis to change its tilt. The selected divider
 highlights all affected descendant panels. Its position and tilt can also be entered
@@ -132,10 +124,7 @@ and divider selection are view state. Page spacing, margins and border controls 
 available for every selection and apply globally.
 
 `ComicCanvas` additionally accepts `layoutEditing`, `selectedSplitPath` and `onSplitSelect`.
-`SplitHandle` includes the parent `bounds` and affected `panelIds`. Run
-`npx electron scripts/test-comic-layout.cjs` for all-template constraints, native mouse
-and keyboard interactions, exact numeric edits, history, persistence, PNG parity and
-Chinese/Japanese/English light/dark screenshots at 1280px and compact layout at 1024px.
+`SplitHandle` includes the parent `bounds` and affected `panelIds`.
 
 `ComicCanvas` takes `{ project, photos, active?, onChange, onCommit, selection?,
 onSelectionChange?, onViewChange?, onRendered?, onEditPhoto?, ref? }`.
@@ -185,5 +174,10 @@ IDs `p1`, `p2`, etc. follow reading order; child 0/1 and record insertion order 
 geometric left/right or top/bottom. Sort numeric panel IDs when sequentially reassigning
 photos by reading order.
 
-Run `npx electron scripts/test-comic-features.cjs` for native mouse gestures, font/layout
-tests, picker performance, and UI screenshots.
+## Tests
+
+Run `npm run test:desktop -- comic comic-layout comic-features comic-picker` from
+the repository root to check geometry, rendering, storage/history and editor
+interactions. The runner manages the local Vite server; artifacts stay under `tmp/`.
+For engine-only checks, run `npx electron scripts/test-comic.cjs --engine-only`.
+MCP contracts and checks are documented in [docs/comic-mcp.md](../../docs/comic-mcp.md).

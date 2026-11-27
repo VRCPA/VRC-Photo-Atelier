@@ -40,7 +40,7 @@ LUT 记录的是颜色映射。同样的输入颜色始终得到同样的输出�
 
 ## 在 Unity 中使用
 
-VRChat 官方在 2026-11-19 仍列出 **Unity 2022.3.22f1**。世界工程使用 **Built-in Render Pipeline** 和 **Post Processing Stack v2**。以下设置以 PPv2 的贴图检查为起点。用两张测试条带核对你项目中的实际颜色和方向。 [VRChat 支持版本](https://creators.vrchat.com/sdk/upgrade/current-unity-version/) · [Unity LDR Color Grading](https://docs.unity.cn/Packages/com.unity.postprocessing@3.4/manual/Color-Grading.html)
+Unity 版本请以 [VRChat 支持版本](https://creators.vrchat.com/sdk/upgrade/current-unity-version/)为准。以下步骤面向使用 **Built-in Render Pipeline** 和 **Post Processing Stack v2** 的世界工程，按 PPv2 的贴图检查设置导入选项，并用测试条带核对颜色和方向。 [Unity LDR Color Grading](https://docs.unity.cn/Packages/com.unity.postprocessing@3.4/manual/Color-Grading.html)
 
 ![VRCPA 的 Unity LUT 导出窗口，格式选为 Unity texture (PNG)，精度为 32](images/lut/vrcpa-unity-export-en.png)
 

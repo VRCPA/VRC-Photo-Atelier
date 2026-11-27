@@ -16,7 +16,7 @@
 
 | 名字 | 覆盖内容 |
 |---|---|
-| `develop-pure` | 对照原裁剪、拉直和蒙版拖拽实现，同时验证历史快照、分支与画布编码。 |
+| `develop-pure` | 裁剪、拉直和蒙版拖拽的行为基线，以及历史快照、分支与画布编码。 |
 | `discovery` | 10,000 张照片和 500 份侧车的轻量扫描，检查流式批次及发现阶段零文件内容读取。 |
 | `guide-catalog` | 手册分类、条目顺序、锚点和准备动作有效性。 |
 | `guide-text` | 三语引导文案、快捷键格式与语言回退顺序。 |
@@ -49,7 +49,7 @@
 | `comic-layout` | 布局编辑的鼠标、键盘与面板几何。 | Electron |
 | `comic-mcp` | 从 HTTP MCP 到真实漫画编辑器，验证草稿持久化及 PNG 导出。 | Electron |
 | `comic-picker` | 漫画照片挑选器的指针、键盘和弹层交互。 | Electron |
-| `engine-golden` | 将 WebGL 渲染、蒙版和裁剪等输出的像素指纹与基线对照。 | Electron，基准录制于 ANGLE D3D11 / RTX 4080 SUPER |
+| `engine-golden` | 将 WebGL 渲染、蒙版和裁剪等输出的像素指纹与基线对照。 | Electron，像素基线依赖 GPU 与 ANGLE 后端 |
 | `hydration-desktop` | 使用真实桥接层验证照片侧车的延迟水合和读取次数。 | Electron，`dist` |
 | `indexer` | 索引进程的排序、崩溃恢复、重试上限及缓存命中。 | Electron |
 | `large-library` | 大图库渲染、滚动、选片和虚拟列表。 | Electron，Vite 5174 |

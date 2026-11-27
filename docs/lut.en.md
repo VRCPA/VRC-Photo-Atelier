@@ -40,7 +40,7 @@ The export dialog lists active exclusions. Export the photo to preserve its full
 
 ## Use the LUT in Unity
 
-On 2026-11-19, VRChat still lists **Unity 2022.3.22f1**. Use **Built-in Render Pipeline** with **Post Processing Stack v2** for a VRChat world. The settings below follow the PPv2 import check. Use both test strips to check color and orientation in your project. [VRChat Unity version](https://creators.vrchat.com/sdk/upgrade/current-unity-version/) · [Unity LDR Color Grading](https://docs.unity.cn/Packages/com.unity.postprocessing@3.4/manual/Color-Grading.html)
+Use the [Unity version supported by VRChat](https://creators.vrchat.com/sdk/upgrade/current-unity-version/). These steps cover world projects using **Built-in Render Pipeline** with **Post Processing Stack v2**. Follow the PPv2 import checks and use both test strips to verify color and orientation. [Unity LDR Color Grading](https://docs.unity.cn/Packages/com.unity.postprocessing@3.4/manual/Color-Grading.html)
 
 ![VRCPA export dialog with Unity texture (PNG) and precision 32 selected](images/lut/vrcpa-unity-export-en.png)
 
