@@ -71,7 +71,10 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   const [viewport, setViewport] = React.useState({ left: 0, width: 1000 });
   React.useLayoutEffect(() => {
     const el = stripRef.current!;
-    const update = () => setViewport({ left: el.scrollLeft, width: el.clientWidth });
+    const update = () => {
+      if (el.clientWidth <= 0) return;
+      setViewport((prev) => (prev.left === el.scrollLeft && prev.width === el.clientWidth ? prev : { left: el.scrollLeft, width: el.clientWidth }));
+    };
     const observer = new ResizeObserver(update);
     observer.observe(el);
     el.addEventListener('scroll', update, { passive: true });

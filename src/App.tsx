@@ -791,7 +791,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {moduleMode !== 'more' && moduleMode !== 'livecam' && <>
+      <div className="studio-workspace-host" hidden={moduleMode === 'more' || moduleMode === 'livecam'}>
       <div className="studio-main-workspace">
         <LeftSidebar
           openSections={leftSections}
@@ -844,7 +844,7 @@ export const App: React.FC = () => {
               }}
             />
           )}
-          {moduleMode === 'library' ? (
+          {moduleMode === 'library' && (
             <LibraryView
               loadState={workspaceLoad}
               metaProgress={metaProgress}
@@ -866,7 +866,8 @@ export const App: React.FC = () => {
               onRevealWorkspace={() => vrcpa?.reveal()}
               onImport={handleImportClick}
             />
-          ) : !hasPhoto ? (
+          )}
+          {moduleMode === 'develop' && !hasPhoto && (
             <div className="library-empty">
               <ImagePlus size={36} />
               <p>{t('lib.noPhoto')}</p>
@@ -874,14 +875,17 @@ export const App: React.FC = () => {
                 <ImagePlus size={14} /> {t('top.import')}
               </Button>
             </div>
-          ) : currentPhoto.sidecarState === 'summary' ? (
+          )}
+          {moduleMode === 'develop' && hasPhoto && currentPhoto.sidecarState === 'summary' && (
             <LibraryLoadStatus state={{ status: hydrationError?.id === currentPhoto.id ? 'error' : 'done', loaded: 0, skipped: 0, limited: false,
               error: hydrationError?.id === currentPhoto.id ? t('toast.openFailed', { name: currentPhoto.name, err: hydrationError.message }) : undefined }}
               meta={{ done: 0, total: 1, errors: 0 }} centered
               onRetry={() => { void ensureHydrated(currentPhoto.id).catch(() => {}); }} />
-          ) : (
+          )}
+          {hasPhoto && currentPhoto.sidecarState !== 'summary' && (
             <div
               ref={viewportRef}
+              hidden={moduleMode !== 'develop'}
               className={`canvas-viewport ${
                 isPanning ? 'cursor-grabbing' : spaceDown ? 'cursor-grab' : cropMode ? 'cursor-rotate' : wbPickerActive || samplingColor ? 'cursor-eyedropper' : brushOn ? 'cursor-brush' : zoom > 1 ? 'cursor-grab' : ''
               }`}
@@ -1134,7 +1138,7 @@ export const App: React.FC = () => {
         onImportClick={handleImportClick}
       />
 
-      </>}
+      </div>
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}

@@ -223,6 +223,18 @@
 
 /* ------------------------------ 三栏布局 ------------------------------ */
 
+.studio-workspace-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+}
+.studio-workspace-host[hidden],
+.canvas-viewport[hidden] {
+  display: none;
+}
+
 .studio-main-workspace {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr) 312px;

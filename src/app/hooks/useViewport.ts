@@ -54,10 +54,15 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
   useLayoutEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       const r = el.getBoundingClientRect();
-      setViewportSize({ w: Math.max(100, r.width - 40), h: Math.max(100, r.height - 40) });
-    });
+      if (r.width <= 0 || r.height <= 0) return;
+      const w = Math.max(100, r.width - 40);
+      const h = Math.max(100, r.height - 40);
+      setViewportSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, [moduleMode]);

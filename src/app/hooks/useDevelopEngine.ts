@@ -84,6 +84,7 @@ export function useDevelopEngine({
   const engineRef = useRef<WebGLPhotoEngine | null>(null);
   const loadedImageRef = useRef<HTMLImageElement | null>(null);
   const loadedPhotoIdRef = useRef<string | null>(null);
+  const loadedPhotoUrlRef = useRef<string | null>(null);
   const [loadedPhotoId, setLoadedPhotoId] = useState<string | null>(null);
 
   const [aiStatus, setAiStatus] = useState<AiStatuses>({});
@@ -105,6 +106,7 @@ export function useDevelopEngine({
         engineRef.current?.dispose();
         engineRef.current = new WebGLPhotoEngine(canvas);
         loadedPhotoIdRef.current = null;
+        loadedPhotoUrlRef.current = null;
       } catch (err) {
         console.error('WebGL init error:', err);
         showToast(String((err as Error).message));
@@ -114,16 +116,21 @@ export function useDevelopEngine({
     return engineRef.current;
   }, [showToast]);
 
-  // The develop canvas is unmounted in other modules. Release its GPU resources
-  // and invalidate asynchronous image/AI jobs before creating the next engine.
+  // Keep the develop canvas and WebGL engine alive across module switches so
+  // returning to Develop does not recompile shaders or re-upload the full-res photo.
+  // Only dispose GPU resources when the canvas itself unmounts (no photo / summary / unmount).
+  const canvasMounted = hasPhoto && currentPhoto.sidecarState !== 'summary';
   useLayoutEffect(() => {
-    if (moduleMode !== 'develop' || !hasPhoto) return;
+    if (!canvasMounted) return;
     return () => {
       const previousPhotoId = loadedPhotoIdRef.current;
       engineRef.current?.dispose();
       engineRef.current = null;
       loadedPhotoIdRef.current = null;
+      loadedPhotoUrlRef.current = null;
       loadedImageRef.current = null;
+      lastRenderRef.current = null;
+      lastHistRef.current = null;
       setLoadedPhotoId(null);
       // Canceled jobs must not leave a permanent "loading" status on re-entry.
       setAiStatus(previous => {
@@ -133,31 +140,51 @@ export function useDevelopEngine({
         return next;
       });
     };
-  }, [moduleMode, hasPhoto]);
+  }, [canvasMounted]);
 
   /* ------------------------------ 载入图像 ------------------------------ */
 
   useEffect(() => {
     if (!hasPhoto || moduleMode !== 'develop' || currentPhoto.sidecarState === 'summary') return;
+    const existing = engineRef.current;
+    if (
+      existing &&
+      existing.getCanvas() === glCanvasRef.current &&
+      loadedPhotoIdRef.current === currentPhoto.id &&
+      loadedPhotoUrlRef.current === currentPhoto.url
+    ) {
+      ensureLutAssets(photoStore.find(currentPhoto.id)?.params ?? currentPhoto.params, existing);
+      if (loadedPhotoId !== currentPhoto.id) setLoadedPhotoId(currentPhoto.id);
+      return;
+    }
     let cancelled = false;
     loadPhotoSource(currentPhoto.url, currentPhoto.name)
       .then((img) => {
         if (cancelled) return;
         const engine = ensureEngine();
         if (!engine) return;
-        if (loadedPhotoIdRef.current !== currentPhoto.id || loadedImageRef.current !== img) {
+        if (
+          loadedPhotoIdRef.current !== currentPhoto.id ||
+          loadedPhotoUrlRef.current !== currentPhoto.url ||
+          loadedImageRef.current !== img
+        ) {
           engine.setImage(img);
           loadedImageRef.current = img;
           loadedPhotoIdRef.current = currentPhoto.id;
+          loadedPhotoUrlRef.current = currentPhoto.url;
+          lastRenderRef.current = null;
+          lastHistRef.current = null;
         }
         ensureLutAssets(photoStore.find(currentPhoto.id)?.params ?? currentPhoto.params, engine);
         const ws = engine.getWorkSize();
-        setWorkSize(ws);
+        setWorkSize((prev) => (prev.w === ws.w && prev.h === ws.h ? prev : ws));
         setLoadedPhotoId(currentPhoto.id);
         setAiTick((t) => t + 1);
-        photoStore.update(currentPhoto.id, (p) => (
-          { ...p, width: img.naturalWidth || img.width || p.width, height: img.naturalHeight || img.height || p.height }
-        ));
+        photoStore.update(currentPhoto.id, (p) => {
+          const width = img.naturalWidth || img.width || p.width;
+          const height = img.naturalHeight || img.height || p.height;
+          return p.width === width && p.height === height ? p : { ...p, width, height };
+        });
       })
       .catch((err) => {
         if (cancelled) return;
@@ -247,6 +274,26 @@ export function useDevelopEngine({
 
   const histRaf = useRef(0);
   const histTimer = useRef(0);
+  const lastRenderRef = useRef<{
+    engine: WebGLPhotoEngine;
+    params: DevelopParams;
+    renderOpts: typeof renderOpts;
+    loadedPhotoId: string | null;
+    aiTick: number;
+    zoom: number;
+    pan: { x: number; y: number };
+    cssW: number;
+    cssH: number;
+    viewportSize: Size;
+    lutPresets: PresetItem[];
+  } | null>(null);
+  const lastHistRef = useRef<{
+    engine: WebGLPhotoEngine;
+    params: DevelopParams;
+    renderOpts: typeof renderOpts;
+    loadedPhotoId: string | null;
+    aiTick: number;
+  } | null>(null);
   const computeView = useCallback(() => {
     const canvas = glCanvasRef.current;
     const stage = stageRef.current;
@@ -258,9 +305,31 @@ export function useDevelopEngine({
   useLayoutEffect(() => {
     const engine = engineRef.current;
     if (!engine || loadedPhotoId !== currentPhoto.id || moduleMode !== 'develop') return;
+    const prev = lastRenderRef.current;
+    const canvas = glCanvasRef.current;
+    if (
+      prev &&
+      canvas &&
+      canvas.width > 0 &&
+      canvas.height > 0 &&
+      prev.engine === engine &&
+      prev.params === params &&
+      prev.renderOpts === renderOpts &&
+      prev.loadedPhotoId === loadedPhotoId &&
+      prev.aiTick === aiTick &&
+      prev.zoom === zoom &&
+      prev.pan === pan &&
+      prev.cssW === cssW &&
+      prev.cssH === cssH &&
+      prev.viewportSize === viewportSize &&
+      prev.lutPresets === lutPresets
+    ) {
+      return;
+    }
     try {
       ensureLutAssets(params, engine);
       engine.render(params, { ...renderOpts, view: computeView() });
+      lastRenderRef.current = { engine, params, renderOpts, loadedPhotoId, aiTick, zoom, pan, cssW, cssH, viewportSize, lutPresets };
     } catch (e) {
       console.error(e);
     }
@@ -271,11 +340,25 @@ export function useDevelopEngine({
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine || loadedPhotoId !== currentPhoto.id || moduleMode !== 'develop') return;
+    const prev = lastHistRef.current;
+    if (
+      prev &&
+      prev.engine === engine &&
+      prev.params === params &&
+      prev.renderOpts === renderOpts &&
+      prev.loadedPhotoId === loadedPhotoId &&
+      prev.aiTick === aiTick
+    ) {
+      return;
+    }
     window.clearTimeout(histTimer.current);
     cancelAnimationFrame(histRaf.current);
     histTimer.current = window.setTimeout(() => {
       histRaf.current = requestAnimationFrame(() => {
-        if (engineRef.current) setHistogramData(engineRef.current.computeHistogram());
+        if (engineRef.current === engine) {
+          setHistogramData(engine.computeHistogram());
+          lastHistRef.current = { engine, params, renderOpts, loadedPhotoId, aiTick };
+        }
       });
     }, 60);
     return () => {
