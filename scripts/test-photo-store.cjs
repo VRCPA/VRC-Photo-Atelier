@@ -3,6 +3,25 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createPhotoStore } = require('../src/state/photoStore.ts');
 
+test('ID index follows initial entries, replacement, removal, ordering and ID changes', () => {
+  const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' };
+  const store = createPhotoStore([a, b]);
+  assert.equal(store.find('a'), a);
+  assert.equal(store.find('b'), b);
+  store.set([c, b]);
+  assert.equal(store.find('a'), undefined);
+  assert.equal(store.find('c'), c);
+  store.set(previous => [previous[1], previous[0]]);
+  store.update('b', photo => ({ ...photo, rating: 5 }));
+  assert.equal(store.find('b'), store.get()[0]);
+  assert.equal(store.find('b').rating, 5);
+  store.update('c', photo => ({ ...photo, id: 'd' }));
+  assert.equal(store.find('c'), undefined);
+  assert.equal(store.find('d'), store.get()[1]);
+  store.set([]);
+  assert.equal(store.find('d'), undefined);
+});
+
 test('set publishes the new list synchronously and preserves update order', () => {
   const original = { id: 'a', rating: 0 };
   const store = createPhotoStore([original]);

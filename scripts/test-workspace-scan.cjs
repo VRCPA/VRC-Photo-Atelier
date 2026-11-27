@@ -114,11 +114,11 @@ async function run() {
     assert.equal(entries.length, 80);
     assert.equal(entries.filter(e => e.hasSidecar).length, 1);
     const imported = await handlers.get('ws:importPaths')(null, [path.join(root, '000.png')]);
-    assert.equal(imported[0].hasSidecar, true);
-    assert.equal('sidecar' in imported[0], false);
-    assert.equal(queued.length, 1);
-    assert.equal(queued[0].priority, 'visible');
-    assert.equal(queued[0].rels.join(), '000.png');
+    assert.equal(imported.entries[0].hasSidecar, true);
+    assert.equal('sidecar' in imported.entries[0], false);
+    assert.equal(imported.duplicate, 1);
+    assert.equal(imported.added, 0);
+    assert.equal(queued.length, 0, 'in-workspace duplicates do not need reindexing');
   } finally { fs.open = oldOpen; fs.readFile = oldRead; }
   // Delay discovery so the cancellation checks can interrupt a real scan in progress.
   readEntry = options.readEntry;

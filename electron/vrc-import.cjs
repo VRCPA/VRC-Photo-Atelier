@@ -7,6 +7,8 @@ const { pipeline } = require('node:stream/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 const { sidecarExt: SIDECAR_EXT } = require('./brand.json');
 
+const { filesEqual } = require('./file-compare.cjs');
+
 const TARGET = 'VRC_Photos';
 const INTERVALS = new Map([['1', 60_000], ['5', 300_000], ['10', 600_000]]);
 const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
@@ -105,7 +107,7 @@ async function* albumFiles(dir, isPhoto, signal, onError) {
   }
 }
 
-async function chooseDestination(dir, original, size, reserved) {
+async function chooseDestination(dir, original, size, reserved, srcFile, signal) {
   const ext = path.extname(original);
   const stem = path.basename(original, ext);
   for (let index = 0; ; index++) {
@@ -113,7 +115,7 @@ async function chooseDestination(dir, original, size, reserved) {
     const dest = path.join(dir, name);
     if (reserved(dest)) continue;
     const stat = await lstat(dest);
-    if (stat?.isFile() && stat.size === size) return { dest, exists: true };
+    if (stat?.isFile() && stat.size === size && await filesEqual(srcFile, dest, signal)) return { dest, exists: true };
     if (!stat && !(await lstat(dest + SIDECAR_EXT))) return { dest, exists: false };
   }
 }
@@ -314,7 +316,7 @@ function createVrcImport({ dbPath, detectSource, isPhoto, describeEntry, onEntri
             const candidateRel = key(relative(path.join(root, TARGET), candidate));
             return candidateRel !== key(rel) && sourceNames.has(candidateRel)
               || statements.reserved.get(id, sourceId, candidateRel, key(rel));
-          });
+          }, file, signal);
           const name = path.basename(dest);
           const destKey = key(relative(path.join(root, TARGET), dest));
           signal.throwIfAborted();

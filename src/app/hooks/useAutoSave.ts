@@ -85,7 +85,8 @@ export async function savePhotoEdits({
     if (!quiet) showToast(t('toast.webNoSave'));
     return 0;
   }
-  const targets = photoStore.get().filter((p) => ids.includes(p.id) && p.relPath);
+  const idSet = new Set(ids);
+  const targets = photoStore.get().filter((p) => idSet.has(p.id) && p.relPath);
   let ok = 0;
   const saved: Record<string, { historyId: string | null; photo: PhotoItem }> = {};
   for (const p of targets) {
@@ -122,7 +123,8 @@ export async function savePhotoEdits({
       )
     );
     if (!quiet) {
-      showToast(ok === 1 ? t('toast.savedOne', { name: `${targets[0].name}${SIDECAR_EXT}` }) : t('toast.savedMany', { count: ok }));
+      const firstSavedName = Object.values(saved)[0]?.photo.name ?? targets[0].name;
+      showToast(ok === 1 ? t('toast.savedOne', { name: `${firstSavedName}${SIDECAR_EXT}` }) : t('toast.savedMany', { count: ok }));
     }
   }
   return ok;

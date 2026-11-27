@@ -11,6 +11,13 @@ import type {
   Vl2SettingName,
 } from '../livecam/types';
 
+export interface ImportPathsResult {
+  entries: WorkspaceEntry[];
+  added: number;
+  duplicate: number;
+  failed: number;
+}
+
 export interface GalleryVisible {
   generation: number;
   visible: string[];
@@ -282,8 +289,8 @@ export interface VrcpaBridge {
   readSidecar?: (rel: string) => Promise<unknown | null>;
   setVisible?: (range: GalleryVisible) => void;
   retryMeta?: (rels: string[]) => void;
-  importDialog(): Promise<WorkspaceEntry[]>;
-  importPaths(paths: string[]): Promise<WorkspaceEntry[]>;
+  importDialog(): Promise<ImportPathsResult | WorkspaceEntry[]>;
+  importPaths(paths: string[]): Promise<ImportPathsResult | WorkspaceEntry[]>;
   saveSidecar(rel: string, text: string): Promise<string>;
   reveal(rel?: string): Promise<void>;
   askUnsaved(count: number): Promise<'save' | 'discard' | 'cancel'>;

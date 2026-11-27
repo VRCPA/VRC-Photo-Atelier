@@ -76,6 +76,18 @@ async function sync(importer, workspace) {
   return until(() => !importer.state().progress && importer.state().last);
 }
 
+test('same-name same-size different bytes are copied under an incremented name', async t => {
+  const { source, workspace, dest, open } = await fixture(t);
+  await savePhoto(source, 'camera.png', 'abcd');
+  await savePhoto(dest, 'camera.png', 'abce');
+  const importer = await open();
+  await configure(importer, workspace);
+  const result = await sync(importer, workspace);
+  assert.deepEqual([result.added, result.skipped, result.failed], [1, 0, 0]);
+  assert.equal(await readFile(path.join(dest, 'camera.png'), 'utf8'), 'abce');
+  assert.equal(await readFile(path.join(dest, 'camera (1).png'), 'utf8'), 'abcd');
+});
+
 test('looks up a completed transfer with original path casing and waits for the current sync', async t => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });

@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, shell } = require('electron');
+const { filesEqual } = require('../file-compare.cjs');
 const { scanPhotos } = require('../workspace-scan.cjs');
 const { TARGET: VRC_IMPORT_DIR } = require('../vrc-import.cjs');
 
@@ -76,9 +77,13 @@ function registerWorkspaceIpc(ipcMain, ctx) {
   }
 
   /** 复制文件到工作目录根目录（重名自动加序号；已在工作目录内则不复制） */
-  async function importPaths(paths, root = ctx.getWorkspace()) {
-    if (!root || ctx.getWorkspace() !== root) throw new Error(ctx.tr('noWs'));
-    const results = [];
+  async function importPathsWithStats(paths, root = ctx.getWorkspace()) {
+    const assertWorkspace = () => {
+      if (!root || ctx.getWorkspace() !== root) throw new Error(ctx.tr('noWs'));
+    };
+    assertWorkspace();
+    const result = { entries: [], added: 0, duplicate: 0, failed: 0 };
+    const addedEntries = [];
     const directoryNames = new Map();
     const discoverImported = async abs => {
       const dir = path.dirname(abs);
@@ -86,41 +91,87 @@ function registerWorkspaceIpc(ipcMain, ctx) {
       return ctx.discoverEntry(abs, root, directoryNames.get(dir));
     };
     for (const src of paths) {
+      assertWorkspace();
       if (typeof src !== 'string' || !src) continue;
-      const abs = path.resolve(src);
-      let st;
       try {
-        st = await fs.promises.stat(abs);
-      } catch {
-        continue;
+        const abs = path.resolve(src);
+        const st = await fs.promises.stat(abs);
+        assertWorkspace();
+        if (st.isDirectory()) {
+          // Import immediate photo children, preserving the existing folder scope.
+          const items = await fs.promises.readdir(abs);
+          const child = await importPathsWithStats(items.filter(ctx.isPhoto).map(n => path.join(abs, n)), root);
+          result.entries.push(...child.entries);
+          result.added += child.added;
+          result.duplicate += child.duplicate;
+          result.failed += child.failed;
+          continue;
+        }
+        if (!ctx.isPhoto(abs)) continue;
+        if (!st.isFile()) { result.failed++; continue; }
+        const rel = path.relative(root, abs).split(path.sep).join('/');
+        if (ctx.resolveInWorkspace(rel) === abs && !rel.startsWith('..')) {
+          result.entries.push(await discoverImported(abs));
+          result.duplicate++;
+          continue;
+        }
+        const ext = path.extname(abs);
+        const base = path.basename(abs, ext);
+        const sidecarExt = ctx.getSidecarExt();
+        let dest = path.join(root, base + ext);
+        let matchedExisting = false;
+        for (let i = 1; ; i++) {
+          assertWorkspace();
+          let ds = null;
+          try { ds = await fs.promises.lstat(dest); }
+          catch (e) { if (e.code !== 'ENOENT') throw e; }
+          if (ds) {
+            if (ds.isFile() && ds.size === st.size && await filesEqual(abs, dest)) {
+              matchedExisting = true;
+              break;
+            }
+            dest = path.join(root, `${base} (${i})${ext}`);
+            continue;
+          }
+          // lstat also reserves dangling sidecars; permission errors must not be ignored.
+          let sidecar = null;
+          try { sidecar = await fs.promises.lstat(dest + sidecarExt); }
+          catch (e) { if (e.code !== 'ENOENT') throw e; }
+          if (sidecar) {
+            dest = path.join(root, `${base} (${i})${ext}`);
+            continue;
+          }
+          assertWorkspace();
+          try {
+            await fs.promises.copyFile(abs, dest, fs.constants.COPYFILE_EXCL);
+            break;
+          } catch (err) {
+            if (err?.code === 'EEXIST') {
+              dest = path.join(root, `${base} (${i})${ext}`);
+              continue;
+            }
+            throw err;
+          }
+        }
+        assertWorkspace();
+        directoryNames.get(path.dirname(dest))?.add(path.basename(dest));
+        const entry = await discoverImported(dest);
+        result.entries.push(entry);
+        if (matchedExisting) result.duplicate++;
+        else { result.added++; addedEntries.push(entry); }
+      } catch (error) {
+        assertWorkspace();
+        result.failed++;
       }
-      if (st.isDirectory()) {
-        // 拖入文件夹：导入其中的照片（不递归子文件夹）
-        const items = await fs.promises.readdir(abs);
-        results.push(...(await importPaths(items.filter(ctx.isPhoto).map((n) => path.join(abs, n)), root)));
-        continue;
-      }
-      if (!ctx.isPhoto(abs)) continue;
-      const rel = path.relative(root, abs).split(path.sep).join('/');
-      if (ctx.getWorkspace() !== root) throw new Error(ctx.tr('noWs'));
-      if (ctx.resolveInWorkspace(rel) === abs && !rel.startsWith('..')) {
-        results.push(await discoverImported(abs));
-        continue;
-      }
-      const ext = path.extname(abs);
-      const base = path.basename(abs, ext);
-      let dest = path.join(root, base + ext);
-      for (let i = 1; await pathExists(dest); i++) {
-        const ds = await fs.promises.stat(dest);
-        if (ds.size === st.size) break; // 同名同大小视为已导入
-        dest = path.join(root, `${base} (${i})${ext}`);
-      }
-      if (!(await pathExists(dest))) await fs.promises.copyFile(abs, dest, fs.constants.COPYFILE_EXCL);
-      directoryNames.get(path.dirname(dest))?.add(path.basename(dest));
-      results.push(await discoverImported(dest));
     }
-    ctx.indexImported(root, results);
-    return results;
+    assertWorkspace();
+    if (addedEntries.length) ctx.indexImported(root, addedEntries);
+    return result;
+  }
+
+  // Capture callers retain the original array contract.
+  async function importPaths(paths, root = ctx.getWorkspace()) {
+    return (await importPathsWithStats(paths, root)).entries;
   }
 
   ipcMain.on('meta:retry', (event, rels) => {
@@ -285,11 +336,11 @@ function registerWorkspaceIpc(ipcMain, ctx) {
         { name: ctx.tr('allFiles'), extensions: ['*'] },
       ],
     });
-    if (r.canceled) return [];
-    return importPaths(r.filePaths);
+    if (r.canceled) return { entries: [], added: 0, duplicate: 0, failed: 0 };
+    return importPathsWithStats(r.filePaths);
   });
 
-  ipcMain.handle('ws:importPaths', (_e, paths) => importPaths(Array.isArray(paths) ? paths : []));
+  ipcMain.handle('ws:importPaths', (_e, paths) => importPathsWithStats(Array.isArray(paths) ? paths : []));
 
   ipcMain.handle('ws:readSidecar', async (_event, rel) => {
     const abs = ctx.resolveInWorkspace(rel);

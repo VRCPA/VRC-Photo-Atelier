@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { getSettings, updateSettings, type AppSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
 import type { ModuleMode, PhotoItem, PhotoMetaPatch, TagDef, WorkspaceEntry } from '../../types/editor';
-import { vrcpa, type MetaPatches, type MetaProgress, type VrcImportState, type WorkspaceLoadState, type WorkspacePick, type WorkspaceScanProgress } from '../../platform/bridge';
+import { vrcpa, type ImportPathsResult, type MetaPatches, type MetaProgress, type VrcImportState, type WorkspaceLoadState, type WorkspacePick, type WorkspaceScanProgress } from '../../platform/bridge';
 import { applyMetaPatches, indexPhotosByRel } from '../../workspace/metaPatches';
 import { createPhotoHydrator, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery } from '../../workspace/workspace';
 
@@ -100,7 +100,7 @@ interface WorkspaceSession {
   stopWorkspaceScan: () => void;
   markScanPhotoRemoved: (id: string) => void;
   retryMeta: (rels: string[]) => void;
-  addEntries: (entries: WorkspaceEntry[]) => void;
+  addEntries: (result: ImportPathsResult | WorkspaceEntry[]) => void;
   addEntriesToGallery: (workspace: string, entries: WorkspaceEntry[]) => void;
   answerVrcFolder: (ok: boolean) => void;
 }
@@ -420,19 +420,23 @@ export function useWorkspaceSession({
     });
   }, []);
 
-  const addEntries = (entries: WorkspaceEntry[]) => {
-    if (!workspace || workspaceRef.current !== workspace || !entries.length) return;
-    const existing = new Set(photoStore.get().map(photo => photo.relPath));
-    let last = entries[entries.length - 1];
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (!existing.has(entries[i].rel)) {
-        last = entries[i];
-        break;
+  const addEntries = (result: ImportPathsResult | WorkspaceEntry[]) => {
+    if (!workspace || workspaceRef.current !== workspace) return;
+    const { entries, added, duplicate, failed } = Array.isArray(result)
+      ? { entries: result, added: result.length, duplicate: 0, failed: 0 } : result;
+    if (entries.length) {
+      const existing = new Set(photoStore.get().map(photo => photo.relPath));
+      let last = entries[entries.length - 1];
+      for (let i = entries.length - 1; i >= 0; i--) {
+        if (!existing.has(entries[i].rel)) { last = entries[i]; break; }
       }
+      addEntriesToGallery(workspace, entries);
+      setCurrentPhotoId(`${workspace}|${last.rel}`);
     }
-    addEntriesToGallery(workspace, entries);
-    setCurrentPhotoId(`${workspace}|${last.rel}`);
-    showToast(t('toast.imported', { count: entries.length }));
+    if (!added && duplicate && !failed) showToast(t('toast.importDuplicates', { count: duplicate }));
+    else if (added && duplicate && !failed) showToast(t('toast.importWithDuplicates', { added, duplicate }));
+    else if (duplicate || failed) showToast(t('toast.importSummary', { added, duplicate, failed }));
+    else if (added) showToast(t('toast.imported', { count: added }));
   };
 
   useEffect(() => {

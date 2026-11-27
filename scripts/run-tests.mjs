@@ -49,6 +49,7 @@ const NODE_TESTS = [
   'ts-loader',
   'updater',
   'vrc-import',
+  'workspace-import',
   'workspace-scan',
 ];
 

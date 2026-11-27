@@ -13,28 +13,44 @@ export interface PhotoStore {
 
 export function createPhotoStore(initial: PhotoItem[] = []): PhotoStore {
   let photos = initial;
+  const indexById = new Map<string, number>();
+  const rebuildIndex = () => {
+    indexById.clear();
+    photos.forEach((photo, index) => {
+      if (!indexById.has(photo.id)) indexById.set(photo.id, index);
+    });
+  };
+  rebuildIndex();
   const listeners = new Set<(opts: { transition: boolean }) => void>();
 
   const set: PhotoStore['set'] = (next, { transition = false } = {}) => {
     const updated = typeof next === 'function' ? next(photos) : next;
     if (updated === photos) return;
     photos = updated;
+    rebuildIndex();
     for (const listener of listeners) listener({ transition });
   };
 
   return {
     get: () => photos,
-    find: id => photos.find(photo => photo.id === id),
+    find: id => {
+      const index = indexById.get(id);
+      return index === undefined ? undefined : photos[index];
+    },
     set,
     update(id, fn) {
-      const index = photos.findIndex(photo => photo.id === id);
-      if (index < 0) return;
+      const index = indexById.get(id);
+      if (index === undefined) return;
       const previous = photos[index];
       const updated = fn(previous);
       if (updated === previous) return;
       const next = photos.slice();
       next[index] = updated;
-      set(next);
+      if (updated.id !== previous.id) set(next);
+      else {
+        photos = next;
+        for (const listener of listeners) listener({ transition: false });
+      }
     },
     subscribe(listener) {
       listeners.add(listener);
