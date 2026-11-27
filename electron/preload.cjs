@@ -125,6 +125,7 @@ contextBridge.exposeInMainWorld('vrcpa', {
   copyImage: (data) => ipcRenderer.invoke('clipboard:writeImage', data),
   openXCompose: () => ipcRenderer.invoke('app:openXCompose'),
   checkUpdate: () => ipcRenderer.invoke('app:checkUpdate'),
+  hardwareInfo: () => ipcRenderer.invoke('app:hardwareInfo'),
   setWindowTheme: (theme) => ipcRenderer.invoke('win:setTheme', theme),
   mcpInfo: () => ipcRenderer.invoke('mcp:info'),
   mcpRegenToken: () => ipcRenderer.invoke('mcp:regenToken'),

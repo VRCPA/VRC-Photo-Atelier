@@ -99,17 +99,26 @@ test('renderer capabilities and MCP reject unavailable edits before changing a p
   await api.refreshModels();
   assert.equal(api.maskAvailable('subject'), false);
   assert.equal(api.maskAvailable('person'), true);
-  assert.equal(api.maskAvailable('teeth'), false);
+  assert.equal(api.maskAvailable('eyebrows'), true);
+  assert.equal(api.maskAvailable('sclera'), true);
+  assert.equal(api.maskAvailable('iris'), true);
+  assert.equal(api.maskAvailable('lips'), true);
+  assert.equal(api.maskAvailable('teeth'), true);
   assert.equal(api.componentsAvailable([{ type: 'group', inverted: true, children: [{ type: 'ai', aiKind: 'sky' }] }]), false);
   let edits = 0;
+  let currentParams = { masks: [] };
   const agent = api.createAgent(() => ({
     workspace: null, photos: [], currentPhoto: { id: 'test' }, hasPhoto: true, moduleMode: 'develop',
-    engine: {}, loadedPhotoId: 'test', params: { masks: [] }, commit() { edits++; },
+    engine: {}, loadedPhotoId: 'test', params: currentParams, aiStatus: {},
+    commit(_label, next) { edits++; currentParams = next; },
   }), () => {});
   await assert.rejects(agent('set_adjustments', { adjustments: { bgBlur: 40 } }), /unavailable/);
-  await assert.rejects(agent('set_adjustments', { adjustments: { teethWhiten: 40 } }), /unavailable/);
   await assert.rejects(agent('add_mask', { kind: 'sky', adjustments: {} }), /optional model/);
   assert.equal(edits, 0);
+  // 内置 MediaPipe 五官蒙版开箱即用，亮眼与美白牙齿不再因缺少可选 faceparse 被拦截
+  const portraitRes = await agent('set_adjustments', { adjustments: { eyeBrighten: 20, teethWhiten: 40 }, return_preview: false });
+  assert.equal(JSON.parse(portraitRes.content[0].text).ok, true);
+  assert.equal(edits, 1);
   installed = true;
   await api.refreshModels();
   assert.equal(api.maskAvailable('subject'), true);
@@ -146,4 +155,125 @@ test('each model downloads independently and remove deletes files and disables t
 
   await store.download('scene', '1', true);
   assert.equal((await store.status())[1].installed, true);
+});
+
+test('slot metadata, scene tier matrix, and face install lifecycle', async t => {
+  const { root, store } = await fixture(t, async () => new Response(bytes));
+  const fallback = (await store.status())[0];
+  assert.equal(fallback.slot, 'subject');
+  assert.equal(fallback.tier, 'standard');
+  assert.equal(fallback.preferGpu, true);
+  const explicit = createModelStore(root, fetch, [{ ...catalog[0], slot: 'scene', tier: 'hq', licenseLabel: 'MIT', preferGpu: false }]);
+  const metadata = (await explicit.status())[0];
+  assert.deepEqual([metadata.slot, metadata.tier, metadata.licenseLabel, metadata.preferGpu], ['scene', 'hq', 'MIT', false]);
+  const bundle = path.join(root, 'slots.cjs');
+  await require('esbuild').build({ entryPoints: [path.resolve('src/ai/optionalModels.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent' });
+  global.window = new EventTarget();
+  let rows = [];
+  global.window.vrcpa = { modelStatus: async () => rows };
+  t.after(() => { delete global.window; });
+  const api = require(bundle);
+  const row = id => ({ id, installed: true, preferGpu: false });
+  for (const ids of [[], ['scene-lite'], ['scene-hq'], ['scene-lite', 'scene-hq'], ['scene']]) {
+    rows = ids.map(row); await api.refreshModels();
+    for (const pref of ['auto', 'scene-lite', 'scene-hq']) for (const tier of ['lite', 'hq']) {
+      const expected = ids.includes(pref) ? pref : ids.includes(`scene-${tier}`) ? `scene-${tier}` : ids[0] ?? null;
+      assert.equal(api.activeSceneModel(pref, tier)?.id ?? null, expected);
+    }
+    assert.equal(api.hasCapability('scene'), ids.length > 0);
+    assert.equal(api.maskAvailable('sky'), ids.length > 0);
+  }
+  for (const installed of [true, false]) {
+    rows = [{ ...row('faceparse-ep'), installed }]; await api.refreshModels();
+    assert.equal(!!api.activeFaceParseModel(), installed);
+    const caps = await api.modelCapabilities();
+    assert.equal(caps.enhanced_face_parsing, installed);
+    assert.equal(caps.built_in_face_masks, true);
+    assert.equal(api.maskAvailable('teeth'), true);
+  }
+  rows = [{ ...row('censor'), preferGpu: true }]; await api.refreshModels();
+  assert.equal(api.modelPrefersGpu('censor'), false);
+});
+
+test('scene selection and face lifecycle detach old caches and reset workers', async t => {
+  const { root } = await fixture(t, fetch);
+  const bundle = path.join(root, 'cache.cjs');
+  const source = await fs.readFile(path.resolve('src/ai/segmentation.ts'), 'utf8');
+  await require('esbuild').build({
+    stdin: { contents: source + '\nexport {cache, slots, forgetRejected}; export {refreshModels} from "./optionalModels"; export {updateSettings, sanitizeSettings} from "../settings/settings";', resolveDir: path.resolve('src/ai'), loader: 'ts' },
+    bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent',
+  });
+  global.window = new EventTarget();
+  let rows = ['scene-lite', 'scene-hq'].map(id => ({id, installed: true}));
+  global.window.vrcpa = {modelStatus: async () => rows, setSettings: async () => {}};
+  t.after(() => { delete global.window; });
+  const api = require(bundle);
+  assert.equal(api.sanitizeSettings({sceneModel: 'invalid'}).sceneModel, 'auto');
+  await api.refreshModels();
+  const oldScene = Promise.resolve({}); const oldPeople = Promise.resolve({});
+  const subject = Promise.resolve({}); let resets = 0;
+  api.slots.cpu.worker = { postMessage(message) { assert.equal(message.action, 'reset'); resets++; } };
+  api.cache.set('p', {scene: oldScene, people: oldPeople, subject});
+  api.updateSettings({sceneModel: 'scene-hq'});
+  assert.equal(api.cache.get('p').scene, undefined);
+  assert.equal(api.cache.get('p').people, oldPeople);
+  assert.equal(api.cache.get('p').subject, subject);
+  for (const installed of [true, false]) {
+    api.cache.get('p').people = oldPeople;
+    rows = rows.filter(m => m.id !== 'faceparse-ep');
+    if (installed) rows.push({id: 'faceparse-ep', installed: true});
+    await api.refreshModels();
+    assert.equal(api.cache.get('p').people, undefined);
+  }
+  assert.ok(resets >= 3);
+  let reject;
+  const failing = new Promise((_resolve, fail) => { reject = fail; });
+  api.cache.get('p').people = failing;
+  api.forgetRejected('p', 'people', failing);
+  api.updateSettings({sceneModel: 'scene-lite'});
+  reject(new Error('late failure'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(api.cache.get('p').people, undefined, 'preserved promises remain retryable after cache detachment');
+  let rejectStale;
+  const stale = new Promise((_resolve, fail) => { rejectStale = fail; });
+  api.cache.get('p').scene = stale;
+  api.forgetRejected('p', 'scene', stale);
+  api.updateSettings({sceneModel: 'scene-hq'});
+  const replacement = Promise.resolve({}); api.cache.get('p').scene = replacement;
+  rejectStale(new Error('stale failure'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(api.cache.get('p').scene, replacement);
+});
+
+test('worker serializes reset after inference and releases old sessions', async t => {
+  const { root } = await fixture(t, fetch);
+  const bundle = path.join(root, 'worker.cjs');
+  await require('esbuild').build({entryPoints: [path.resolve('src/ai/ortWorkerCore.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent'});
+  const posts = [], events = [];
+  global.self = {addEventListener() {}, postMessage(message) { posts.push(message); }};
+  t.after(() => { delete global.self; });
+  let finish;
+  const gate = new Promise(resolve => { finish = resolve; });
+  let created = 0;
+  const ort = {env: {wasm: {}}, Tensor: class {}, InferenceSession: {async create(url) {
+    created++; events.push(url);
+    return {inputNames:['input'], outputNames:['out'], async run() {
+      events.push('run'); await gate; events.push('done');
+      return {out: {type:'float32', data:new Float32Array([1]), dims:[1], dispose() {}}};
+    }, async release() { events.push('release'); }};
+  }}};
+  require(bundle).startOrtWorker(ort, {executionProviders:['wasm'], wasmPaths:{}});
+  const send = data => global.self.onmessage({data});
+  send({id:1, model:'scene-lite', input:new Float32Array(1), dims:[1]});
+  send({action:'reset'});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(events.includes('release'), false);
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(posts[0].data[0], 1);
+  assert.ok(events.indexOf('done') < events.indexOf('release'));
+  send({id:2, model:'scene-lite', input:new Float32Array(1), dims:[1]});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(created, 2);
+  assert.match(events[0], /pp-mobileseg-base\.onnx$/);
 });

@@ -65,6 +65,9 @@ function createModelStore(root, fetcher = fetch, models = catalog) {
   async function status() {
     return Promise.all(models.map(async g => ({
       id: g.id, name: g.name, revision: g.revision, source: g.source, licenseUrl: g.licenseUrl,
+      slot: g.slot ?? (g.id.startsWith('scene') ? 'scene' : g.id.startsWith('faceparse') ? 'faceparse' : g.id),
+      tier: g.tier ?? (g.id === 'scene-hq' ? 'hq' : g.id.startsWith('scene') ? 'lite' : g.id.startsWith('faceparse') ? 'enhanced' : 'standard'),
+      licenseLabel: g.licenseLabel ?? '', preferGpu: g.preferGpu ?? (g.id === 'subject'),
       size: g.files.reduce((n, f) => n + f.size, 0), installed: await ready(g),
       ...(jobs.get(g.id) || { downloading: false, downloaded: 0, error: null }),
     })));

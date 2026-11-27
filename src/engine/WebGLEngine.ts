@@ -2066,8 +2066,8 @@ export class WebGLPhotoEngine {
       u1('u_skinUnify', (P.skinUnify / 100) * k);
       u1('u_skinWhiten', (P.skinWhiten / 100) * k);
       u1('u_skinRuddy', (P.skinRuddy / 50) * k);
-      u1('u_eyeBrighten', modelInstalled('faceparse') ? (P.eyeBrighten / 100) * k : 0);
-      u1('u_teethWhiten', modelInstalled('faceparse') ? (P.teethWhiten / 100) * k : 0);
+      u1('u_eyeBrighten', (P.eyeBrighten / 100) * k);
+      u1('u_teethWhiten', (P.teethWhiten / 100) * k);
       u1('u_sharpAmt', (P.sharpenAmount / 100) * k);
       u1('u_sharpDetail', (P.sharpenDetail ?? 25) / 100);
       u1('u_sharpMask', (P.sharpenMasking ?? 0) / 100);

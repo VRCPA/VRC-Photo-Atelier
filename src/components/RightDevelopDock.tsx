@@ -154,9 +154,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   ) => (
     restriction?.isLocked(key)
       ? <p key={key} className="hint-text">{t(label)}: {restriction.lockedLabel}</p>
-      : ['eyeBrighten', 'teethWhiten'].includes(key) && !modelInstalled('faceparse')
-        ? <p key={key} className="hint-text">{t(label)}: {t('extra.unavailable')}</p>
-        : <ProSlider
+      : <ProSlider
           key={key}
           label={t(label)}
           value={(params[key] as number | undefined) ?? (extra.defaultValue ?? 0)}

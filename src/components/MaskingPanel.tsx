@@ -1,4 +1,4 @@
-import { useModels, maskAvailable, modelInstalled } from '../ai/optionalModels';
+import { useModels, maskAvailable, hasCapability } from '../ai/optionalModels';
 import React, { useState } from 'react';
 import {
   Brush,
@@ -388,14 +388,14 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           </span>
           <IconButton icon={<X size={14} />} label={t('common.close')} onPress={() => setMenu(null)} />
         </div>
-        {(!modelInstalled('subject') || !modelInstalled('scene')) && <p className="hint-text">{t('extra.unavailable')}</p>}
+        {(!hasCapability('subject') || !hasCapability('scene')) && <p className="hint-text">{t('extra.unavailable')}</p>}
         <div className="mask-create-grid">
           {MAIN_TOOLS.map((tool) => (
             <button
               key={tool.label}
               type="button"
               className="mask-create-btn"
-              disabled={tool.spec.kind === 'ai' ? !maskAvailable(tool.spec.ai) : tool.spec.kind === 'aiMulti' && tool.spec.group === 'landscape' && !modelInstalled('scene')}
+              disabled={tool.spec.kind === 'ai' ? !maskAvailable(tool.spec.ai) : tool.spec.kind === 'aiMulti' && tool.spec.group === 'landscape' && !hasCapability('scene')}
               title={t(tool.hint)}
               onClick={() => {
                 if (tool.spec.kind === 'aiMulti') {

@@ -22,65 +22,53 @@
         "note": "RMBG 前处理参数",
         "name": "rmbg-preprocessor.json"
       }
-    ]
+    ],
+    "slot": "subject",
+    "tier": "standard",
+    "licenseLabel": "Non-Commercial",
+    "preferGpu": true
   },
   {
-    "id": "scene",
-    "name": "SegFormer ADE20K",
+    "id": "scene-lite",
+    "name": "PP-MobileSeg-Base (ADE20K)",
     "revision": "1",
-    "source": "https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512",
-    "licenseUrl": "https://github.com/NVlabs/SegFormer/blob/master/LICENSE",
+    "source": "https://huggingface.co/srom5/pp-mobileseg-base-ade20k-onnx",
+    "licenseUrl": "https://huggingface.co/srom5/pp-mobileseg-base-ade20k-onnx/blob/3d2263fef56e6e9ad46292c76df5bde354ff9261/LICENSE",
     "files": [
       {
-        "dest": "public/models/segformer-b0-ade-quant.onnx",
-        "url": "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/d3e5499fa8701ff0453ca940a8dfeae39b2f1504/onnx/model_quantized.onnx",
-        "size": 4418863,
-        "sha256": "9a98d6daf3d926869ab8cc4c2ed7374a2bc23b889bb7ca3b0915d15e3c4756bb",
-        "note": "nvidia SegFormer-B0 ADE20K，场景分割",
-        "name": "segformer-b0-ade-quant.onnx"
-      },
-      {
-        "dest": "public/models/segformer-ade-config.json",
-        "url": "https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512/resolve/d3e5499fa8701ff0453ca940a8dfeae39b2f1504/config.json",
-        "size": 6957,
-        "sha256": "435799652b2b64c3e422dea20fed4c59651dae9f0e291fd885e9e067fee0ce2a",
-        "note": "场景分割类别表",
-        "name": "segformer-ade-config.json"
+        "dest": "public/models/pp-mobileseg-base.onnx",
+        "url": "https://huggingface.co/srom5/pp-mobileseg-base-ade20k-onnx/resolve/3d2263fef56e6e9ad46292c76df5bde354ff9261/pp-mobileseg-base.onnx",
+        "size": 24139151,
+        "sha256": "7ce5e6dd5ca4496bab5b995dc14b6c5218d48f75c0abbb5c90093473614c033f",
+        "note": "PaddleSeg PP-MobileSeg-Base ADE20K fp32，轻量场景分割（Apache-2.0）",
+        "name": "pp-mobileseg-base.onnx"
       }
-    ]
+    ],
+    "slot": "scene",
+    "tier": "lite",
+    "licenseLabel": "Apache-2.0",
+    "preferGpu": false
   },
   {
-    "id": "faceparse",
-    "name": "Face Parsing",
+    "id": "scene-hq",
+    "name": "UPerNet + ConvNeXt-Tiny (ADE20K)",
     "revision": "1",
-    "source": "https://huggingface.co/jonathandinu/face-parsing",
-    "licenseUrl": "https://huggingface.co/jonathandinu/face-parsing/tree/main",
+    "source": "https://huggingface.co/srom5/upernet-convnext-tiny-ade20k-onnx",
+    "licenseUrl": "https://huggingface.co/srom5/upernet-convnext-tiny-ade20k-onnx/blob/816f06ba45c465de97342e5e5832d62d82fc4f38/LICENSE",
     "files": [
       {
-        "dest": "public/models/face-parsing-quant.onnx",
-        "url": "https://huggingface.co/jonathandinu/face-parsing/resolve/758b82e15a0178c9db39c1ff666a8b56e3a550c8/onnx/model_quantized.onnx",
-        "size": 89439678,
-        "sha256": "5bab9bfb3cb979f3098ac3b934b1641dbf87f835e0b03c2ca6d88dcf18c83d27",
-        "note": "SegFormer 人脸解析（19 类）",
-        "name": "face-parsing-quant.onnx"
-      },
-      {
-        "dest": "public/models/face-parsing-config.json",
-        "url": "https://huggingface.co/jonathandinu/face-parsing/resolve/758b82e15a0178c9db39c1ff666a8b56e3a550c8/config.json",
-        "size": 1689,
-        "sha256": "01d82e818569beda6aec804642e34ce187bed43326337d52ce370ff015964d68",
-        "note": "人脸解析类别表",
-        "name": "face-parsing-config.json"
-      },
-      {
-        "dest": "public/models/face-parsing-pre.json",
-        "url": "https://huggingface.co/jonathandinu/face-parsing/resolve/758b82e15a0178c9db39c1ff666a8b56e3a550c8/preprocessor_config.json",
-        "size": 374,
-        "sha256": "e5a25d8fc054bf780be930e161b47d188bec1b0bf0a44fd5fdfb3f3312c0be0b",
-        "note": "人脸解析前处理参数",
-        "name": "face-parsing-pre.json"
+        "dest": "public/models/upernet-convnext-tiny.onnx",
+        "url": "https://huggingface.co/srom5/upernet-convnext-tiny-ade20k-onnx/resolve/816f06ba45c465de97342e5e5832d62d82fc4f38/upernet-convnext-tiny.onnx",
+        "size": 237482685,
+        "sha256": "43a455772b3603afafc5d909cd9c178fadc863f2edad6ddc0ffb9d6f92cf76ca",
+        "note": "OpenMMLab UPerNet + ConvNeXt-Tiny ADE20K fp32，高清场景分割（MIT）",
+        "name": "upernet-convnext-tiny.onnx"
       }
-    ]
+    ],
+    "slot": "scene",
+    "tier": "hq",
+    "licenseLabel": "MIT",
+    "preferGpu": true
   },
   {
     "id": "aicheck",
@@ -129,6 +117,10 @@
         "note": "分级类别表",
         "name": "anime-rating-meta.json"
       }
-    ]
+    ],
+    "slot": "aicheck",
+    "tier": "standard",
+    "licenseLabel": "MIT",
+    "preferGpu": false
   }
 ]

@@ -135,7 +135,9 @@ export interface ExportSettings {
   maxFileMB: number;
 }
 
+export type SceneModelPreference = 'auto' | 'scene-lite' | 'scene-hq';
 export interface AppSettings {
+  sceneModel: SceneModelPreference;
   /** null = 首次启动，尚未选择语言 */
   language: Locale | null;
   theme: ThemeMode;
@@ -190,6 +192,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  sceneModel: 'auto',
   language: null,
   theme: 'dark',
   ambientBackground: true,
@@ -296,6 +299,7 @@ export function sanitizeSettings(input: any): AppSettings {
     libraryMode: pick(s.libraryMode, ['standard', 'vrchat'] as const, DEFAULT_SETTINGS.libraryMode),
     tags: sanitizeTags(s.tags),
     aiGpu: bool(s.aiGpu, DEFAULT_SETTINGS.aiGpu),
+    sceneModel: pick(s.sceneModel, ['auto', 'scene-lite', 'scene-hq'] as const, 'auto'),
     mcp: sanitizeMcp(s.mcp),
     shadowban: {
       enabled: bool(s.shadowban?.enabled, false),

@@ -9,9 +9,9 @@ import type * as Ort from 'onnxruntime-web/wasm';
 const MODELS: Record<string, string> = {
   // 主体：RMBG-1.4 FP32（比 INT8 量化版边缘更干净）
   subject: '/models/rmbg-1.4-fp32.onnx',
-  scene: '/models/segformer-b0-ade-quant.onnx',
-  // 人脸解析：SegFormer-B5 CelebAMask-HQ，19 类（皮肤/鼻/眼/眼镜/眉/耳/嘴/唇/头发/脖子/衣服…）
-  faceparse: '/models/face-parsing-quant.onnx',
+  'scene-lite': '/models/pp-mobileseg-base.onnx',
+  'scene-hq': '/models/upernet-convnext-tiny.onnx',
+  'faceparse-ep': '/models/easyportrait-bisenetv2.onnx',
   // 隐私遮挡：deepghs 敏感部位检测 YOLOv8s / 整图分级 MobileNetV3（MIT）
   censor: '/models/anime-censor-v1.0s.onnx',
   rating: '/models/anime-rating-mnv3.onnx',
@@ -43,6 +43,7 @@ export function startOrtWorker(ort: typeof Ort, options: OrtWorkerOptions) {
   const sessions = new Map<string, Promise<Ort.InferenceSession>>();
 
   function getSession(name: string, desktop: boolean) {
+    if (!MODELS[name]) throw new Error(`Unknown model: ${name}`);
     let s = sessions.get(name);
     if (!s) {
       s = ort.InferenceSession.create(desktop ? 'app://local' + MODELS[name] : MODELS[name], {
@@ -55,10 +56,10 @@ export function startOrtWorker(ort: typeof Ort, options: OrtWorkerOptions) {
     return s;
   }
 
-  self.onmessage = async (e: MessageEvent) => {
+  const handleMessage = async (e: MessageEvent) => {
     if ((e.data as { action?: string })?.action === 'reset') {
       for (const s of sessions.values()) {
-        s.then((sess) => (sess as any).release?.()).catch(() => {});
+        await s.then((sess) => sess.release()).catch(() => {});
       }
       sessions.clear();
       return;
@@ -81,14 +82,18 @@ export function startOrtWorker(ort: typeof Ort, options: OrtWorkerOptions) {
       };
       const out = await session.run(feeds);
       const t = out[session.outputNames[0]];
-      const data = t.data as Float32Array;
+      if (t.type !== 'float32') throw new Error(`Expected float32 output, got ${t.type}`);
+      const data = (t.data as Float32Array).slice();
+      for (const tensor of Object.values(out)) tensor.dispose();
       // 耗时回报给主线程写日志，用于对比 CPU / GPU 加速
       const ms = { load: t1 - t0, run: performance.now() - t1 };
       (self as unknown as Worker).postMessage({ id, data, dims: t.dims, ms }, [data.buffer]);
     } catch (err) {
       const msg = String((err as Error)?.message ?? err);
       // 模型加载失败时清掉缓存的 session，下次可重新加载
+      const failed = sessions.get(model);
       sessions.delete(model);
+      await failed?.then(session => session.release()).catch(() => {});
       (self as unknown as Worker).postMessage({
         id,
         error: msg,
@@ -97,4 +102,12 @@ export function startOrtWorker(ort: typeof Ort, options: OrtWorkerOptions) {
       });
     }
   };
+  // Serialize inference and resets: release never races an active session.run().
+  let queue = Promise.resolve();
+  self.onmessage = (e: MessageEvent) => {
+    queue = queue.then(() => handleMessage(e)).catch(error => {
+      console.error('[ortWorker] message failed', error);
+    });
+  };
+
 }

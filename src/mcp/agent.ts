@@ -527,7 +527,6 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
     async set_adjustments(a) {
       if (!isObj(a.adjustments)) throw new Error('adjustments must be an object');
       await ensureModels();
-      if ((Number(a.adjustments.eyeBrighten) > 0 || Number(a.adjustments.teethWhiten) > 0) && !modelInstalled('faceparse')) throw new Error('Enhanced face features unavailable. User must download Face Parsing in Settings > Extra features.');
       if (Number(a.adjustments.bgBlur) > 0 && !modelInstalled('subject')) throw new Error('Background blur unavailable. User must download RMBG in Settings > Extra features.');
       await ensureLoaded(ctx);
       const c = ctx();

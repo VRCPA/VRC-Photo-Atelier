@@ -89,7 +89,9 @@ export const LanguageSetup: React.FC = () => {
           </Card.Content>
         ) : (
           <Card.Content className="welcome-content extra-onboarding-content">
-            <ExtraFeaturesPanel />
+            <div className="extra-onboarding-scroll">
+              <ExtraFeaturesPanel />
+            </div>
             <div className="extra-onboarding-footer">
               <Button variant="ghost" size="sm" isDisabled={anyDownloading} onPress={() => setStep('lang')}>
                 <ArrowLeft size={14} /> {d['common.back']}

@@ -319,6 +319,7 @@ export const AboutSettingsPanel: React.FC = () => {
               <ul role="list" className="about-mit-list">
                 {MIT_PACKAGES.map((pkg) => (
                   <li key={`${pkg.name}@${pkg.version}`} className="about-mit-item">
+                    <div className="about-mit-item-summary">
                     <div className="about-mit-pkg">
                       {pkg.url ? (
                         <Link
@@ -344,6 +345,11 @@ export const AboutSettingsPanel: React.FC = () => {
                         {pkg.license}
                       </Chip>
                     </div>
+                    </div>
+                    <details className="about-license-details">
+                      <summary>{t('about.mitReadLicense', { name: pkg.name })}</summary>
+                      <pre className="about-license-text" tabIndex={0}>{pkg.text}</pre>
+                    </details>
                   </li>
                 ))}
               </ul>

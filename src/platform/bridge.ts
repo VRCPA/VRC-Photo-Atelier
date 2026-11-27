@@ -62,9 +62,28 @@ export interface ExportWriteRequest {
   reveal: boolean;
 }
 
+export type OptionalModelSlot = 'subject' | 'scene' | 'faceparse' | 'aicheck';
+export type OptionalModelTier = 'standard' | 'lite' | 'hq' | 'enhanced';
 export interface OptionalModelStatus {
+  slot: OptionalModelSlot; tier: OptionalModelTier; licenseLabel: string; preferGpu: boolean;
   id: string; name: string; revision: string; source: string; licenseUrl: string;
   size: number; installed: boolean; downloading: boolean; downloaded: number; error: string | null;
+}
+
+export interface HardwareGpuInfo {
+  name: string;
+  vendorId?: number;
+  deviceId?: number;
+  active?: boolean;
+}
+
+export interface HardwareInfo {
+  gpus: HardwareGpuInfo[];
+  cpuModel: string;
+  cpuCores: number;
+  totalMemoryMB: number;
+  platform: string;
+  arch: string;
 }
 
 export type ExportWriteResult =
@@ -279,6 +298,7 @@ export interface VrcpaBridge {
   copyImage(data: ArrayBuffer): Promise<boolean>;
   openXCompose(): Promise<void>;
   checkUpdate?: () => Promise<UpdateCheckResult>;
+  hardwareInfo?: () => Promise<HardwareInfo>;
 }
 
 export const vrcpa: VrcpaBridge | null = (window as any).vrcpa ?? null;

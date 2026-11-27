@@ -1,22 +1,86 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, Chip, Label, ProgressBar, toast } from '@heroui/react';
 import { Check, Download, ExternalLink, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
-import { vrcpa, OptionalModelStatus } from '../platform/bridge';
-import { refreshModels, useModels } from '../ai/optionalModels';
-import { useWebGpuAvailable } from '../ai/gpuSupport';
-import { useT, DictKey } from '../i18n';
+import { vrcpa, type OptionalModelSlot, type OptionalModelStatus, type OptionalModelTier } from '../platform/bridge';
+import { activeSceneModel, refreshModels, slotOfModel, useModels } from '../ai/optionalModels';
+import { useHardwareAdvice, useWebGpuAvailable } from '../ai/gpuSupport';
+import type { HardwareAdvice, SceneRecommendationReason } from '../ai/hardwareAdvisor';
+import { hasKey, useT, type DictKey } from '../i18n';
 import { SettingRow, Toggle } from './ui';
-import { updateSettings, useSettings } from '../settings/settings';
+import { getSettings, updateSettings, useSettings, type SceneModelPreference } from '../settings/settings';
 import { guideAnchor } from '../guide/anchors';
 import { liveCamActions, useLiveCamStatus } from '../livecam/session';
 import { useVcamDriver } from '../livecam/useLiveVcam';
+
+const SLOT_TITLE: Record<OptionalModelSlot, DictKey> = {
+  subject: 'extra.slot.subject',
+  scene: 'extra.scene',
+  faceparse: 'extra.slot.face',
+  aicheck: 'extra.slot.aicheck',
+};
+
+const SLOT_DESC: Record<OptionalModelSlot, DictKey> = {
+  subject: 'extra.subject',
+  scene: 'extra.scene.desc',
+  faceparse: 'extra.faceparse',
+  aicheck: 'extra.aicheck',
+};
+
+const TIER_TITLE: Partial<Record<OptionalModelTier, DictKey>> = {
+  lite: 'extra.tier.lite',
+  hq: 'extra.tier.hq',
+};
+
+const REASON_KEY: Record<SceneRecommendationReason, DictKey> = {
+  discrete_webgpu: 'extra.hw.reason.discrete_webgpu',
+  apple_silicon_webgpu: 'extra.hw.reason.apple_silicon_webgpu',
+  gpu_disabled: 'extra.hw.reason.gpu_disabled',
+  no_webgpu: 'extra.hw.reason.no_webgpu',
+  integrated_only: 'extra.hw.reason.integrated_only',
+  low_memory: 'extra.hw.reason.low_memory',
+  unknown: 'extra.hw.reason.unknown',
+};
+
+const TIER_RANK: Record<OptionalModelTier, number> = { lite: 0, hq: 1, standard: 2, enhanced: 3 };
+
+function formatMb(size: number) {
+  return `${(size / 1048576).toFixed(1)} MB`;
+}
+
+function asScenePreference(id: string): Exclude<SceneModelPreference, 'auto'> | null {
+  return id === 'scene-lite' || id === 'scene-hq' ? id : null;
+}
+
+function tradeoff(model: OptionalModelStatus): { pro: DictKey; con: DictKey } | null {
+  const pro = `extra.tradeoff.${model.id}.pro`;
+  const con = `extra.tradeoff.${model.id}.con`;
+  if (!hasKey(pro) || !hasKey(con)) return null;
+  return { pro, con };
+}
+
+function groupModels(models: OptionalModelStatus[]) {
+  const grouped: Record<OptionalModelSlot, OptionalModelStatus[]> = {
+    subject: [],
+    scene: [],
+    faceparse: [],
+    aicheck: [],
+  };
+  for (const model of models) {
+    const slot = slotOfModel(model);
+    if (slot) grouped[slot].push(model);
+  }
+  grouped.scene.sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
+  return grouped;
+}
 
 export function ExtraFeaturesPanel() {
   const t = useT();
   const s = useSettings();
   const liveSupported = !!vrcpa?.livecam;
   const gpuOk = useWebGpuAvailable();
+  const advice = useHardwareAdvice(s.aiGpu);
   const models = useModels();
+  const grouped = groupModels(models);
   const [error, setError] = useState('');
   const [verifying, setVerifying] = useState(false);
   const hasInstalled = models.some((m) => m.installed);
@@ -89,6 +153,7 @@ export function ExtraFeaturesPanel() {
             onChange={(aiGpu) => updateSettings({ aiGpu })}
           />
         </SettingRow>
+        <HardwareSummaryBanner advice={advice} />
       </section>
       <div className="extra-header">
         <p className="settings-group-hint extra-intro">{t('extra.intro')}</p>
@@ -107,8 +172,19 @@ export function ExtraFeaturesPanel() {
       </div>
       {!vrcpa?.modelDownload && <p className="settings-group-hint extra-intro">{t('extra.desktop')}</p>}
       <div className="extra-model-list">
-        {models.map((m) => (
-          <ModelCard key={m.id} model={m} />
+        {grouped.subject.map((model) => (
+          <OptionalModelCard key={model.id} model={model} />
+        ))}
+        {grouped.scene.length > 0 && <SceneModelCard models={grouped.scene} advice={advice} />}
+        {grouped.faceparse.length === 0 ? (
+          <OptionalModelCard builtinHint />
+        ) : (
+          grouped.faceparse.map((model, index) => (
+            <OptionalModelCard key={model.id} model={model} builtinHint={index === 0} />
+          ))
+        )}
+        {grouped.aicheck.map((model) => (
+          <OptionalModelCard key={model.id} model={model} />
         ))}
       </div>
       {error && (
@@ -117,6 +193,23 @@ export function ExtraFeaturesPanel() {
         </p>
       )}
     </div>
+  );
+}
+
+function HardwareSummaryBanner({ advice }: { advice: HardwareAdvice | null }) {
+  const t = useT();
+  if (!advice) return null;
+  const summary = !advice.webGpuAvailable
+    ? t('extra.hw.cpuOnly')
+    : advice.gpuLabel
+      ? t('extra.hw.gpu', { name: advice.gpuLabel })
+      : t('extra.hw.webgpu');
+  return (
+    <p className="extra-hw-banner">
+      <span>{summary}</span>
+      <span className="extra-hw-sep" aria-hidden="true" />
+      <span>{t(REASON_KEY[advice.reason])}</span>
+    </p>
   );
 }
 
@@ -144,25 +237,244 @@ function VcamDriverSettingRow() {
   );
 }
 
-/** Each model card owns its independent consent and request state; other cards cannot enable or block it. */
-function ModelCard({ model: m }: { model: OptionalModelStatus }) {
+function LicenseButton({ modelId }: { modelId: string }) {
+  const t = useT();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="extra-model-license-btn"
+      onPress={() => void vrcpa?.modelLicense?.(modelId)}
+    >
+      {t('extra.license')} <ExternalLink size={13} />
+    </Button>
+  );
+}
+
+function TradeoffCopy({ model }: { model: OptionalModelStatus }) {
+  const t = useT();
+  const copy = tradeoff(model);
+  if (!copy) return null;
+  return (
+    <div className="extra-tier-copy">
+      <p className="extra-tier-pro">{t(copy.pro)}</p>
+      <p className="extra-tier-con">{t(copy.con)}</p>
+    </div>
+  );
+}
+
+/** Single-model card. Face enhancement reuses it and only adds the built-in hint. */
+function OptionalModelCard({ model, builtinHint = false }: { model?: OptionalModelStatus; builtinHint?: boolean }) {
+  const t = useT();
+  if (!model) {
+    return (
+      <section className="settings-group extra-model-card" aria-label={t('extra.slot.face')}>
+        <div className="extra-model-info">
+          <strong className="extra-model-name">{t('extra.slot.face')}</strong>
+          <p className="extra-builtin-hint">{t('extra.face.builtin')}</p>
+        </div>
+      </section>
+    );
+  }
+  const slot = slotOfModel(model) ?? 'subject';
+  return (
+    <section className="settings-group extra-model-card" aria-label={t(SLOT_TITLE[slot])}>
+      {builtinHint && <p className="extra-builtin-hint">{t('extra.face.builtin')}</p>}
+      <div className="extra-model-info">
+        <div className="extra-model-title-row">
+          <strong className="extra-model-name">{t(SLOT_TITLE[slot])}</strong>
+          <span className="extra-tier-model">{model.name}</span>
+          <span className="extra-model-size mono">{formatMb(model.size)}</span>
+        </div>
+        <p className="extra-model-desc">{t(SLOT_DESC[slot])}</p>
+      </div>
+      <TradeoffCopy model={model} />
+      <div className="extra-tier-license">
+        <span className="extra-license-label">{model.licenseLabel}</span>
+        <LicenseButton modelId={model.id} />
+      </div>
+      <ModelActionFooter model={model} />
+    </section>
+  );
+}
+
+function SceneModelCard({ models, advice }: { models: OptionalModelStatus[]; advice: HardwareAdvice | null }) {
+  const t = useT();
+  const settings = useSettings();
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const pickRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const tier = advice?.recommendedSceneTier ?? 'lite';
+  const active = activeSceneModel(settings.sceneModel, tier);
+  const installedCount = models.filter((model) => model.installed).length;
+  const preferred = active ?? models.find((model) => model.tier === tier) ?? models[0];
+  const selected = models.find((model) => model.id === pickedId) ?? preferred;
+
+  const activate = (id: string) => {
+    setPickedId(id);
+    const pref = asScenePreference(id);
+    if (pref) updateSettings({ sceneModel: pref });
+  };
+
+  const move = (from: number, direction: number) => {
+    const next = models[(from + direction + models.length) % models.length];
+    setPickedId(next.id);
+    queueMicrotask(() => pickRefs.current[next.id]?.focus());
+  };
+
+  if (!selected) return null;
+
+  return (
+    <section className="settings-group extra-model-card extra-scene-card" aria-label={t('extra.scene')}>
+      <div className="extra-model-info">
+        <strong className="extra-model-name">{t('extra.scene')}</strong>
+        <p className="extra-model-desc">{t('extra.scene.desc')}</p>
+      </div>
+      <div className="extra-tier-grid" role="radiogroup" aria-label={t('extra.scene.choose')}>
+        {models.map((model, index) => (
+          <SceneTierOption
+            key={model.id}
+            model={model}
+            selected={model.id === selected.id}
+            recommended={advice?.recommendedSceneTier === model.tier}
+            showActive={installedCount >= 2 && model.installed && active?.id === model.id}
+            showSwitch={installedCount >= 2 && model.installed && active?.id !== model.id}
+            onSelect={() => setPickedId(model.id)}
+            onActivate={() => activate(model.id)}
+            onMove={(direction) => move(index, direction)}
+            buttonRef={(node) => { pickRefs.current[model.id] = node; }}
+          />
+        ))}
+      </div>
+      <ModelActionFooter
+        key={selected.id}
+        model={selected}
+        enabled={active?.id === selected.id}
+        onEnable={() => activate(selected.id)}
+        onRemoved={() => {
+          if (getSettings().sceneModel === selected.id) updateSettings({ sceneModel: 'auto' });
+        }}
+        onLock={() => setPickedId(selected.id)}
+      />
+    </section>
+  );
+}
+
+function SceneTierOption({
+  model,
+  selected,
+  recommended,
+  showActive,
+  showSwitch,
+  onSelect,
+  onActivate,
+  onMove,
+  buttonRef,
+}: {
+  model: OptionalModelStatus;
+  selected: boolean;
+  recommended: boolean;
+  showActive: boolean;
+  showSwitch: boolean;
+  onSelect: () => void;
+  onActivate: () => void;
+  onMove: (direction: number) => void;
+  buttonRef: (node: HTMLButtonElement | null) => void;
+}) {
+  const t = useT();
+  const tierLabel = TIER_TITLE[model.tier] ? t(TIER_TITLE[model.tier]!) : model.name;
+  return (
+    <div
+      className={`extra-tier-option${selected ? ' is-selected' : ''}`}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest('button, a')) return;
+        onSelect();
+      }}
+    >
+      <button
+        type="button"
+        role="radio"
+        className="extra-tier-pick"
+        aria-checked={selected}
+        tabIndex={selected ? 0 : -1}
+        ref={buttonRef}
+        onClick={onSelect}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            onMove(1);
+          } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            onMove(-1);
+          }
+        }}
+      >
+        <span className="extra-tier-title-row">
+          <span className="extra-tier-name">{tierLabel}</span>
+          <span className="extra-tier-model">{model.name}</span>
+          <span className="extra-model-size mono">{formatMb(model.size)}</span>
+          {recommended && (
+            <Chip size="sm" variant="soft" color="accent">{t('extra.recommended')}</Chip>
+          )}
+        </span>
+      </button>
+      <div className="extra-tier-license">
+        <span className="extra-license-label">{model.licenseLabel}</span>
+        <LicenseButton modelId={model.id} />
+      </div>
+      <TradeoffCopy model={model} />
+      {(model.installed || showSwitch) && (
+        <div className="extra-tier-status">
+          {model.installed && (
+            <Chip size="sm" variant="soft" color="success" className="extra-model-badge">
+              <Check size={12} /> {t('extra.downloaded')}
+            </Chip>
+          )}
+          {showActive && (
+            <Chip size="sm" variant="soft" color="accent">{t('extra.active')}</Chip>
+          )}
+          {showSwitch && (
+            <Button size="sm" variant="secondary" className="extra-tier-switch" onPress={onActivate}>
+              {t('extra.useThis')}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Consent state lives here and remounts with `key`, so a new model never inherits another model's checkbox. */
+function ModelActionFooter({
+  model,
+  enabled = true,
+  onEnable,
+  onRemoved,
+  onLock,
+}: {
+  model: OptionalModelStatus;
+  enabled?: boolean;
+  onEnable?: () => void;
+  onRemoved?: () => void;
+  onLock?: () => void;
+}) {
   const t = useT();
   const [accepted, setAccepted] = useState(false);
   const [action, setAction] = useState<'idle' | 'downloading' | 'removing'>('idle');
   const [error, setError] = useState('');
   const busy = action !== 'idle';
-  const isDownloading = m.downloading || action === 'downloading';
+  const isDownloading = model.downloading || action === 'downloading';
 
   useEffect(() => {
-    if (m.installed) setAccepted(false);
-  }, [m.installed]);
+    if (model.installed) setAccepted(false);
+  }, [model.installed]);
 
   const download = async () => {
-    if (!accepted || busy || m.downloading || !vrcpa?.modelDownload) return;
+    if (!accepted || busy || model.downloading || !vrcpa?.modelDownload) return;
     setError('');
     setAction('downloading');
     try {
-      await vrcpa.modelDownload(m.id, m.revision, true);
+      await vrcpa.modelDownload(model.id, model.revision, true);
+      onEnable?.();
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     } finally {
@@ -172,12 +484,13 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
   };
 
   const remove = async () => {
-    if (busy || m.downloading || !vrcpa?.modelRemove) return;
+    if (busy || model.downloading || !vrcpa?.modelRemove) return;
     setError('');
     setAction('removing');
     try {
-      await vrcpa.modelRemove(m.id);
+      await vrcpa.modelRemove(model.id);
       setAccepted(false);
+      onRemoved?.();
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     } finally {
@@ -186,97 +499,91 @@ function ModelCard({ model: m }: { model: OptionalModelStatus }) {
     }
   };
 
-  const pct = m.size > 0 ? Math.min(100, Math.round((m.downloaded / m.size) * 100)) : 0;
+  const pct = model.size > 0 ? Math.min(100, Math.round((model.downloaded / model.size) * 100)) : 0;
 
   return (
-    <section className="settings-group extra-model-card">
-      <div className="extra-model-head">
-        <div className="extra-model-info">
-          <div className="extra-model-title-row">
-            <strong className="extra-model-name">{m.name}</strong>
-            <span className="extra-model-size mono">{(m.size / 1048576).toFixed(1)} MB</span>
-          </div>
-          <p className="extra-model-desc">{t(`extra.${m.id}` as DictKey)}</p>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="extra-model-license-btn"
-          onPress={() => void vrcpa?.modelLicense?.(m.id)}
-        >
-          {t('extra.license')} <ExternalLink size={13} />
-        </Button>
-      </div>
-
-      <div className="extra-model-footer">
-        {m.installed ? (
-          <div className="extra-model-action-row">
+    <div className="extra-model-footer">
+      {model.installed ? (
+        <div className="extra-model-action-row">
+          {enabled ? (
             <Chip size="sm" variant="soft" color="success" className="extra-model-badge">
               <Check size={12} /> {t('extra.installed')}
             </Chip>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="danger-hover extra-model-remove-btn"
-              isDisabled={!vrcpa?.modelRemove || busy || m.downloading}
-              onPress={() => void remove()}
-            >
-              <Trash2 size={13} /> {action === 'removing' ? t('extra.removing') : t('extra.remove')}
-            </Button>
-          </div>
-        ) : isDownloading ? (
-          <ProgressBar
-            color="accent"
-            size="sm"
-            minValue={0}
-            maxValue={Math.max(1, m.size)}
-            value={Math.min(m.size, m.downloaded)}
-            isIndeterminate={m.downloaded <= 0}
-            className="extra-model-progress"
-          >
-            <Label>{t('extra.downloading')}</Label>
-            <ProgressBar.Output className="mono">
-              {m.size > 0
-                ? `${(m.downloaded / 1048576).toFixed(1)} / ${(m.size / 1048576).toFixed(1)} MB · ${pct}%`
-                : undefined}
-            </ProgressBar.Output>
-            <ProgressBar.Track>
-              <ProgressBar.Fill />
-            </ProgressBar.Track>
-          </ProgressBar>
-        ) : (
-          <div className="extra-model-action-row">
-            <Checkbox
-              isSelected={accepted}
-              onChange={setAccepted}
-              isDisabled={!vrcpa?.modelDownload || busy}
-              className="vrcpa-checkbox extra-model-checkbox"
-            >
-              <Checkbox.Content>
-                <Checkbox.Control>
-                  <Checkbox.Indicator />
-                </Checkbox.Control>
-                <span>{t('extra.accept')}</span>
-              </Checkbox.Content>
-            </Checkbox>
+          ) : (
             <Button
               size="sm"
               variant="primary"
               className="extra-model-download-btn"
-              isDisabled={!accepted || !vrcpa?.modelDownload || busy}
-              onPress={() => void download()}
+              isDisabled={busy || model.downloading}
+              onPress={() => onEnable?.()}
             >
-              <Download size={13} /> {t('extra.download')}
+              {t('extra.useThis')}
             </Button>
-          </div>
-        )}
-
-        {(error || m.error) && (
-          <p role="alert" className="extra-model-error">
-            {error || m.error}
-          </p>
-        )}
-      </div>
-    </section>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="danger-hover extra-model-remove-btn"
+            isDisabled={!vrcpa?.modelRemove || busy || model.downloading}
+            onPress={() => void remove()}
+          >
+            <Trash2 size={13} /> {action === 'removing' ? t('extra.removing') : t('extra.remove')}
+          </Button>
+        </div>
+      ) : isDownloading ? (
+        <ProgressBar
+          color="accent"
+          size="sm"
+          minValue={0}
+          maxValue={Math.max(1, model.size)}
+          value={Math.min(model.size, model.downloaded)}
+          isIndeterminate={model.downloaded <= 0}
+          className="extra-model-progress"
+        >
+          <Label>{t('extra.downloading')}</Label>
+          <ProgressBar.Output className="mono">
+            {model.size > 0
+              ? `${(model.downloaded / 1048576).toFixed(1)} / ${(model.size / 1048576).toFixed(1)} MB · ${pct}%`
+              : undefined}
+          </ProgressBar.Output>
+          <ProgressBar.Track>
+            <ProgressBar.Fill />
+          </ProgressBar.Track>
+        </ProgressBar>
+      ) : (
+        <div className="extra-model-action-row">
+          <Checkbox
+            isSelected={accepted}
+            onChange={(value) => {
+              setAccepted(value);
+              onLock?.();
+            }}
+            isDisabled={!vrcpa?.modelDownload || busy}
+            className="vrcpa-checkbox extra-model-checkbox"
+          >
+            <Checkbox.Content>
+              <Checkbox.Control>
+                <Checkbox.Indicator />
+              </Checkbox.Control>
+              <span>{t('extra.accept')}</span>
+            </Checkbox.Content>
+          </Checkbox>
+          <Button
+            size="sm"
+            variant="primary"
+            className="extra-model-download-btn"
+            isDisabled={!accepted || !vrcpa?.modelDownload || busy}
+            onPress={() => void download()}
+          >
+            <Download size={13} /> {t('extra.download')}
+          </Button>
+        </div>
+      )}
+      {(error || model.error) && (
+        <p role="alert" className="extra-model-error">
+          {error || model.error}
+        </p>
+      )}
+    </div>
   );
 }

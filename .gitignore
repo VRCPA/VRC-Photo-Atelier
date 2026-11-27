@@ -69,3 +69,7 @@ profile_output/
 
 # Generated Windows virtual camera binaries
 build/vcam/
+
+# Python bytecode cache
+__pycache__/
+*.pyc

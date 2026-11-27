@@ -13,8 +13,11 @@ const ROOT = path.resolve(__dirname, '..');
 /** 包内没有许可证文件时使用的全文（其余在 wasm 里的运行时也由这些包提供） */
 const FALLBACK: Record<string, string> = {
   'onnxruntime-web': 'licenses/onnxruntime-LICENSE.txt',
+  'onnxruntime-common': 'licenses/onnxruntime-LICENSE.txt',
   '@mediapipe/tasks-vision': 'licenses/Apache-2.0.txt',
   '@napolab/texture-bridge': 'licenses/texture-bridge-LICENSE.txt',
+  'client-only@0.0.1': 'licenses/client-only-0.0.1-MIT.txt',
+  'standardwebhooks@1.1.1': 'licenses/standardwebhooks-1.1.1-MIT.txt',
 };
 /** 通过复制 wasm 进入产物、不一定出现在模块图里的包 */
 const ALWAYS = ['onnxruntime-web', '@mediapipe/tasks-vision'];
@@ -27,11 +30,24 @@ function packageRoot(id: string): string | null {
   return m ? m[1] : null;
 }
 
-function licenseText(dir: string, name: string): string | null {
-  const file = fs.readdirSync(dir).find((f) => /^(licen[cs]e|copying|notice)(\.|-|$)/i.test(f));
-  if (file) return fs.readFileSync(path.join(dir, file), 'utf8').trim();
-  const fb = FALLBACK[name];
-  return fb ? fs.readFileSync(path.join(ROOT, fb), 'utf8').trim() : null;
+export function licenseText(dir: string, name: string): string | null {
+  const documents: string[] = [];
+  const read = (folder: string, prefix = '') => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const label = prefix + entry.name;
+      if (!prefix && !/^(licen[cs]es?|copying|notices?|third[-_]party[-_]notices?)(\.|-|_|$)/i.test(entry.name)) continue;
+      const file = path.join(folder, entry.name);
+      if (entry.isDirectory()) read(file, label + '/');
+      else if (entry.isFile()) documents.push(`[${label}]\n\n${fs.readFileSync(file, 'utf8').trim()}`);
+    }
+  };
+  read(dir);
+  const version = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+  const fb = FALLBACK[`${name}@${version}`] ?? FALLBACK[name]
+    ?? (name.startsWith('@napolab/texture-bridge-') ? FALLBACK['@napolab/texture-bridge'] : undefined);
+  // A package's THIRD-PARTY-NOTICES does not replace its own missing license.
+  if (fb) documents.push(`[${fb}]\n\n${fs.readFileSync(path.join(ROOT, fb), 'utf8').trim()}`);
+  return documents.length ? documents.join('\n\n') : null;
 }
 
 function collect(ids: Iterable<string>) {
@@ -53,7 +69,7 @@ function productionDeps(): string[] {
         if (out.includes(key)) return;
         out.push(key);
         const pj = JSON.parse(fs.readFileSync(path.join(cand, 'package.json'), 'utf8'));
-        for (const d of Object.keys(pj.dependencies ?? {})) visit(d, cand);
+        for (const d of Object.keys({ ...pj.dependencies, ...pj.optionalDependencies })) visit(d, cand);
         return;
       }
       const up = path.dirname(dir);
@@ -62,7 +78,7 @@ function productionDeps(): string[] {
     }
   };
   const root = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  for (const d of Object.keys(root.dependencies ?? {})) visit(d, ROOT);
+  for (const d of Object.keys({ ...root.dependencies, ...root.optionalDependencies })) visit(d, ROOT);
   return out;
 }
 
@@ -82,7 +98,7 @@ function render(): string {
   }
   const list = [...pkgs.values()].sort((a, b) => a.name.localeCompare(b.name));
   const missing = list.filter((p) => !p.text);
-  if (missing.length) console.warn(`[licenses] no license file for: ${missing.map((p) => p.name).join(', ')}`);
+  if (missing.length) throw new Error(`[licenses] no license file for: ${missing.map((p) => `${p.name}@${p.version}`).join(', ')}`);
 
   const rule = '='.repeat(78);
   const parts: string[] = [];
@@ -116,6 +132,7 @@ export function thirdPartyNotices(): Plugin {
   return {
     name: 'vrcpa-third-party-notices',
     apply: 'build',
+    buildStart() { seen.clear(); },
     generateBundle() {
       collect(this.getModuleIds());
       this.emitFile({ type: 'asset', fileName: 'THIRD_PARTY_NOTICES.txt', source: render() });
@@ -126,9 +143,10 @@ export function thirdPartyNotices(): Plugin {
 export interface MitPackageEntry {
   name: string;
   version: string;
-  license: 'MIT';
+  license: string;
   url: string | null;
   copyright: string | null;
+  text: string;
 }
 
 const RUNTIME_GRAPH_ROOTS = [
@@ -164,7 +182,7 @@ function normalizePackageUrl(pj: Record<string, unknown>): string | null {
 function extractCopyright(dir: string, name: string): string | null {
   const txt = licenseText(dir, name);
   if (!txt) return null;
-  const match = txt.match(/Copyright[^\r\n]*/i);
+  const match = txt.match(/^Copyright\s*(?:\(c\)|\d{4})[^\r\n]*/im);
   return match ? match[0].trim() : null;
 }
 
@@ -177,9 +195,10 @@ export function collectMitPackages(): MitPackageEntry[] {
     if (!fs.existsSync(pjPath)) return;
     const pj = JSON.parse(fs.readFileSync(pjPath, 'utf8')) as Record<string, unknown>;
     const name = typeof pj.name === 'string' ? pj.name : '';
-    if (!name || visited.has(name)) return;
+    const key = `${name}@${pj.version}`;
+    if (!name || visited.has(key)) return;
     if (name.startsWith('@types/') || name === 'undici-types') {
-      visited.set(name, null);
+      visited.set(key, null);
       return;
     }
     const rawLic = pj.license;
@@ -189,20 +208,25 @@ export function collectMitPackages(): MitPackageEntry[] {
         ? (rawLic as { type: string }).type
         : 'UNKNOWN');
     const version = typeof pj.version === 'string' ? pj.version : '';
+    const historicalMit = fs.existsSync(path.join(dir, 'LICENSE-MIT'));
+    const includesMit = lic === 'MIT' || historicalMit;
+    const text = includesMit ? licenseText(dir, name) : null;
+    if (includesMit && !text) throw new Error(`[licenses] no MIT license file for: ${key}`);
     visited.set(
-      name,
-      lic === 'MIT'
+      key,
+      includesMit
         ? {
             name,
             version,
-            license: 'MIT',
+            license: historicalMit && lic !== 'MIT' ? `${lic} / MIT (prior contributions)` : 'MIT',
             url: normalizePackageUrl(pj),
             copyright: extractCopyright(dir, name),
+            text: text!,
           }
         : null,
     );
-    if (recurse && pj.dependencies && typeof pj.dependencies === 'object') {
-      for (const dep of Object.keys(pj.dependencies as Record<string, unknown>)) {
+    if (recurse) {
+      for (const dep of Object.keys({ ...(pj.dependencies as object), ...(pj.optionalDependencies as object) })) {
         visit(dep, dir, true);
       }
     }

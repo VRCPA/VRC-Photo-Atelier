@@ -230,3 +230,18 @@ test('MCP set_adjustments validates enums, clamps lightX, and diffs non-default 
     /circle, hexagon, heart/,
   );
 });
+
+for (const scene of ['scene', 'scene-lite', 'scene-hq']) test(`light masks and MCP accept scene slot: ${scene}`, async t => {
+  installedModels = [{id: 'subject', installed: true}, {id: scene, installed: true}];
+  await refreshModels();
+  assert.ok(developMaskKinds({...createDefaultParams(), raysAmount: 10}).includes('sky'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrcpa-tier-mcp-'));
+  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+  const bundle = path.join(dir, 'agent.cjs');
+  await require('esbuild').build({stdin: {contents: "export {createAgent} from './src/mcp/agent'; export {refreshModels} from './src/ai/optionalModels';", resolveDir: path.resolve(__dirname, '..'), loader: 'ts'}, bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent'});
+  const api = require(bundle); await api.refreshModels();
+  let params = createDefaultParams();
+  const agent = api.createAgent(() => ({currentPhoto: {id:'p'}, hasPhoto:true, moduleMode:'develop', engine:{hasAiMask: () => true}, loadedPhotoId:'p', params, aiStatus:{}, commit(_label, next) { params = next; }}), () => {});
+  await agent('add_mask', {kind:'sky', adjustments:{}, return_preview:false});
+  assert.equal(params.masks.length, 1);
+});

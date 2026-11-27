@@ -12,6 +12,7 @@ const EXPECTED_HANDLED = [
   'app:cancelClose',
   'app:checkUpdate',
   'app:confirmClose',
+  'app:hardwareInfo',
   'app:openXCompose',
   'clipboard:writeImage',
   'dialog:chooseDir',

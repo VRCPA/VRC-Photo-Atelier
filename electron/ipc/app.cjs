@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { app, BrowserWindow, clipboard, dialog, nativeImage, shell } = require('electron');
 const BRAND = require('../brand.json');
@@ -142,6 +143,49 @@ function registerAppIpc(ipcMain, ctx) {
 
   ipcMain.handle('app:openXCompose', () => shell.openExternal('https://x.com/compose/post'));
   ipcMain.handle('app:checkUpdate', () => ctx.getUpdateChecker().check());
+
+  // 只读硬件摘要：仅使用 Electron 原生 getGPUInfo 与 Node os，单次缓存不执行外部命令
+  let hardwareInfoPromise;
+  ipcMain.handle('app:hardwareInfo', () => {
+    if (!hardwareInfoPromise) {
+      hardwareInfoPromise = (async () => {
+        const gpus = [];
+        try {
+          const info = await app.getGPUInfo('complete');
+          const devices = Array.isArray(info?.gpuDevice) ? info.gpuDevice : [];
+          for (const d of devices) {
+            if (!d || typeof d !== 'object') continue;
+            const rawName = typeof d.description === 'string' && d.description.trim()
+              ? d.description.trim()
+              : typeof d.name === 'string' && d.name.trim()
+                ? d.name.trim()
+                : '';
+            const entry = { name: rawName };
+            if (typeof d.vendorId === 'number' && Number.isFinite(d.vendorId)) entry.vendorId = d.vendorId;
+            if (typeof d.deviceId === 'number' && Number.isFinite(d.deviceId)) entry.deviceId = d.deviceId;
+            if (typeof d.active === 'boolean') entry.active = d.active;
+            if (entry.name || entry.vendorId !== undefined) gpus.push(entry);
+          }
+        } catch {
+          // GPU 信息不可用时安全降级为空列表
+        }
+        const cpus = os.cpus() || [];
+        const cpuModel = typeof cpus[0]?.model === 'string' ? cpus[0].model.trim() : '';
+        return {
+          gpus,
+          cpuModel,
+          cpuCores: cpus.length,
+          totalMemoryMB: Math.round(os.totalmem() / 1048576),
+          platform: process.platform,
+          arch: process.arch,
+        };
+      })().catch((e) => {
+        hardwareInfoPromise = null;
+        throw e;
+      });
+    }
+    return hardwareInfoPromise;
+  });
 
   ipcMain.handle('app:cancelClose', (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);

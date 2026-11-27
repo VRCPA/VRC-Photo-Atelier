@@ -1,32 +1,31 @@
-import { ensureModels, modelInstalled, requireMask } from './optionalModels';
+import { ensureModels, modelInstalled, requireMask, activeSceneModel, activeFaceParseModel, modelPrefersGpu } from './optionalModels';
 import { vrcpa } from '../platform/bridge';
+import {
+  buildFaceGeometryMasks,
+  measureFaceBox,
+  type CircleSpec,
+  type FaceRasterOps,
+  type OptionalFaceRefiner,
+} from './faceGeometryMasks';
 /**
  * AI 蒙版服务（选择主体 / 天空 / 背景 / 人物 / 风景）
  *  - 主体/背景：BRIA RMBG-1.4（1024² 显著目标抠图，发丝级 alpha）
- *  - 天空/风景：SegFormer-B0 ADE20K（150 类语义分割 → 天空/植被/水体/山地/建筑/地面）
+ *  - 天空/风景：ADE20K 150 类语义分割（天空/植被/水体/山地/建筑/地面）
  *  - 人物部件：MediaPipe Selfie Multiclass（头发/面部皮肤/身体皮肤/衣服）
- *             + Face Landmarker 478 点（眼白/虹膜/眉毛/嘴唇/牙齿，及瘦脸液化）
- * MediaPipe 随包提供；可选 ONNX 模型从用户数据目录读取，仅在确认下载并校验后可用。
+ *             + Face Landmarker 478 点几何蒙版（眼白/虹膜/眉毛/嘴唇/牙齿，及瘦脸液化）
+ * MediaPipe 随包提供，人物与五官蒙版开箱即用；可选 ONNX 模型从用户数据目录读取，仅在确认下载并校验后可用。
  */
 import type { AiMaskKind } from '../types/editor';
 import type { FaceGeometry, RawMask } from '../engine/WebGLEngine';
 import { t } from '../i18n';
 import { getSettings, subscribeSettings } from '../settings/settings';
-import { webGpuAvailable } from './gpuSupport';
+import { adviseSceneModel } from './hardwareAdvisor';
+import { getHardwareInfo, webGpuAvailable } from './gpuSupport';
 
 /* --------------------------- ORT worker RPC --------------------------- */
 
 /** 推理后端：CPU（多线程 WASM）或 GPU 加速（WebGPU），各用一个独立 worker */
 type Backend = 'cpu' | 'gpu';
-
-/**
- * 开启 GPU 加速后用 GPU 的模型。实测（RTX 4080 SUPER，WebGPU，onnxruntime-web 1.22）：
- *  - subject（RMBG-1.4 FP32）：CPU ≈1700ms → GPU ≈60ms，输出与 CPU 一致（最大差 1e-5）
- *  - scene / faceparse（INT8 量化）：GPU 反而慢 2~3 倍，且 scene 输出完全错误 → 保持 CPU
- * 隐私遮挡检测（censor / rating）始终用 CPU：它按分数阈值判断，结果不应随显卡变化。
- * 新增或更换模型时，先对比 CPU / GPU 的速度和输出再加入这里。
- */
-const GPU_MODELS = new Set(['subject']);
 
 interface PendingReq {
   resolve: (v: { data: Float32Array; dims: number[] }) => void;
@@ -175,9 +174,9 @@ function send(model: string, input: Float32Array, dims: number[], retries: numbe
   });
 }
 
-/** 开启 GPU 加速且显卡支持时，GPU_MODELS 中的模型用 GPU；其余情况用 CPU */
+/** 开启 GPU 加速且显卡支持时，preferGpu 中的模型用 GPU；其余情况用 CPU */
 async function pickBackend(model: string): Promise<Backend> {
-  if (!getSettings().aiGpu || !GPU_MODELS.has(model) || gpuBroken || gpuFailed.has(model)) return 'cpu';
+  if (!getSettings().aiGpu || !modelPrefersGpu(model) || gpuBroken || gpuFailed.has(model)) return 'cpu';
   return (await webGpuAvailable()) ? 'gpu' : 'cpu';
 }
 
@@ -278,10 +277,27 @@ const SCENE_GROUPS: Record<string, number[]> = {
   ground: [3, 6, 11, 13, 46, 52, 91, 94, 53, 59],
 };
 
+// Candidate contracts; publication requires todo-124 artifact validation.
+export const SCENE_MODEL_SPECS: Record<string, { size: number; mean: number[]; std: number[] }> = {
+  scene: { size: 512, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225] },
+  'scene-lite': { size: 512, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225] },
+  'scene-hq': { size: 512, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225] },
+};
+let recommendedSceneTier: 'lite' | 'hq' = 'lite';
+async function updateSceneAdvice() {
+  const [hardware, webGpu] = await Promise.all([getHardwareInfo(), webGpuAvailable()]);
+  recommendedSceneTier = adviseSceneModel({ hardware, webGpuAvailable: webGpu, aiGpuEnabled: getSettings().aiGpu }).recommendedSceneTier;
+  invalidateModelCaches();
+}
 async function runScene(src: HTMLCanvasElement): Promise<Record<string, RawMask>> {
-  const S = 512;
-  const input = canvasToTensor(src, S, [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]);
-  const { data, dims } = await infer('scene', input, [1, 3, S, S]);
+  const model = activeSceneModel(getSettings().sceneModel, recommendedSceneTier);
+  if (!model) throw new Error(t('extra.unavailable'));
+  const spec = SCENE_MODEL_SPECS[model.id];
+  if (!spec) throw new Error(`Unknown scene contract: ${model.id}`);
+  const S = spec.size;
+  const input = canvasToTensor(src, S, spec.mean, spec.std);
+  const { data, dims } = await infer(model.id, input, [1, 3, S, S]);
+  if (dims.length !== 4 || dims[0] !== 1 || dims[1] !== 150 || data.length !== dims[1] * dims[2] * dims[3]) throw new Error('Invalid ADE20K logits');
   const C = dims[1];
   const H = dims[2];
   const W = dims[3];
@@ -372,9 +388,106 @@ async function segmentMulticlass(canvas: HTMLCanvasElement): Promise<{ masks: Fl
   return { masks, w, h };
 }
 
-// 人脸关键点（仅用于虹膜圆与瘦脸；部件分割改由人脸解析模型完成）
-const EYE_L = [263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466];
-const EYE_R = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246];
+/**
+ * 浏览器端 Canvas 2D 光栅化实现（抗锯齿与高斯羽化），注入到 faceGeometryMasks.ts。
+ */
+const CANVAS_FACE_RASTER: FaceRasterOps = {
+  fillPolygons(polygons, w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    for (const poly of polygons) {
+      if (poly.length < 3) continue;
+      ctx.beginPath();
+      for (let i = 0; i < poly.length; i++) {
+        if (i === 0) ctx.moveTo(poly[i][0], poly[i][1]);
+        else ctx.lineTo(poly[i][0], poly[i][1]);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    return readGray(c);
+  },
+  fillCircles(circles: ReadonlyArray<CircleSpec>, w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    for (const { cx, cy, r } of circles) {
+      if (!(r > 0)) continue;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return readGray(c);
+  },
+  blur: blurF,
+};
+
+/** 供后续可选像素级人脸解析模型注册的细化钩子（默认无，始终以内置几何蒙版为基准） */
+let optionalFaceRefiner: OptionalFaceRefiner | null = null;
+export function setOptionalFaceRefiner(refiner: OptionalFaceRefiner | null) {
+  optionalFaceRefiner = refiner;
+}
+
+/** EasyPortrait FP BiSeNet-V2 contract; class 7 is native teeth probability. */
+async function refineEasyPortrait(src: HTMLCanvasElement, faces: Parameters<OptionalFaceRefiner['refine']>[0], masks: Parameters<OptionalFaceRefiner['refine']>[1], w: number, h: number) {
+  const model = activeFaceParseModel();
+  if (!model) return;
+  const covered = new Uint8Array(w * h);
+  const refiner: OptionalFaceRefiner = { refine: async (faceList, targets) => {
+    for (const face of faceList.slice(0, 6)) {
+      try {
+        const box = measureFaceBox(face.landmarks, w, h);
+        if (!box) continue;
+        const pts = face.landmarks.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
+        const margin = box.size * 0.15;
+        const x = Math.max(0, Math.floor(Math.min(...pts.map(p => p.x)) * w - margin));
+        const y = Math.max(0, Math.floor(Math.min(...pts.map(p => p.y)) * h - margin));
+        const right = Math.min(w, Math.ceil(Math.max(...pts.map(p => p.x)) * w + margin));
+        const bottom = Math.min(h, Math.ceil(Math.max(...pts.map(p => p.y)) * h + margin));
+        const cw = right - x, ch = bottom - y;
+        if (cw <= 0 || ch <= 0) continue;
+        const crop = makeCanvas(cw, ch);
+        crop.getContext('2d')!.drawImage(src, x, y, cw, ch, 0, 0, cw, ch);
+        const S = 384;
+        const input = canvasToTensor(crop, S,
+          [143.55267075, 132.96705975, 126.94924335].map(v => v / 255),
+          [60.2625333, 60.32740275, 59.30988645].map(v => v / 255));
+        const { data, dims } = await infer(model.id, input, [1, 3, S, S]);
+        if (dims.length !== 4 || dims[0] !== 1 || dims[1] !== 8 || data.length !== 8 * dims[2] * dims[3] || !data.every(Number.isFinite)) throw new Error('Invalid EasyPortrait 8-class logits');
+        const pn = dims[2] * dims[3];
+        const groups = [[1], [2, 3], [4, 5], [6], [7]];
+        const probs = groups.map(() => new Float32Array(pn));
+        for (let i = 0; i < pn; i++) {
+          let mx = -Infinity;
+          for (let c = 0; c < 8; c++) mx = Math.max(mx, data[c * pn + i]);
+          let sum = 0;
+          for (let c = 0; c < 8; c++) sum += Math.exp(data[c * pn + i] - mx);
+          groups.forEach((classes, g) => { for (const c of classes) probs[g][i] += Math.exp(data[c * pn + i] - mx) / sum; });
+        }
+        // Prepare all arrays before mutating masks, so failed inference is atomic per face.
+        const refined = probs.map(p => resizeGray(p, dims[3], dims[2], cw, ch, true));
+        const arrays = [targets.faceSkin, targets.eyebrows, targets.eyes, targets.lips, targets.teeth];
+        for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+          const dst = (y + j) * w + x + i;
+          const alpha = Math.min(1, Math.min(i, j, cw - 1 - i, ch - 1 - j) / Math.max(1, margin));
+          arrays.forEach((target, g) => {
+            const value = refined[g][j * cw + i] / 255 * alpha;
+            target[dst] = covered[dst] ? Math.max(target[dst], value) : target[dst] * (1 - alpha) + value;
+          });
+          if (alpha > 0) covered[dst] = 1;
+          targets.iris[dst] = Math.min(targets.iris[dst], targets.eyes[dst]);
+          targets.sclera[dst] = Math.max(0, targets.eyes[dst] - targets.iris[dst]);
+        }
+      } catch (error) { console.warn('EasyPortrait crop failed; using geometry', error); }
+    }
+  } };
+  await refiner.refine(faces, masks);
+}
 
 export interface PeopleResult {
   masks: Partial<Record<AiMaskKind, RawMask>>;
@@ -420,76 +533,6 @@ function blurF(f: Float32Array, w: number, h: number, px: number): Float32Array 
   ctx.filter = `blur(${px.toFixed(1)}px)`;
   ctx.drawImage(src, 0, 0);
   return readGray(c);
-}
-
-/* ---------- 人脸解析（SegFormer-B5 · CelebAMask-HQ 19 类） ---------- */
-// 0 背景 1 皮肤 2 鼻 3 眼镜 4 左眼 5 右眼 6 左眉 7 右眉 8 左耳 9 右耳 10 口腔 11 上唇 12 下唇
-// 13 头发 14 帽子 15 耳环 16 项链 17 脖子 18 衣服
-const FP = { skin: [1, 2, 8, 9], glasses: [3], eyes: [4, 5], brows: [6, 7], mouth: [10], lips: [11, 12], hair: [13], neck: [17], cloth: [18] };
-
-interface FaceParse {
-  x0: number;
-  y0: number;
-  size: number;
-  maps: Record<keyof typeof FP, Float32Array>; // size×size
-}
-
-async function parseFace(src: HTMLCanvasElement, w: number, h: number, face: FaceGeometry): Promise<FaceParse | null> {
-  let minX = 1,
-    minY = 1,
-    maxX = 0,
-    maxY = 0;
-  for (const p of face.landmarks) {
-    minX = Math.min(minX, p.x);
-    minY = Math.min(minY, p.y);
-    maxX = Math.max(maxX, p.x);
-    maxY = Math.max(maxY, p.y);
-  }
-  const fw = (maxX - minX) * w;
-  const fh = (maxY - minY) * h;
-  if (fw < 24 || fh < 24) return null;
-  // 方形裁切：脸部 ×2，包含头发与脖子（与 CelebAMask-HQ 训练分布一致）
-  const size = Math.round(Math.max(fw, fh) * 2.0);
-  const cx = ((minX + maxX) / 2) * w;
-  const cy = ((minY + maxY) / 2) * h + fh * 0.08;
-  const x0 = Math.round(cx - size / 2);
-  const y0 = Math.round(cy - size / 2);
-  const S = 512;
-  const crop = makeCanvas(S, S);
-  const ctx = crop.getContext('2d', { willReadFrequently: true })!;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, S, S);
-  ctx.imageSmoothingQuality = 'high';
-  const sx = src.width / w;
-  const sy = src.height / h;
-  ctx.drawImage(src, x0 * sx, y0 * sy, size * sx, size * sy, 0, 0, S, S);
-  const input = canvasToTensor(crop, S, [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]);
-  const { data, dims } = await infer('faceparse', input, [1, 3, S, S]);
-  const C = dims[1];
-  const G = dims[2];
-  const n = G * dims[3];
-  const groups = Object.entries(FP) as Array<[keyof typeof FP, number[]]>;
-  const probs = groups.map(() => new Float32Array(n));
-  for (let i = 0; i < n; i++) {
-    let mx = -Infinity;
-    for (let c = 0; c < C; c++) mx = Math.max(mx, data[c * n + i]);
-    let sum = 0;
-    const e = new Float32Array(C);
-    for (let c = 0; c < C; c++) {
-      e[c] = Math.exp(data[c * n + i] - mx);
-      sum += e[c];
-    }
-    groups.forEach(([, cls], gi) => {
-      let p = 0;
-      for (const c of cls) p += e[c];
-      probs[gi][i] = p / sum;
-    });
-  }
-  const maps = {} as Record<keyof typeof FP, Float32Array>;
-  groups.forEach(([name], gi) => {
-    maps[name] = resizeF(probs[gi], G, dims[3], size, size);
-  });
-  return { x0, y0, size, maps };
 }
 
 async function runPeople(src: HTMLCanvasElement, matteRaw: RawMask | null): Promise<PeopleResult> {
@@ -607,116 +650,26 @@ async function runPeople(src: HTMLCanvasElement, matteRaw: RawMask | null): Prom
     console.warn('Face landmarker failed', e);
   }
 
-  // ---------- 5. 人脸解析：逐脸 512² 精细部件，羽化融合回整图 ----------
-  const brows = empty();
-  const eyes = empty();
-  const lips = empty();
-  const mouth = empty();
-  const glasses = empty();
-  if (faces.length && modelInstalled('faceparse')) faceSkin = empty();
-  for (const f of faces.slice(0, 4)) {
-    let fp: FaceParse | null = null;
-    try {
-      if (modelInstalled('faceparse')) fp = await parseFace(src, w, h, f);
-    } catch (e) {
-      console.warn('Face parsing failed', e);
-    }
-    if (!fp) continue;
-    const { x0, y0, size, maps } = fp;
-    const feather = size * 0.1;
-    for (let y = 0; y < size; y++) {
-      const gy = y0 + y;
-      if (gy < 0 || gy >= h) continue;
-      for (let x = 0; x < size; x++) {
-        const gx = x0 + x;
-        if (gx < 0 || gx >= w) continue;
-        const i = gy * w + gx;
-        const k = y * size + x;
-        const win = Math.min(1, Math.min(x, size - 1 - x, y, size - 1 - y) / feather);
-        const pv = person[i];
-        // 面部皮肤：皮肤+鼻+耳，去掉眼镜框；轮廓与抠图相交
-        faceSkin[i] = Math.max(faceSkin[i], maps.skin[k] * (1 - maps.glasses[k]) * Math.min(1, pv * 1.4) * win);
-        brows[i] = Math.max(brows[i], maps.brows[k] * win);
-        eyes[i] = Math.max(eyes[i], maps.eyes[k] * win);
-        lips[i] = Math.max(lips[i], maps.lips[k] * win);
-        mouth[i] = Math.max(mouth[i], maps.mouth[k] * win);
-        glasses[i] = Math.max(glasses[i], maps.glasses[k] * win);
-        // 头发 / 脖子 / 衣服：脸部附近用高精度结果替换
-        hair[i] = hair[i] * (1 - win) + Math.min(pv, maps.hair[k] * 1.15) * win;
-        const neck = Math.min(pv, maps.neck[k] * 1.15);
-        bodySkin[i] = Math.max(bodySkin[i] * (1 - win * (maps.skin[k] + maps.hair[k])), neck * win);
-        clothes[i] = clothes[i] * (1 - win) + Math.max(clothes[i], Math.min(pv, maps.cloth[k])) * win;
-      }
-    }
-  }
-
-  // ---------- 6. 虹膜（关键点圆 ∩ 眼睛） / 眼白 / 牙齿 ----------
-  const iris = empty();
-  if (faces.length) {
-    const c = makeCanvas(w, h);
-    const ctx = c.getContext('2d', { willReadFrequently: true })!;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#fff';
-    for (const f of faces) {
-      for (const [ci, ring] of [
-        [468, [469, 470, 471, 472]],
-        [473, [474, 475, 476, 477]],
-      ] as Array<[number, number[]]>) {
-        const c0 = f.landmarks[ci];
-        if (!c0) continue;
-        let r = 0;
-        ring.forEach((k) => {
-          const p = f.landmarks[k];
-          if (p) r += Math.hypot((p.x - c0.x) * w, (p.y - c0.y) * h);
-        });
-        r /= ring.length;
-        ctx.beginPath();
-        ctx.arc(c0.x * w, c0.y * h, r * 1.03, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    const circ = blurF(readGray(c), w, h, 0.8);
-    // 眼睛区域若解析失败，用关键点眼眶多边形兜底
-    let eyeSum = 0;
-    for (let i = 0; i < n; i++) eyeSum += eyes[i];
-    if (eyeSum < 4) {
-      const pc = makeCanvas(w, h);
-      const px = pc.getContext('2d', { willReadFrequently: true })!;
-      px.fillStyle = '#000';
-      px.fillRect(0, 0, w, h);
-      px.fillStyle = '#fff';
-      for (const f of faces)
-        for (const idx of [EYE_L, EYE_R]) {
-          px.beginPath();
-          idx.forEach((k, j) => {
-            const p = f.landmarks[k];
-            if (!p) return;
-            if (j === 0) px.moveTo(p.x * w, p.y * h);
-            else px.lineTo(p.x * w, p.y * h);
-          });
-          px.closePath();
-          px.fill();
-        }
-      const poly = readGray(pc);
-      for (let i = 0; i < n; i++) eyes[i] = poly[i];
-    }
-    for (let i = 0; i < n; i++) iris[i] = circ[i] * eyes[i];
-  }
-  const sclera = empty();
-  const teeth = empty();
+  // ---------- 5. 内置人脸几何蒙版（MediaPipe 478 点 + 头发刘海遮挡扣减） ----------
   const px = fctx.getImageData(0, 0, w, h).data;
-  for (let i = 0; i < n; i++) {
-    sclera[i] = Math.max(0, eyes[i] - iris[i]);
-    if (mouth[i] > 0.01) {
-      const r = px[i * 4] / 255;
-      const g = px[i * 4 + 1] / 255;
-      const b = px[i * 4 + 2] / 255;
-      const mx = Math.max(r, g, b);
-      const mn = Math.min(r, g, b);
-      const sat = (mx - mn) / Math.max(mx, 1e-4);
-      const light = (mx + mn) / 2;
-      teeth[i] = mouth[i] * Math.min(1, Math.max(0, (light - 0.3) / 0.2)) * Math.min(1, Math.max(0, (0.55 - sat) / 0.25));
+  const geom = buildFaceGeometryMasks({
+    faces,
+    width: w,
+    height: h,
+    rgba: px,
+    hairMask: hair,
+    raster: CANVAS_FACE_RASTER,
+  });
+
+  // 预留可选像素级人脸解析细化钩子（例如后续接入 EasyPortrait 8 类增强模型）
+  const faceRefiner: OptionalFaceRefiner = optionalFaceRefiner ?? {
+    refine: (faceList, masks) => refineEasyPortrait(full, faceList, masks, w, h),
+  };
+  if (faces.length) {
+    try {
+      await faceRefiner.refine(faces, { ...geom, faceSkin });
+    } catch (e) {
+      console.warn('Optional face refinement failed, falling back to geometric masks', e);
     }
   }
 
@@ -736,11 +689,11 @@ async function runPeople(src: HTMLCanvasElement, matteRaw: RawMask | null): Prom
       bodySkin: toRaw(bodySkin),
       faceSkin: toRaw(faceSkin),
       clothes: toRaw(clothes),
-      eyebrows: toRaw(brows),
-      sclera: toRaw(sclera),
-      iris: toRaw(iris),
-      lips: toRaw(lips),
-      teeth: toRaw(teeth),
+      eyebrows: toRaw(geom.eyebrows),
+      sclera: toRaw(geom.sclera),
+      iris: toRaw(geom.iris),
+      lips: toRaw(geom.lips),
+      teeth: toRaw(geom.teeth),
     },
   };
 }
@@ -767,6 +720,13 @@ interface PhotoAiCache {
   people?: Promise<PeopleResult>;
 }
 const cache = new Map<string, PhotoAiCache>();
+
+function forgetRejected(photoId: string, group: keyof PhotoAiCache, promise: Promise<unknown>) {
+  void promise.catch(() => {
+    const current = cache.get(photoId);
+    if (current?.[group] === promise) delete current[group];
+  });
+}
 
 function snapshot(src: HTMLCanvasElement): HTMLCanvasElement {
   const { w, h } = fitSize(src.width, src.height, 2048);
@@ -814,19 +774,20 @@ export async function getPeople(photoId: string, src: HTMLCanvasElement): Promis
       }
       return runPeople(snap, matte);
     })();
-    e.people.catch(() => (e.people = undefined));
+    forgetRejected(photoId, 'people', e.people);
   }
   return e.people;
 }
 
 export async function getAiMask(photoId: string, src: HTMLCanvasElement, kind: AiMaskKind): Promise<RawMask | null> {
   await requireMask(kind);
+  if (aiGroupOf(kind) === 'scene') await updateSceneAdvice();
   const e = entry(photoId);
   const g = aiGroupOf(kind);
   if (g === 'subject') {
     if (!e.subject) {
       e.subject = runSubject(snapshot(src));
-      e.subject.catch(() => (e.subject = undefined));
+      forgetRejected(photoId, 'subject', e.subject);
     }
     const m = await e.subject;
     if (kind === 'background') {
@@ -839,7 +800,7 @@ export async function getAiMask(photoId: string, src: HTMLCanvasElement, kind: A
   if (g === 'scene') {
     if (!e.scene) {
       e.scene = runScene(snapshot(src));
-      e.scene.catch(() => (e.scene = undefined));
+      forgetRejected(photoId, 'scene', e.scene);
     }
     const all = await e.scene;
     return all[kind] ?? null;
@@ -858,4 +819,39 @@ export function clearAiCache(photoId?: string) {
 
 export { PEOPLE_KINDS, SCENE_KINDS };
 
-window.addEventListener('vrcpa-models-changed', () => clearAiCache());
+let sceneSignature = '';
+let faceSignature = '';
+let subjectSignature = false;
+function invalidateModelCaches() {
+  const scene = activeSceneModel(getSettings().sceneModel, recommendedSceneTier);
+  const nextScene = scene ? `${scene.id}:${scene.revision}` : '';
+  const face = activeFaceParseModel();
+  const nextFace = face ? `${face.id}:${face.revision}` : '';
+  const subject = modelInstalled('subject');
+  const changedScene = nextScene !== sceneSignature;
+  const changedPeople = nextFace !== faceSignature || subject !== subjectSignature;
+  if (changedScene || changedPeople) {
+    // Detach pending promises: late completion cannot reinsert an old result.
+    for (const [id, entry] of cache) cache.set(id, {
+      subject: subject === subjectSignature ? entry.subject : undefined,
+      scene: changedScene ? undefined : entry.scene,
+      people: changedPeople ? undefined : entry.people,
+    });
+    for (const slot of Object.values(slots)) slot.worker?.postMessage({ action: 'reset' });
+  }
+  sceneSignature = nextScene;
+  faceSignature = nextFace;
+  subjectSignature = subject;
+}
+if (typeof window !== 'undefined') window.addEventListener('vrcpa-models-changed', invalidateModelCaches);
+let lastAiGpu = getSettings().aiGpu;
+let lastSceneModelPref = getSettings().sceneModel;
+subscribeSettings(() => {
+  const s = getSettings();
+  if (s.aiGpu === lastAiGpu && s.sceneModel === lastSceneModelPref) return;
+  const gpuChanged = s.aiGpu !== lastAiGpu;
+  lastAiGpu = s.aiGpu;
+  lastSceneModelPref = s.sceneModel;
+  invalidateModelCaches();
+  if (gpuChanged) void updateSceneAdvice();
+});
