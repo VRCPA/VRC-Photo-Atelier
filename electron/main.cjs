@@ -293,7 +293,12 @@ function indexImported(root, entries) {
 
 /* ------------------------------ 缩略图 ------------------------------ */
 
-const thumbnails = require('./thumbnails.cjs').createThumbnailService();
+const { createThumbnailService, getThumbnailMemoryPolicy } = require('./thumbnails.cjs');
+const thumbnails = createThumbnailService();
+
+function syncMemoryMode() {
+  thumbnails.setMemoryPolicy(getThumbnailMemoryPolicy(config.settings?.lowMemoryMode === true));
+}
 
 /* ------------------------------ 协议 ------------------------------ */
 
@@ -451,6 +456,7 @@ function sendVrcImport(root, channel, value) {
  * @property {typeof mcpToken} mcpToken
  * @property {typeof mcpBridgePath} mcpBridgePath
  * @property {typeof syncMcp} syncMcp
+ * @property {typeof syncMemoryMode} syncMemoryMode
  * @property {(id: number) => McpPending | undefined} takeMcpPending
  */
 
@@ -506,6 +512,7 @@ function registerIpc() {
     mcpToken,
     mcpBridgePath,
     syncMcp,
+    syncMemoryMode,
     takeMcpPending: id => {
       const pending = mcpPending.get(id);
       if (pending) mcpPending.delete(id);
@@ -661,6 +668,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     indexer.warmup();
     loadConfig();
+    syncMemoryMode();
     Menu.setApplicationMenu(null);
     registerProtocols();
     registerIpc();

@@ -4,6 +4,7 @@ import { stopGuide } from '../../guide/store';
 import { clearAiCache } from '../../ai/segmentation';
 import { t } from '../../i18n';
 import { getSettings, updateSettings, type AppSettings } from '../../settings/settings';
+import { getMemoryProfile } from '../../settings/memoryProfile';
 import { useHasUnsettledMeta, type PhotoStore } from '../../state/photoStore';
 import type { ModuleMode, PhotoItem, PhotoMetaPatch, TagDef, WorkspaceEntry } from '../../types/editor';
 import { vrcpa, type ImportPathsResult, type MetaPatches, type MetaProgress, type VrcImportState, type WorkspaceLoadState, type WorkspacePick, type WorkspaceScanProgress } from '../../platform/bridge';
@@ -54,8 +55,10 @@ export function useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, show
     if (!hasPhoto) return;
     let cancelled = false, idle: number | undefined;
     void ensureHydrated(currentPhoto.id).then(() => {
-      if (cancelled) return;
+      if (cancelled || !getMemoryProfile(getSettings().lowMemoryMode).hydrateNeighbors) return;
       idle = window.requestIdleCallback(() => {
+        // Recheck when idle actually arrives: settings may change while queued.
+        if (cancelled || !getMemoryProfile(getSettings().lowMemoryMode).hydrateNeighbors) return;
         const latest = photoStore.get();
         const index = latest.findIndex(photo => photo.id === currentPhoto.id);
         for (const neighbor of [latest[index - 1], latest[index + 1]]) {

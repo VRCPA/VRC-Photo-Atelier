@@ -40,6 +40,7 @@ const NODE_TESTS = [
   'livecam-timeline',
   'livecam-vcam',
   'livecam-vcam-renderer',
+  'low-memory-runtime',
   'lut-codec',
   'lut-store',
   'mcp-tool-settings',

@@ -27,6 +27,7 @@ import {
 import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams,
   type LutImportSummary } from './lut/lutStore';
 import { decodeUserImageFile } from './engine/imageLoader';
+import type { WebGLPhotoEngine } from './engine/WebGLEngine';
 import { vrcpa } from './platform/bridge';
 import { isPhotoDirty } from './workspace/workspace';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -46,6 +47,7 @@ import { AmbientBackdrop } from './components/ui';
 import type { BrushSettings } from './components/MaskingPanel';
 import { t, timeString, useT } from './i18n';
 import { MCP_TERMS_VERSION, updateSettings, useSettings } from './settings/settings';
+import { getMemoryProfile } from './settings/memoryProfile';
 import { VrcInfoCard } from './components/VrcInfoCard';
 import { PhotoContextMenu } from './components/PhotoContextMenu';
 import { openBorderEditor } from './borders/bridge';
@@ -274,10 +276,20 @@ export const App: React.FC = () => {
   /* ------------------------------ 参数 / 历史 ------------------------------ */
 
   const agentCtxRef = useRef<AgentContext>(null!);
+  const engineRef = useRef<WebGLPhotoEngine | null>(null);
+  const loadedPhotoIdRef = useRef<string | null>(null);
+  const xSplit = params.crop.aspectRatio === 'x' ? params.crop.xSplit ?? null : null;
   const {
-    keepEngineMounted, glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
+    handleExportCurrentImage, handleRunExport, handleExportCompareImage, handleCopyCompareImage,
+    handleExportTimelapse, handleExportPresetJson, handleExportLut,
+    exportTask, cancelExportTask, retryExportTask, dismissExportTask,
+  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, showToast });
+  const {
+    keepEngineMounted, glCanvasRef, loadedPhotoId, histogramData,
     aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
   } = useDevelopEngine({
+    engineRef, loadedPhotoIdRef,
+    suspendEngine: getMemoryProfile(settings.lowMemoryMode).suspendDevelopDuringExport && exportTask?.status === 'running',
     moduleMode, workspace, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
     zoom, pan, cssW, cssH, viewportSize, lutPresets, bypassPreview, splitCompare, splitPos, showClipping,
     showMaskOverlay, activeTool, activeMaskId, cropMode, settings, agentCtxRef, handleUpdateParams, handleCommitHistory,
@@ -543,13 +555,6 @@ export const App: React.FC = () => {
   };
 
   const { lastAutoSave } = useAutoSave({ photoStore, currentPhotoId, workspace, settings, savePhotos });
-
-  const xSplit = params.crop.aspectRatio === 'x' ? params.crop.xSplit ?? null : null;
-  const {
-    handleExportCurrentImage, handleRunExport, handleExportCompareImage, handleCopyCompareImage,
-    handleExportTimelapse, handleExportPresetJson, handleExportLut,
-    exportTask, cancelExportTask, retryExportTask, dismissExportTask,
-  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, showToast });
 
   const { altDown, setAltDown, spaceDown, setSpaceDown, spaceDownRef } = useKeyboardShortcuts({
     actions: { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick },

@@ -11,6 +11,7 @@ const { aiCacheKey, createAiMaskCache } = require('../src/ai/maskCache.ts');
 const { createDefaultParams } = require('../src/constants/defaults.ts');
 const { createExportTaskRunner } = require('../src/export/exportTask.ts');
 const exportUtils = require('../src/export/exportUtils.ts');
+const { getMemoryProfile } = require('../src/settings/memoryProfile.ts');
 
 const filename = path.resolve(__dirname, '../src/app/hooks/useExportActions.ts');
 const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
@@ -74,14 +75,14 @@ class HookHarness {
   }
 }
 
-function fixture(t, { count = 1 } = {}) {
+function fixture(t, { count = 1, lowMemoryMode = false } = {}) {
   const harness = new HookHarness();
   t.after(() => harness.unmount());
   const cache = createAiMaskCache({ measureSubject: () => 0, measureScene: () => 0, measurePeople: () => 0 });
   const prepares = [], renders = [], comparisons = [], encodes = [], writes = [], videos = [];
   const canvases = [], engines = [], toasts = [], settingsUpdates = [], pins = [], logs = [];
   const controls = {};
-  const settings = { export: {
+  const settings = { lowMemoryMode, export: {
     location: 'custom', customDir: '/original', useSubfolder: true, subfolder: 'exports', conflict: 'rename',
     naming: 'custom', suffix: '_edit', customText: 'original', startNumber: 23, format: 'png', quality: 92,
     resizeEnabled: false, resizeMode: 'long', resizeValue: 4096, dontEnlarge: true,
@@ -121,6 +122,13 @@ function fixture(t, { count = 1 } = {}) {
   }
   const modules = {
     react: harness.react,
+    'react-dom': { flushSync: fn => {
+      assert.equal(cache.stats().pinnedKeys, 1, 'export pin is established before suspension');
+      fn();
+      harness.flush();
+      assert.equal(harness.output.exportTask.status, 'running');
+      controls.suspend?.();
+    } },
     '../../ai/segmentation': {
       aiCacheKey,
       pinAiCache: key => {
@@ -188,6 +196,7 @@ function fixture(t, { count = 1 } = {}) {
         settings.export = { ...settings.export, ...patch.export };
       },
     },
+    '../../settings/memoryProfile': { getMemoryProfile },
     '../../platform/bridge': { vrcpa: {
       writeExport: async request => {
         writes.push(request);
@@ -239,6 +248,36 @@ const compareOptions = () => ({
 const videoOptions = () => ({ fps: 30, nested: { label: 'original' } });
 const runVideo = f => f.output.handleExportTimelapse(f.opts, videoOptions(), kind => kind, () => {}, new AbortController().signal);
 const numberUpdates = f => f.settingsUpdates.filter(patch => Object.keys(patch.export).length === 1 && 'startNumber' in patch.export);
+
+for (const kind of ['image', 'compare', 'timelapse']) {
+  test(`low-memory ${kind} commits suspension after pinning and before offscreen allocation, including retry`, async t => {
+    const f = fixture(t, { lowMemoryMode: true });
+    let suspended = 0;
+    f.controls.suspend = () => suspended++;
+    const check = () => {
+      assert.equal(suspended, f.pins.length, 'each attempt suspends before allocating');
+      assert.equal(f.cache.stats().pinnedKeys, 1);
+      assert.equal(f.output.exportTask.status, 'running');
+      if (suspended === 1) throw new Error('fixture first-attempt failure');
+    };
+    f.controls.prepare = call => {
+      check();
+      assert.equal(call.maxWorkDim, 10240, 'export retains the original full-resolution engine budget');
+    };
+    f.controls.video = check;
+    if (kind === 'image') await f.output.handleExportCurrentImage(f.opts);
+    else if (kind === 'compare') await f.output.handleExportCompareImage(f.opts, compareOptions(), { before: 'Before', after: 'After' }, false);
+    else await runVideo(f);
+    await f.harness.settle();
+    assert.equal(f.output.exportTask.status, 'failed');
+    f.output.retryExportTask();
+    await f.harness.settle();
+    assert.equal(suspended, 2);
+    assert.equal(f.output.exportTask, null);
+    assert.equal(f.writes.length, 1);
+    f.assertReleased();
+  });
+}
 
 test('image export freezes nested params, photo metadata, split and output options across a selection change', async t => {
   const f = fixture(t, { count: 2 });

@@ -105,7 +105,7 @@ class HookHarness {
 function fixture(t, { needed = [], temporary = false, lowMemoryMode = false, width = 20, height = 10, deferImage = false } = {}) {
   const harness = new HookHarness();
   t.after(() => harness.unmount());
-  const cache = createAiMaskCache({ measureSubject: () => 0, measureScene: () => 0, measurePeople: () => 0 });
+  const cache = createAiMaskCache({ measureSubject: value => value?.mask?.data?.byteLength ?? 0, measureScene: () => 0, measurePeople: () => 0 });
   const masks = [], tones = [], clears = [], uploads = [], faceUploads = [], updates = [], commits = [], logs = [];
   const timers = new Map();
   let timerId = 0;
@@ -191,6 +191,7 @@ function fixture(t, { needed = [], temporary = false, lowMemoryMode = false, wid
     requestAnimationFrame: () => ++timerId, cancelAnimationFrame() {},
   }, { filename });
   const options = {
+    engineRef: { current: null }, loadedPhotoIdRef: { current: null },
     moduleMode: 'develop', workspace: 'workspace-a', currentPhoto: photo, hasPhoto: true, params, photoStore,
     optionalModels: [{ id: 'subject', revision: 1, installed: true }], showToast() {},
     setWorkSize(next) { workSize = typeof next === 'function' ? next(workSize ?? { w: 0, h: 0 }) : next; },
@@ -511,6 +512,59 @@ test('leaving Develop during decoding cannot recreate the low-memory engine in t
   const f = fixture(t, { lowMemoryMode: true, deferImage: true });
   f.change({ moduleMode: 'library' });
   f.images[0].resolve(f.images[0].image);
+  await f.harness.settle();
+  assert.equal(f.output.engineRef.current, null);
+  f.change({ moduleMode: 'develop' });
+  f.images.at(-1).resolve(f.images.at(-1).image);
+  await f.harness.settle();
+  assert.equal(f.output.loadedPhotoId, 'photo');
+});
+
+for (const outcome of ['done', 'canceled', 'failed']) {
+  test(`export suspension releases Develop only, ignores stale AI, then restores preview after ${outcome}`, async t => {
+    const f = fixture(t, { needed: ['sky'], lowMemoryMode: true });
+    await f.harness.settle();
+    const engine = f.output.engineRef.current, stale = f.masks[0];
+    const key = aiCacheKey(f.options.currentPhoto);
+    const releaseExport = f.cache.pin(key);
+    await f.cache.getOrCompute(key, 'subject', () => ({ mask: rawMask(3) }));
+    f.cache.setMaxBytes(0);
+    f.change({ suspendEngine: true });
+    await f.harness.settle();
+    assert.equal(engine.disposed, true);
+    assert.equal(f.output.engineRef.current, null);
+    assert.equal(f.output.glCanvasRef.current, null);
+    assert.equal(f.output.loadedPhotoId, null);
+    assert.equal(f.cache.stats().pinnedKeys, 1);
+    assert.ok(f.cache.has(key, 'subject'), 'export pin protects cached AI through preview release');
+    const imageLoads = f.images.length;
+    f.change({ currentPhoto: { ...f.options.currentPhoto, url: 'changed-during-export' } });
+    stale.resolve({ raw: rawMask(1), faces: null });
+    await f.harness.settle();
+    assert.equal(f.images.length, imageLoads, 'suspended selection cannot decode a new preview');
+    assert.equal(f.output.engineRef.current, null);
+    assert.equal(f.output.aiStatus.photo, undefined);
+    releaseExport();
+    f.change({ suspendEngine: false });
+    await f.harness.settle();
+    const rebuilt = f.output.engineRef.current;
+    assert.ok(rebuilt && rebuilt !== engine && !rebuilt.disposed);
+    assert.equal(f.output.loadedPhotoId, 'photo');
+    assert.equal(rebuilt.image.url, 'changed-during-export');
+    f.masks.at(-1).resolve({ raw: rawMask(2), faces: null });
+    await f.harness.settle();
+    assert.ok(rebuilt.renders > 0);
+    assert.equal(f.output.aiStatus.photo.sky, 'ready');
+  });
+}
+
+test('suspending during decode cancels stale loads; finishing outside Develop keeps the engine released', async t => {
+  const f = fixture(t, { lowMemoryMode: true, deferImage: true });
+  f.change({ suspendEngine: true });
+  f.images[0].resolve(f.images[0].image);
+  await f.harness.settle();
+  assert.equal(f.output.engineRef.current, null);
+  f.change({ moduleMode: 'library', suspendEngine: false });
   await f.harness.settle();
   assert.equal(f.output.engineRef.current, null);
   f.change({ moduleMode: 'develop' });

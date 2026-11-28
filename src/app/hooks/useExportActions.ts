@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import type { toast } from '@heroui/react';
 import { aiCacheKey, pinAiCache } from '../../ai/segmentation';
 import { outputSize } from '../../engine/geometry';
@@ -26,6 +27,7 @@ import { getLocale, LOCALE_TAG, t } from '../../i18n';
 import { buildLutExport, type LutExportOptions } from '../../lut/exportLut';
 import { ensureLutAssets, saveLutExportFile, serializePresetParams } from '../../lut/lutStore';
 import { getSettings, updateSettings, type ExportSettings } from '../../settings/settings';
+import { getMemoryProfile } from '../../settings/memoryProfile';
 import type { DevelopParams, PhotoItem, XSplitSettings } from '../../types/editor';
 import { vrcpa } from '../../platform/bridge';
 
@@ -199,7 +201,11 @@ export function useExportActions({
       const encoded: { blob: Blob; name: string; w: number; h: number }[] = [];
       let notifiedCancel = false;
       try {
-        setStage('prepare', 0.05);
+        // Pin first, then commit the running state and Develop cleanup before
+        // allocating any offscreen engine (even with a synchronously cached image).
+        if (getMemoryProfile(getSettings().lowMemoryMode).suspendDevelopDuringExport) {
+          flushSync(() => setStage('prepare', 0.05));
+        } else setStage('prepare', 0.05);
         signal.throwIfAborted();
         // 专用引擎隔离分块让出期间的切图、调参与 AI 纹理更新。
         engine = await prepareTimelapseEngine(photo, snapParams, 10240, signal);
@@ -382,7 +388,9 @@ export function useExportActions({
       let notifiedCancel = false;
       try {
         ctx.signal.throwIfAborted();
-        ctx.setStage('prepare', 0.05);
+        if (getMemoryProfile(getSettings().lowMemoryMode).suspendDevelopDuringExport) {
+          flushSync(() => ctx.setStage('prepare', 0.05));
+        } else ctx.setStage('prepare', 0.05);
         const out = outputSize(photo.width || 1920, photo.height || 1080, snapParams.crop);
         const video = await exportTimelapseVideo({
           photo,

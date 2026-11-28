@@ -6,16 +6,32 @@ const { createThumbDiskCache } = require('./thumb-disk-cache.cjs');
 const DECODE_CONCURRENCY = 2;
 const CACHE_LIMIT_BYTES = 32 * 1024 * 1024;
 const EXTRA_WORKER_IDLE_MS = 60000;
+// Main-process counterpart of settings/memoryProfile.ts; keep budgets here only.
+const THUMBNAIL_MEMORY_POLICIES = Object.freeze({
+  normal: Object.freeze({ concurrency: DECODE_CONCURRENCY, cacheLimitBytes: CACHE_LIMIT_BYTES,
+    workerIdleMs: EXTRA_WORKER_IDLE_MS, destroyAllOnIdle: false }),
+  low: Object.freeze({ concurrency: 1, cacheLimitBytes: 8 * 1024 * 1024,
+    workerIdleMs: 10_000, destroyAllOnIdle: true }),
+});
+const getThumbnailMemoryPolicy = lowMemory => THUMBNAIL_MEMORY_POLICIES[lowMemory ? 'low' : 'normal'];
 // The absolute path namespaces relative paths by workspace. v retains sub-ms precision.
 const thumbnailKey = (abs, version, size) => `${abs}|${version}|${size}`;
 const cancelled = () => Object.assign(new Error('Thumbnail request cancelled'), { name: 'AbortError' });
 
 function createThumbnailService(options = {}) {
+  let maxConcurrency = options.concurrency ?? DECODE_CONCURRENCY;
+  let cacheLimitBytes = options.cacheLimitBytes ?? CACHE_LIMIT_BYTES;
+  let workerIdleMs = options.workerIdleMs ?? EXTRA_WORKER_IDLE_MS;
+  let destroyAllOnIdle = Boolean(options.destroyAllOnIdle);
   let serial = 0, sequence = 0, generation = -1, cacheBytes = 0, disposed = false, scheduled = false, decodeCount = 0;
   const disk = options.diskCache === false ? null : options.diskCache || createThumbDiskCache(options.disk);
   let visible = new Set(), prefetch = new Set();
   const cache = new Map(), pending = new Map(), queue = new Set();
-  const slots = Array.from({ length: DECODE_CONCURRENCY }, (_, index) => ({ index, win: null, ready: null, job: null, idleTimer: null }));
+  const slots = [];
+  function ensureSlots() {
+    while (slots.length < maxConcurrency) slots.push({ index: slots.length, win: null, ready: null, job: null, idleTimer: null });
+  }
+  ensureSlots();
   const priority = job => visible.has(job.rel) ? 2 : prefetch.has(job.rel) ? 1 : 0;
   const peek = key => {
     const hit = cache.get(key);
@@ -90,12 +106,24 @@ function createThumbnailService(options = {}) {
     if (best) queue.delete(best);
     return best;
   }
+  function trimCache() {
+    while (cacheBytes > cacheLimitBytes || cache.size > 600) {
+      const oldest = cache.keys().next().value;
+      cacheBytes -= cache.get(oldest).length; cache.delete(oldest);
+    }
+  }
   function put(key, data) {
     if (cache.has(key)) cacheBytes -= cache.get(key).length;
     cache.delete(key); cache.set(key, data); cacheBytes += data.length;
-    while (cacheBytes > CACHE_LIMIT_BYTES || cache.size > 600) {
-      const oldest = cache.keys().next().value;
-      cacheBytes -= cache.get(oldest).length; cache.delete(oldest);
+    trimCache();
+  }
+  function retireWorker(slot) {
+    clearTimeout(slot.idleTimer);
+    slot.idleTimer = null;
+    if (disposed || slot.index >= maxConcurrency) destroyWorker(slot);
+    else if ((destroyAllOnIdle || slot.index > 0) && slot.win) {
+      slot.idleTimer = setTimeout(() => { if (!slot.job) destroyWorker(slot); }, workerIdleMs);
+      slot.idleTimer.unref?.();
     }
   }
   async function run(slot, job) {
@@ -121,10 +149,7 @@ function createThumbnailService(options = {}) {
       if (slot.win?.isDestroyed()) { slot.win = null; slot.ready = null; }
     } finally {
       slot.job = null;
-      if (!disposed && slot.index > 0 && slot.win) {
-        slot.idleTimer = setTimeout(() => { if (!slot.job) destroyWorker(slot); }, EXTRA_WORKER_IDLE_MS);
-        slot.idleTimer.unref?.();
-      }
+      retireWorker(slot);
       schedule();
     }
   }
@@ -136,9 +161,15 @@ function createThumbnailService(options = {}) {
       scheduled = false;
       if (disposed) return;
       for (const slot of slots) {
+        if (slot.index >= maxConcurrency) {
+          if (!slot.job) destroyWorker(slot);
+          continue;
+        }
         if (slot.job) continue;
         const job = next();
         if (!job) break;
+        clearTimeout(slot.idleTimer);
+        slot.idleTimer = null;
         slot.job = job;
         void run(slot, job);
       }
@@ -146,6 +177,26 @@ function createThumbnailService(options = {}) {
   }
   return {
     peek,
+    setMemoryPolicy(policy) {
+      if (disposed) return;
+      const concurrency = policy.concurrency ?? maxConcurrency;
+      const bytes = policy.cacheLimitBytes ?? cacheLimitBytes;
+      const idleMs = policy.workerIdleMs ?? workerIdleMs;
+      const destroyAll = policy.destroyAllOnIdle ?? destroyAllOnIdle;
+      if (!Number.isInteger(concurrency) || concurrency < 1 || !Number.isFinite(bytes) || bytes < 0 ||
+          !Number.isFinite(idleMs) || idleMs < 0) throw new RangeError('Invalid thumbnail memory policy');
+      if (concurrency === maxConcurrency && bytes === cacheLimitBytes && idleMs === workerIdleMs && destroyAll === destroyAllOnIdle) return;
+      maxConcurrency = concurrency; cacheLimitBytes = bytes; workerIdleMs = idleMs; destroyAllOnIdle = Boolean(destroyAll);
+      ensureSlots();
+      trimCache();
+      for (const slot of slots) {
+        if (slot.job) continue;
+        clearTimeout(slot.idleTimer);
+        slot.idleTimer = null;
+        if (slot.index >= maxConcurrency || destroyAllOnIdle || slot.index > 0) destroyWorker(slot);
+      }
+      schedule();
+    },
     setVisible(range) {
       if (disposed || range.generation < generation) return;
       generation = range.generation;
@@ -226,4 +277,4 @@ function createThumbnailService(options = {}) {
     },
   };
 }
-module.exports = { createThumbnailService, thumbnailKey, DECODE_CONCURRENCY, EXTRA_WORKER_IDLE_MS };
+module.exports = { createThumbnailService, thumbnailKey, DECODE_CONCURRENCY, CACHE_LIMIT_BYTES, EXTRA_WORKER_IDLE_MS, getThumbnailMemoryPolicy };

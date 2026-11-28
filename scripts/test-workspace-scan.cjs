@@ -97,7 +97,7 @@ async function run() {
     exportSubfolder: discoveryContext.exportSubfolder, resolveInWorkspace: discoveryContext.resolveInWorkspace,
     indexImported: discoveryContext.indexImported, discoverEntry: (...args) => readEntry(...args),
     thumbnails: { resetVisible() {} }, applyWindowTheme() {}, mcpSettings() {}, mcpPort() {},
-    mcpAllowed() {}, mcpToken() {}, mcpBridgePath() {}, syncMcp() {},
+    mcpAllowed() {}, mcpToken() {}, mcpBridgePath() {}, syncMcp() {}, syncMemoryMode() {},
     vrcImport: { detach() {} }, vrcImportOwner: null, metadataOwner: null,
     indexer: { start() {}, cancel() {} }, cancelMetadata: () => { context.metadataOwner = null; },
     setWorkspace: dir => { context.workspace = dir; return dir; },

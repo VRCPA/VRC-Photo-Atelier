@@ -10,6 +10,8 @@ import { aiCacheKey, isAiCached } from '../ai/segmentation';
 import { loadEditedPhoto, renderEditedPhoto } from '../pipeline/editedPhoto';
 import { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import { encodeImageBlob } from '../export/canvasEncode';
+import { getSettings, subscribeSettings } from '../settings/settings';
+import { getMemoryProfile } from '../settings/memoryProfile';
 import type { PhotoItem } from '../types/editor';
 import { isPhotoDirty } from '../workspace/workspace';
 import { runBorderBatchExport, type BorderBatchOptions, type BorderBatchResult } from './batch';
@@ -44,8 +46,6 @@ const PREVIEW_MAX_SIDE = 1600;
 const PREVIEW_WORK_DIM = 2048;
 const PREVIEW_CROP_MAX_WORK_DIM = 4096;
 const THUMB_MAX_SIDE = 360;
-const MAX_CACHE = 3;
-const ENGINE_IDLE_MS = 30_000;
 
 const previewCache = new Map<string, PreviewCacheEntry>();
 const inFlightCleanInputs = new Map<string, Promise<Awaited<ReturnType<typeof loadEditedPhoto>>>>();
@@ -77,7 +77,7 @@ function returnPreviewEngine(eng: WebGLPhotoEngine): void {
     engineIdleTimer = null;
     idlePreviewEngine?.dispose();
     idlePreviewEngine = null;
-  }, ENGINE_IDLE_MS);
+  }, getMemoryProfile(getSettings().lowMemoryMode).borderEngineIdleMs);
 }
 
 /** Release the cached preview WebGL context immediately (e.g. when leaving the Border tab). */
@@ -143,14 +143,28 @@ function buildHandle(
 function putCache(photoId: string, entry: PreviewCacheEntry): void {
   if (previewCache.has(photoId)) previewCache.delete(photoId);
   previewCache.set(photoId, entry);
-  while (previewCache.size > MAX_CACHE) {
-    const oldestKey = previewCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    const oldest = previewCache.get(oldestKey);
-    previewCache.delete(oldestKey);
-    if (oldest) releaseHandle(oldest.handle);
+  trimPreviewCache();
+}
+
+function trimPreviewCache(): void {
+  const max = getMemoryProfile(getSettings().lowMemoryMode).borderPreviewCacheMax;
+  // Preserve the most recent handles and let active upgrades finish safely.
+  // They retry trimming on settlement, so excess entries are only temporary.
+  for (const [key, entry] of [...previewCache].slice(0, -max)) {
+    if (entry.upgrade) continue;
+    previewCache.delete(key);
+    releaseHandle(entry.handle);
   }
 }
+
+let lowMemoryMode = getSettings().lowMemoryMode;
+subscribeSettings(() => {
+  const next = getSettings().lowMemoryMode;
+  if (next === lowMemoryMode) return;
+  lowMemoryMode = next;
+  trimPreviewCache();
+  if (next) releaseBorderPreviewEngine();
+});
 
 function findCacheHit(photo: PhotoItem, resolvedParamsHash?: number): PreviewCacheEntry | null {
   const cached = previewCache.get(photo.id);
@@ -287,13 +301,14 @@ export async function loadBorderPreview(
         releaseHandle(upgraded);
         return null;
       }
+      releaseHandle(entry.handle);
       entry.handle = upgraded;
       entry.fullAi = true;
-      entry.upgrade = null;
       return upgraded;
-    })().catch(() => {
+    })().catch(() => null).then(upgraded => {
       entry.upgrade = null;
-      return null;
+      trimPreviewCache();
+      return previewCache.get(photo.id) === entry ? upgraded : null;
     });
     attachUpgrade(entry, signal, opts);
   }

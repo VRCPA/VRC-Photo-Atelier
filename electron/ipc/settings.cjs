@@ -18,6 +18,7 @@ function registerSettingsIpc(ipcMain, ctx) {
     ctx.getConfig().settings = JSON.parse(text);
     ctx.saveConfig();
     ctx.syncMcp();
+    ctx.syncMemoryMode();
   });
 
   /* ---------- MCP ---------- */

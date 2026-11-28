@@ -32,6 +32,9 @@ type UpdateParams = (patch: Partial<DevelopParams> | ((params: DevelopParams) =>
 type CommitHistory = (label: string, explicitParams?: DevelopParams) => void;
 
 interface DevelopEngineOptions {
+  engineRef: RefObject<WebGLPhotoEngine | null>;
+  loadedPhotoIdRef: RefObject<string | null>;
+  suspendEngine?: boolean;
   moduleMode: ModuleMode;
   workspace: string | null;
   currentPhoto: PhotoItem;
@@ -81,16 +84,15 @@ interface DevelopEngine {
 }
 
 export function useDevelopEngine({
+  engineRef, loadedPhotoIdRef, suspendEngine = false,
   moduleMode, workspace, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
   zoom, pan, cssW, cssH, viewportSize, lutPresets, bypassPreview, splitCompare, splitPos, showClipping,
   showMaskOverlay, activeTool, activeMaskId, cropMode, settings, agentCtxRef, handleUpdateParams, handleCommitHistory,
 }: DevelopEngineOptions): DevelopEngine {
   const profile = getMemoryProfile(settings.lowMemoryMode);
   const glCanvasRef = useRef<HTMLCanvasElement>(null);
-  const engineRef = useRef<WebGLPhotoEngine | null>(null);
   const loadedImageRef = useRef<HTMLImageElement | null>(null);
   const loadedWorkDimRef = useRef<number | null>(null);
-  const loadedPhotoIdRef = useRef<string | null>(null);
   const loadedPhotoUrlRef = useRef<string | null>(null);
   const loadedPhotoCacheKeyRef = useRef<string | null>(null);
   const aiRequestsRef = useRef(new Map<AiMaskKind, object>());
@@ -138,7 +140,7 @@ export function useDevelopEngine({
   // Normal mode retains the engine across modules; low-memory mode releases it
   // together with the canvas DOM and decoded image as soon as Develop is left.
   const canvasMounted = hasPhoto && currentPhoto.sidecarState !== 'summary';
-  const keepEngineMounted = canvasMounted && (profile.keepDevelopEngineAlive || moduleMode === 'develop');
+  const keepEngineMounted = canvasMounted && !suspendEngine && (profile.keepDevelopEngineAlive || moduleMode === 'develop');
   useLayoutEffect(() => {
     if (!keepEngineMounted) return;
     return () => {
@@ -193,7 +195,7 @@ export function useDevelopEngine({
   /* ------------------------------ 载入图像 ------------------------------ */
 
   useEffect(() => {
-    if (!hasPhoto || moduleMode !== 'develop' || currentPhoto.sidecarState === 'summary') return;
+    if (!keepEngineMounted || !hasPhoto || moduleMode !== 'develop' || currentPhoto.sidecarState === 'summary') return;
     const existing = engineRef.current;
     if (
       existing &&
@@ -260,7 +262,7 @@ export function useDevelopEngine({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPhoto.id, currentPhoto.url, currentPhotoCacheKey, currentPhoto.sidecarState, moduleMode, workspace, ensureEngine, profile.developMaxWorkDim]);
+  }, [keepEngineMounted, currentPhoto.id, currentPhoto.url, currentPhotoCacheKey, currentPhoto.sidecarState, moduleMode, workspace, ensureEngine, profile.developMaxWorkDim]);
 
   /* ------------------------------ AI 调度 ------------------------------ */
 
