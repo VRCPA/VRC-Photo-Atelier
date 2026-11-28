@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefCallback, type RefObject, type SetStateAction } from 'react';
 import type { BrushSettings } from '../../components/MaskingPanel';
 import { outputSize } from '../../engine/geometry';
 import type { DevelopParams, ModuleMode } from '../../types/editor';
@@ -24,7 +24,7 @@ interface ViewportOptions {
 
 interface Viewport {
   stageRef: RefObject<HTMLDivElement | null>;
-  viewportRef: RefObject<HTMLDivElement | null>;
+  viewportRef: RefCallback<HTMLDivElement>;
   zoom: number;
   setZoom: Dispatch<SetStateAction<number>>;
   pan: Point;
@@ -48,11 +48,12 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const stageRef = useRef<HTMLDivElement>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
+  // Hydration and low-memory suspension can replace the DOM without changing modules.
+  const [viewportElement, viewportRef] = useState<HTMLDivElement | null>(null);
   const [viewportSize, setViewportSize] = useState({ w: 1000, h: 700 });
 
   useLayoutEffect(() => {
-    const el = viewportRef.current;
+    const el = viewportElement;
     if (!el) return;
     const measure = () => {
       const r = el.getBoundingClientRect();
@@ -65,7 +66,7 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [moduleMode]);
+  }, [viewportElement, moduleMode]);
 
   const outDims = useMemo(() => {
     if (!workSize.w) return { w: 1200, h: 800 };
@@ -95,7 +96,7 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
     return () => window.removeEventListener('wheel', blockZoom);
   }, [moduleMode]);
   useEffect(() => {
-    const el = viewportRef.current;
+    const el = viewportElement;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -126,7 +127,7 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [moduleMode]);
+  }, [viewportElement, setBrush]);
   wheelStateRef.current = { zoom, pan, maxZoom, brushOn };
 
   return {

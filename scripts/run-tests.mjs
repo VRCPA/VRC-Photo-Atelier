@@ -93,6 +93,7 @@ const DESKTOP_TESTS = [
   { name: 'overlays', needs: ['vite5174'] },
   { name: 'personal-card', needs: ['vite5174'] },
   { name: 'thumbnails', needs: [] },
+  { name: 'viewport', needs: [] },
   { name: 'workspace-desktop', needs: ['dist'] },
   { name: 'workspace-loading', needs: [] },
   { name: 'workspace-onboarding', needs: ['dist'] },
