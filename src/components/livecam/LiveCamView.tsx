@@ -1,3 +1,4 @@
+import { findTopic, useGuideState, isGuideActive, startGuide } from '../../guide/store';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { presetName } from '../../constants/defaults';
 import { guideAnchor } from '../../guide/anchors';
@@ -139,6 +140,13 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const [presetCategory, setPresetCategory] = useState('all');
   const [leftTab, setLeftTab] = useState<'presets' | 'shots'>('presets');
   const [rightTab, setRightTab] = useState<'grade' | 'camera'>('grade');
+  const guideState = useGuideState();
+  const guideTab = guideState.topicId ? findTopic(guideState.topicId)?.topic.steps[guideState.stepIndex]?.livecamTab : undefined;
+  useEffect(() => {
+    if (guideTab === 'shots') setLeftTab('shots');
+    else if (guideTab) setRightTab(guideTab);
+  }, [guideTab, guideState.stepIndex]);
+
   const [preview, setPreview] = useState(true);
   const [bypass, setBypass] = useState(false);
   const [cameraReqBusy, setCameraReqBusy] = useState(false);
@@ -153,6 +161,20 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const [pathProblem, setPathProblem] = useState<string | null>(null);
   const [curveOpen, setCurveOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(() => !settings.livecam.onboardingSeen);
+  useEffect(() => {
+    if (!pageActive || onboardingOpen || status.osc !== 'ok' || status.vl2 !== 'ok' || status.rig !== 'ok') return;
+    const timer = window.setInterval(() => {
+      if (isGuideActive()) return;
+      try {
+        if (localStorage.getItem('vrcpa.vl2.connectionTourSeen')) { window.clearInterval(timer); return; }
+        localStorage.setItem('vrcpa.vl2.connectionTourSeen', '1');
+      } catch { return; }
+      startGuide('purpose-vl2-tour');
+      window.clearInterval(timer);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [pageActive, onboardingOpen, status.osc, status.vl2, status.rig]);
+
   const [docVisible, setDocVisible] = useState(
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
   );

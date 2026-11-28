@@ -1,3 +1,4 @@
+import { guideAnchor } from '../../guide/anchors';
 import { useState } from 'react';
 import { Button } from '@heroui/react';
 import { Bookmark, LineChart, Play, Plus, Route, Square, Trash2, X } from 'lucide-react';
@@ -73,7 +74,7 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
   return (
     <aside className="side-panel left-panel livecam-sp" aria-label={t('livecam.tab.shots')}>
       <div className="livecam-sp-scroll">
-        <section className="livecam-cp-group">
+        <section className="livecam-cp-group" {...guideAnchor('livecam-bookmarks')}>
           <div className="livecam-sp-head">
             <Bookmark size={13} />
             <h4>{t('livecam.bm.title')}</h4>
@@ -122,7 +123,7 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
           <p className="livecam-note">{t('livecam.bm.keys', { max: MAX_BOOKMARKS })}</p>
         </section>
 
-        <section className="livecam-cp-group">
+        <section className="livecam-cp-group" {...guideAnchor('livecam-path')}>
           <div className="livecam-sp-head">
             <Route size={13} />
             <h4>{t('livecam.path.title')}</h4>
@@ -187,7 +188,7 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
               <p className="livecam-cp-hint">{t('livecam.path.customHint')}</p>
             </>
           )}
-          <div className="livecam-cp-row livecam-curve-row">
+          <div className="livecam-cp-row livecam-curve-row" {...guideAnchor('livecam-curve')}>
             <Tip tip={t(canCurve ? 'livecam.curve.tip' : 'livecam.curve.needKeys')} placement="right">
               <Button size="sm" variant="secondary" className="livecam-curve-open"
                 data-active={p.curveOpen || undefined}
@@ -199,7 +200,7 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
               </Button>
             </Tip>
           </div>
-          <div className="livecam-cp-col">
+          <div className="livecam-cp-col" {...guideAnchor('livecam-motion')}>
             <div className="livecam-cp-row">
               <Tip tip={t('livecam.motion.tip')} placement="right"><span>{t('livecam.motion.title')}</span></Tip>
             </div>
@@ -215,12 +216,12 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
               className="livecam-motion-seg"
             />
           </div>
-          <div className="livecam-cp-switch" data-disabled={!lockSupported || undefined}>
+          <div className="livecam-cp-switch" {...guideAnchor('livecam-lock')} data-disabled={!lockSupported || undefined}>
             <Tip tip={t(lockSupported ? 'livecam.path.lockTip' : 'livecam.err.noWorldLock')} placement="right"><span>{t('livecam.path.lockWorld')}</span></Tip>
             <Toggle ariaLabel={t('livecam.path.lockWorld')} isSelected={d.lockWorld && lockSupported} isDisabled={!lockSupported}
               onChange={(lockWorld) => setPathDraft({ lockWorld })} />
           </div>
-          <div className="livecam-cp-row livecam-path-shots">
+          <div className="livecam-cp-row livecam-path-shots" {...guideAnchor('livecam-shots')}>
             <Tip tip={t('livecam.path.shotsTip')} placement="right"><span>{t('livecam.path.shots')}</span></Tip>
             <div className="livecam-chips">
               {d.shots.map((s) => (
@@ -236,7 +237,7 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
             </div>
           </div>
           {p.problem && <p className="livecam-cp-warn">{p.problem}</p>}
-          <div className="livecam-path-play">
+          <div className="livecam-path-play" {...guideAnchor('livecam-play')}>
             {playingUi ? (
               <>
                 <div className="livecam-path-progress" role="progressbar" aria-valuemin={0} aria-valuemax={player.duration} aria-valuenow={player.t}>

@@ -329,7 +329,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       <ProSlider
         key={key}
         label={label}
-        value={activeMask.adjustments[key] ?? 0}
+        value={activeMask.adjustments[key] ?? extra.defaultValue ?? 0}
         min={min}
         max={max}
         onChange={(v) => updateAdj(key, v)}
@@ -941,7 +941,30 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           {slider('texture', t('basic.texture'))}
           {slider('clarity', t('basic.clarity'))}
           {slider('dehaze', t('basic.dehaze'))}
+          {slider('glowSoft', t('fx.glowSoft'), 0, 100)}
+          {slider('glowBloom', t('fx.glowBloom'), 0, 100)}
+          {slider('grain', t('effects.grain'), 0, 100)}
+          <SubTitle>{t('light.rim')}</SubTitle>
+          {slider('rimAmount', t('light.rimAmount'), 0, 100)}
+          {(activeMask.adjustments.rimAmount ?? 0) > 0 && (
+            <>
+              {slider('rimAngle', t('light.rimAngle'), 0, 360, { defaultValue: 90, unit: '°' })}
+              {slider('rimWidth', t('light.rimWidth'), 0, 100, { defaultValue: 30 })}
+              {slider('rimFeather', t('light.rimFeather'), 0, 100, { defaultValue: 40 })}
+              {slider('rimHue', t('light.rimHue'), 0, 360, {
+                defaultValue: 40,
+                unit: '°',
+                trackGradient:
+                  'linear-gradient(to right, hsl(0 85% 60%), hsl(60 85% 60%), hsl(120 85% 60%), hsl(180 85% 60%), hsl(240 85% 60%), hsl(300 85% 60%), hsl(360 85% 60%))',
+              })}
+              {slider('rimSat', t('light.rimSat'), 0, 100, { defaultValue: 35 })}
+            </>
+          )}
+          <SubTitle>{t('panel.portrait')}</SubTitle>
           {slider('skinSmooth', t('mask.softenSkin'), 0, 100)}
+          {slider('skinUnify', t('portrait.skinUnify'), 0, 100)}
+          {slider('skinWhiten', t('portrait.skinWhiten'), 0, 100)}
+          {slider('skinRuddy', t('portrait.skinRuddy'), -50, 50)}
           <SubTitle>{t('mask.blurSec')}</SubTitle>
           {slider('blur', t('mask.blur'), 0, 100)}
           {slider('blurFeather', t('mask.blurFeather'), 0, 100)}
@@ -949,6 +972,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           <SubTitle>{t('mask.detailSec')}</SubTitle>
           {slider('sharpness', t('mask.sharpness'))}
           {slider('noise', t('mask.noise'), 0, 100)}
+          {slider('noiseColor', t('detail.color'), 0, 100)}
         </div>
       )}
     </div>

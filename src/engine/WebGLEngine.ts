@@ -6,7 +6,7 @@ import { FS_MASK_BLUR_COMPOSITE, localBlurValue } from './maskBlur';
 import { applyShapedBokeh } from './light/bokehShape';
 import { createGpuKit, LightFxRenderer } from './light/LightFxRenderer';
 import { locateLightSource } from './light/locate';
-import { computeLightOrient, planLight, qualityPlan } from './light/plan';
+import { computeLightOrient, planLight, qualityPlan, rimColorLinear } from './light/plan';
 import type { GpuKit, GpuTex } from './light/types';
 import { SourceFilter } from './quality/sourceFilter';
 import { AiMaskKind, DevelopParams, MaskComponent, MaskLayer } from '../types/editor';
@@ -1654,7 +1654,7 @@ export class WebGLPhotoEngine {
     );
   }
 
-  private writeMaskHalo(layer: number, spread: number, array: WebGLTexture) {
+  private writeMaskHalo(layer: number, spread: number, array: WebGLTexture, mode: 'holyLight' | 'rim' = 'holyLight') {
     const gl = this.gl;
     if (!this.maskHaloScratch) {
       const scale = Math.min(1, 512 / Math.max(this.maskW, this.maskH));
@@ -1672,7 +1672,9 @@ export class WebGLPhotoEngine {
       gl.uniform2f(down.loc('u_step'), 0.25 / w, 0.25 / h);
     });
 
-    const sigma = Math.max(0.5, (0.0015 + 0.0285 * Math.pow(spread, 1.35)) * Math.max(w, h));
+    const sigma = mode === 'rim'
+      ? Math.max(0.8, (0.002 + spread * 0.018) * Math.max(w, h))
+      : Math.max(0.5, (0.0015 + 0.0285 * Math.pow(spread, 1.35)) * Math.max(w, h));
     const blur = this.progs.blur1;
     const run = (input: Tex, output: Tex, dx: number, dy: number) => this.pass(blur, [output], w, h, () => {
       this.bindTex(blur, 'u_t0', input.tex, 0);
@@ -1683,7 +1685,7 @@ export class WebGLPhotoEngine {
     run(coverage, temp, 1 / w, 0);
     run(temp, coverage, 0, 1 / h);
 
-    // Coverage stays in red. The green channel holds the halo without a new sampler.
+    // Coverage stays in red. The green channel holds the halo/soft mask without a new sampler.
     const copy = this.progs.copy;
     this.pass(copy, null, this.maskW, this.maskH, () => {
       this.bindTex(copy, 'u_t0', coverage.tex, 0);
@@ -1694,8 +1696,12 @@ export class WebGLPhotoEngine {
   private updateMasks(masks: MaskLayer[], extraLayers = 0) {
     const gl = this.gl;
     const list = masks.slice(0, MAX_MASKS);
-    const spreads = list.map((m) => m.effect === 'holyLight' ? (m.effectAmount ?? 50) / 100 : 0);
-    const withHalo = this.maskHasHalo || spreads.some((v) => v > 0);
+    const halos = list.map((m) => {
+      if (m.effect === 'holyLight') return { mode: 'holyLight' as const, spread: (m.effectAmount ?? 50) / 100 };
+      if ((m.adjustments.rimAmount ?? 0) > 0.5) return { mode: 'rim' as const, spread: Math.max(0, Math.min(1, (m.adjustments.rimFeather ?? 40) / 100)) };
+      return null;
+    });
+    const withHalo = this.maskHasHalo || halos.some(Boolean);
     const need = Math.max(1, list.length + extraLayers);
     if (!this.maskArr || this.maskLayers < need || withHalo !== this.maskHasHalo) {
       if (this.maskArr) gl.deleteTexture(this.maskArr);
@@ -1711,18 +1717,18 @@ export class WebGLPhotoEngine {
       this.maskSigs = [];
     }
     list.forEach((m, li) => {
-      const spread = spreads[li];
-      const sig = `${spread}|${this.maskSignature(m)}`;
+      const h = halos[li];
+      const sig = `${h ? `${h.mode}:${h.spread.toFixed(3)}` : 'none'}|${this.maskSignature(m)}`;
       if (this.maskSigs[li] === sig) return;
       this.foldComponents(m.components, m.inverted, null, { tex: this.maskArr!, layer: li });
-      if (spread > 0) this.writeMaskHalo(li, spread, this.maskArr!);
+      if (h) this.writeMaskHalo(li, h.spread, this.maskArr!, h.mode);
       this.maskSigs[li] = sig;
     });
     this.maskSigs.length = list.length;
   }
 
-  /** 每个蒙版的独立曲线 LUT 与 HSL/色彩分级参数 */
-  private updateMaskExtras(masks: MaskLayer[], k: number) {
+  /** 每个蒙版的独立曲线 LUT 与 HSL/色彩分级参数（不受全局预设浓度影响） */
+  private updateMaskExtras(masks: MaskLayer[]) {
     const gl = this.gl;
     const params = this.ubuf.maskParams;
     params.fill(0);
@@ -1733,9 +1739,9 @@ export class WebGLPhotoEngine {
         HSL_BANDS.forEach((b, bi) => {
           const ch = a.hsl![b.key];
           if (!ch) return;
-          params[row + bi] = (ch.hue / 100) * k;
-          params[row + 8 + bi] = (ch.sat / 100) * k;
-          params[row + 16 + bi] = (ch.lum / 100) * k;
+          params[row + bi] = ch.hue / 100;
+          params[row + 8 + bi] = ch.sat / 100;
+          params[row + 16 + bi] = ch.lum / 100;
         });
       }
       const cg = a.colorGrading;
@@ -1743,10 +1749,10 @@ export class WebGLPhotoEngine {
         const wheel = (w: { hue: number; sat: number; lum: number } | undefined, mag: number, off: number) => {
           if (!w) return;
           const d = hueToOklabDir(w.hue);
-          const s = (w.sat / 100) * mag * k;
+          const s = (w.sat / 100) * mag;
           params[row + off] = d[0] * s;
           params[row + off + 1] = d[1] * s;
-          params[row + off + 2] = (w.lum / 100) * k;
+          params[row + off + 2] = w.lum / 100;
         };
         wheel(cg.shadows, 0.1, 24);
         wheel(cg.midtones, 0.08, 28);
@@ -1844,7 +1850,7 @@ export class WebGLPhotoEngine {
       anyLocal((m) => m.adjustments.clarity) ||
       anyLocal((m) => m.adjustments.texture) ||
       anyLocal((m) => m.adjustments.dehaze));
-    if (this.liveMode && !bake && Math.abs(P.dehaze) > 0.01) {
+    if (this.liveMode && !bake && (Math.abs(P.dehaze) > 0.01 || anyLocal((m) => m.adjustments.dehaze))) {
       if (!this.darkRaw || performance.now() - this.lastAirlightAt >= 500) {
         this.estimateAirlightFromGpu();
         this.basesReady = false;
@@ -1853,17 +1859,19 @@ export class WebGLPhotoEngine {
     if (needBases) this.ensureBases();
 
     const hasPortrait = !bake && this.ensurePortrait();
-    const needSkin = P.skinSmooth > 0.5 || P.skinUnify > 0.5 || anyLocal((m) => m.adjustments.skinSmooth);
+    const needSkin = P.skinSmooth > 0.5 || P.skinUnify > 0.5 || anyLocal((m) => m.adjustments.skinSmooth) || anyLocal((m) => m.adjustments.skinUnify || 0);
     if (needSkin) this.ensureSkin();
 
     const localNoise = Math.max(0, ...enabledMasks.map((m) => (m.adjustments.noise || 0) / 100));
     const nrAmount = Math.max(P.noiseLuminance / 100, localNoise);
     if (nrAmount > 0.005) this.ensureNr(nrAmount, (P.noiseLumDetail ?? 50) / 100);
-    if (P.noiseColor > 0.5) this.ensureChroma(P.noiseColor / 100);
+    const localChroma = Math.max(0, ...enabledMasks.map((m) => (m.adjustments.noiseColor || 0) / 100));
+    const chromaAmount = Math.max(P.noiseColor / 100, localChroma);
+    if (chromaAmount > 0.005) this.ensureChroma(chromaAmount);
     const needSharp = P.sharpenAmount > 0.5 || needSkin || P.eyeBrighten > 0.5 || anyLocal((m) => m.adjustments.sharpness);
     if (needSharp) this.ensureSharp(P.sharpenRadius ?? 1);
 
-    return { needBases, hasPortrait, needSkin, nrAmount, needSharp };
+    return { needBases, hasPortrait, needSkin, nrAmount, chromaAmount, needSharp };
   }
 
   private prepareMaskCaches(P: DevelopParams, enabledMasks: MaskLayer[], k: number, options: RenderOptions, bake?: BakeGrid) {
@@ -1872,12 +1880,13 @@ export class WebGLPhotoEngine {
     const useBokeh = bgAmt > 0.005 && this.ensureBokeh(bgAmt, P.bokehShape ?? 'circle', bokehHi, P.crop, options.ignoreCrop);
     const bokehLayer = useBokeh ? enabledMasks.length : -1;
     if (enabledMasks.length || useBokeh) this.updateMasks(enabledMasks, useBokeh ? 1 : 0);
-    if (enabledMasks.length) this.updateMaskExtras(enabledMasks, k);
+    if (enabledMasks.length) this.updateMaskExtras(enabledMasks);
     if (useBokeh) this.ensureBokehLayer(bokehLayer);
     const useLocalBokeh = !bake && this.ensureLocalBokeh(enabledMasks, k, useBokeh);
     const glowSoft = ((P.glowSoft ?? 0) / 100) * k;
     const glowBloom = ((P.glowBloom ?? 0) / 100) * k;
-    const useGlow = glowSoft > 0.005 || glowBloom > 0.005;
+    const anyLocalGlow = enabledMasks.some((m) => (m.adjustments.glowSoft ?? 0) > 0.5 || (m.adjustments.glowBloom ?? 0) > 0.5);
+    const useGlow = glowSoft > 0.005 || glowBloom > 0.005 || anyLocalGlow;
     if (useGlow) this.ensureGlow((P.glowSize ?? 50) / 100);
 
     return { useBokeh, bokehLayer, useLocalBokeh, useGlow, glowSoft, glowBloom };
@@ -1968,7 +1977,7 @@ export class WebGLPhotoEngine {
 
   private developUniforms(
     P: DevelopParams, options: RenderOptions, bake: BakeGrid | undefined, k: number, enabledMasks: MaskLayer[],
-    { needBases, hasPortrait, needSkin, nrAmount, needSharp }: ReturnType<WebGLPhotoEngine['prepareImageCaches']>,
+    { needBases, hasPortrait, needSkin, nrAmount, chromaAmount, needSharp }: ReturnType<WebGLPhotoEngine['prepareImageCaches']>,
     { useBokeh, bokehLayer, useLocalBokeh, useGlow, glowSoft, glowBloom }: ReturnType<WebGLPhotoEngine['prepareMaskCaches']>,
     { useCurve, lut }: ReturnType<WebGLPhotoEngine['prepareColorTextures']>,
     geometry: ReturnType<WebGLPhotoEngine['prepareGeometry']>,
@@ -1991,7 +2000,7 @@ export class WebGLPhotoEngine {
       this.bindTex(p, 'u_skinB', needSkin && this.skin ? this.skin.B.tex : d, 4);
       this.bindTex(p, 'u_nrA', nrAmount > 0.005 && this.nr ? this.nr.A.tex : d, 5);
       this.bindTex(p, 'u_nrB', nrAmount > 0.005 && this.nr ? this.nr.B.tex : d, 6);
-      this.bindTex(p, 'u_chromaAB', P.noiseColor > 0.5 && this.chromaAB ? this.chromaAB.tex : d, 7);
+      this.bindTex(p, 'u_chromaAB', chromaAmount > 0.005 && this.chromaAB ? this.chromaAB.tex : d, 7);
       this.bindTex(p, 'u_sharpTex', needSharp && this.sharpTex ? this.sharpTex.tex : d, 8);
       this.bindTex(p, 'u_lut3d', lut?.tex ?? this.identityLutTex, 9, gl.TEXTURE_3D);
       this.bindTex(p, 'u_maskLut', bake?.curves ?? this.maskLutTex, 10, gl.TEXTURE_2D_ARRAY);
@@ -2017,9 +2026,10 @@ export class WebGLPhotoEngine {
       i1('u_hasBases', needBases ? 1 : 0);
       i1('u_hasSkin', needSkin ? 1 : 0);
       i1('u_hasNr', nrAmount > 0.005 ? 1 : 0);
-      i1('u_hasChroma', P.noiseColor > 0.5 ? 1 : 0);
+      i1('u_hasChroma', chromaAmount > 0.005 ? 1 : 0);
       i1('u_hasSharp', needSharp ? 1 : 0);
       i1('u_useCurve', useCurve ? 1 : 0);
+      u1('u_curveAmount', k);
       i1('u_portraitMode', hasPortrait ? 1 : 0);
 
       this.geometryUniforms(p, view, P, options, geometry, liquify);
@@ -2088,7 +2098,7 @@ export class WebGLPhotoEngine {
       let overlayIdx = -1;
       enabledMasks.forEach((m, i) => {
         const a = m.adjustments;
-        const o = i * 20;
+        const o = i * 28;
         la[o] = a.exposure; la[o + 1] = a.contrast / 100; la[o + 2] = a.highlights / 100; la[o + 3] = a.shadows / 100;
         la[o + 4] = (a.whites ?? 0) / 100; la[o + 5] = (a.blacks ?? 0) / 100; la[o + 6] = a.temp / 100; la[o + 7] = a.tint / 100;
         la[o + 8] = (a.hue ?? 0) / 100; la[o + 9] = a.saturation / 100; la[o + 10] = (a.texture ?? 0) / 100; la[o + 11] = a.clarity / 100;
@@ -2096,10 +2106,47 @@ export class WebGLPhotoEngine {
         const dd = hueToOklabDir(a.colorHue ?? 0);
         const cs = ((a.colorSat ?? 0) / 100) * 0.09;
         la[o + 16] = dd[0] * cs; la[o + 17] = dd[1] * cs; la[o + 18] = (m.amount ?? 100) / 100; la[o + 19] = (a.vibrance ?? 0) / 100;
+        la[o + 20] = (a.glowSoft ?? 0) / 100; la[o + 21] = (a.glowBloom ?? 0) / 100; la[o + 22] = (a.skinUnify ?? 0) / 100; la[o + 23] = (a.skinWhiten ?? 0) / 100;
+        la[o + 24] = (a.skinRuddy ?? 0) / 50; la[o + 25] = (a.noiseColor ?? 0) / 100; la[o + 26] = (a.grain ?? 0) / 100; la[o + 27] = 0;
         if (display && options.showMaskOverlay && m.id === options.activeMaskId) overlayIdx = i;
       });
       gl.uniform4fv(p.loc('u_la'), la);
       i1('u_maskCount', enabledMasks.length);
+      const rimA = this.ubuf.rimA;
+      const rimB = this.ubuf.rimB;
+      rimA.fill(0);
+      rimB.fill(0);
+      let hasRimMask = false;
+      if (!bake && enabledMasks.some((m) => (m.adjustments.rimAmount ?? 0) > 0.5)) {
+        const { ax, ay } = computeLightOrient(geometry.srcW, geometry.srcH, P.crop, options.ignoreCrop);
+        const longSrc = Math.max(geometry.srcW, geometry.srcH);
+        enabledMasks.forEach((m, i) => {
+          const amt = ((m.adjustments.rimAmount ?? 0) / 100) * ((m.amount ?? 100) / 100);
+          if (amt <= 0.005) return;
+          hasRimMask = true;
+          const rad = ((m.adjustments.rimAngle ?? 90) * Math.PI) / 180;
+          const ox = Math.cos(rad);
+          const oy = -Math.sin(rad);
+          let sx = ox * ax[0] + oy * ay[0];
+          let sy = ox * ax[1] + oy * ay[1];
+          const len = Math.hypot(sx, sy) || 1;
+          sx /= len;
+          sy /= len;
+          const width01 = Math.max(0, Math.min(1, (m.adjustments.rimWidth ?? 30) / 100));
+          const widthPx = (0.003 + width01 * 0.03) * longSrc;
+          const o = i * 4;
+          rimA[o] = amt;
+          rimA[o + 1] = (sx * widthPx) / geometry.srcW;
+          rimA[o + 2] = (sy * widthPx) / geometry.srcH;
+          const col = rimColorLinear(m.adjustments.rimHue ?? 40, Math.max(0, Math.min(1, (m.adjustments.rimSat ?? 35) / 100)));
+          rimB[o] = col[0];
+          rimB[o + 1] = col[1];
+          rimB[o + 2] = col[2];
+        });
+      }
+      i1('u_hasRimMask', hasRimMask ? 1 : 0);
+      gl.uniform4fv(p.loc('u_rimA'), rimA);
+      gl.uniform4fv(p.loc('u_rimB'), rimB);
       const fx = this.ubuf.fx;
       fx.fill(0);
       let fxN = 0;
@@ -2238,7 +2285,9 @@ export class WebGLPhotoEngine {
     hh: new Float32Array(8),
     hs: new Float32Array(8),
     hl: new Float32Array(8),
-    la: new Float32Array(MAX_MASKS * 5 * 4),
+    la: new Float32Array(MAX_MASKS * 7 * 4),
+    rimA: new Float32Array(MAX_MASKS * 4),
+    rimB: new Float32Array(MAX_MASKS * 4),
     fx: new Float32Array(MAX_MASKS * 4),
     samples: new Float32Array(15),
     maskParams: new Float32Array(PARAM_TEXELS * MAX_MASKS * 4),

@@ -11,6 +11,7 @@ const locales = ['zh', 'ja', 'en'];
 
 // Ordered topics, requirements, and settings tabs for the built-in manual.
 const expectedCatalog = {
+  purpose: [['purpose-edit', 'desktop'], ['purpose-vl2', 'desktop'], ['purpose-vl2-tour', 'desktop']],
   start: [
     ['start-quickstart'],
     ['start-overview'],
@@ -122,6 +123,7 @@ function acceptsAction(action) {
     case 'more':
       return keys === 'feature,type' && ['comic', 'card', 'border'].includes(action.feature);
     case 'showLutPresets':
+    case 'enterLiveCam':
     case 'closeOverlays':
       return keys === 'type';
     default:
@@ -207,7 +209,7 @@ test('steps have unique IDs, known targets and valid preparation actions', () =>
   assert.equal(knownAnchors.size, GUIDE_ANCHORS.length, 'duplicate anchor ID');
   for (const topic of topics) {
     assert.ok(Array.isArray(topic.steps), topic.id + ' steps must be an array');
-    assert.ok(topic.steps.length <= 8, topic.id + ' has more than eight steps');
+    assert.ok(topic.steps.length <= (topic.id === 'purpose-vl2-tour' ? 18 : 8), topic.id + ' exceeds its step budget');
     assert.ok(topic.steps.length || topic.settingsTab, topic.id + ' has neither steps nor a settings tab');
     assert.equal(new Set(topic.steps.map((step) => step.id)).size, topic.steps.length, topic.id + ' has duplicate step IDs');
     for (const step of topic.steps) {
@@ -335,5 +337,29 @@ test('quick start preserves the four-step onboarding contract', () => {
     { id: 'presets', target: 'left-presets', prepare: [{ type: 'module', mode: 'develop' }, { type: 'section', side: 'left', key: 'presets' }] },
     { id: 'mcp', target: 'top-mcp', fallback: { target: 'top-settings', hintKey: 'guide.quickstart.mcpFallback' }, secondaryAction: { type: 'openSettings', tab: 'mcp', labelKey: 'guide.openMcpSettings' } },
     { id: 'manual', target: 'top-manual', primaryFinishAction: { type: 'openManual', labelKey: 'guide.openManual' } },
+  ]);
+});
+
+test('VL2 walkthrough covers camera and motion controls on their visible tabs', () => {
+  const tour = GUIDE_CATALOG.flatMap(c => c.topics).find(t => t.id === 'purpose-vl2-tour');
+  const camera = ['print', 'vcam', 'camera-focus', 'visible', 'resolution', 'fixes'];
+  const shots = ['bookmarks', 'path', 'curve', 'motion', 'lock', 'shots', 'play'];
+  for (const [tab, keys] of [['camera', camera], ['shots', shots]]) {
+    for (const key of keys) {
+      const step = tour.steps.find(s => s.id === key);
+      assert.equal(step?.target, 'livecam-' + key);
+      assert.equal(step?.livecamTab, tab);
+      for (const locale of locales) assert.ok(tour.text[locale].steps[key].body.length > 20);
+    }
+  }
+  assert.equal(tour.steps.at(-1).livecamTab, 'grade');
+});
+
+test('VL2 setup provides direct plugin, product and documentation links', () => {
+  const setup = GUIDE_CATALOG.flatMap(c => c.topics).find(t => t.id === 'purpose-vl2');
+  assert.deepEqual(setup.steps.flatMap(s => (s.links ?? []).map(l => l.href)), [
+    'https://github.com/sukiromu52/VRCPA_For_Unity/releases',
+    'https://booth.pm/ja/items/2280136',
+    'https://vlens2.logilabo.dev/',
   ]);
 });

@@ -98,6 +98,20 @@ export const GUIDE_ANCHORS = [
   'livecam-move',
   'livecam-lens',
   'livecam-link',
+  'livecam-print',
+  'livecam-vcam',
+  'livecam-camera-focus',
+  'livecam-visible',
+  'livecam-resolution',
+  'livecam-fixes',
+  'livecam-bookmarks',
+  'livecam-path',
+  'livecam-curve',
+  'livecam-motion',
+  'livecam-lock',
+  'livecam-shots',
+  'livecam-play',
+
 ] as const;
 
 export type GuideAnchorId = typeof GUIDE_ANCHORS[number];

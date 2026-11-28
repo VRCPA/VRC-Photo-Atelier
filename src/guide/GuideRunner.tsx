@@ -418,6 +418,7 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
             <h2 className="guide-card-title" id={`${id}-title`}>{title}</h2>
             {spotlight?.hintKey && <p className="guide-card-fallback guide-card-hint form-hint is-wrap">{t(spotlight.hintKey)}</p>}
             <p className="guide-card-body">{renderGuideText(body)}</p>
+            {shownStep.links?.map(link => <p key={link.href}><a className="button button--sm button--secondary" href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a></p>)}
             {shownStep.secondaryAction?.type === 'openSettings' && (
               <Button size="sm" variant="secondary" onPress={() => {
                 const action = shownStep.secondaryAction;

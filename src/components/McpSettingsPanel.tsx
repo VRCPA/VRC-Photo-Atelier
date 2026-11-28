@@ -403,6 +403,16 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
           </div>
         </McpSection>
 
+        {s.mcp.enabled && token && (
+          <McpSection id="clients" title={t('mcp.connect')} description={t('mcp.clientsSummary')} icon={<Bot size={16} />}>
+            <div className="mcp-codes">
+              <CopyBlock title="Claude Code" code={claudeCode} secret={token} reveal={showToken} />
+              <CopyBlock title={t('mcp.httpClients')} hint={t('mcp.httpHint')} code={httpJson} secret={token} reveal={showToken} />
+              <CopyBlock title={t('mcp.stdioClients')} hint={t('mcp.stdioHint')} code={stdioJson} secret={token} reveal={showToken} />
+            </div>
+          </McpSection>
+        )}
+
         <McpSection id="tools" title={t('mcp.tools.title')} description={t('mcp.tools.summary')} icon={<Wrench size={16} />}
           badge={<span className="mcp-tool-count">{t('mcp.tools.count', { enabled: MCP_TOOL_NAMES.length - s.mcp.disabledTools.length, total: MCP_TOOL_NAMES.length })}</span>}>
           <McpToolSettings />
@@ -416,16 +426,6 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
         <McpSection id="shadowban" title={t('sb.title')} description={t('mcp.shadowbanSummary')} icon={<SlidersHorizontal size={16} />}>
           <ShadowbanSettingsGroup />
         </McpSection>
-
-        {s.mcp.enabled && token && (
-          <McpSection id="clients" title={t('mcp.connect')} description={t('mcp.clientsSummary')} icon={<Bot size={16} />}>
-            <div className="mcp-codes">
-              <CopyBlock title="Claude Code" code={claudeCode} secret={token} reveal={showToken} />
-              <CopyBlock title={t('mcp.httpClients')} hint={t('mcp.httpHint')} code={httpJson} secret={token} reveal={showToken} />
-              <CopyBlock title={t('mcp.stdioClients')} hint={t('mcp.stdioHint')} code={stdioJson} secret={token} reveal={showToken} />
-            </div>
-          </McpSection>
-        )}
 
         <McpSection id="agreement" title={t('mcp.agreement')} description={t('mcp.agreementSummary')} icon={<ShieldCheck size={16} />}>
           <div className="settings-group mcp-consented">

@@ -1,3 +1,4 @@
+import { guideAnchor } from '../../guide/anchors';
 import { useState } from 'react';
 import { ChevronRight, CircleCheck, TriangleAlert } from 'lucide-react';
 import { useT, type DictKey } from '../../i18n';
@@ -66,14 +67,14 @@ export function LiveCamCameraPanel({ status, vl2, onVl2, output }: {
           </p>
         )}
 
-        <section className="livecam-cp-group">
+        <section className="livecam-cp-group" {...guideAnchor('livecam-camera-focus')}>
           <h4>{t('livecam.cp.focus')}</h4>
           {speedRow('afSpeed', 'livecam.cp.afSpeed')}
           {speedRow('trackingSpeed', 'livecam.cp.trackingSpeed')}
           <p className="livecam-cp-hint">{t('livecam.cp.trackingHint')}</p>
         </section>
 
-        <section className="livecam-cp-group">
+        <section className="livecam-cp-group" {...guideAnchor('livecam-visible')}>
           <h4>{t('livecam.cp.visible')}</h4>
           {maskRow('localPlayer')}
           {maskRow('remotePlayer')}
@@ -82,7 +83,7 @@ export function LiveCamCameraPanel({ status, vl2, onVl2, output }: {
           <p className="livecam-cp-hint">{t('livecam.cp.restoreHint')}</p>
         </section>
 
-        <section className="livecam-cp-group">
+        <section className="livecam-cp-group" {...guideAnchor('livecam-resolution')}>
           <h4>{t('livecam.cp.output')}</h4>
           <div className="livecam-cp-row">
             <span>{t('livecam.out.vl2')}</span>
@@ -111,7 +112,7 @@ export function LiveCamCameraPanel({ status, vl2, onVl2, output }: {
           <p className="livecam-cp-hint">{t('livecam.out.stream')}</p>
         </section>
 
-        <section className="livecam-cp-group">
+        <section className="livecam-cp-group" {...guideAnchor('livecam-fixes')}>
           <button type="button" className="livecam-cp-fold" aria-expanded={fixOpen} onClick={() => setFixOpen((v) => !v)}>
             <ChevronRight size={13} className="livecam-cp-fold-icon" />
             <span>{t('livecam.fix.title')}</span>

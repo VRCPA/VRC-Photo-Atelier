@@ -75,7 +75,20 @@ export interface LocalAdjustments {
   dehaze: number; // -100 to 100
   sharpness: number; // -100 to 100
   noise: number; // -100 to 100 (正值 = 降噪)
+  noiseColor?: number; // 0 to 100 (局部彩色降噪)
   skinSmooth: number; // 0 to 100 (局部柔肤)
+  skinUnify?: number; // 0 to 100 (局部肤色统一)
+  skinWhiten?: number; // 0 to 100 (局部美白提亮)
+  skinRuddy?: number; // -50 to 50 (局部红润)
+  glowSoft?: number; // 0 to 100 (局部柔光)
+  glowBloom?: number; // 0 to 100 (局部光晕)
+  grain?: number; // 0 to 100 (局部颗粒)
+  rimAmount?: number; // 0 to 100 (蒙版边缘光/轮廓光)
+  rimAngle?: number; // 0 to 360 度，0 = 右，90 = 上
+  rimWidth?: number; // 0 to 100
+  rimFeather?: number; // 0 to 100
+  rimHue?: number; // 0 to 360
+  rimSat?: number; // 0 to 100
   colorHue: number; // 0..360 着色色相
   colorSat: number; // 0..100 着色饱和度 (0 = 不着色)
   vibrance?: number; // -100 to 100

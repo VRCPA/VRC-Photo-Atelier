@@ -1,3 +1,4 @@
+import { guideAnchor } from '../../guide/anchors';
 import { Button, Chip } from '@heroui/react';
 import { Check, Download, Loader2, RefreshCw, Trash2, TriangleAlert, Video } from 'lucide-react';
 import { useT, type DictKey } from '../../i18n';
@@ -39,7 +40,7 @@ export function LiveCamOutputGroup(p: LiveCamOutputGroupProps) {
     <section className="livecam-cp-group livecam-out-group" aria-label={t('livecam.cp.streamOutput')}>
       <h4>{t('livecam.cp.streamOutput')}</h4>
 
-      <div className="livecam-out-block">
+      <div className="livecam-out-block" {...guideAnchor('livecam-print')}>
         <div className="livecam-cp-switch">
           <span className="livecam-out-label">
             <span>{t('livecam.print.title')}</span>
@@ -61,7 +62,7 @@ export function LiveCamOutputGroup(p: LiveCamOutputGroupProps) {
 
       <div className="livecam-out-sep" aria-hidden />
 
-      <div className="livecam-out-block">
+      <div className="livecam-out-block" {...guideAnchor('livecam-vcam')}>
         <div className="livecam-cp-switch">
           <span className="livecam-out-label">
             <Video size={13} className="livecam-out-ico" aria-hidden />

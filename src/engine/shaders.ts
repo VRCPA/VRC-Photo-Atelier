@@ -481,7 +481,7 @@ uniform sampler2D u_sharpTex;  // 锐化高斯模糊（感知亮度，带 mip）
 uniform highp sampler3D u_lut3d;
 uniform float u_lut3dAmount;
 uniform float u_lut3dSize;
-uniform lowp sampler2DArray u_maskLut;   // 第 0 层：蒙版曲线；第 1 层末行：全局曲线
+uniform sampler2DArray u_maskLut;        // 第 0 层：蒙版曲线；第 1 层末行：全局曲线
 uniform sampler2D u_maskParams;// 每个蒙版一行：HSL(6 texel) + 色彩分级(4 texel)
 uniform sampler2D u_portrait;  // r 皮肤 g 眼白 b 虹膜 a 牙齿
 uniform sampler2DArray u_masks;
@@ -506,6 +506,7 @@ uniform int u_hasNr;
 uniform int u_hasChroma;
 uniform int u_hasSharp;
 uniform int u_useCurve;
+uniform float u_curveAmount;
 uniform int u_portraitMode;    // 0 启发式皮肤 1 AI 解析
 
 // geometry
@@ -530,7 +531,10 @@ uniform vec4 u_grain;    // amount, size, roughness, seed
 
 // masks
 uniform int u_maskCount;
-uniform vec4 u_la[${MAX_MASKS * 5}];
+uniform vec4 u_la[${MAX_MASKS * 7}];
+uniform int u_hasRimMask;
+uniform vec4 u_rimA[${MAX_MASKS}]; // (amount, offsetX, offsetY, 0)
+uniform vec4 u_rimB[${MAX_MASKS}]; // (colorR, colorG, colorB, 0)
 
 // display
 uniform int u_bypass;
@@ -604,7 +608,7 @@ float bandCenter(int i) {
   return 360.0;
 }
 
-vec3 lutLookup(lowp sampler2DArray lut, vec3 c, float row, float layer) {
+vec3 lutLookup(sampler2DArray lut, vec3 c, float row, float layer) {
   float lo = 0.5 / 1024.0, sc = 1023.0 / 1024.0;
   return vec3(
     textureLod(lut, vec3(lo + c.r * sc, row, layer), 0.0).r,
@@ -692,6 +696,7 @@ void main() {
 
   // ---------- 局部蒙版增量累加（局部值叠加在全局滑块上） ----------
   vec4 D0 = vec4(0.0), D1 = vec4(0.0), D2 = vec4(0.0), D3 = vec4(0.0);
+  vec4 D4 = vec4(0.0), D5 = vec4(0.0);
   vec2 cTint = vec2(0.0);
   float overlayW = 0.0;
   float mw[${MAX_MASKS}];
@@ -701,15 +706,18 @@ void main() {
     if (i >= u_maskCount) break;
     float w = textureLod(u_masks, vec3(suv, float(i)), 0.0).r;
     if (i == u_overlayMask) overlayW = w;
-    w *= u_la[i * 5 + 4].z;
+    int bi = i * 7;
+    w *= u_la[bi + 4].z;
     mw[i] = w;
     if (w < 0.002) continue;
-    vibAdj += u_la[i * 5 + 4].w * w;
-    D0 += u_la[i * 5 + 0] * w;
-    D1 += u_la[i * 5 + 1] * w;
-    D2 += u_la[i * 5 + 2] * w;
-    D3 += u_la[i * 5 + 3] * w;
-    cTint += u_la[i * 5 + 4].xy * w;
+    vibAdj += u_la[bi + 4].w * w;
+    D0 += u_la[bi + 0] * w;
+    D1 += u_la[bi + 1] * w;
+    D2 += u_la[bi + 2] * w;
+    D3 += u_la[bi + 3] * w;
+    cTint += u_la[bi + 4].xy * w;
+    D4 += u_la[bi + 5] * w;
+    D5 += u_la[bi + 6] * w;
   }
   float exposure = u_exposure + D0.x;
   float contrast = clamp(u_contrast + D0.y, -1.0, 1.0);
@@ -727,6 +735,13 @@ void main() {
   float sharpAdj = D3.y;
   float noiseAdj = D3.z;
   float localSkin = D3.w;
+  float localGlowSoft = clamp(D4.x, 0.0, 1.5);
+  float localGlowBloom = clamp(D4.y, 0.0, 1.5);
+  float localSkinUnify = clamp(D4.z, 0.0, 1.0);
+  float localSkinWhiten = clamp(D4.w, 0.0, 1.0);
+  float localSkinRuddy = clamp(D5.x, -1.5, 1.5);
+  float localNoiseColor = clamp(D5.y, 0.0, 1.0);
+  float localGrain = clamp(D5.z, 0.0, 1.5);
 
   // ---------- AI 人像蒙版 ----------
   vec4 portrait = vec4(0.0);
@@ -754,17 +769,18 @@ void main() {
     Yp += dy * nrAmt;
   }
   // ---------- 2. 彩色降噪 ----------
-  if (u_hasChroma == 1 && u_nrColor > 0.001) {
+  float chromaAmt = clamp(u_nrColor + localNoiseColor, 0.0, 1.0);
+  if (u_hasChroma == 1 && chromaAmt > 0.001) {
     vec3 lab = lin2oklab(toLin(per));
     vec4 cab = textureLod(u_chromaAB, suv, 0.0);
     vec2 ab = cab.rg * Yg + cab.ba;
-    lab.yz = mix(lab.yz, ab, clamp(u_nrColor * 1.2, 0.0, 1.0));
+    lab.yz = mix(lab.yz, ab, clamp(chromaAmt * 1.2, 0.0, 1.0));
     per = toSrgb(oklab2lin(lab));
   }
 
   // ---------- 3. 磨皮（频率分离：导向滤波基础层 + 保留细微毛孔） ----------
   float smoothW = clamp(skinM * u_skinSmooth + localSkin, 0.0, 1.0);
-  float unifyW = skinM * u_skinUnify;
+  float unifyW = clamp(skinM * u_skinUnify + localSkinUnify, 0.0, 1.0);
   if (u_hasSkin == 1 && (smoothW > 0.002 || unifyW > 0.002)) {
     vec3 base = textureLod(u_skinA, suv, 0.0).rgb * Yg + textureLod(u_skinB, suv, 0.0).rgb;
     float fine = 0.0;
@@ -812,17 +828,19 @@ void main() {
   lin *= exp2(exposure);
 
   // ---------- 6b. 柔光 / 光晕（线性光，跟随白平衡与曝光） ----------
+  float glowSoftAmt = clamp(u_glowSoft + localGlowSoft, 0.0, 1.5);
+  float glowBloomAmt = clamp(u_glowBloom + localGlowBloom, 0.0, 1.5);
   if (u_hasGlow == 1) {
     vec3 g = textureLod(u_glow, suv, 0.0).rgb * wbGains(temp, tint) * exp2(exposure);
-    if (u_glowBloom > 0.001) {
+    if (glowBloomAmt > 0.001) {
       float gy = lumaW(g);
-      lin += g * smoothstep(0.3, 1.0, gy) * u_glowBloom * 1.4;
+      lin += g * smoothstep(0.3, 1.0, gy) * glowBloomAmt * 1.4;
     }
-    if (u_glowSoft > 0.001) {
+    if (glowSoftAmt > 0.001) {
       vec3 a = clamp(lin, 0.0, 1.0);
       vec3 b = clamp(g, 0.0, 1.0);
       vec3 screenC = 1.0 - (1.0 - a) * (1.0 - b);
-      lin = mix(lin, screenC, u_glowSoft * 0.6);
+      lin = mix(lin, screenC, min(glowSoftAmt * 0.6, 0.92));
     }
   }
 
@@ -878,8 +896,8 @@ void main() {
     if (m > t) {
       float mc = t + (1.0 - t) * (1.0 - exp(-(m - t) / (1.0 - t)));
       vec3 rolled = lin * (mc / m);
-      float wht = smoothstep(1.0, 3.0, m);
-      rolled = mix(rolled, vec3(lumaW(rolled)), wht * 0.6);
+      float wht = 1.0 - exp(-max(m - 1.0, 0.0) * 0.35);
+      rolled = mix(rolled, vec3(mc), wht);
       lin = mix(lin, rolled, roll);
     }
   }
@@ -887,7 +905,7 @@ void main() {
   // ---------- 10. 编码空间：白色/黑色色阶 + 对比度 + 曲线 ----------
   per = toSrgb(lin);
   if (abs(whites) > 0.001) {
-    vec3 x = clamp(per, 0.0, 1.5);
+    vec3 x = clamp(per, 0.0, 1.0);
     per += whites * 0.28 * x * x * x * (whites > 0.0 ? 1.0 : 0.9);
   }
   if (abs(blacks) > 0.001) {
@@ -897,7 +915,10 @@ void main() {
   }
   if (abs(contrast) > 0.001) per = contrastCurve(per, contrast * 0.95);
   per = clamp(per, 0.0, 1.0);
-  if (u_useCurve == 1) per = lutLookup(u_maskLut, per, 1.0, 1.0);
+  if (u_useCurve == 1 && u_curveAmount > 0.001) {
+    vec3 curved = lutLookup(u_maskLut, per, (float(${MAX_MASKS}) - 0.5) / float(${MAX_MASKS}), 1.0);
+    per = clamp(mix(per, curved, u_curveAmount), 0.0, 1.0);
+  }
   // 蒙版独立曲线：按蒙版权重混合
   for (int i = 0; i < ${MAX_MASKS}; i++) {
     if (i >= u_maskCount) break;
@@ -1007,16 +1028,15 @@ void main() {
   }
 
   // ---------- 12. 人像精修（美白 / 红润 / 亮眼 / 美牙） ----------
-  if (u_skinWhiten > 0.001 || abs(u_skinRuddy) > 0.001) {
-    float w = skinM;
-    if (w > 0.002) {
-      vec3 lab = lin2oklab(toLin(clamp(per, 0.0, 1.0)));
-      lab.x += u_skinWhiten * w * 0.10 * (1.0 - lab.x);
-      lab.yz *= 1.0 - u_skinWhiten * w * 0.22;
-      lab.y += u_skinRuddy * w * 0.022;
-      lab.z -= u_skinRuddy * w * 0.006;
-      per = toSrgb(oklab2lin(lab));
-    }
+  float whitenAmt = clamp(u_skinWhiten * skinM + localSkinWhiten, 0.0, 1.0);
+  float ruddyAmt = u_skinRuddy * skinM + localSkinRuddy;
+  if (whitenAmt > 0.001 || abs(ruddyAmt) > 0.001) {
+    vec3 lab = lin2oklab(toLin(clamp(per, 0.0, 1.0)));
+    lab.x += whitenAmt * 0.10 * (1.0 - lab.x);
+    lab.yz *= 1.0 - whitenAmt * 0.22;
+    lab.y += ruddyAmt * 0.022;
+    lab.z -= ruddyAmt * 0.006;
+    per = toSrgb(oklab2lin(lab));
   }
   if (u_portraitMode == 1 && u_eyeBrighten > 0.001) {
     float sc = portrait.g, ir = portrait.b;
@@ -1068,9 +1088,29 @@ void main() {
       lin = mix(lin, vec3(1.0), u_vig.x * v * 0.8);
     }
   }
+  if (u_hasRimMask == 1) {
+    vec3 rimAdd = vec3(0.0);
+    for (int i = 0; i < ${MAX_MASKS}; i++) {
+      if (i >= u_maskCount) break;
+      vec4 ra = u_rimA[i];
+      if (ra.x <= 0.001) continue;
+      vec2 off = ra.yz;
+      float fi = float(i);
+      float m = textureLod(u_masks, vec3(suv, fi), 0.0).r;
+      float a1 = textureLod(u_masks, vec3(suv + off * 0.5, fi), 0.0).g;
+      float a2 = textureLod(u_masks, vec3(suv + off, fi), 0.0).g;
+      float ahead = 0.5 * (a1 + a2);
+      float edge = smoothstep(0.02, 0.9, m * clamp(1.0 - ahead, 0.0, 1.0));
+      float behind = textureLod(u_masks, vec3(suv - off * 0.35, fi), 0.0).g;
+      float spill = (1.0 - m) * behind * clamp(1.0 - a2, 0.0, 1.0);
+      rimAdd += u_rimB[i].rgb * ra.x * (edge * 1.6 + spill * 0.5);
+    }
+    lin = 1.0 - (1.0 - clamp(lin, 0.0, 1.0)) * exp(-max(rimAdd, vec3(0.0)));
+  }
   per = toSrgb(lin);
 
-  if (u_grain.x > 0.001) {
+  float grainAmt = clamp(u_grain.x + localGrain, 0.0, 1.5);
+  if (grainAmt > 0.001) {
     float cell = mix(0.9, 4.0, u_grain.y) * max(u_refScale, 0.25);
     vec2 gp = ouv * u_outSize / cell + u_grain.w;
     vec2 i = floor(gp), f = fract(gp);
@@ -1083,7 +1123,7 @@ void main() {
     float n = mix(n0, n1, u_grain.z * 0.6) - 0.5;
     float y = lumaW(clamp(per, 0.0, 1.0));
     float mw = 0.35 + 2.6 * y * (1.0 - y);
-    per += n * u_grain.x * 0.22 * mw;
+    per += n * grainAmt * 0.22 * mw;
   }
 
   per = clamp(per, 0.0, 1.0);

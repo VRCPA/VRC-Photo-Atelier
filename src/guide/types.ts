@@ -3,7 +3,7 @@ import type { DictKey } from '../i18n';
 import type { Locale } from '../settings/settings';
 import type { GuideAnchorId } from './anchors';
 
-export type GuideCategoryId = 'start' | 'library' | 'develop' | 'export' | 'more' | 'settings';
+export type GuideCategoryId = 'purpose' | 'start' | 'library' | 'develop' | 'export' | 'more' | 'settings';
 export type GuideRequirement = 'photo' | 'desktop' | 'vrcPhoto';
 export type GuidePlacement = 'auto' | 'top' | 'bottom' | 'left' | 'right';
 export type SettingsTabKey = 'general' | 'saving' | 'storage' | 'export' | 'extra' | 'mcp' | 'shortcuts' | 'about';
@@ -15,6 +15,7 @@ export type GuideAction =
   | { type: 'section'; side: 'left' | 'right'; key: string }        // 展开指定面板（只展开，不折叠）
   | { type: 'showLutPresets' }                                     // 展开左侧预设并选中 LUT 分类
   | { type: 'more'; feature: 'comic' | 'card' | 'border' }          // 隐含切到 more
+  | { type: 'enterLiveCam' }
   | { type: 'closeOverlays' };                                       // 关闭右键菜单 / 导出 / 设置等对话框
 
 export type GuideStepAdvanceCondition = 'enterDevelop';
@@ -29,6 +30,8 @@ export interface GuideStepPrimaryFinishAction {
 }
 
 export interface GuideStep {
+  livecamTab?: 'camera' | 'shots' | 'grade';
+  links?: { label: string; href: string }[];
   id: string;                     // 条目内唯一，kebab-case
   target: GuideAnchorId | null;   // null = 不高亮，卡片居中显示
   fallback?: { target: GuideAnchorId; hintKey: DictKey }; // 主目标缺失时高亮替代入口并显示提示

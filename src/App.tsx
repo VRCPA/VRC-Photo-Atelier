@@ -481,6 +481,12 @@ export const App: React.FC = () => {
     openSettings: openGuideSettings,
     run(action) {
       switch (action.type) {
+        case 'enterLiveCam':
+          if (vrcpa?.livecam) {
+            updateSettings({ livecam: { ...settings.livecam, enabled: true } });
+            setModuleMode('livecam');
+          }
+          break;
         case 'module':
           if (action.mode === 'develop') ensureGuideDevelop();
           else setModuleMode(action.mode);
