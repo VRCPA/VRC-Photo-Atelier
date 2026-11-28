@@ -71,7 +71,7 @@ import { useWorkspaceOnboarding } from './app/hooks/useWorkspaceOnboarding';
 import { useLiveCamCapture } from './app/hooks/useLiveCamCapture';
 import { useStudioController } from './app/hooks/useStudioController';
 import type { DragMode } from './develop/dragMode';
-import { createPhotoStore, usePhotos, type PhotoStore } from './state/photoStore';
+import { createPhotoStore, useCatalogVersion, useDirtyCount, usePhotos, type PhotoStore } from './state/photoStore';
 
 /** X 分割预览：分割线与序号（不参与导出） */
 const XSeams: React.FC<{ count: number; subtle?: boolean }> = ({ count, subtle }) => (
@@ -115,6 +115,8 @@ export const App: React.FC = () => {
   if (!photoStoreRef.current) photoStoreRef.current = createPhotoStore();
   const photoStore = photoStoreRef.current;
   const photos = usePhotos(photoStore);
+  const catalogVersion = useCatalogVersion(photoStore);
+  const dirtyCount = useDirtyCount(photoStore);
   const [currentPhotoId, setCurrentPhotoId] = useState<string>('');
   const [moduleMode, setModuleMode] = useState<ModuleMode>('library');
   const [leftSections, setLeftSections] = useState(DEFAULT_LEFT_SECTIONS);
@@ -175,7 +177,7 @@ export const App: React.FC = () => {
   // The loader sets the work size and the viewport uses it to calculate render geometry.
   const [workSize, setWorkSize] = useState({ w: 0, h: 0 });
 
-  const currentPhoto = photos.find((p) => p.id === currentPhotoId) || photos[0] || EMPTY_PHOTO;
+  const currentPhoto = photoStore.find(currentPhotoId) || photos[0] || EMPTY_PHOTO;
   const hasPhoto = currentPhoto !== EMPTY_PHOTO;
   const showAiVisibility = !!vrcpa && settings.mcp.enabled && settings.mcp.consentVersion >= MCP_TERMS_VERSION;
   const params = currentPhoto.params;
@@ -234,7 +236,7 @@ export const App: React.FC = () => {
     workspace, wsReady, wsBusy, wsError, recentWs, setRecentWs, workspaceLoad, metaProgress, vrcAsk, vrcImportState,
     loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, addEntriesToGallery, answerVrcFolder,
   } = useWorkspaceSession({
-    photoStore, photos, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
+    photoStore, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
     showToast, resolveUnsaved, cancelGuideStart: cancelWorkspaceGuideStart, resetSelection, settings, onWorkspaceOpened: handleWorkspaceOpened,
   });
   const studioVisible = !vrcpa || (!!workspace && wsReady);
@@ -404,7 +406,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     publishStudioDiagnostics({
-      params, engineRef, aiStatus, photos, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
+      params, engineRef, aiStatus, photos, photoStore, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
       handleAutoTone, handleExportCurrentImage, handleApplyXSplit, setCurrentPhotoId, setModuleMode,
       setActiveTool, setActiveMaskId, setActiveComponentId, ensureHydrated, savePhotos, updatePhotoMeta, loadWorkspace,
     });
@@ -651,8 +653,24 @@ export const App: React.FC = () => {
   };
 
   const photoAiStatus = aiStatus[currentPhoto.id] ?? {};
-  const dirtyCount = photos.filter(isPhotoDirty).length;
   const currentDirty = hasPhoto && isPhotoDirty(currentPhoto);
+  const filmstrip = {
+    selectPhoto: useStableCallback((id: string) => {
+      setCurrentPhotoId(id);
+      setActiveMaskId(null);
+      setActiveComponentId(null);
+    }),
+    contextMenu: useStableCallback((e: React.MouseEvent, id: string) => {
+      e.preventDefault();
+      setCurrentPhotoId(id);
+      setActiveMaskId(null);
+      setActiveComponentId(null);
+      setCtxMenu({ id, x: e.clientX, y: e.clientY });
+    }),
+    copySettings: useStableCallback(handleCopySettings),
+    pasteSettings: useStableCallback(handlePasteSettings),
+    importPhotos: useStableCallback(handleImportClick),
+  };
 
   const handleDrop = async (files: FileList) => {
     if (!vrcpa) {
@@ -1111,21 +1129,12 @@ export const App: React.FC = () => {
       </div>
 
       <Filmstrip
-        photos={photos}
+        photoStore={photoStore}
+        catalogVersion={catalogVersion}
         currentPhotoId={currentPhoto.id}
-        onSelectPhoto={(id) => {
-          setCurrentPhotoId(id);
-          setActiveMaskId(null);
-          setActiveComponentId(null);
-        }}
+        onSelectPhoto={filmstrip.selectPhoto}
         onUpdatePhotoMeta={updatePhotoMeta}
-        onContextMenu={(e, id) => {
-          e.preventDefault();
-          setCurrentPhotoId(id);
-          setActiveMaskId(null);
-          setActiveComponentId(null);
-          setCtxMenu({ id, x: e.clientX, y: e.clientY });
-        }}
+        onContextMenu={filmstrip.contextMenu}
         tags={settings.tags}
         tagFilter={tagFilter}
         onChangeTagFilter={setTagFilter}
@@ -1135,10 +1144,10 @@ export const App: React.FC = () => {
         onChangeFlagFilter={setFlagFilter}
         colorFilter={colorFilter}
         onChangeColorFilter={setColorFilter}
-        onCopySettings={handleCopySettings}
-        onPasteSettings={handlePasteSettings}
+        onCopySettings={filmstrip.copySettings}
+        onPasteSettings={filmstrip.pasteSettings}
         hasCopiedSettings={Boolean(copiedParams)}
-        onImportClick={handleImportClick}
+        onImportClick={filmstrip.importPhotos}
       />
 
       </div>

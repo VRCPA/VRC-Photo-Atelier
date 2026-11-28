@@ -4,7 +4,7 @@ import { stopGuide } from '../../guide/store';
 import { clearAiCache } from '../../ai/segmentation';
 import { t } from '../../i18n';
 import { getSettings, updateSettings, type AppSettings } from '../../settings/settings';
-import type { PhotoStore } from '../../state/photoStore';
+import { useHasUnsettledMeta, type PhotoStore } from '../../state/photoStore';
 import type { ModuleMode, PhotoItem, PhotoMetaPatch, TagDef, WorkspaceEntry } from '../../types/editor';
 import { vrcpa, type ImportPathsResult, type MetaPatches, type MetaProgress, type VrcImportState, type WorkspaceLoadState, type WorkspacePick, type WorkspaceScanProgress } from '../../platform/bridge';
 import { applyMetaPatches, indexPhotosByRel } from '../../workspace/metaPatches';
@@ -72,7 +72,6 @@ export function useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, show
 
 interface WorkspaceSessionOptions {
   photoStore: PhotoStore;
-  photos: PhotoItem[];
   metadataEdits: RefObject<MetadataEdits>;
   setCurrentPhotoId: Dispatch<SetStateAction<string>>;
   setModuleMode: Dispatch<SetStateAction<ModuleMode>>;
@@ -107,9 +106,10 @@ interface WorkspaceSession {
 }
 
 export function useWorkspaceSession({
-  photoStore, photos, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
+  photoStore, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
   showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings, onWorkspaceOpened,
 }: WorkspaceSessionOptions): WorkspaceSession {
+  const hasUnsettledMeta = useHasUnsettledMeta(photoStore);
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [vrcImportState, setVrcImportState] = useState<VrcImportState | null>(null);
   const [wsReady, setWsReady] = useState(!vrcpa);
@@ -340,7 +340,7 @@ export function useWorkspaceSession({
   useEffect(() => () => cancelWorkspaceScan(), [cancelWorkspaceScan]);
 
   // Keep the finished-scan message until metadata is settled. Errors stay until a retry clears them.
-  const metadataSettled = !photos.some((photo) => photo.metaStatus === 'pending' || photo.metaStatus === 'error')
+  const metadataSettled = !hasUnsettledMeta
     && !(metaProgress && metaProgress.total > 0 && (metaProgress.done < metaProgress.total || metaProgress.errors > 0));
   useEffect(() => {
     if (workspaceLoad?.status !== 'done' || workspaceLoad.skipped || workspaceLoad.limited || !metadataSettled) return;
@@ -476,20 +476,25 @@ export function useWorkspaceSession({
   }, [workspace, addEntriesToGallery]);
 
   useEffect(() => {
-    const known = new Set(settings.tags.map((x) => x.id));
-    const found: TagDef[] = [];
-    photos.forEach((p) => {
-      (p.tags ?? []).forEach((id) => {
-        if (known.has(id) || found.some((x) => x.id === id)) return;
-        const def = (p.tagDefs ?? []).find((x) => x.id === id);
-        if (def) found.push(def);
+    const restoreTags = (photos: readonly PhotoItem[]) => {
+      const settings = getSettings();
+      const known = new Set(settings.tags.map((tag) => tag.id));
+      const found: TagDef[] = [];
+      photos.forEach((photo) => {
+        (photo.tags ?? []).forEach((id) => {
+          if (known.has(id)) return;
+          const def = photo.tagDefs?.find((tag) => tag.id === id);
+          if (def) { found.push(def); known.add(id); }
+        });
       });
-    });
-    if (found.length) {
-      const s = getSettings();
-      updateSettings({ tags: [...s.tags, ...found.filter((f) => !s.tags.some((x) => x.id === f.id))] });
-    }
-  }, [photos, settings.tags]);
+      if (found.length) updateSettings({ tags: [...settings.tags, ...found] });
+    };
+    // Initial/settings changes inspect the catalog; slider ticks inspect only
+    // changed photos. Late hydration may supply tagDefs without changing tags.
+    const unsubscribe = photoStore.subscribe(({ changedPhotos }) => restoreTags(changedPhotos));
+    restoreTags(photoStore.get());
+    return unsubscribe;
+  }, [photoStore, settings.tags]);
 
   // 关闭窗口：未保存提醒
   useEffect(() => {

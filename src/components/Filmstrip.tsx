@@ -7,9 +7,11 @@ import { isPhotoDirty } from '../workspace/workspace';
 import { Tip } from './ui';
 import { DictKey, useT } from '../i18n';
 import { guideAnchor } from '../guide/anchors';
+import { usePhoto, type PhotoStore } from '../state/photoStore';
 
 interface FilmstripProps {
-  photos: PhotoItem[];
+  photoStore: PhotoStore;
+  catalogVersion: number;
   currentPhotoId: string;
   onSelectPhoto: (id: string) => void;
   onUpdatePhotoMeta: (id: string, patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>) => void;
@@ -38,8 +40,18 @@ export const COLOR_LABELS: Array<{ key: Exclude<ColorLabel, 'none'>; hex: string
   { key: 'purple', hex: '#a855f7', label: 'label.purple' },
 ];
 
-export const Filmstrip: React.FC<FilmstripProps> = ({
-  photos,
+/** Only visible badges subscribe to edit/history changes, independently of filtering. */
+const FilmstripEditBadge: React.FC<{ photoStore: PhotoStore; id: string }> = ({ photoStore, id }) => {
+  const photo = usePhoto(photoStore, id);
+  const t = useT();
+  if (!photo) return null;
+  if (isPhotoDirty(photo)) return <span className="film-badge is-unsaved" role="img" aria-label={t('strip.unsavedTip')}>●</span>;
+  return photo.historyIndex > 0 ? <span className="film-badge" role="img" aria-label={t('strip.editedTip')}>±</span> : null;
+};
+
+export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
+  photoStore,
+  catalogVersion,
   currentPhotoId,
   onSelectPhoto,
   onUpdatePhotoMeta,
@@ -59,14 +71,14 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
   onImportClick,
 }) => {
   const t = useT();
-  const filteredPhotos = photos.filter((p) => {
+  const filteredPhotos = React.useMemo(() => photoStore.get().filter((p) => {
     if ((minRatingFilter > 0 || flagFilter !== 'all' || colorFilter !== 'all' || tagFilter !== 'all') && p.metaStatus !== 'ready') return false;
     if (p.rating < minRatingFilter) return false;
     if (flagFilter !== 'all' && p.flag !== flagFilter) return false;
     if (colorFilter !== 'all' && p.colorLabel !== colorFilter) return false;
     if (tagFilter !== 'all' && !(p.tags ?? []).includes(tagFilter)) return false;
     return true;
-  });
+  }), [photoStore, catalogVersion, minRatingFilter, flagFilter, colorFilter, tagFilter]);
   const stripRef = React.useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = React.useState({ left: 0, width: 1000 });
   React.useLayoutEffect(() => {
@@ -273,7 +285,6 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
           const idx = start + offset;
           const isCurrent = photo.id === currentPhotoId;
           const labelMeta = COLOR_LABELS.find((c) => c.key === photo.colorLabel);
-          const dirty = isPhotoDirty(photo);
           return (
             <div
               key={photo.id}
@@ -301,17 +312,7 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
                     })}
                   </div>
                 )}
-                {dirty ? (
-                  <span className="film-badge is-unsaved" title={t('strip.unsavedTip')}>
-                    ●
-                  </span>
-                ) : (
-                  photo.historyIndex > 0 && (
-                    <span className="film-badge" title={t('strip.editedTip')}>
-                      ±
-                    </span>
-                  )
-                )}
+                <FilmstripEditBadge photoStore={photoStore} id={photo.id} />
               </div>
               <div className="film-meta" onClick={(e) => e.stopPropagation()}>
                 <div className="film-stars">
@@ -348,4 +349,4 @@ export const Filmstrip: React.FC<FilmstripProps> = ({
       </div>
     </footer>
   );
-};
+});

@@ -16,13 +16,7 @@ export const wsThumbUrl = (rel: string, mtime = 0) => `${MEDIA_SCHEME}://thumb/$
 
 export const isRawName = (name: string) => RAW_EXTS.includes((name.split('.').pop() || '').toUpperCase());
 
-export const currentHistoryId = (p: PhotoItem) => p.history[p.historyIndex]?.id ?? null;
-
-/** 照片是否有未保存的修改 */
-export function isPhotoDirty(p: PhotoItem): boolean {
-  if (!p.relPath) return false;
-  return !!p.metaDirty || !!p.pendingEdit || currentHistoryId(p) !== (p.savedHistoryId ?? null);
-}
+export { currentHistoryId, isPhotoDirty } from './photoDirty';
 
 /** Resolve only embedded PNG references; never fetch paths or URLs from sidecars. */
 function resolveOverlayAssets(params: any, assets?: Record<string, string>) {

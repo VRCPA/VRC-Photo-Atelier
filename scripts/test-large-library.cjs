@@ -21,6 +21,7 @@ app.whenReady().then(async () => {
       const r = el.getBoundingClientRect();
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 20) };
     })()`);
+    win.webContents.sendInputEvent({ type: 'mouseMove', ...point });
     await pause(150);
     const wheelChecks = [];
     for (const [label, deltaX, deltaY, modifiers, direction] of [
@@ -31,9 +32,16 @@ app.whenReady().then(async () => {
     ]) {
       const before = await run('document.querySelector(".filmstrip-scroll").scrollLeft');
       win.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaX, deltaY, modifiers, canScroll: true });
-      await pause(200);
-      const after = await run('document.querySelector(".filmstrip-scroll").scrollLeft');
+      let after = before;
+      // Native scrolling is applied by the compositor; wait for that single input
+      // to land instead of assuming a fixed renderer/compositor scheduling delay.
+      for (let i = 0; i < 20; i++) {
+        await pause(50);
+        after = await run('document.querySelector(".filmstrip-scroll").scrollLeft');
+        if ((after - before) * direction > 0) break;
+      }
       assert.ok((after - before) * direction > 0, `${label}: ${before} -> ${after}`);
+      await pause(100);
       wheelChecks.push(label);
     }
     console.log(JSON.stringify({ ...result, wheelChecks }, null, 2)); clearTimeout(timeout); app.exit(0);

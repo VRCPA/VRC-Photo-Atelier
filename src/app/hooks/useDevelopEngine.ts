@@ -566,6 +566,7 @@ export function useDevelopEngine({
 }
 
 interface StudioDiagnosticsOptions {
+  photoStore: PhotoStore;
   params: DevelopParams;
   engineRef: RefObject<WebGLPhotoEngine | null>;
   aiStatus: AiStatuses;
@@ -589,8 +590,10 @@ interface StudioDiagnosticsOptions {
   loadWorkspace: (open: () => Promise<WorkspacePick | null>) => Promise<void>;
 }
 
+const diagnosticCatalogs = new WeakMap<PhotoStore, { version: number; state: { total: number; done: number; errors: number } }>();
+
 export function publishStudioDiagnostics({
-  params, engineRef, aiStatus, photos, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
+  params, engineRef, aiStatus, photos, photoStore, workspace, presets, handleUpdateParams, handleCommitHistory, handleApplyPreset,
   handleAutoTone, handleExportCurrentImage, handleApplyXSplit, setCurrentPhotoId, setModuleMode,
   setActiveTool, setActiveMaskId, setActiveComponentId, ensureHydrated, savePhotos, updatePhotoMeta, loadWorkspace,
 }: StudioDiagnosticsOptions): void {
@@ -639,7 +642,17 @@ export function publishStudioDiagnostics({
       setActiveComponentId(c);
     },
   };
-  (window as any).__vrcpaBench = { version: 1, state: { total: photos.length,
-    done: photos.filter(photo => photo.metaStatus !== 'pending').length,
-    errors: photos.filter(photo => photo.metaStatus === 'error').length } };
+  const version = photoStore.getCatalogVersion();
+  let catalog = diagnosticCatalogs.get(photoStore);
+  if (!catalog || catalog.version !== version) {
+    const catalogPhotos = photoStore.get();
+    const state = { total: catalogPhotos.length, done: 0, errors: 0 };
+    for (const photo of catalogPhotos) {
+      if (photo.metaStatus !== 'pending') state.done++;
+      if (photo.metaStatus === 'error') state.errors++;
+    }
+    catalog = { version, state };
+    diagnosticCatalogs.set(photoStore, catalog);
+  }
+  (window as any).__vrcpaBench = { version: 1, state: catalog.state };
 }
