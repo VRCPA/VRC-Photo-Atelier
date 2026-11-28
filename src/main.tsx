@@ -7,6 +7,7 @@ import { loadSettings, useSettings } from './settings/settings';
 import { LOCALE_TAG } from './i18n';
 import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/noto-sans-sc';
+import '@fontsource-variable/noto-sans-jp';
 import './styles/app.css';
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');

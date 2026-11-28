@@ -296,7 +296,7 @@
   font-weight: 600;
 }
 .lang-native:lang(ja) {
-  font-family: "Inter Variable", "Yu Gothic UI", "Meiryo UI", sans-serif;
+  font-family: var(--font-ui-ja);
 }
 .lang-native:lang(zh) {
   font-family: var(--font-ui-zh);
