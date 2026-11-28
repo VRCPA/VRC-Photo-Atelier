@@ -693,6 +693,8 @@ export const en = {
   'top.exportTip': 'Export (Ctrl+Shift+E)',
   'top.settings': 'Settings (Ctrl+,)',
   'top.autoSaved': 'Auto-saved {time}',
+  'canvas.toolsCollapse': 'Collapse canvas toolbar',
+  'canvas.toolsExpand': 'Show canvas toolbar',
 
   // ---------- library ----------
   'lib.title': 'Library',

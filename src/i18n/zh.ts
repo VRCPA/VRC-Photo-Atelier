@@ -692,6 +692,8 @@ export const zh: Dict = {
   'top.exportTip': '导出 (Ctrl+Shift+E)',
   'top.settings': '设置 (Ctrl+,)',
   'top.autoSaved': '{time} 已自动保存',
+  'canvas.toolsCollapse': '收起画布工具栏',
+  'canvas.toolsExpand': '展开画布工具栏',
 
   // ---------- library ----------
   'lib.title': '图库',

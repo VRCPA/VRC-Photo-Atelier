@@ -158,6 +158,8 @@ export interface AppSettings {
   libraryMode: LibraryMode;
   /** 画布右上角的 VRChat 信息卡是否收起 */
   vrcInfoCollapsed: boolean;
+  /** 画布左上角的工具条是否收起 */
+  canvasToolbarCollapsed: boolean;
   /** 自定义标签（照片里只存 id） */
   tags: TagDef[];
   /** GPU 加速：主体/背景蒙版模型用显卡（WebGPU）推理；不支持或出错时自动改用 CPU */
@@ -210,6 +212,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoStyle: 'vrchat',
   libraryMode: 'standard',
   vrcInfoCollapsed: false,
+  canvasToolbarCollapsed: false,
   tags: [],
   aiGpu: true,
   mcp: { enabled: false, port: MCP_DEFAULT_PORT, disabledTools: [], consentVersion: 0, consentAt: null, privacy: DEFAULT_AI_PRIVACY, livecam: false, livecamInit: false },
@@ -303,6 +306,7 @@ export function sanitizeSettings(input: any): AppSettings {
     saveOnSwitch: bool(s.saveOnSwitch, false),
     historyLimit: num(s.historyLimit, 1, 500, DEFAULT_SETTINGS.historyLimit),
     vrcInfoCollapsed: bool(s.vrcInfoCollapsed, false),
+    canvasToolbarCollapsed: bool(s.canvasToolbarCollapsed, false),
     autoStyle: pick(s.autoStyle, ['vrchat', 'standard'] as const, 'vrchat'),
     libraryMode: pick(s.libraryMode, ['standard', 'vrchat'] as const, DEFAULT_SETTINGS.libraryMode),
     tags: sanitizeTags(s.tags),

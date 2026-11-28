@@ -49,6 +49,7 @@ import { t, timeString, useT } from './i18n';
 import { MCP_TERMS_VERSION, updateSettings, useSettings } from './settings/settings';
 import { getMemoryProfile } from './settings/memoryProfile';
 import { VrcInfoCard } from './components/VrcInfoCard';
+import { CanvasToolbar } from './components/CanvasToolbar';
 import { PhotoContextMenu } from './components/PhotoContextMenu';
 import { openBorderEditor } from './borders/bridge';
 import { createAgent, type AgentContext } from './mcp/agent';
@@ -774,20 +775,6 @@ export const App: React.FC = () => {
         setModuleMode={setModuleMode}
         liveCamEnabled={liveCamEnabled}
         liveCamOn={liveCamOn}
-        currentPhoto={currentPhoto}
-        handleUndo={handleUndo}
-        handleRedo={handleRedo}
-        splitCompare={splitCompare}
-        setSplitCompare={setSplitCompare}
-        bypassPreview={bypassPreview}
-        setBypassPreview={setBypassPreview}
-        zoom={zoom}
-        setZoom={setZoom}
-        setPan={setPan}
-        cssW={cssW}
-        dpr={dpr}
-        outDims={outDims}
-        maxZoom={maxZoom}
         lastAutoSave={lastAutoSave}
         settings={settings}
         handleImportClick={handleImportClick}
@@ -852,6 +839,26 @@ export const App: React.FC = () => {
         />
 
         <main className="center-stage" {...guideAnchor('stage')}>
+          {moduleMode === 'develop' && hasPhoto && currentPhoto.sidecarState !== 'summary' && (
+            <CanvasToolbar
+              currentPhoto={currentPhoto}
+              handleUndo={handleUndo}
+              handleRedo={handleRedo}
+              splitCompare={splitCompare}
+              setSplitCompare={setSplitCompare}
+              bypassPreview={bypassPreview}
+              setBypassPreview={setBypassPreview}
+              zoom={zoom}
+              setZoom={setZoom}
+              setPan={setPan}
+              cssW={cssW}
+              dpr={dpr}
+              outDims={outDims}
+              maxZoom={maxZoom}
+              collapsed={settings.canvasToolbarCollapsed}
+              onToggle={() => updateSettings({ canvasToolbarCollapsed: !settings.canvasToolbarCollapsed })}
+            />
+          )}
           {moduleMode === 'develop' && hasPhoto && !cropMode && (currentPhoto.vrc || sbOn || showAiVisibility) && (
             <VrcInfoCard
               meta={currentPhoto.vrc ?? undefined}

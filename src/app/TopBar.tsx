@@ -1,22 +1,16 @@
 import type { Dispatch, FC, RefObject, SetStateAction } from 'react';
 import {
   BookOpen,
-  Columns,
   Download,
-  Eye,
   Folder,
   FolderOpen,
   Grid,
   LayoutGrid,
-  Redo2,
   Save,
   Settings2,
   Sliders,
-  Undo2,
   Upload,
   Video,
-  ZoomIn,
-  ZoomOut,
   Bot,
 } from 'lucide-react';
 import { Button, Tabs } from '@heroui/react';
@@ -27,7 +21,7 @@ import { guideAnchor } from '../guide/anchors';
 import type { SettingsTabKey } from '../guide/types';
 import { t } from '../i18n';
 import { MCP_TERMS_VERSION, type AppSettings } from '../settings/settings';
-import type { ModuleMode, PhotoItem } from '../types/editor';
+import type { ModuleMode } from '../types/editor';
 import { vrcpa, type WorkspacePick } from '../platform/bridge';
 import { APP_NAME } from '../constants/brand';
 
@@ -41,20 +35,6 @@ export interface TopBarProps {
   setModuleMode: Dispatch<SetStateAction<ModuleMode>>;
   liveCamEnabled: boolean;
   liveCamOn: boolean;
-  currentPhoto: PhotoItem;
-  handleUndo: () => void;
-  handleRedo: () => void;
-  splitCompare: boolean;
-  setSplitCompare: Dispatch<SetStateAction<boolean>>;
-  bypassPreview: boolean;
-  setBypassPreview: Dispatch<SetStateAction<boolean>>;
-  zoom: number;
-  setZoom: Dispatch<SetStateAction<number>>;
-  setPan: Dispatch<SetStateAction<{ x: number; y: number }>>;
-  cssW: number;
-  dpr: number;
-  outDims: { w: number; h: number };
-  maxZoom: number;
   lastAutoSave: string | null;
   settings: AppSettings;
   handleImportClick: () => Promise<void>;
@@ -80,20 +60,6 @@ export const TopBar: FC<TopBarProps> = ({
   setModuleMode,
   liveCamEnabled,
   liveCamOn,
-  currentPhoto,
-  handleUndo,
-  handleRedo,
-  splitCompare,
-  setSplitCompare,
-  bypassPreview,
-  setBypassPreview,
-  zoom,
-  setZoom,
-  setPan,
-  cssW,
-  dpr,
-  outDims,
-  maxZoom,
   lastAutoSave,
   settings,
   handleImportClick,
@@ -109,31 +75,33 @@ export const TopBar: FC<TopBarProps> = ({
   setSettingsOpen,
 }) => (
   <header className="topbar">
-    <div className="topbar-brand">
-      <AppLogo />
-      <div className="brand-titles">
-        <span className="brand-main">{APP_NAME}</span>
-        {workspace ? (
-          <Tip tip={t('top.workspaceTip', { path: workspace })}>
-            <Button {...guideAnchor('top-workspace')} size="sm" variant="ghost" className="ws-switch-btn" isDisabled={wsBusy} onPress={() => loadWorkspace(() => vrcpa!.chooseWorkspace())}>
-              <Folder size={12} />
-              <span className="ws-name">{workspace.split(/[\\/]/).filter(Boolean).pop()}</span>
-            </Button>
-          </Tip>
-        ) : (
-          <span className="brand-sub">{t('top.webVersion')}</span>
-        )}
+    <div className="topbar-left">
+      <div className="topbar-brand">
+        <AppLogo />
+        <div className="brand-titles">
+          <span className="brand-main">{APP_NAME}</span>
+          {workspace ? (
+            <Tip tip={t('top.workspaceTip', { path: workspace })}>
+              <Button {...guideAnchor('top-workspace')} size="sm" variant="ghost" className="ws-switch-btn" isDisabled={wsBusy} onPress={() => loadWorkspace(() => vrcpa!.chooseWorkspace())}>
+                <Folder size={12} />
+                <span className="ws-name">{workspace.split(/[\\/]/).filter(Boolean).pop()}</span>
+              </Button>
+            </Tip>
+          ) : (
+            <span className="brand-sub">{t('top.webVersion')}</span>
+          )}
+        </div>
       </div>
-    </div>
 
-    <Tip tip={t('guide.manualTip')}>
-      <Button {...guideAnchor('top-manual')} size="sm" variant="ghost" className="guide-manual-button"
-        ref={manualTrigger} aria-label={t('guide.manual')} onPress={() => openManual()}>
-        <BookOpen size={14} />
-        <span className="tb-label">{t('guide.manual')}</span>
-      </Button>
-    </Tip>
-    <ManualHint onOpenManual={openManual} />
+      <Tip tip={t('guide.manualTip')}>
+        <Button {...guideAnchor('top-manual')} size="sm" variant="ghost" className="guide-manual-button"
+          ref={manualTrigger} aria-label={t('guide.manual')} onPress={() => openManual()}>
+          <BookOpen size={14} />
+          <span className="tb-label">{t('guide.manual')}</span>
+        </Button>
+      </Tip>
+      <ManualHint onOpenManual={openManual} />
+    </div>
 
     <Tabs
       {...guideAnchor('top-modules')}
@@ -175,74 +143,6 @@ export const TopBar: FC<TopBarProps> = ({
         </Tabs.List>
       </Tabs.ListContainer>
     </Tabs>
-
-    {moduleMode !== 'more' && moduleMode !== 'livecam' && <div className="topbar-center toolbar-pill">
-      <span style={{ display: 'contents' }} {...guideAnchor('top-history')}>
-        <IconButton icon={<Undo2 size={15} />} label={t('top.undo')} isDisabled={currentPhoto.historyIndex <= 0} onPress={handleUndo} />
-        <IconButton
-          icon={<Redo2 size={15} />}
-          label={t('top.redo')}
-          isDisabled={currentPhoto.historyIndex >= currentPhoto.history.length - 1}
-          onPress={handleRedo}
-        />
-      </span>
-      <span className="toolbar-sep" />
-      <Tip tip={t('top.compareTip')}>
-        <Button
-          {...guideAnchor('top-compare')}
-          size="sm"
-          variant="ghost"
-          aria-pressed={splitCompare}
-          className={`vrcpa-toggle-btn ${splitCompare ? 'is-active' : ''}`}
-          onPress={() => setSplitCompare((v) => !v)}
-        >
-          <Columns size={15} />
-          <span className="tb-label">{t('top.compare')}</span>
-        </Button>
-      </Tip>
-      <button
-        {...guideAnchor('top-original')}
-        type="button"
-        className={`button button--sm button--ghost vrcpa-toggle-btn ${bypassPreview ? 'is-active' : ''}`}
-        onPointerDown={() => setBypassPreview(true)}
-        onPointerUp={() => setBypassPreview(false)}
-        onPointerLeave={() => setBypassPreview(false)}
-        title={t('top.originalTip')}
-      >
-        <Eye size={15} />
-        <span className="tb-label">{t('top.original')}</span>
-      </button>
-      <span className="toolbar-sep" />
-      <div className="zoom-controls" {...guideAnchor('top-zoom')}>
-        <IconButton
-          icon={<ZoomOut size={15} />}
-          label={t('top.zoomOut')}
-          onPress={() => {
-            const next = Math.max(0.5, Number((zoom / 1.25).toFixed(2)));
-            setZoom(next);
-            if (next <= 1) setPan({ x: 0, y: 0 });
-          }}
-        />
-        <Tip tip={t('top.zoomFit')}>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="zoom-readout"
-            onPress={() => {
-              setZoom(1);
-              setPan({ x: 0, y: 0 });
-            }}
-          >
-            {Math.round((cssW * dpr * zoom * 100) / Math.max(1, outDims.w))}%
-          </Button>
-        </Tip>
-        <IconButton
-          icon={<ZoomIn size={15} />}
-          label={t('top.zoomIn')}
-          onPress={() => setZoom((z) => Math.min(maxZoom, Number((z * 1.25).toFixed(3))))}
-        />
-      </div>
-    </div>}
 
     <div className="topbar-actions">
       {moduleMode !== 'more' && moduleMode !== 'livecam' && <>

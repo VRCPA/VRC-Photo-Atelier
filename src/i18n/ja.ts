@@ -692,6 +692,8 @@ export const ja: Dict = {
   'top.exportTip': '書き出し (Ctrl+Shift+E)',
   'top.settings': '環境設定 (Ctrl+,)',
   'top.autoSaved': '{time} に自動保存',
+  'canvas.toolsCollapse': 'キャンバスツールを折りたたむ',
+  'canvas.toolsExpand': 'キャンバスツールを表示',
 
   // ---------- library ----------
   'lib.title': 'ライブラリ',
