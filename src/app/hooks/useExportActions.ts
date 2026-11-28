@@ -1,16 +1,18 @@
-import type { RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { toast } from '@heroui/react';
+import { aiCacheKey, pinAiCache } from '../../ai/segmentation';
 import { outputSize } from '../../engine/geometry';
 import { loadOverlayAssets } from '../../engine/overlays';
 import type { WebGLPhotoEngine } from '../../engine/WebGLEngine';
 import { encodeCanvas, encodeImageBlob, scaleCanvas } from '../../export/canvasEncode';
 import {
   imageDataToCanvas,
-  renderCompareFullCanvas,
+  renderCompareFullCanvasAsync,
   type CompareExportOptions,
   type CompareLabelTexts,
 } from '../../export/compareExport';
 import { buildExportName, fillWatermark, splitName } from '../../export/exportUtils';
+import { createExportTaskRunner, type ExportTaskState } from '../../export/exportTask';
 import { drawCompareChrome } from '../../export/liquidGlass';
 import {
   exportTimelapseVideo,
@@ -33,10 +35,15 @@ interface ExportActionsOptions {
   currentPhoto: PhotoItem;
   params: DevelopParams;
   xSplit: XSplitSettings | null;
+  workspace: string | null;
   showToast: (message: string, options?: Parameters<typeof toast>[1]) => void;
 }
 
 interface ExportActions {
+  exportTask: ExportTaskState | null;
+  cancelExportTask: () => void;
+  retryExportTask: () => void;
+  dismissExportTask: () => void;
   handleExportCurrentImage: (opts?: ExportSettings) => Promise<number>;
   handleRunExport: (opts: ExportSettings, remember: boolean) => void;
   handleExportCompareImage: (
@@ -56,6 +63,9 @@ interface ExportActions {
   handleExportPresetJson: () => void;
   handleExportLut: (opts: LutExportOptions) => Promise<'written' | 'canceled' | 'failed'>;
 }
+
+const isAbortError = (err: unknown): boolean =>
+  Boolean(err && typeof err === 'object' && 'name' in err && err.name === 'AbortError');
 
 function drawWatermarkIfEnabled(canvas: HTMLCanvasElement, opts: ExportSettings, photo: PhotoItem): void {
   const vrc = photo.vrc;
@@ -88,11 +98,15 @@ async function writeExportBlob(
   name: string,
   opts: ExportSettings,
   reveal: boolean,
+  signal?: AbortSignal,
 ): Promise<{ status: 'written' | 'canceled' | 'skipped'; name: string }> {
+  signal?.throwIfAborted();
   if (vrcpa) {
+    const data = await blob.arrayBuffer();
+    signal?.throwIfAborted();
     const res = await vrcpa.writeExport({
       name,
-      data: await blob.arrayBuffer(),
+      data,
       location: opts.location,
       customDir: opts.customDir,
       useSubfolder: opts.useSubfolder,
@@ -114,8 +128,33 @@ async function writeExportBlob(
 }
 
 export function useExportActions({
-  engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, showToast,
+  engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, showToast,
 }: ExportActionsOptions): ExportActions {
+  const runnerRef = useRef<ReturnType<typeof createExportTaskRunner> | null>(null);
+  if (!runnerRef.current) runnerRef.current = createExportTaskRunner();
+  const runner = runnerRef.current;
+  const silentCancelRef = useRef(false);
+  const [exportTask, setExportTask] = useState<ExportTaskState | null>(runner.getState());
+  useEffect(() => {
+    const unsubscribe = runner.subscribe(setExportTask);
+    setExportTask(runner.getState());
+    return () => { unsubscribe(); silentCancelRef.current = true; runner.cancel(); };
+  }, [runner]);
+  const workspaceRef = useRef(workspace);
+  useEffect(() => {
+    if (workspaceRef.current === workspace) return;
+    workspaceRef.current = workspace;
+    // ws URL 与默认写入目录都相对于工作区；切目录后不能再消费旧任务或重试。
+    silentCancelRef.current = true;
+    runner.cancel();
+    runner.dismiss();
+  }, [runner, workspace]);
+
+  const busy = (): boolean => {
+    if (!runner.isBusy()) return false;
+    showToast(t('export.busy'));
+    return true;
+  };
   /** 获取已就绪的引擎（修图页直接复用，图库页按需创建离屏全分辨率引擎并在使用后释放） */
   const withReadyEngine = async <T,>(
     maxWorkDim: number,
@@ -138,124 +177,139 @@ export function useExportActions({
     }
   };
 
-  /**
-   * 按导出设置渲染并写出当前照片：原始分辨率渲染 → 水印 → （X 分割）→ 缩放 → 编码。
-   * 返回写出的文件数量。
-   */
-  const handleExportCurrentImage = async (
-    opts: ExportSettings = getSettings().export,
+  /** 提交时冻结内容和命名，失败重试继续使用同一份快照。 */
+  const runImageExport = async (
+    opts: ExportSettings,
+    compare?: { options: CompareExportOptions; texts: CompareLabelTexts },
   ): Promise<number> => {
-    showToast(t('toast.exporting'));
-    await new Promise((r) => setTimeout(r, 30));
-    try {
-      const full = await withReadyEngine(10240, (eng) => {
-        const data = eng.renderFull(params);
-        if (!data) throw new Error(t('err.render'));
-        return imageDataToCanvas(data);
-      });
-
-      drawWatermarkIfEnabled(full, opts, currentPhoto);
-
-      // X 分割：按顺序横向等分
-      const count = xSplit ? xSplit.count : 1;
-      const baseName = buildExportName(opts, currentPhoto.name);
-      const written: string[] = [];
-      let lastSize = { w: 0, h: 0 };
-      for (let i = 0; i < count; i++) {
-        const x0 = Math.round((i * full.width) / count);
-        const x1 = Math.round(((i + 1) * full.width) / count);
-        const panel = scaleCanvas(full, x0, x1 - x0, opts);
-        const { blob, w, h } = await encodeCanvas(panel, opts);
-        lastSize = { w, h };
-        const name = splitName(baseName, i, count);
-        if (opts.maxFileMB > 0 && blob.size > opts.maxFileMB * 1024 * 1024) {
-          showToast(t('toast.sizeOver', { name, mb: opts.maxFileMB }));
+    if (busy()) return 0;
+    const snapParams = structuredClone(params);
+    const photo = { ...currentPhoto, params: snapParams, vrc: currentPhoto.vrc ? { ...currentPhoto.vrc } : currentPhoto.vrc };
+    const snapOpts = { ...opts };
+    const snapXSplit = xSplit ? { ...xSplit } : null;
+    const snapCompare = compare ? structuredClone(compare) : null;
+    const exportDate = new Date();
+    let writtenCount = 0;
+    const result = await runner.run({ kind: snapCompare ? 'compare' : 'image', photoName: photo.name }, async ({ signal, setStage }) => {
+      silentCancelRef.current = false;
+      writtenCount = 0;
+      const unpin = pinAiCache(aiCacheKey(photo));
+      let engine: WebGLPhotoEngine | null = null;
+      let full: HTMLCanvasElement | null = null;
+      const encoded: { blob: Blob; name: string; w: number; h: number }[] = [];
+      let notifiedCancel = false;
+      try {
+        setStage('prepare', 0.05);
+        signal.throwIfAborted();
+        // 专用引擎隔离分块让出期间的切图、调参与 AI 纹理更新。
+        engine = await prepareTimelapseEngine(photo, snapParams, 10240, signal);
+        signal.throwIfAborted();
+        setStage('render', 0.10);
+        const hooks = { signal, onProgress: (done: number, total: number) => setStage('render', 0.10 + 0.68 * done / total) };
+        full = snapCompare
+          ? await renderCompareFullCanvasAsync(engine, snapParams, snapCompare.options, snapCompare.texts, hooks)
+          : imageDataToCanvas(await engine.renderFullAsync(snapParams, {}, hooks));
+        signal.throwIfAborted();
+        engine.dispose();
+        engine = null;
+        drawWatermarkIfEnabled(full, snapOpts, photo);
+        const count = snapCompare ? 1 : (snapXSplit?.count ?? 1);
+        const baseName = buildExportName(snapOpts, photo.name, exportDate);
+        for (let i = 0; i < count; i++) {
+          signal.throwIfAborted();
+          setStage('encode', 0.80 + 0.12 * i / count);
+          const x0 = Math.round(i * full.width / count);
+          const x1 = Math.round((i + 1) * full.width / count);
+          const panel = scaleCanvas(full, x0, x1 - x0, snapOpts);
+          try {
+            const { blob, w, h } = await encodeCanvas(panel, snapOpts, signal);
+            signal.throwIfAborted();
+            const name = splitName(baseName, i, count);
+            if (snapOpts.maxFileMB > 0 && blob.size > snapOpts.maxFileMB * 1024 * 1024) {
+              showToast(t('toast.sizeOver', { name, mb: snapOpts.maxFileMB }));
+            }
+            encoded.push({ blob, w, h, name });
+          } finally {
+            panel.width = panel.height = 0;
+          }
         }
-        const res = await writeExportBlob(blob, name, opts, opts.afterExport === 'reveal' && i === count - 1);
-        if (res.status === 'canceled') {
+        setStage('encode', 0.92);
+        full.width = full.height = 0;
+        full = null;
+        // 全部编码完成后再写出，编码期间取消不会留下部分分割图。
+        const written: string[] = [];
+        let lastSize = { w: 0, h: 0 };
+        for (let i = 0; i < encoded.length; i++) {
+          signal.throwIfAborted();
+          setStage('write', 0.95 + 0.04 * i / encoded.length);
+          const { blob, name, w, h } = encoded[i];
+          const res = await writeExportBlob(blob, name, snapOpts, snapOpts.afterExport === 'reveal' && i === encoded.length - 1, signal);
+          if (res.status === 'written') {
+            written.push(res.name);
+            writtenCount = written.length;
+            lastSize = { w, h };
+          }
+          signal.throwIfAborted();
+          if (res.status === 'canceled') {
+            notifiedCancel = true;
+            showToast(t('toast.exportCanceled'));
+            return 'canceled';
+          }
+          if (res.status === 'skipped') {
+            showToast(t('toast.exportSkipped', { name: res.name }));
+            continue;
+          }
+          if (!vrcpa && count > 1 && i < encoded.length - 1) await new Promise((r) => setTimeout(r, 250));
+        }
+        signal.throwIfAborted();
+        if (written.length && snapOpts.naming === 'custom') {
+          updateSettings({ export: { startNumber: snapOpts.startNumber + 1 } });
+        }
+        if (written.length > 1) {
+          const openX = {
+            children: t('toast.openX'),
+            onPress: () => (vrcpa ? vrcpa.openXCompose() : window.open('https://x.com/compose/post', '_blank', 'noopener')),
+          };
+          showToast(t('toast.exportedX', { n: written.length }), { timeout: 6000, actionProps: openX });
+        } else if (written.length) {
+          showToast(t('toast.exported', { w: lastSize.w, h: lastSize.h, name: written[0] }));
+        }
+        return 'done';
+      } catch (err) {
+        if ((signal.aborted || isAbortError(err)) && !notifiedCancel && !silentCancelRef.current) {
           showToast(t('toast.exportCanceled'));
-          return written.length;
         }
-        if (res.status === 'skipped') {
-          showToast(t('toast.exportSkipped', { name: res.name }));
-          continue;
-        }
-        written.push(res.name);
-        if (!vrcpa && count > 1) await new Promise((r) => setTimeout(r, 250));
+        throw err;
+      } finally {
+        if (full) full.width = full.height = 0;
+        encoded.length = 0;
+        try { engine?.dispose(); } finally { unpin(); }
       }
-      full.width = full.height = 0;
-
-      // “自定义文本 + 序号”命名：下次从下一个编号开始
-      if (opts.naming === 'custom') updateSettings({ export: { startNumber: opts.startNumber + 1 } });
-      if (!written.length) return 0;
-
-      if (written.length > 1) {
-        const openX = {
-          children: t('toast.openX'),
-          onPress: () => (vrcpa ? vrcpa.openXCompose() : window.open('https://x.com/compose/post', '_blank', 'noopener')),
-        };
-        showToast(t('toast.exportedX', { n: written.length }), { timeout: 6000, actionProps: openX });
-      } else {
-        showToast(t('toast.exported', { w: lastSize.w, h: lastSize.h, name: written[0] }));
-      }
-      return written.length;
-    } catch (err) {
-      console.error(err);
-      showToast(t('toast.exportFailed', { err: (err as Error).message }));
-      return 0;
-    }
+    });
+    if (!result.started || result.status === 'failed') return 0;
+    return writtenCount;
   };
 
+  const handleExportCurrentImage = (opts: ExportSettings = getSettings().export): Promise<number> => runImageExport(opts);
+
   const handleRunExport = (opts: ExportSettings, remember: boolean) => {
-    if (remember) updateSettings({ export: opts });
+    if (busy()) return;
+    if (remember) updateSettings({ export: { ...opts } });
     void handleExportCurrentImage(opts);
   };
 
-  /** 全分辨率导出「修改前 / 修改后」对比图 */
   const handleExportCompareImage = async (
     opts: ExportSettings,
     compareOpts: CompareExportOptions,
     texts: CompareLabelTexts,
     remember: boolean,
   ): Promise<number> => {
+    if (busy()) return 0;
     if (remember) {
-      // 保存位置/格式/缩放等通用设置，保留用户原本单图默认后缀不被 _compare 覆盖
       const prevSuffix = getSettings().export.suffix;
       updateSettings({ export: { ...opts, suffix: prevSuffix } });
     }
-    showToast(t('toast.exporting'));
-    await new Promise((r) => setTimeout(r, 30));
-    try {
-      const full = await withReadyEngine(10240, (eng) =>
-        renderCompareFullCanvas(eng, params, compareOpts, texts),
-      );
-      drawWatermarkIfEnabled(full, opts, currentPhoto);
-      const scaled = scaleCanvas(full, 0, full.width, opts);
-      full.width = full.height = 0;
-      const { blob, w, h } = await encodeCanvas(scaled, opts);
-      scaled.width = scaled.height = 0;
-
-      const name = buildExportName(opts, currentPhoto.name);
-      if (opts.maxFileMB > 0 && blob.size > opts.maxFileMB * 1024 * 1024) {
-        showToast(t('toast.sizeOver', { name, mb: opts.maxFileMB }));
-      }
-      const res = await writeExportBlob(blob, name, opts, opts.afterExport === 'reveal');
-      if (res.status === 'canceled') {
-        showToast(t('toast.exportCanceled'));
-        return 0;
-      }
-      if (res.status === 'skipped') {
-        showToast(t('toast.exportSkipped', { name: res.name }));
-        return 0;
-      }
-      if (opts.naming === 'custom') updateSettings({ export: { startNumber: opts.startNumber + 1 } });
-      showToast(t('toast.exported', { w, h, name: res.name }));
-      return 1;
-    } catch (err) {
-      console.error(err);
-      showToast(t('toast.exportFailed', { err: (err as Error).message }));
-      return 0;
-    }
+    return runImageExport(opts, { options: compareOpts, texts });
   };
 
   /** 复制对比图到剪贴板（PNG，长边上限 4096 防止超系统剪贴板大小上限） */
@@ -263,6 +317,7 @@ export function useExportActions({
     compareOpts: CompareExportOptions,
     texts: CompareLabelTexts,
   ): Promise<boolean> => {
+    if (busy()) return false;
     try {
       const canvas = await withReadyEngine(4096, (eng) => {
         const data = eng.renderPreview(params, 4096, undefined, { splitPos: compareOpts.splitPos });
@@ -304,41 +359,74 @@ export function useExportActions({
     onProgress: (p: TimelapseExportProgress) => void,
     signal: AbortSignal,
   ): Promise<'written' | 'canceled' | 'failed'> => {
-    try {
-      const out = outputSize(currentPhoto.width || 1920, currentPhoto.height || 1080, params.crop);
-      const result = await exportTimelapseVideo({
-        photo: currentPhoto,
-        params,
-        outWidth: out.w,
-        outHeight: out.h,
-        options: timelapseOpts,
-        resolveLabel,
-        onProgress,
-        signal,
-      });
-      signal.throwIfAborted();
-      const name = buildExportName(opts, currentPhoto.name, new Date(), result.ext);
-      const res = await writeExportBlob(result.blob, name, opts, opts.afterExport === 'reveal');
-      if (res.status === 'canceled') {
-        showToast(t('export.timelapse.canceled'));
-        return 'canceled';
+    if (busy()) return 'canceled';
+    const snapParams = structuredClone(params);
+    const photo = { ...currentPhoto, params: snapParams, vrc: currentPhoto.vrc ? { ...currentPhoto.vrc } : currentPhoto.vrc };
+    const snapOpts = { ...opts };
+    const snapTimelapse = structuredClone(timelapseOpts);
+    const exportDate = new Date();
+    let outcome: 'written' | 'canceled' = 'canceled';
+    let firstAttempt = true;
+    const result = await runner.run({ kind: 'timelapse', photoName: photo.name }, async (ctx) => {
+      silentCancelRef.current = false;
+      outcome = 'canceled';
+      // 初次执行接入弹窗取消，重试不继承已关闭弹窗的 signal。
+      const useModalSignal = firstAttempt;
+      firstAttempt = false;
+      const abort = () => runner.cancel();
+      if (useModalSignal) {
+        signal.addEventListener('abort', abort, { once: true });
+        if (signal.aborted) abort();
       }
-      if (res.status === 'skipped') {
-        showToast(t('toast.exportSkipped', { name: res.name }));
-        return 'canceled';
+      const unpin = pinAiCache(aiCacheKey(photo));
+      let notifiedCancel = false;
+      try {
+        ctx.signal.throwIfAborted();
+        ctx.setStage('prepare', 0.05);
+        const out = outputSize(photo.width || 1920, photo.height || 1080, snapParams.crop);
+        const video = await exportTimelapseVideo({
+          photo,
+          params: snapParams,
+          outWidth: out.w,
+          outHeight: out.h,
+          options: snapTimelapse,
+          resolveLabel,
+          onProgress: (p) => {
+            ctx.setStage('encode', 0.10 + 0.82 * p.percent / 100);
+            if (useModalSignal && !signal.aborted) onProgress(p);
+          },
+          signal: ctx.signal,
+        });
+        ctx.signal.throwIfAborted();
+        ctx.setStage('write', 0.95);
+        const name = buildExportName(snapOpts, photo.name, exportDate, video.ext);
+        const res = await writeExportBlob(video.blob, name, snapOpts, snapOpts.afterExport === 'reveal', ctx.signal);
+        ctx.signal.throwIfAborted();
+        if (res.status === 'canceled') {
+          notifiedCancel = true;
+          showToast(t('export.timelapse.canceled'));
+          return 'canceled';
+        }
+        if (res.status === 'skipped') {
+          showToast(t('toast.exportSkipped', { name: res.name }));
+          return 'canceled';
+        }
+        if (snapOpts.naming === 'custom') updateSettings({ export: { startNumber: snapOpts.startNumber + 1 } });
+        showToast(t('export.timelapse.exported', { w: video.width, h: video.height, name: res.name }));
+        outcome = 'written';
+        return 'done';
+      } catch (err) {
+        if ((ctx.signal.aborted || isAbortError(err)) && !notifiedCancel && !silentCancelRef.current) {
+          showToast(t('export.timelapse.canceled'));
+        }
+        throw err;
+      } finally {
+        if (useModalSignal) signal.removeEventListener('abort', abort);
+        unpin();
       }
-      if (opts.naming === 'custom') updateSettings({ export: { startNumber: opts.startNumber + 1 } });
-      showToast(t('export.timelapse.exported', { w: result.width, h: result.height, name: res.name }));
-      return 'written';
-    } catch (err) {
-      if (signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
-        showToast(t('export.timelapse.canceled'));
-        return 'canceled';
-      }
-      console.error('Timelapse export failed:', err);
-      showToast(t('export.timelapse.failed', { err: (err as Error).message }));
-      return 'failed';
-    }
+    });
+    if (!result.started || result.status === 'canceled') return 'canceled';
+    return result.status === 'failed' ? 'failed' : outcome;
   };
 
   const handleExportPresetJson = () => {
@@ -370,6 +458,10 @@ export function useExportActions({
   };
 
   return {
+    exportTask,
+    cancelExportTask: () => runner.cancel(),
+    retryExportTask: () => { void runner.retry(); },
+    dismissExportTask: () => runner.dismiss(),
     handleExportCurrentImage,
     handleRunExport,
     handleExportCompareImage,

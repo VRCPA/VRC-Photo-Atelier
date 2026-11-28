@@ -1,5 +1,5 @@
 import { createDefaultParams } from '../constants/defaults';
-import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
+import type { AsyncRenderHooks, WebGLPhotoEngine } from '../engine/WebGLEngine';
 import type { DevelopParams } from '../types/editor';
 import { drawCompareChrome, type BadgeSurfaceStyle, type GlassScratch } from './liquidGlass';
 
@@ -144,4 +144,37 @@ export function renderCompareFullCanvas(
     quality: 'export',
   });
   return canvas;
+}
+
+/** 可取消、带分块进度的全分辨率对比图导出。 */
+export async function renderCompareFullCanvasAsync(
+  engine: WebGLPhotoEngine,
+  params: DevelopParams,
+  opts: CompareExportOptions,
+  texts: CompareLabelTexts,
+  hooks?: AsyncRenderHooks,
+): Promise<HTMLCanvasElement> {
+  const data = await engine.renderFullAsync(params, { splitPos: opts.splitPos }, hooks);
+  hooks?.signal?.throwIfAborted();
+  const canvas = imageDataToCanvas(data);
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Cannot allocate compare export canvas');
+    drawCompareChrome(ctx, canvas.width, canvas.height, {
+      splitPos: opts.splitPos,
+      lineWidth: opts.lineWidth,
+      lineStyle: opts.lineStyle,
+      badgeStyle: opts.badgeStyle,
+      showHandle: opts.showHandle,
+      showLabels: opts.showLabels,
+      labelPosition: opts.labelPosition,
+      beforeText: texts.before,
+      afterText: texts.after,
+      quality: 'export',
+    });
+    return canvas;
+  } catch (err) {
+    canvas.width = canvas.height = 0;
+    throw err;
+  }
 }

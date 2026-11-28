@@ -1,0 +1,100 @@
+/* 位于右侧面板上方，给底部 146px 胶片栏留出操作空间。弹窗使用更高层级。 */
+.vrcpa-shell > .export-status-bar {
+  position: fixed;
+  right: 16px;
+  bottom: 170px;
+  z-index: 40;
+  width: min(320px, calc(100vw - 32px));
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  background: var(--glass-strong);
+  color: var(--fg);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(24px);
+}
+
+.export-status-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.export-status-heading > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.export-status-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.export-status-kind {
+  color: var(--fg-3);
+  font-size: 11px;
+}
+
+.export-status-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.export-status-name:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.export-status-stage {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--fg-2);
+  font-size: 11px;
+}
+
+.export-status-track {
+  height: 4px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fill-2);
+}
+
+.export-status-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.export-status-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.export-status-bar.is-failed .export-status-heading > svg,
+.export-status-error {
+  color: var(--danger-text);
+}
+
+.export-status-error {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+}

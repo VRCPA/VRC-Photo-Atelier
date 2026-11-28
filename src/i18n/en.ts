@@ -1145,6 +1145,18 @@ export const en = {
 
   // ---------- export ----------
   'export.title': 'Export',
+  'export.busy': 'An export is already running. Wait for it to finish or cancel it.',
+  'export.task.kind.image': 'Image export',
+  'export.task.kind.compare': 'Compare image export',
+  'export.task.kind.timelapse': 'Video export',
+  'export.task.stage.prepare': 'Preparing',
+  'export.task.stage.render': 'Rendering',
+  'export.task.stage.encode': 'Encoding',
+  'export.task.stage.write': 'Writing',
+  'export.task.failed': 'Export failed',
+  'export.task.retry': 'Retry',
+  'export.task.cancel': 'Cancel export',
+  'export.task.close': 'Close',
   'export.file': 'File',
   'export.outputSize': 'Output size',
   'export.library': 'Library',

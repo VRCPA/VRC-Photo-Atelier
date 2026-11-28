@@ -1144,6 +1144,18 @@ export const ja: Dict = {
 
   // ---------- export ----------
   'export.title': '書き出し',
+  'export.busy': '書き出し処理が実行中です。完了を待つか、中止してから再試行してください。',
+  'export.task.kind.image': '画像の書き出し',
+  'export.task.kind.compare': '比較画像の書き出し',
+  'export.task.kind.timelapse': '動画の書き出し',
+  'export.task.stage.prepare': '準備中',
+  'export.task.stage.render': '描画中',
+  'export.task.stage.encode': 'エンコード中',
+  'export.task.stage.write': '保存中',
+  'export.task.failed': '書き出しに失敗しました',
+  'export.task.retry': '再試行',
+  'export.task.cancel': '書き出しを中止',
+  'export.task.close': '閉じる',
   'export.file': 'ファイル',
   'export.outputSize': '出力サイズ',
   'export.library': 'ライブラリ',

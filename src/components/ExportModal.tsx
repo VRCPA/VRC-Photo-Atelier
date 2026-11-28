@@ -36,6 +36,7 @@ type ExportMode = 'custom' | 'x' | 'compare' | 'timelapse';
 
 interface ExportModalProps {
   open: boolean;
+  exportBusy?: boolean;
   onClose: () => void;
   currentPhoto: PhotoItem;
   allPhotos: PhotoItem[];
@@ -69,6 +70,7 @@ interface ExportModalProps {
 
 export const ExportModal: React.FC<ExportModalProps> = ({
   open,
+  exportBusy = false,
   onClose,
   currentPhoto,
   allPhotos,
@@ -180,11 +182,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const canExportDir = !(isDesktop && draft.location === 'custom' && !draft.customDir);
   const canRun =
     canExportDir &&
+    !exportBusy &&
     !videoBusy &&
     (mode !== 'timelapse' || Boolean(timelapsePlan?.hasEdits));
 
   const handleCopyCompare = async () => {
-    if (copyingCompare) return;
+    if (copyingCompare || exportBusy) return;
     setCopyingCompare(true);
     try {
       await onCopyCompare(compareOpts, resolveCompareLabels(compareOpts.labelLang, t));
@@ -354,6 +357,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     onChange={(patch) => setCompareOpts((prev) => ({ ...prev, ...patch }))}
                     onCopy={() => { void handleCopyCompare(); }}
                     copying={copyingCompare}
+                    copyDisabled={exportBusy}
                   />
                 ) : (
                   timelapsePlan && (

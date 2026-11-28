@@ -108,6 +108,11 @@ export interface ExportRenderOptions {
   lutWeight?: number;
 }
 
+export interface AsyncRenderHooks {
+  signal?: AbortSignal;
+  onProgress?: (doneTiles: number, totalTiles: number) => void;
+}
+
 interface Tex {
   tex: WebGLTexture;
   w: number;
@@ -2372,6 +2377,66 @@ export class WebGLPhotoEngine {
     // 恢复显示
     if (this.lastParams) this.render(this.lastParams, this.lastOptions);
     return new ImageData(data, W, H);
+  }
+
+  /** 异步全分辨率导出：逐块让出主线程，取消或失败时同样释放纹理并恢复视口。 */
+  public async renderFullAsync(
+    params: DevelopParams,
+    opts: ExportRenderOptions = {},
+    hooks?: AsyncRenderHooks,
+  ): Promise<ImageData> {
+    hooks?.signal?.throwIfAborted();
+    assertOverlayAssets(params.overlays);
+    const gl = this.gl;
+    const source = this.srcTex;
+    const renderOpts: RenderOptions = {
+      bypass: opts.bypass,
+      splitPos: opts.splitPos,
+      lutWeight: opts.lutWeight,
+    };
+    const useDisplay = Boolean(opts.bypass || (opts.splitPos !== undefined && opts.splitPos >= 0));
+    let tile: Tex | null = null;
+    try {
+      let prep = this.prepare(params, renderOpts);
+      const { w: W, h: H } = prep.out;
+      const data = new Uint8ClampedArray(W * H * 4);
+      const T = 2048;
+      const totalTiles = Math.ceil(W / T) * Math.ceil(H / T);
+      const tileBuf = new Uint8Array(Math.min(T, W) * Math.min(T, H) * 4);
+      let doneTiles = 0;
+      for (let ty = 0; ty < H; ty += T) {
+        for (let tx = 0; tx < W; tx += T) {
+          hooks?.signal?.throwIfAborted();
+          // 换图/卸载不能把不同源图拼进同一次导出。应用导出使用专用离屏实例。
+          if (this.disposed || this.srcTex !== source) throw new Error(t('err.render'));
+          // 让出期间同步视口渲染可改写曲线、蒙版和光效缓存；重新准备后再使用。
+          if (doneTiles > 0) prep = this.prepare(params, renderOpts);
+          const tw = Math.min(T, W - tx);
+          const th = Math.min(T, H - ty);
+          if (!tile || tile.w !== tw || tile.h !== th) {
+            this.freeTex(tile);
+            tile = null;
+            tile = this.makeTex(tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
+          }
+          const region = { x: tx / W, y: ty / H, w: tw / W, h: th / H };
+          this.developInto(tile, tw, th, prep, region, 0, useDisplay, renderOpts);
+          this.drawOverlays(params, tile, region, renderOpts);
+          const buf = tileBuf.subarray(0, tw * th * 4);
+          gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+          for (let r = 0; r < th; r++) {
+            data.set(buf.subarray(r * tw * 4, (r + 1) * tw * 4), ((ty + r) * W + tx) * 4);
+          }
+          doneTiles++;
+          hooks?.onProgress?.(doneTiles, totalTiles);
+          if (doneTiles < totalTiles) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+      }
+      hooks?.signal?.throwIfAborted();
+      return new ImageData(data, W, H);
+    } finally {
+      this.freeTex(tile);
+      if (!this.disposed && this.lastParams) this.render(this.lastParams, this.lastOptions);
+    }
   }
 
   /**

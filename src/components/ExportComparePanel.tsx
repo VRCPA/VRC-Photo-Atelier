@@ -43,6 +43,7 @@ interface ComparePreviewProps {
   onChange: (patch: Partial<CompareExportOptions>) => void;
   onCopy: () => void;
   copying: boolean;
+  copyDisabled?: boolean;
 }
 
 export const ExportComparePreview: React.FC<ComparePreviewProps> = ({
@@ -54,6 +55,7 @@ export const ExportComparePreview: React.FC<ComparePreviewProps> = ({
   onChange,
   onCopy,
   copying,
+  copyDisabled = false,
 }) => {
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -241,7 +243,7 @@ export const ExportComparePreview: React.FC<ComparePreviewProps> = ({
         <span className="export-split-readout mono">
           {t('export.compare.splitReadout', { left: leftPct, right: rightPct })}
         </span>
-        <Button size="sm" variant="secondary" isDisabled={!ready || copying} onPress={onCopy}>
+        <Button size="sm" variant="secondary" isDisabled={!ready || copying || copyDisabled} onPress={onCopy}>
           <Copy size={14} />
           {t('export.compare.copy')}
         </Button>

@@ -1144,6 +1144,18 @@ export const zh: Dict = {
 
   // ---------- export ----------
   'export.title': '导出',
+  'export.busy': '已有导出任务正在运行，请等待完成或取消后再试。',
+  'export.task.kind.image': '图片导出',
+  'export.task.kind.compare': '对比图导出',
+  'export.task.kind.timelapse': '视频导出',
+  'export.task.stage.prepare': '准备中',
+  'export.task.stage.render': '渲染中',
+  'export.task.stage.encode': '编码中',
+  'export.task.stage.write': '写入中',
+  'export.task.failed': '导出失败',
+  'export.task.retry': '重试',
+  'export.task.cancel': '取消导出',
+  'export.task.close': '关闭',
   'export.file': '当前文件',
   'export.outputSize': '输出尺寸',
   'export.library': '图库',

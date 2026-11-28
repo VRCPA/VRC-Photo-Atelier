@@ -38,6 +38,7 @@ import { Filmstrip } from './components/Filmstrip';
 import { LibraryView } from './components/LibraryView';
 import { LibraryLoadStatus } from './components/LibraryLoadStatus';
 import { ExportModal } from './components/ExportModal';
+import { ExportStatusBar } from './components/ExportStatusBar';
 import { AiVisibilityModal } from './components/AiVisibilityModal';
 import { LutExportDialog } from './components/LutExportDialog';
 import { SettingsModal } from './components/SettingsModal';
@@ -545,7 +546,8 @@ export const App: React.FC = () => {
   const {
     handleExportCurrentImage, handleRunExport, handleExportCompareImage, handleCopyCompareImage,
     handleExportTimelapse, handleExportPresetJson, handleExportLut,
-  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, showToast });
+    exportTask, cancelExportTask, retryExportTask, dismissExportTask,
+  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, showToast });
 
   const { altDown, setAltDown, spaceDown, setSpaceDown, spaceDownRef } = useKeyboardShortcuts({
     actions: { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick },
@@ -1142,6 +1144,7 @@ export const App: React.FC = () => {
       </div>
       <ExportModal
         open={exportOpen}
+        exportBusy={exportTask?.status === 'running'}
         onClose={() => setExportOpen(false)}
         currentPhoto={currentPhoto}
         allPhotos={photos}
@@ -1158,6 +1161,12 @@ export const App: React.FC = () => {
         splitCount={xSplit?.count ?? 1}
         onExportPresetJson={handleExportPresetJson}
         onExportLut={hasPhoto ? () => setLutExportOpen(true) : undefined}
+      />
+      <ExportStatusBar
+        task={exportTask}
+        onCancel={cancelExportTask}
+        onRetry={retryExportTask}
+        onDismiss={dismissExportTask}
       />
       <LutExportDialog
         open={lutExportOpen}
