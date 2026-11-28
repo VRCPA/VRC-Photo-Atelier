@@ -28,9 +28,9 @@ export function developMaskKinds(params: DevelopParams): AiMaskKind[] {
   return rawDevelopMaskKinds(params).filter(maskAvailable);
 }
 
-export async function loadDevelopMask(photoId: string, source: HTMLCanvasElement, kind: AiMaskKind) {
-  const raw = await getAiMask(photoId, source, kind);
-  const faces = aiGroupOf(kind) === 'people' ? (await getPeople(photoId, source)).faces : null;
+export async function loadDevelopMask(cacheKey: string, source: HTMLCanvasElement, kind: AiMaskKind) {
+  const raw = await getAiMask(cacheKey, source, kind);
+  const faces = aiGroupOf(kind) === 'people' ? (await getPeople(cacheKey, source)).faces : null;
   if (raw) {
     let count = 0;
     for (let i = 0; i < raw.data.length; i += 7) {

@@ -37,7 +37,9 @@ async function fetchModels() {
   const next = await vrcpa?.modelStatus?.() ?? [];
   const prevSnap = JSON.stringify(models);
   const nextSnap = JSON.stringify(next);
-  const changed = JSON.stringify(models.filter(m => m.installed).map(m => m.id)) !== JSON.stringify(next.filter(m => m.installed).map(m => m.id));
+  const installedVersions = (items: OptionalModelStatus[]) => JSON.stringify(items.filter(m => m.installed)
+    .map(m => [m.id, m.revision, m.slot, m.tier]));
+  const changed = installedVersions(models) !== installedVersions(next);
   if (!initialized || prevSnap !== nextSnap) {
     models = next;
     initialized = true;

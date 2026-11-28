@@ -1,6 +1,7 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { loadDevelopMask, rawDevelopMaskKinds } from '../ai/developMasks';
 import { ensureModels, maskAvailable } from '../ai/optionalModels';
+import { aiCacheKey, pinAiCache } from '../ai/segmentation';
 import { loadPhotoSource } from '../engine/imageLoader';
 import { assertOverlayAssets, loadOverlayAssets } from '../engine/overlays';
 import { WebGLPhotoEngine } from '../engine/WebGLEngine';
@@ -49,10 +50,13 @@ export async function prepareTimelapseEngine(
   maxWorkDim: number,
   signal?: AbortSignal,
 ): Promise<WebGLPhotoEngine> {
-  const img = await loadPhotoSource(photo.url, photo.name);
-  signal?.throwIfAborted();
-  const engine = new WebGLPhotoEngine(document.createElement('canvas'), { maxWorkDim });
+  const cacheKey = aiCacheKey(photo);
+  const unpin = pinAiCache(cacheKey);
+  let engine: WebGLPhotoEngine | null = null;
   try {
+    const img = await loadPhotoSource(photo.url, photo.name);
+    signal?.throwIfAborted();
+    engine = new WebGLPhotoEngine(document.createElement('canvas'), { maxWorkDim });
     engine.setImage(img);
     const rawKinds = rawDevelopMaskKinds(params);
     await Promise.all([
@@ -67,7 +71,7 @@ export async function prepareTimelapseEngine(
       const masks = await Promise.all(
         neededKinds.map(async (kind) => ({
           kind,
-          ...(await loadDevelopMask(photo.id, source, kind)),
+          ...(await loadDevelopMask(cacheKey, source, kind)),
         })),
       );
       signal?.throwIfAborted();
@@ -79,8 +83,10 @@ export async function prepareTimelapseEngine(
     ensureLutAssets(params, engine);
     return engine;
   } catch (err) {
-    engine.dispose();
+    engine?.dispose();
     throw err;
+  } finally {
+    unpin();
   }
 }
 

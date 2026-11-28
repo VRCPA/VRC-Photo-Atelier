@@ -6,7 +6,7 @@
  */
 import { rawDevelopMaskKinds } from '../ai/developMasks';
 import { ensureModels, maskAvailable } from '../ai/optionalModels';
-import { isAiCached } from '../ai/segmentation';
+import { aiCacheKey, isAiCached } from '../ai/segmentation';
 import { loadEditedPhoto, renderEditedPhoto } from '../pipeline/editedPhoto';
 import { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import { encodeImageBlob } from '../export/canvasEncode';
@@ -257,7 +257,7 @@ export async function loadBorderPreview(
   const rawKinds = rawDevelopMaskKinds(input.photo.params);
   const needsProgressiveAi = Boolean(opts?.onUpgrade)
     && rawKinds.length > 0
-    && rawKinds.some(k => !isAiCached(input.photo.id, k));
+    && rawKinds.some(k => !isAiCached(aiCacheKey(input.photo), k));
 
   const handle = await renderEditedPreview(input, signal, needsProgressiveAi);
   signal?.throwIfAborted();

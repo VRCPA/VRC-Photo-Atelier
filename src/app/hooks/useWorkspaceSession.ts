@@ -1,6 +1,7 @@
 import { startTransition, useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { toast } from '@heroui/react';
 import { stopGuide } from '../../guide/store';
+import { clearAiCache } from '../../ai/segmentation';
 import { t } from '../../i18n';
 import { getSettings, updateSettings, type AppSettings } from '../../settings/settings';
 import type { PhotoStore } from '../../state/photoStore';
@@ -310,6 +311,9 @@ export function useWorkspaceSession({
       if (activeScan.current !== scan) return;
       if (!result.cancelled && result.skipped === 0) {
         const checked = new Set([...(result.limited ? [] : initialIds), ...predictedIds]);
+        for (const photo of photoStore.get()) {
+          if (checked.has(photo.id) && !seen.has(photo.id)) clearAiCache(photo.id);
+        }
         photoStore.set((previous) => {
           const next = previous.filter(p => !checked.has(p.id) || seen.has(p.id));
           return next.length === previous.length ? previous : next;
@@ -363,6 +367,7 @@ export function useWorkspaceSession({
         workspaceRef.current = dir;
         cancelWorkspaceScan();
         resetSelection();
+        clearAiCache();
         photoStore.set([]);
         metadataEdits.current.clear();
         setCurrentPhotoId('');

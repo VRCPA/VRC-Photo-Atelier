@@ -13,6 +13,7 @@ import {
   Pipette,
   Plus,
   RotateCcw,
+  RotateCw,
   ScanFace,
   Sparkles,
   SplitSquareVertical,
@@ -59,7 +60,7 @@ import { ToneCurveEditor } from './ToneCurveEditor';
 import { ColorWheels } from './ColorWheels';
 import { createDefaultHSL, createDefaultParams } from '../constants/defaults';
 import { Button, Checkbox, Chip } from '@heroui/react';
-import { IconButton, Segmented, SubTitle, Toggle } from './ui';
+import { IconButton, Segmented, SubTitle, Tip, TipTrigger, Toggle } from './ui';
 import { DictKey, t as tr, useT } from '../i18n';
 import { guideAnchor } from '../guide/anchors';
 
@@ -90,6 +91,7 @@ interface MaskingPanelProps {
   onChangeBrush: (b: BrushSettings) => void;
   aiStatus: Partial<Record<AiMaskKind, AiStatus>>;
   onRequestAi: (kind: AiMaskKind) => void;
+  onRecomputeAi?: (kind: AiMaskKind) => void;
   samplingColor: boolean;
   onToggleSamplingColor: (v: boolean) => void;
   /** 应用内的蒙版参数剪贴板（切换照片后仍可粘贴） */
@@ -170,6 +172,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   onChangeBrush,
   aiStatus,
   onRequestAi,
+  onRecomputeAi,
   samplingColor,
   onToggleSamplingColor,
   maskClip,
@@ -462,17 +465,19 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       );
     if (s === 'error')
       return (
-        <button
-          type="button"
-          className="comp-retry"
-          title={t('mask.retryTip')}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRequestAi(c.aiKind!);
-          }}
-        >
-          {t('mask.retry')}
-        </button>
+        <Tip tip={t('mask.retryTip')}>
+          <TipTrigger
+            as="button"
+            type="button"
+            className="comp-retry"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRequestAi(c.aiKind!);
+            }}
+          >
+            {t('mask.retry')}
+          </TipTrigger>
+        </Tip>
       );
     return null;
   };
@@ -557,6 +562,13 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                             {statusText(c)}
                           </div>
                           <div className="mask-layer-actions" onClick={(e) => e.stopPropagation()}>
+                            {c.type === 'ai' && c.aiKind && onRecomputeAi && (aiStatus[c.aiKind] === 'ready' || aiStatus[c.aiKind] === 'empty') && (
+                              <IconButton
+                                icon={<RotateCw size={12} />}
+                                label={t('mask.recomputeTip')}
+                                onPress={() => onRecomputeAi(c.aiKind!)}
+                              />
+                            )}
                             <IconButton
                               icon={<FlipHorizontal2 size={12} />}
                               label={t('mask.invertComp')}

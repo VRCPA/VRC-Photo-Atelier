@@ -1,16 +1,19 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Pure Node tests, in alphabetical order. */
 const NODE_TESTS = [
+  'ai-mask-cache',
   'ai-privacy-data',
   'ai-privacy-pure',
   'ai-privacy-redact',
   'border-pure',
   'brand-names',
   'compare-timelapse',
+  'develop-ai',
   'develop-pure',
   'discovery',
   'face-geometry-masks',
@@ -174,7 +177,9 @@ async function main() {
         }
         if (serverError) result = { failure: 'vite failed', output: String(serverError) };
       }
-      result ??= await run(executable, [`scripts/test-${script}.cjs`, ...args], desktop ? 300_000 : 120_000);
+      const testPath = `scripts/test-${script}`;
+      const extension = existsSync(join(root, testPath + '.cjs')) ? '.cjs' : '.mjs';
+      result ??= await run(executable, [testPath + extension, ...args], desktop ? 300_000 : 120_000);
       const seconds = ((performance.now() - start) / 1000).toFixed(1);
       if (result.failure) {
         failed++;

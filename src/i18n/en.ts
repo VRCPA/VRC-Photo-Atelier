@@ -1050,6 +1050,7 @@ export const en = {
   'mask.notFound': 'Not found',
   'mask.retry': 'Failed · Retry',
   'mask.retryTip': 'Detect again',
+  'mask.recomputeTip': 'Recompute mask',
   'mask.invert': 'Invert mask',
   'mask.disable': 'Hide mask',
   'mask.enable': 'Show mask',

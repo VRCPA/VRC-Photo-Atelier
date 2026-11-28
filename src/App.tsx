@@ -273,9 +273,9 @@ export const App: React.FC = () => {
   const agentCtxRef = useRef<AgentContext>(null!);
   const {
     glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
-    aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, sbOn, sbState, setSbState, runShadowban,
+    aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
   } = useDevelopEngine({
-    moduleMode, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
+    moduleMode, workspace, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
     zoom, pan, cssW, cssH, viewportSize, lutPresets, bypassPreview, splitCompare, splitPos, showClipping,
     showMaskOverlay, activeTool, activeMaskId, cropMode, settings, agentCtxRef, handleUpdateParams, handleCommitHistory,
   });
@@ -1092,6 +1092,7 @@ export const App: React.FC = () => {
             brush,
             onChangeBrush: setBrush,
             aiStatus: photoAiStatus,
+            onRecomputeAi: recomputeAi,
             onRequestAi: (k: AiMaskKind) => {
               if (!engineRef.current?.hasAiMask(k) && photoAiStatus[k] !== 'loading') requestAi(k);
             },

@@ -1,4 +1,5 @@
 import { useMemo, type RefObject } from 'react';
+import { clearAiCache } from '../../ai/segmentation';
 import type { toast } from '@heroui/react';
 import type { AgentContext } from '../../mcp/agent';
 import type { PhotoAiPrivacy, PhotoItem, PresetItem, SnapshotItem } from '../../types/editor';
@@ -131,6 +132,7 @@ export function useStudioController(options: StudioControllerOptions) {
     const latest = photoStore.get();
     const index = latest.findIndex(p => p.id === id);
     const next = index < 0 ? null : latest[index + 1] ?? latest[index - 1] ?? null;
+    clearAiCache(id);
     photoStore.set(photos => photos.filter(p => p.id !== id));
     if (currentPhotoId === id) options.selectPhoto(next?.id ?? '');
     options.onPhotoRemoved(id);

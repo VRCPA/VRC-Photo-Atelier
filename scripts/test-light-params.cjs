@@ -15,7 +15,13 @@ const { test } = require('node:test');
 
 // segmentation.ts uses dynamic import() / worker URLs unrelated to developMaskKinds.
 const segPath = path.resolve(__dirname, '../src/ai/segmentation.ts');
-require.cache[segPath] = { id: segPath, filename: segPath, loaded: true, exports: {} };
+require.cache[segPath] = {
+  id: segPath, filename: segPath, loaded: true,
+  exports: {
+    aiCacheKey: require('../src/ai/maskCache.ts').aiCacheKey,
+    pinAiCache: () => () => {},
+  },
+};
 
 const {
   createDefaultParams,

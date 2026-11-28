@@ -1,4 +1,4 @@
-import { ensureModels, modelInstalled, requireMask, activeSceneModel, activeFaceParseModel, modelPrefersGpu } from './optionalModels';
+import { ensureModels, modelInstalled, requireMask, activeSceneModel, activeFaceParseModel, modelPrefersGpu, modelsInSlot } from './optionalModels';
 import { vrcpa } from '../platform/bridge';
 import {
   buildFaceGeometryMasks,
@@ -21,6 +21,8 @@ import { t } from '../i18n';
 import { getSettings, subscribeSettings } from '../settings/settings';
 import { adviseSceneModel } from './hardwareAdvisor';
 import { getHardwareInfo, webGpuAvailable } from './gpuSupport';
+import { createAiMaskCache, type AiCacheGroup } from './maskCache';
+export { aiCacheKey } from './maskCache';
 
 /* --------------------------- ORT worker RPC --------------------------- */
 
@@ -714,18 +716,29 @@ const PEOPLE_KINDS: AiMaskKind[] = [
 ];
 const SCENE_KINDS: AiMaskKind[] = ['sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground'];
 
-interface PhotoAiCache {
-  subject?: Promise<RawMask>;
-  scene?: Promise<Record<string, RawMask>>;
-  people?: Promise<PeopleResult>;
-}
-const cache = new Map<string, PhotoAiCache>();
+const cache = createAiMaskCache<RawMask, Record<string, RawMask>, PeopleResult>({
+  measureSubject: mask => mask.data.byteLength,
+  measureScene: masks => Object.values(masks).reduce((bytes, mask) => bytes + mask.data.byteLength, 0),
+  measurePeople: result => Object.values(result.masks).reduce((bytes, mask) => bytes + (mask?.data.byteLength ?? 0), 0),
+});
 
-function forgetRejected(photoId: string, group: keyof PhotoAiCache, promise: Promise<unknown>) {
-  void promise.catch(() => {
-    const current = cache.get(photoId);
-    if (current?.[group] === promise) delete current[group];
-  });
+export const pinAiCache = cache.pin;
+export const getAiCacheStats = cache.stats;
+type AiCacheValues = { subject: RawMask; scene: Record<string, RawMask>; people: PeopleResult };
+interface MaskPreparation {
+  key: string;
+  group: AiCacheGroup;
+  valid: boolean;
+  preparing: boolean;
+  promise?: Promise<AiCacheValues[AiCacheGroup]>;
+}
+const preparations = new Set<MaskPreparation>();
+
+export function clearAiCacheGroup(cacheKey: string, group: AiCacheGroup) {
+  for (const pending of preparations) {
+    if (pending.key === cacheKey && pending.group === group) pending.valid = false;
+  }
+  cache.clearGroup(cacheKey, group);
 }
 
 function snapshot(src: HTMLCanvasElement): HTMLCanvasElement {
@@ -737,59 +750,69 @@ function snapshot(src: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
-function entry(photoId: string) {
-  let e = cache.get(photoId);
-  if (!e) {
-    e = {};
-    cache.set(photoId, e);
+/** Capture pixels before model discovery can yield while a reusable engine canvas changes photos. */
+async function preparedMask<G extends AiCacheGroup>(
+  key: string,
+  group: G,
+  source: HTMLCanvasElement,
+  prepare: () => Promise<void>,
+  producer: (snap: HTMLCanvasElement) => Promise<AiCacheValues[G]>,
+) {
+  if (cache.has(key, group)) {
+    return cache.getOrCompute(key, group, () => { throw new Error('Missing cached AI mask'); });
   }
-  return e;
+  for (const pending of preparations) {
+    // Only preparation is shared here. Inference belongs to the cache, whose
+    // invalidation may already have detached an older in-flight result.
+    if (pending.key === key && pending.group === group && pending.valid && pending.preparing && pending.promise) {
+      return pending.promise as Promise<AiCacheValues[G]>;
+    }
+  }
+  const snap = snapshot(source);
+  const pending: MaskPreparation = { key, group, valid: true, preparing: true };
+  const promise = Promise.resolve().then(prepare).then(() => {
+    pending.preparing = false;
+    if (!pending.valid) throw new DOMException('AI mask request was cleared', 'AbortError');
+    // Advice/model discovery may invalidate model groups; register only after that preparation.
+    return cache.getOrCompute(key, group, () => {
+      if (!pending.valid) throw new DOMException('AI mask request was cleared', 'AbortError');
+      return producer(snap);
+    });
+  }).finally(() => {
+    preparations.delete(pending);
+  });
+  pending.promise = promise;
+  preparations.add(pending);
+  return promise;
 }
 
-export function aiGroupOf(kind: AiMaskKind): 'subject' | 'scene' | 'people' {
+export function aiGroupOf(kind: AiMaskKind): AiCacheGroup {
   if (kind === 'subject' || kind === 'background') return 'subject';
   if (SCENE_KINDS.includes(kind)) return 'scene';
   return 'people';
 }
 
-export function isAiCached(photoId: string, kind: AiMaskKind) {
-  const e = cache.get(photoId);
-  if (!e) return false;
-  const g = aiGroupOf(kind);
-  return !!e[g];
+export function isAiCached(cacheKey: string, kind: AiMaskKind) {
+  return cache.has(cacheKey, aiGroupOf(kind));
 }
 
-export async function getPeople(photoId: string, src: HTMLCanvasElement): Promise<PeopleResult> {
-  await ensureModels();
-  const e = entry(photoId);
-  if (!e.people) {
-    const snap = snapshot(src);
-    e.people = (async () => {
-      // 先取高分辨率主体抠图（与“主体/背景”共用缓存）
-      let matte: RawMask | null = null;
-      try {
-        if (modelInstalled('subject')) matte = await getAiMask(photoId, src, 'subject');
-      } catch (err) {
-        console.warn('subject matte failed, fallback to multiclass only', err);
-      }
-      return runPeople(snap, matte);
-    })();
-    forgetRejected(photoId, 'people', e.people);
-  }
-  return e.people;
+export async function getPeople(cacheKey: string, src: HTMLCanvasElement): Promise<PeopleResult> {
+  return preparedMask(cacheKey, 'people', src, ensureModels, async snap => {
+    // 先取高分辨率主体抠图（与“主体/背景”共用缓存）
+    let matte: RawMask | null = null;
+    try {
+      if (modelInstalled('subject')) matte = await getAiMask(cacheKey, snap, 'subject');
+    } catch (err) {
+      console.warn('subject matte failed, fallback to multiclass only', err);
+    }
+    return runPeople(snap, matte);
+  });
 }
 
-export async function getAiMask(photoId: string, src: HTMLCanvasElement, kind: AiMaskKind): Promise<RawMask | null> {
-  await requireMask(kind);
-  if (aiGroupOf(kind) === 'scene') await updateSceneAdvice();
-  const e = entry(photoId);
+export async function getAiMask(cacheKey: string, src: HTMLCanvasElement, kind: AiMaskKind): Promise<RawMask | null> {
   const g = aiGroupOf(kind);
   if (g === 'subject') {
-    if (!e.subject) {
-      e.subject = runSubject(snapshot(src));
-      forgetRejected(photoId, 'subject', e.subject);
-    }
-    const m = await e.subject;
+    const m = await preparedMask(cacheKey, g, src, () => requireMask(kind), runSubject);
     if (kind === 'background') {
       const inv = new Uint8Array(m.data.length);
       for (let i = 0; i < inv.length; i++) inv[i] = 255 - m.data[i];
@@ -798,21 +821,23 @@ export async function getAiMask(photoId: string, src: HTMLCanvasElement, kind: A
     return m;
   }
   if (g === 'scene') {
-    if (!e.scene) {
-      e.scene = runScene(snapshot(src));
-      forgetRejected(photoId, 'scene', e.scene);
-    }
-    const all = await e.scene;
+    const all = await preparedMask(cacheKey, g, src, async () => {
+      await requireMask(kind);
+      await updateSceneAdvice();
+    }, runScene);
     return all[kind] ?? null;
   }
-  const p = await getPeople(photoId, src);
+  const p = await getPeople(cacheKey, src);
   return p.masks[kind] ?? null;
 }
 
-export function clearAiCache(photoId?: string) {
-  if (photoId) cache.delete(photoId);
-  else {
-    cache.clear();
+export function clearAiCache(target?: string) {
+  for (const pending of preparations) {
+    if (target === undefined || (target.includes('@') ? pending.key === target
+      : pending.key === target || pending.key.startsWith(target + '@'))) pending.valid = false;
+  }
+  cache.clear(target);
+  if (target === undefined) {
     for (const slot of Object.values(slots)) slot.worker?.postMessage({ action: 'reset' });
   }
 }
@@ -821,21 +846,22 @@ export { PEOPLE_KINDS, SCENE_KINDS };
 
 let sceneSignature = '';
 let faceSignature = '';
-let subjectSignature = false;
+let subjectSignature = '';
 function invalidateModelCaches() {
   const scene = activeSceneModel(getSettings().sceneModel, recommendedSceneTier);
   const nextScene = scene ? `${scene.id}:${scene.revision}` : '';
   const face = activeFaceParseModel();
   const nextFace = face ? `${face.id}:${face.revision}` : '';
-  const subject = modelInstalled('subject');
+  const subjectModel = modelsInSlot('subject').find(model => model.installed);
+  const subject = subjectModel ? `${subjectModel.id}:${subjectModel.revision}` : '';
   const changedScene = nextScene !== sceneSignature;
   const changedPeople = nextFace !== faceSignature || subject !== subjectSignature;
   if (changedScene || changedPeople) {
     // Detach pending promises: late completion cannot reinsert an old result.
-    for (const [id, entry] of cache) cache.set(id, {
-      subject: subject === subjectSignature ? entry.subject : undefined,
-      scene: changedScene ? undefined : entry.scene,
-      people: changedPeople ? undefined : entry.people,
+    cache.invalidateGroups({
+      subject: subject !== subjectSignature,
+      scene: changedScene,
+      people: changedPeople,
     });
     for (const slot of Object.values(slots)) slot.worker?.postMessage({ action: 'reset' });
   }
@@ -852,6 +878,9 @@ subscribeSettings(() => {
   const gpuChanged = s.aiGpu !== lastAiGpu;
   lastAiGpu = s.aiGpu;
   lastSceneModelPref = s.sceneModel;
+  // Auto advice updates asynchronously. Detach scene results now so the next
+  // request waits for the new tier instead of restoring the previous texture.
+  if (gpuChanged) cache.invalidateGroups({ scene: true });
   invalidateModelCaches();
   if (gpuChanged) void updateSceneAdvice();
 });

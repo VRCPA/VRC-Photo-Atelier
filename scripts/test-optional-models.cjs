@@ -200,7 +200,7 @@ test('scene selection and face lifecycle detach old caches and reset workers', a
   const bundle = path.join(root, 'cache.cjs');
   const source = await fs.readFile(path.resolve('src/ai/segmentation.ts'), 'utf8');
   await require('esbuild').build({
-    stdin: { contents: source + '\nexport {cache, slots, forgetRejected}; export {refreshModels} from "./optionalModels"; export {updateSettings, sanitizeSettings} from "../settings/settings";', resolveDir: path.resolve('src/ai'), loader: 'ts' },
+    stdin: { contents: source + '\nexport {cache, slots, preparedMask}; export {refreshModels} from "./optionalModels"; export {updateSettings, sanitizeSettings} from "../settings/settings";', resolveDir: path.resolve('src/ai'), loader: 'ts' },
     bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent',
   });
   global.window = new EventTarget();
@@ -210,39 +210,161 @@ test('scene selection and face lifecycle detach old caches and reset workers', a
   const api = require(bundle);
   assert.equal(api.sanitizeSettings({sceneModel: 'invalid'}).sceneModel, 'auto');
   await api.refreshModels();
-  const oldScene = Promise.resolve({}); const oldPeople = Promise.resolve({});
-  const subject = Promise.resolve({}); let resets = 0;
+  const mask = { data: new Uint8Array(4), width: 2, height: 2 };
+  const oldScene = { sky: mask }; const oldPeople = { masks: { person: mask } };
+  let resets = 0;
   api.slots.cpu.worker = { postMessage(message) { assert.equal(message.action, 'reset'); resets++; } };
-  api.cache.set('p', {scene: oldScene, people: oldPeople, subject});
+  await api.cache.getOrCompute('p', 'scene', () => oldScene);
+  const people = api.cache.getOrCompute('p', 'people', () => oldPeople);
+  const subject = api.cache.getOrCompute('p', 'subject', () => mask);
+  await Promise.all([people, subject]);
   api.updateSettings({sceneModel: 'scene-hq'});
-  assert.equal(api.cache.get('p').scene, undefined);
-  assert.equal(api.cache.get('p').people, oldPeople);
-  assert.equal(api.cache.get('p').subject, subject);
+  assert.equal(api.cache.has('p', 'scene'), false);
+  assert.equal(api.cache.getOrCompute('p', 'people', () => { throw Error('must preserve'); }), people);
+  assert.equal(api.cache.getOrCompute('p', 'subject', () => { throw Error('must preserve'); }), subject);
   for (const installed of [true, false]) {
-    api.cache.get('p').people = oldPeople;
+    await api.cache.getOrCompute('p', 'people', () => oldPeople);
     rows = rows.filter(m => m.id !== 'faceparse-ep');
     if (installed) rows.push({id: 'faceparse-ep', installed: true});
     await api.refreshModels();
-    assert.equal(api.cache.get('p').people, undefined);
+    assert.equal(api.cache.has('p', 'people'), false);
   }
   assert.ok(resets >= 3);
   let reject;
   const failing = new Promise((_resolve, fail) => { reject = fail; });
-  api.cache.get('p').people = failing;
-  api.forgetRejected('p', 'people', failing);
+  const pending = api.cache.getOrCompute('p', 'people', () => failing);
+  const failed = assert.rejects(pending, /late failure/);
   api.updateSettings({sceneModel: 'scene-lite'});
   reject(new Error('late failure'));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(api.cache.get('p').people, undefined, 'preserved promises remain retryable after cache detachment');
+  await failed;
+  assert.equal(api.cache.has('p', 'people'), false, 'preserved promises remain retryable after cache detachment');
   let rejectStale;
   const stale = new Promise((_resolve, fail) => { rejectStale = fail; });
-  api.cache.get('p').scene = stale;
-  api.forgetRejected('p', 'scene', stale);
+  const stalePending = api.cache.getOrCompute('p', 'scene', () => stale);
+  const staleFailed = assert.rejects(stalePending, /stale failure/);
   api.updateSettings({sceneModel: 'scene-hq'});
-  const replacement = Promise.resolve({}); api.cache.get('p').scene = replacement;
+  const replacement = api.cache.getOrCompute('p', 'scene', () => oldScene);
   rejectStale(new Error('stale failure'));
+  await Promise.all([staleFailed, replacement]);
+  assert.equal(api.cache.getOrCompute('p', 'scene', () => { throw Error('must preserve'); }), replacement);
+
+  // Replacing files for an installed model ID must invalidate just like install/remove.
+  rows = rows.map(model => ({ ...model, revision: 'new-revision' }));
+  await api.refreshModels();
+  assert.equal(api.cache.has('p', 'scene'), false);
+  rows.push({ id: 'subject', installed: true, revision: 'one' });
+  await api.refreshModels();
+  await api.cache.getOrCompute('p', 'subject', () => mask);
+  await api.cache.getOrCompute('p', 'people', () => oldPeople);
+  rows = rows.map(model => model.id === 'subject' ? { ...model, revision: 'two' } : model);
+  await api.refreshModels();
+  assert.equal(api.cache.has('p', 'subject'), false);
+  assert.equal(api.cache.has('p', 'people'), false);
+  assert.equal(api.getAiCacheStats().entries, 0, 'model invalidation removes empty entries');
+
+  // Clear before model discovery finishes cannot recreate a deleted photo's cache entry.
+  let finishPreparation;
+  const gate = new Promise(resolve => { finishPreparation = resolve; });
+  global.document = { createElement: () => ({ getContext: () => ({ drawImage() {} }) }) };
+  t.after(() => { delete global.document; });
+  let produced = false;
+  const preparing = api.preparedMask('cleared@1:1', 'subject', { width: 2, height: 2 }, () => gate,
+    async () => { produced = true; return mask; });
+  const aborted = assert.rejects(preparing, error => error.name === 'AbortError');
+  api.clearAiCache('cleared');
+  finishPreparation();
+  await aborted;
+  assert.equal(produced, false);
+  assert.equal(api.getAiCacheStats().entries, 0);
+
+  // Related mask kinds share both preparation and its source snapshot.
+  let snapshots = 0, prepareCalls = 0, producerCalls = 0, releaseShared;
+  global.document.createElement = () => ({ getContext: () => ({ drawImage() { snapshots++; } }) });
+  const sharedGate = new Promise(resolve => { releaseShared = resolve; });
+  const sharedSource = { width: 2, height: 2 };
+  const shared = Array.from({ length: 10 }, () => api.preparedMask('shared@1:1', 'people', sharedSource,
+    async () => { prepareCalls++; await sharedGate; }, async () => { producerCalls++; return oldPeople; }));
+  assert.equal(snapshots, 1);
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(api.cache.get('p').scene, replacement);
+  assert.equal(prepareCalls, 1);
+  releaseShared();
+  const values = await Promise.all(shared);
+  assert.equal(producerCalls, 1);
+  assert.ok(values.every(value => value === oldPeople));
+
+  // Clearing a shared preparation permits a fresh snapshot without reviving the old task.
+  let releaseStale;
+  const staleGate = new Promise(resolve => { releaseStale = resolve; });
+  const stalePreparation = api.preparedMask('replace@1:1', 'scene', sharedSource, () => staleGate,
+    async () => { throw Error('cleared preparation must not run'); });
+  const staleAborted = assert.rejects(stalePreparation, error => error.name === 'AbortError');
+  api.clearAiCacheGroup('replace@1:1', 'scene');
+  const freshScene = { sky: { ...mask, data: new Uint8Array(2) } };
+  const freshPreparation = api.preparedMask('replace@1:1', 'scene', sharedSource, async () => {}, async () => freshScene);
+  releaseStale();
+  await staleAborted;
+  assert.equal(await freshPreparation, freshScene);
+  assert.equal(snapshots, 3);
+  assert.equal(api.getAiCacheStats().totalBytes, 6);
+
+  // Once inference starts, model invalidation must supersede the shared preparation promise.
+  let releaseInference;
+  const inferenceGate = new Promise(resolve => { releaseInference = resolve; });
+  const oldInference = api.preparedMask('detach@1:1', 'scene', sharedSource, async () => {}, async () => {
+    await inferenceGate;
+    return oldScene;
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  api.cache.invalidateGroups({ scene: true });
+  const newInference = api.preparedMask('detach@1:1', 'scene', sharedSource, async () => {}, async () => freshScene);
+  assert.equal(await newInference, freshScene);
+  releaseInference();
+  await oldInference;
+  assert.equal(await api.cache.getOrCompute('detach@1:1', 'scene', () => { throw Error('must preserve'); }), freshScene);
+  assert.equal(snapshots, 5);
+  assert.equal(api.getAiCacheStats().totalBytes, 6);
+});
+
+test('GPU changes detach scene masks before asynchronous auto-tier advice completes', async t => {
+  const { root } = await fixture(t, fetch);
+  const bundle = path.join(root, 'auto-tier-cache.cjs');
+  const source = await fs.readFile(path.resolve('src/ai/segmentation.ts'), 'utf8');
+  await require('esbuild').build({
+    stdin: { contents: source + '\nexport {cache, preparedMask, updateSceneAdvice}; export const sceneTier = () => recommendedSceneTier; export {refreshModels} from "./optionalModels"; export {updateSettings} from "../settings/settings";', resolveDir: path.resolve('src/ai'), loader: 'ts' },
+    bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent',
+  });
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { gpu: { requestAdapter: async () => ({}) } } });
+  global.window = new EventTarget();
+  global.window.vrcpa = {
+    modelStatus: async () => ['scene-lite', 'scene-hq'].map(id => ({ id, installed: true })),
+    hardwareInfo: async () => ({ platform: 'win32', arch: 'x64', totalMemoryMB: 16384, cpuCores: 8, gpus: [{ name: 'NVIDIA RTX', vendorId: 0x10de }] }),
+    setSettings: async () => {},
+  };
+  global.document = { createElement: () => ({ getContext: () => ({ drawImage() {} }) }) };
+  t.after(() => {
+    delete global.window;
+    delete global.document;
+    if (navigatorDescriptor) Object.defineProperty(global, 'navigator', navigatorDescriptor);
+    else delete global.navigator;
+  });
+  const api = require(bundle);
+  await api.refreshModels();
+  await api.updateSceneAdvice();
+  assert.equal(api.sceneTier(), 'hq');
+  const mask = value => ({ data: new Uint8Array(4).fill(value), width: 2, height: 2 });
+  await api.cache.getOrCompute('p@1:4', 'scene', () => ({ sky: mask(2) }));
+  const subject = api.cache.getOrCompute('p@1:4', 'subject', () => mask(1));
+  await subject;
+  api.updateSettings({ aiGpu: false });
+  assert.equal(api.sceneTier(), 'hq', 'advice has not completed at the synchronous change boundary');
+  assert.equal(api.isAiCached('p@1:4', 'sky'), false, 'old scene must already be detached');
+  assert.equal(api.cache.getOrCompute('p@1:4', 'subject', () => { throw Error('must preserve'); }), subject);
+  let producedTier;
+  const result = await api.preparedMask('p@1:4', 'scene', { width: 2, height: 2 }, api.updateSceneAdvice,
+    async () => { producedTier = api.sceneTier(); return { sky: mask(1) }; });
+  assert.equal(producedTier, 'lite');
+  assert.equal(result.sky.data[0], 1, 'the first request after toggling GPU must not return the cached HQ mask');
 });
 
 test('worker serializes reset after inference and releases old sessions', async t => {

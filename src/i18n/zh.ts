@@ -1049,6 +1049,7 @@ export const zh: Dict = {
   'mask.notFound': '未检测到',
   'mask.retry': '失败・重试',
   'mask.retryTip': '重新识别',
+  'mask.recomputeTip': '重新计算蒙版',
   'mask.invert': '反相整个蒙版',
   'mask.disable': '停用蒙版',
   'mask.enable': '启用蒙版',

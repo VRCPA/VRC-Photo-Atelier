@@ -1049,6 +1049,7 @@ export const ja: Dict = {
   'mask.notFound': '検出されません',
   'mask.retry': '失敗・再試行',
   'mask.retryTip': 'もう一度検出',
+  'mask.recomputeTip': 'マスクを再計算',
   'mask.invert': 'マスクを反転',
   'mask.disable': 'マスクを非表示',
   'mask.enable': 'マスクを表示',

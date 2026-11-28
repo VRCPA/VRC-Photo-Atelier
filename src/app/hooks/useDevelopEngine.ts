@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { toast } from '@heroui/react';
 import { maskAvailable, modelInstalled, type useModels } from '../../ai/optionalModels';
-import { developMaskKinds, loadDevelopMask, PORTRAIT_KINDS } from '../../ai/developMasks';
-import { getAiMask, isAiCached } from '../../ai/segmentation';
+import { developMaskKinds, loadDevelopMask } from '../../ai/developMasks';
+import { aiCacheKey, aiGroupOf, clearAiCacheGroup, getAiMask, isAiCached, PEOPLE_KINDS, pinAiCache, SCENE_KINDS } from '../../ai/segmentation';
 import type { AiStatus } from '../../components/MaskingPanel';
 import { sanitizeParams } from '../../constants/defaults';
 import { computeAutoTone, computeVrcAuto } from '../../engine/autoTone';
@@ -24,6 +24,7 @@ interface Size {
 }
 
 type AiStatuses = Record<string, Partial<Record<AiMaskKind, AiStatus>>>;
+const AI_KINDS: AiMaskKind[] = ['subject', 'background', ...SCENE_KINDS, ...PEOPLE_KINDS];
 type ShadowbanState = Record<string, { status: 'loading' } | { status: 'done'; result: ShadowbanResult } | { status: 'error'; error: string; message?: string }>;
 
 type UpdateParams = (patch: Partial<DevelopParams> | ((params: DevelopParams) => Partial<DevelopParams> | null)) => void;
@@ -31,6 +32,7 @@ type CommitHistory = (label: string, explicitParams?: DevelopParams) => void;
 
 interface DevelopEngineOptions {
   moduleMode: ModuleMode;
+  workspace: string | null;
   currentPhoto: PhotoItem;
   hasPhoto: boolean;
   params: DevelopParams;
@@ -55,7 +57,7 @@ interface DevelopEngineOptions {
   activeTool: 'develop' | 'crop' | 'mask' | 'layers';
   activeMaskId: string | null;
   cropMode: boolean;
-  settings: Pick<AppSettings, 'shadowban' | 'mcp'>;
+  settings: Pick<AppSettings, 'shadowban' | 'mcp' | 'sceneModel' | 'aiGpu'>;
   agentCtxRef: RefObject<{ params: DevelopParams }>;
 }
 
@@ -69,6 +71,7 @@ interface DevelopEngine {
   handleAutoTone: () => Promise<void>;
   handleAiPortraitOneClick: () => void;
   requestAi: (kind: AiMaskKind) => void;
+  recomputeAi: (kind: AiMaskKind) => void;
   sbOn: boolean;
   sbState: ShadowbanState;
   setSbState: Dispatch<SetStateAction<ShadowbanState>>;
@@ -76,7 +79,7 @@ interface DevelopEngine {
 }
 
 export function useDevelopEngine({
-  moduleMode, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
+  moduleMode, workspace, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
   zoom, pan, cssW, cssH, viewportSize, lutPresets, bypassPreview, splitCompare, splitPos, showClipping,
   showMaskOverlay, activeTool, activeMaskId, cropMode, settings, agentCtxRef, handleUpdateParams, handleCommitHistory,
 }: DevelopEngineOptions): DevelopEngine {
@@ -85,6 +88,12 @@ export function useDevelopEngine({
   const loadedImageRef = useRef<HTMLImageElement | null>(null);
   const loadedPhotoIdRef = useRef<string | null>(null);
   const loadedPhotoUrlRef = useRef<string | null>(null);
+  const loadedPhotoCacheKeyRef = useRef<string | null>(null);
+  const aiRequestsRef = useRef(new Map<AiMaskKind, object>());
+  const aiRevisionRef = useRef(0);
+  const currentPhotoCacheKey = aiCacheKey(currentPhoto);
+  const selectionRef = useRef({ cacheKey: currentPhotoCacheKey, url: currentPhoto.url, hasPhoto });
+  selectionRef.current = { cacheKey: currentPhotoCacheKey, url: currentPhoto.url, hasPhoto };
   const [loadedPhotoId, setLoadedPhotoId] = useState<string | null>(null);
 
   const [aiStatus, setAiStatus] = useState<AiStatuses>({});
@@ -107,6 +116,9 @@ export function useDevelopEngine({
         engineRef.current = new WebGLPhotoEngine(canvas);
         loadedPhotoIdRef.current = null;
         loadedPhotoUrlRef.current = null;
+        loadedPhotoCacheKeyRef.current = null;
+        aiRequestsRef.current.clear();
+        aiRevisionRef.current++;
       } catch (err) {
         console.error('WebGL init error:', err);
         showToast(String((err as Error).message));
@@ -128,6 +140,9 @@ export function useDevelopEngine({
       engineRef.current = null;
       loadedPhotoIdRef.current = null;
       loadedPhotoUrlRef.current = null;
+      loadedPhotoCacheKeyRef.current = null;
+      aiRequestsRef.current.clear();
+      aiRevisionRef.current++;
       loadedImageRef.current = null;
       lastRenderRef.current = null;
       lastHistRef.current = null;
@@ -142,6 +157,31 @@ export function useDevelopEngine({
     };
   }, [canvasMounted]);
 
+  useEffect(() => {
+    if (canvasMounted) return pinAiCache(currentPhotoCacheKey);
+  }, [canvasMounted, currentPhotoCacheKey, workspace]);
+
+  useLayoutEffect(() => {
+    loadedPhotoIdRef.current = null;
+    loadedPhotoUrlRef.current = null;
+    loadedPhotoCacheKeyRef.current = null;
+    aiRequestsRef.current.clear();
+    aiRevisionRef.current++;
+    setLoadedPhotoId(null);
+    setAiStatus({});
+  }, [workspace]);
+
+  useEffect(() => photoStore.subscribe(() => {
+    // The store's ID index keeps deletion cleanup independent of library size.
+    setAiStatus(previous => {
+      const removed = Object.keys(previous).filter(id => !photoStore.find(id));
+      if (!removed.length) return previous;
+      const next = { ...previous };
+      for (const id of removed) delete next[id];
+      return next;
+    });
+  }), [photoStore]);
+
   /* ------------------------------ 载入图像 ------------------------------ */
 
   useEffect(() => {
@@ -151,12 +191,23 @@ export function useDevelopEngine({
       existing &&
       existing.getCanvas() === glCanvasRef.current &&
       loadedPhotoIdRef.current === currentPhoto.id &&
-      loadedPhotoUrlRef.current === currentPhoto.url
+      loadedPhotoUrlRef.current === currentPhoto.url &&
+      loadedPhotoCacheKeyRef.current === currentPhotoCacheKey
     ) {
       ensureLutAssets(photoStore.find(currentPhoto.id)?.params ?? currentPhoto.params, existing);
       if (loadedPhotoId !== currentPhoto.id) setLoadedPhotoId(currentPhoto.id);
       return;
     }
+    // Detach jobs immediately, before decoding the replacement source.
+    loadedPhotoCacheKeyRef.current = null;
+    aiRequestsRef.current.clear();
+    aiRevisionRef.current++;
+    setAiStatus(previous => {
+      if (!(currentPhoto.id in previous)) return previous;
+      const next = { ...previous };
+      delete next[currentPhoto.id];
+      return next;
+    });
     let cancelled = false;
     loadPhotoSource(currentPhoto.url, currentPhoto.name)
       .then((img) => {
@@ -166,12 +217,15 @@ export function useDevelopEngine({
         if (
           loadedPhotoIdRef.current !== currentPhoto.id ||
           loadedPhotoUrlRef.current !== currentPhoto.url ||
+          loadedPhotoCacheKeyRef.current !== currentPhotoCacheKey ||
           loadedImageRef.current !== img
         ) {
           engine.setImage(img);
           loadedImageRef.current = img;
           loadedPhotoIdRef.current = currentPhoto.id;
           loadedPhotoUrlRef.current = currentPhoto.url;
+          loadedPhotoCacheKeyRef.current = currentPhotoCacheKey;
+          aiRequestsRef.current.clear();
           lastRenderRef.current = null;
           lastHistRef.current = null;
         }
@@ -195,7 +249,7 @@ export function useDevelopEngine({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPhoto.id, currentPhoto.url, currentPhoto.sidecarState, moduleMode, ensureEngine]);
+  }, [currentPhoto.id, currentPhoto.url, currentPhotoCacheKey, currentPhoto.sidecarState, moduleMode, workspace, ensureEngine]);
 
   /* ------------------------------ AI 调度 ------------------------------ */
 
@@ -203,50 +257,89 @@ export function useDevelopEngine({
     (kind: AiMaskKind) => {
       const engine = engineRef.current;
       const photoId = loadedPhotoIdRef.current;
-      if (!engine || !photoId) return;
+      const cacheKey = loadedPhotoCacheKeyRef.current;
+      if (!engine || !photoId || !cacheKey || !selectionRef.current.hasPhoto ||
+          selectionRef.current.cacheKey !== cacheKey || selectionRef.current.url !== loadedPhotoUrlRef.current ||
+          !photoStore.find(photoId) || aiRequestsRef.current.has(kind)) return;
+      const token = {};
+      aiRequestsRef.current.set(kind, token);
+      const isCurrent = () => loadedPhotoCacheKeyRef.current === cacheKey && engineRef.current === engine &&
+        selectionRef.current.hasPhoto && selectionRef.current.cacheKey === cacheKey &&
+        selectionRef.current.url === loadedPhotoUrlRef.current && aiRequestsRef.current.get(kind) === token &&
+        !!photoStore.find(photoId) && maskAvailable(kind);
       setAiStatus((prev) => {
         const cur = prev[photoId]?.[kind];
         if (cur === 'loading') return prev;
         return { ...prev, [photoId]: { ...prev[photoId], [kind]: 'loading' } };
       });
       const src = engine.getSourceCanvas();
-      const isPeople = !['subject', 'background', 'sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground'].includes(kind);
+      const isPeople = aiGroupOf(kind) === 'people';
       if (isPeople) showToast(t('toast.aiPeople'));
       else if (kind === 'subject' || kind === 'background') showToast(t('toast.aiSubject'));
       else showToast(t('toast.aiScene'));
-      loadDevelopMask(photoId, src, kind)
+      loadDevelopMask(cacheKey, src, kind)
         .then(({ raw, faces }) => {
-          if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine || !maskAvailable(kind)) return;
+          if (!isCurrent()) return;
           if (raw) engine.setAiMask(kind, raw);
           if (faces) engine.setFaces(faces);
           setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: raw ? 'ready' : 'empty' } }));
           setAiTick((t) => t + 1);
         })
         .catch((err) => {
-          if (loadedPhotoIdRef.current !== photoId || engineRef.current !== engine) return;
+          if (!isCurrent()) return;
           console.error('AI mask failed', kind, err);
           setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], [kind]: 'error' } }));
           showToast(t('toast.aiFailed', { err: (err as Error).message }));
+        }).finally(() => {
+          if (aiRequestsRef.current.get(kind) === token) aiRequestsRef.current.delete(kind);
         });
     },
-    [showToast]
+    [showToast, photoStore]
   );
 
-  const installedModelKey = optionalModels.filter(m => m.installed).map(m => m.id).join(',');
+  const recomputeAi = useCallback((kind: AiMaskKind) => {
+    const engine = engineRef.current;
+    const photoId = loadedPhotoIdRef.current;
+    const cacheKey = loadedPhotoCacheKeyRef.current;
+    if (!engine || !photoId || !cacheKey || !selectionRef.current.hasPhoto || selectionRef.current.cacheKey !== cacheKey ||
+        selectionRef.current.url !== loadedPhotoUrlRef.current || !photoStore.find(photoId)) return;
+    const group = aiGroupOf(kind);
+    aiRevisionRef.current++;
+    clearAiCacheGroup(cacheKey, group);
+    const kinds = AI_KINDS.filter(k => aiGroupOf(k) === group);
+    for (const k of kinds) {
+      aiRequestsRef.current.delete(k);
+      engine.setAiMask(k, null);
+    }
+    if (group === 'people') engine.setFaces([]);
+    setAiStatus(previous => {
+      const next = { ...previous[photoId] };
+      for (const k of kinds) delete next[k];
+      return { ...previous, [photoId]: next };
+    });
+    setAiTick(tick => tick + 1);
+    requestAi(kind);
+  }, [requestAi, photoStore]);
+
+  const installedModelKey = optionalModels.filter(m => m.installed).map(m => `${m.id}:${m.revision}`).join(',');
   useEffect(() => {
     // Recompute existing photo masks when an optional enhancement becomes available.
+    aiRequestsRef.current.clear();
+    aiRevisionRef.current++;
     setAiStatus({});
     const engine = engineRef.current;
-    for (const kind of ['subject', 'background', 'sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground', 'person', 'hair', 'clothes', 'eyebrows', 'lips', ...PORTRAIT_KINDS]) engine?.setAiMask(kind as AiMaskKind, null);
+    for (const kind of AI_KINDS) engine?.setAiMask(kind, null);
+    engine?.setFaces([]);
     setAiTick(t => t + 1);
-  }, [installedModelKey]);
+  }, [installedModelKey, settings.sceneModel, settings.aiGpu]);
 
   const neededAi = useMemo(() => developMaskKinds(params).sort().join(','), [params, optionalModels]);
 
   useEffect(() => {
     const engine = engineRef.current;
     const photoId = loadedPhotoIdRef.current;
-    if (moduleMode !== 'develop' || !engine || !photoId || photoId !== currentPhoto.id || !neededAi) return;
+    if (moduleMode !== 'develop' || !engine || !photoId || photoId !== currentPhoto.id ||
+        loadedPhotoCacheKeyRef.current !== currentPhotoCacheKey || loadedPhotoUrlRef.current !== currentPhoto.url || !neededAi) return;
     const st = aiStatus[photoId] ?? {};
     neededAi.split(',').forEach((kind) => {
       const k = kind as AiMaskKind;
@@ -256,7 +349,7 @@ export function useDevelopEngine({
       requestAi(k);
     });
     // 注：切换照片后引擎 AI 纹理被清空，上面的循环会从缓存重新灌入（瞬间完成）
-  }, [neededAi, loadedPhotoId, currentPhoto.id, aiStatus, requestAi, moduleMode]);
+  }, [neededAi, loadedPhotoId, currentPhoto.id, currentPhoto.url, currentPhotoCacheKey, aiStatus, requestAi, moduleMode, aiTick]);
 
   /* ------------------------------ 渲染 ------------------------------ */
 
@@ -406,7 +499,14 @@ export function useDevelopEngine({
   const handleAutoTone = async () => {
     const engine = engineRef.current;
     const photoId = loadedPhotoIdRef.current;
-    if (!engine || !photoId) return;
+    const cacheKey = loadedPhotoCacheKeyRef.current;
+    if (!engine || !photoId || !cacheKey || !selectionRef.current.hasPhoto ||
+        selectionRef.current.cacheKey !== cacheKey || selectionRef.current.url !== loadedPhotoUrlRef.current || !photoStore.find(photoId)) return;
+    const sourceUrl = loadedPhotoUrlRef.current;
+    const aiRevision = aiRevisionRef.current;
+    const isCurrent = () => engineRef.current === engine && loadedPhotoCacheKeyRef.current === cacheKey &&
+      selectionRef.current.hasPhoto && selectionRef.current.cacheKey === cacheKey && selectionRef.current.url === sourceUrl &&
+      aiRevisionRef.current === aiRevision && !!photoStore.find(photoId);
     const sign = (v: number | undefined) => `${(v ?? 0) > 0 ? '+' : ''}${v ?? 0}`;
 
     if (getSettings().autoStyle === 'standard') {
@@ -422,16 +522,16 @@ export function useDevelopEngine({
     let subject = null;
     try {
       if (!modelInstalled('subject')) throw new Error('Optional subject model unavailable; using whole-image metering');
-      if (!isAiCached(photoId, 'subject')) showToast(t('toast.aiSubject'));
-      subject = await getAiMask(photoId, src, 'subject');
-      if (subject && engineRef.current === engine && !engine.hasAiMask('subject')) {
+      if (!isAiCached(cacheKey, 'subject')) showToast(t('toast.aiSubject'));
+      subject = await getAiMask(cacheKey, src, 'subject');
+      if (subject && isCurrent() && !engine.hasAiMask('subject')) {
         engine.setAiMask('subject', subject);
         setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], subject: 'ready' } }));
       }
     } catch (err) {
       console.warn('auto: subject mask unavailable', err);
     }
-    if (loadedPhotoIdRef.current !== photoId) return;
+    if (!isCurrent()) return;
     const { params: auto, night } = computeVrcAuto(src, subject);
     handleUpdateParams(auto);
     handleCommitHistory(t('hist.autoVrc'));
@@ -461,7 +561,7 @@ export function useDevelopEngine({
 
   return {
     glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
-    aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, sbOn, sbState, setSbState, runShadowban,
+    aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
   };
 }
 
