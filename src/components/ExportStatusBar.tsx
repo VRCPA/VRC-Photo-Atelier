@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import { AlertCircle, Download, RotateCw, X } from 'lucide-react';
+import { AlertCircle, RotateCw, Upload, X } from 'lucide-react';
 import type { ExportTaskState } from '../export/exportTask';
 import { useT, type DictKey } from '../i18n';
 import { Tip, TipTrigger } from './ui';
@@ -35,7 +35,7 @@ export function ExportStatusBar({ task, onCancel, onRetry, onDismiss }: ExportSt
   return (
     <section className={`export-status-bar${failed ? ' is-failed' : ''}`} aria-label={t(KIND_KEYS[task.kind])}>
       <div className="export-status-heading">
-        {failed ? <AlertCircle size={16} aria-hidden /> : <Download size={16} aria-hidden />}
+        {failed ? <AlertCircle size={16} aria-hidden /> : <Upload size={16} aria-hidden />}
         <div className="export-status-copy">
           <span className="export-status-kind">{t(KIND_KEYS[task.kind])}</span>
           <Tip tip={task.photoName}>

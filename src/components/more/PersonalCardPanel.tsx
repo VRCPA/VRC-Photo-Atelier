@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
-import { Download, ImagePlus, UserRound } from 'lucide-react';
+import { ImagePlus, Upload, UserRound } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import { useT } from '../../i18n';
 import { LibraryPhotoPickerModal } from '../LibraryPhotoPickerModal';
@@ -158,7 +158,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
       </div>
       <div className="personal-card-bar-actions">
         <span role="status">{saved ? t('card.saved') : t('card.saving')}</span>
-        <Button {...guideAnchor('card-export')} variant="primary" size="sm" isDisabled={!ready || busy || !!slot} onPress={exportCard}><Download size={16} />{busy ? t('card.exporting') : t('card.export')}</Button>
+        <Button {...guideAnchor('card-export')} variant="primary" size="sm" isDisabled={!ready || busy || !!slot} onPress={exportCard}><Upload size={16} />{busy ? t('card.exporting') : t('card.export')}</Button>
       </div>
     </header>
     <div className="personal-card-body">

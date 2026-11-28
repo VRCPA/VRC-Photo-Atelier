@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Button, ButtonGroup, Checkbox, Modal, Separator } from '@heroui/react';
-import { Columns, Download, FileJson, Film, Palette, Share } from 'lucide-react';
+import { Columns, FileJson, Film, Palette, Share, Upload } from 'lucide-react';
 import { outputSize } from '../engine/geometry';
 import type { WebGLPhotoEngine } from '../engine/WebGLEngine';
 import {
@@ -469,7 +469,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   isDisabled={!canRun}
                   onPress={() => { void handleRun(); }}
                 >
-                  {mode === 'timelapse' ? <Film size={15} /> : <Download size={15} />}
+                  {mode === 'timelapse' ? <Film size={15} /> : <Upload size={15} />}
                   {mode === 'compare'
                     ? t('export.runCompare')
                     : mode === 'timelapse'

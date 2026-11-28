@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, toast } from '@heroui/react';
-import { Copy, Download, Images } from 'lucide-react';
+import { Copy, Images, Upload } from 'lucide-react';
 import { subscribeBorderPendingPhoto, takePendingBorderPhoto } from '../../../borders/bridge';
 import { flushBorderDraft, loadBorderDraft, saveBorderDraft } from '../../../borders/draft';
 import { extractBorderMeta } from '../../../borders/meta';
@@ -365,7 +365,7 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
             <Copy size={16} />{t('border.copy')}
           </Button>
           <Button {...guideAnchor('border-export')} variant="primary" size="sm" isDisabled={!ready || busy} onPress={() => setExportMode('single')}>
-            <Download size={16} />{t('border.export')}
+            <Upload size={16} />{t('border.export')}
           </Button>
           <Button variant="secondary" size="sm" isDisabled={photos.length === 0 || busy} onPress={() => setPickerMode('batch')}>
             <Images size={16} />{t('border.batch.button')}

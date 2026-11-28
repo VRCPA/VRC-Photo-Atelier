@@ -172,7 +172,7 @@ export const TopBar: FC<TopBarProps> = ({
       </Tip>
       <span style={{ display: 'contents' }} {...guideAnchor('top-import-preset')}>
         <IconButton
-          icon={<Upload size={15} />}
+          icon={<Download size={15} />}
           label={t('top.importPresetTip')}
           variant="secondary"
           onPress={() => presetInputRef.current?.click()}
@@ -180,7 +180,7 @@ export const TopBar: FC<TopBarProps> = ({
       </span>
       <Tip tip={t('top.exportTip')}>
         <Button {...guideAnchor('top-export')} size="sm" variant="primary" onPress={openExport} isDisabled={!hasPhoto}>
-          <Download size={14} />
+          <Upload size={14} />
           <span className="tb-label">{t('top.export')}</span>
         </Button>
       </Tip>

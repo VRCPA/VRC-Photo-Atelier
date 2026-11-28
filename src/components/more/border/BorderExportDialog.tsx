@@ -10,7 +10,7 @@ import {
   toast,
   type Key,
 } from '@heroui/react';
-import { Download, Loader2 } from 'lucide-react';
+import { Loader2, Upload } from 'lucide-react';
 import { cleanFilePart } from '../../../export/exportUtils';
 import { useT } from '../../../i18n';
 import { NumberSlider, SelectField } from '../../ui';
@@ -233,7 +233,7 @@ export function BorderExportDialog({
               {t('common.cancel')}
             </Button>
             <Button variant="primary" isDisabled={busy || !canSubmit} onPress={() => { void run(); }}>
-              {busy ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+              {busy ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}
               {busy ? t('border.exporting') : t('border.export')}
             </Button>
           </Modal.Footer>

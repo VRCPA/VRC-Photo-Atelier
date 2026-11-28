@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Input, Label, Modal, NumberField, TextField, toast } from '@heroui/react';
-import { Download, Loader2 } from 'lucide-react';
+import { Loader2, Upload } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import type { ComicProject } from '../../comic/types';
 import { COMIC_MAX_EXPORT_SIDE, comicExportSize, exportComicImage, loadComicImages, withComicImageSizes, type ComicImageFormat } from '../../comic/render';
@@ -66,7 +66,7 @@ export function ComicExportDialog({ open, project, photos, onClose }: { open: bo
         </TextField>
       </Modal.Body>
       <Modal.Footer className="comic-dialog-actions">
-        <Button variant="primary" isDisabled={busy} onPress={() => { void runExport(); }}>{busy ? <Loader2 size={16} className="spin" /> : <Download size={16} />}{busy ? t('comic.exporting') : t('comic.export')}</Button>
+        <Button variant="primary" isDisabled={busy} onPress={() => { void runExport(); }}>{busy ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}{busy ? t('comic.exporting') : t('comic.export')}</Button>
       </Modal.Footer>
     </Modal.Dialog></Modal.Container>
   </Modal.Backdrop>;

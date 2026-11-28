@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Input, ScrollShadow } from '@heroui/react';
-import { BookmarkPlus, Clock, FileUp, History, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { BookmarkPlus, Clock, FileDown, History, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { HistoryEntry, PresetItem, SnapshotItem } from '../types/editor';
 import { presetDesc, presetName } from '../constants/defaults';
 import { ProSlider } from './ProSlider';
@@ -215,7 +215,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
                 className="lut-import-btn"
                 onPress={() => lutInputRef.current?.click()}
               >
-                <FileUp size={14} />
+                <FileDown size={14} />
                 {t('lut.importTip')}
               </Button>
               {visiblePresets.length === 0 && <p className="form-hint is-wrap">{t('lut.emptyHint')}</p>}

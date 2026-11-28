@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Input, Modal, Spinner } from '@heroui/react';
-import { Download, Palette } from 'lucide-react';
+import { Palette, Upload } from 'lucide-react';
 import type { DevelopParams } from '../types/editor';
 import { useT } from '../i18n';
 import { getLutExclusions, hasApproximation } from '../lut/lutCoverage';
@@ -104,7 +104,7 @@ export const LutExportDialog: React.FC<LutExportDialogProps> = ({
           <Modal.Footer>
             <Button slot="close" variant="secondary" isDisabled={busy}>{t('common.cancel')}</Button>
             <Button variant="primary" isPending={busy} isDisabled={busy || !title.trim()} onPress={run}>
-              {busy ? <Spinner size="sm" color="current" /> : <Download size={15} />}
+              {busy ? <Spinner size="sm" color="current" /> : <Upload size={15} />}
               {t('lutExport.run')}
             </Button>
           </Modal.Footer>

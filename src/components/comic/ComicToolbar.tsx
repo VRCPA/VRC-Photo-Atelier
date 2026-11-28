@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button, Dropdown, ToggleButton } from '@heroui/react';
-import { Download, FilePlus, LayoutTemplate, Minus, Plus, Redo2, Scaling, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { FilePlus, LayoutTemplate, Minus, Plus, Redo2, Scaling, SlidersHorizontal, Undo2, Upload } from 'lucide-react';
 import { BUBBLE_PRESETS, SFX_PRESETS, createTextPreset, type TextPreset } from '../../comic/text/presets';
 import { drawTextItem, textItemBounds } from '../../comic/text/draw';
 import { useT, type DictKey } from '../../i18n';
@@ -73,6 +73,6 @@ export function ComicToolbar({
     <span className="comic-save-status" role={saveError ? 'alert' : 'status'}>{saveError ? t('comic.saveError') : saved ? t('comic.saved') : t('comic.saving')}</span>
     {projectMenu}
     <Tip tip={t('comic.new')}><Button {...guideAnchor('comic-new')} size="sm" variant="ghost" aria-label={t('comic.new')} onPress={onNew}><FilePlus size={16} /><span className="comic-btn-label">{t('comic.new')}</span></Button></Tip>
-    <Tip tip={t('comic.export')}><Button {...guideAnchor('comic-export')} size="sm" variant="primary" aria-label={t('comic.export')} onPress={onExport}><Download size={16} /><span className="comic-btn-label">{t('comic.export')}</span></Button></Tip>
+    <Tip tip={t('comic.export')}><Button {...guideAnchor('comic-export')} size="sm" variant="primary" aria-label={t('comic.export')} onPress={onExport}><Upload size={16} /><span className="comic-btn-label">{t('comic.export')}</span></Button></Tip>
   </div>;
 }
