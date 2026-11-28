@@ -137,6 +137,8 @@ export interface ExportSettings {
 
 export type SceneModelPreference = 'auto' | 'scene-lite' | 'scene-hq';
 export interface AppSettings {
+  /** 降低实时预览与缓存预算，不影响最终导出画质。 */
+  lowMemoryMode: boolean;
   sceneModel: SceneModelPreference;
   /** null = 首次启动，尚未选择语言 */
   language: Locale | null;
@@ -194,6 +196,7 @@ export const DEFAULT_EXPORT: ExportSettings = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  lowMemoryMode: false,
   sceneModel: 'auto',
   language: null,
   theme: 'dark',
@@ -289,6 +292,7 @@ export function sanitizeSettings(input: any): AppSettings {
   const e = s.export && typeof s.export === 'object' ? s.export : {};
   const d = DEFAULT_EXPORT;
   return {
+    lowMemoryMode: bool(s.lowMemoryMode, DEFAULT_SETTINGS.lowMemoryMode),
     language: s.language === null || s.language === undefined ? null : pick(s.language, ['en', 'zh', 'ja'] as const, 'en'),
     theme: pick(s.theme, ['dark', 'light', 'system'] as const, DEFAULT_SETTINGS.theme),
     ambientBackground: bool(s.ambientBackground, true),

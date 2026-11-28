@@ -1,3 +1,5 @@
+import { NORMAL_MEMORY_PROFILE } from '../settings/memoryProfile';
+
 export interface AiCachePhotoRef {
   id: string;
   mtime?: number;
@@ -13,7 +15,7 @@ export function aiCacheKey(photo: AiCachePhotoRef): string {
   return `${photo.id}@${photo.url ?? ''}`;
 }
 
-export const DEFAULT_AI_CACHE_MAX_BYTES = 256 * 1024 * 1024;
+export const DEFAULT_AI_CACHE_MAX_BYTES = NORMAL_MEMORY_PROFILE.aiCacheMaxBytes;
 export type AiCacheGroup = 'subject' | 'scene' | 'people';
 const GROUPS: AiCacheGroup[] = ['subject', 'scene', 'people'];
 
@@ -35,7 +37,7 @@ export function createAiMaskCache<TSubject, TScene, TPeople>(
     pending: Set<AiCacheGroup>;
     inFlight: number;
   };
-  const maxBytes = options.maxBytes ?? DEFAULT_AI_CACHE_MAX_BYTES;
+  let maxBytes = options.maxBytes ?? DEFAULT_AI_CACHE_MAX_BYTES;
   if (!Number.isFinite(maxBytes) || maxBytes < 0) throw new RangeError('Invalid AI cache byte budget');
   const measure: { [G in AiCacheGroup]: (value: Values[G]) => number } = {
     subject: options.measureSubject,
@@ -150,6 +152,11 @@ export function createAiMaskCache<TSubject, TScene, TPeople>(
       }
     },
     clearGroup,
+    setMaxBytes(nextMaxBytes: number): void {
+      if (!Number.isFinite(nextMaxBytes) || nextMaxBytes < 0) throw new RangeError('Invalid AI cache byte budget');
+      maxBytes = nextMaxBytes;
+      evictIfNeeded();
+    },
     invalidateGroups(groups: Partial<Record<AiCacheGroup, boolean>>) {
       for (const key of entries.keys()) {
         for (const group of GROUPS) if (groups[group]) clearGroup(key, group);

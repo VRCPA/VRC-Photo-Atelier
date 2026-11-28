@@ -19,6 +19,7 @@ import type { AiMaskKind } from '../types/editor';
 import type { FaceGeometry, RawMask } from '../engine/WebGLEngine';
 import { t } from '../i18n';
 import { getSettings, subscribeSettings } from '../settings/settings';
+import { getMemoryProfile } from '../settings/memoryProfile';
 import { adviseSceneModel } from './hardwareAdvisor';
 import { getHardwareInfo, webGpuAvailable } from './gpuSupport';
 import { createAiMaskCache, type AiCacheGroup } from './maskCache';
@@ -30,6 +31,7 @@ export { aiCacheKey } from './maskCache';
 type Backend = 'cpu' | 'gpu';
 
 interface PendingReq {
+  done: Promise<void>;
   resolve: (v: { data: Float32Array; dims: number[] }) => void;
   reject: (e: Error) => void;
   model: string;
@@ -43,6 +45,7 @@ interface WorkerSlot {
   worker: Worker | null;
   pending: Map<number, PendingReq>;
   idleTimer: ReturnType<typeof setTimeout> | null;
+  threads?: boolean;
 }
 
 const slots: Record<Backend, WorkerSlot> = {
@@ -62,7 +65,7 @@ let gpuBroken = false;
  * 加载主体模型后会常驻约 700MB。AI 闲置一段时间后直接结束 worker 归还内存（GPU worker 同时归还显存），
  * 下次推理时再懒加载。已算出的蒙版缓存在主线程，不受影响。
  */
-const WORKER_IDLE_MS = 60 * 1000;
+const memoryProfile = () => getMemoryProfile(getSettings().lowMemoryMode);
 
 function cancelIdleRelease(slot: WorkerSlot) {
   if (slot.idleTimer) clearTimeout(slot.idleTimer);
@@ -78,8 +81,14 @@ function releaseIfIdle(slot: WorkerSlot) {
 
 function scheduleIdleRelease(slot: WorkerSlot) {
   cancelIdleRelease(slot);
+  // WASM config is fixed for a worker's lifetime. Retire an old CPU heap once
+  // its active requests finish, before accepting a different thread policy.
+  if (slot.backend === 'cpu' && slot.threads !== (crashCount === 0 && !memoryProfile().aiForceSingleThread)) {
+    releaseIfIdle(slot);
+    return;
+  }
   // 已关闭 GPU 加速：GPU worker 用完立即结束，归还显存
-  const delay = slot.backend === 'gpu' && !getSettings().aiGpu ? 0 : WORKER_IDLE_MS;
+  const delay = slot.backend === 'gpu' && !getSettings().aiGpu ? 0 : memoryProfile().aiWorkerIdleMs;
   slot.idleTimer = setTimeout(() => releaseIfIdle(slot), delay);
 }
 
@@ -110,10 +119,11 @@ function createWorker(backend: Backend): Worker {
     : new Worker(new URL('./ortWorker.ts', import.meta.url), { type: 'module' });
 }
 
-function getWorker(slot: WorkerSlot): Worker {
+function getWorker(slot: WorkerSlot, threads: boolean): Worker {
   if (slot.worker) return slot.worker;
   const w = createWorker(slot.backend);
   slot.worker = w;
+  slot.threads = threads;
   w.onmessage = (e) => {
     const { id, data, dims, error, code, ms } = e.data;
     const p = slot.pending.get(id);
@@ -164,15 +174,38 @@ function getWorker(slot: WorkerSlot): Worker {
   return w;
 }
 
-function send(model: string, input: Float32Array, dims: number[], retries: number, backend: Backend) {
+function send(model: string, input: Float32Array, dims: number[], retries: number, backend: Backend): Promise<{ data: Float32Array; dims: number[] }> {
+  const slot = slots[backend];
+  const threads = crashCount === 0 && !memoryProfile().aiForceSingleThread;
+  if (backend === 'cpu' && slot.worker && slot.threads !== threads) {
+    if (slot.pending.size) {
+      return Promise.all([...slot.pending.values()].map(request => request.done))
+        .then(() => send(model, input, dims, retries, backend));
+    }
+    releaseIfIdle(slot);
+  }
   return new Promise<{ data: Float32Array; dims: number[] }>((resolve, reject) => {
-    const slot = slots[backend];
     cancelIdleRelease(slot);
     const id = rpcId++;
-    slot.pending.set(id, { resolve, reject, model, input, dims, retries });
-    // 传副本给 worker（原数组保留用于崩溃重试）
-    const copy = input.slice();
-    getWorker(slot).postMessage({ id, model, desktop: !!vrcpa, input: copy, dims, threads: crashCount === 0 }, [copy.buffer]);
+    let finish!: () => void;
+    const done = new Promise<void>(yes => { finish = yes; });
+    slot.pending.set(id, {
+      resolve: value => { finish(); resolve(value); },
+      reject: error => { finish(); reject(error); },
+      done, model, input, dims, retries,
+    });
+    try {
+      // 传副本给 worker（原数组保留用于崩溃重试）
+      const copy = input.slice();
+      getWorker(slot, threads).postMessage({ id, model, desktop: !!vrcpa, input: copy, dims, threads }, [copy.buffer]);
+    } catch (error) {
+      // A failed construction/transfer must not leave a phantom active request
+      // that would block a later thread-policy transition forever.
+      slot.pending.delete(id);
+      finish();
+      reject(error);
+      if (slot.pending.size === 0) releaseIfIdle(slot);
+    }
   });
 }
 
@@ -247,7 +280,7 @@ function canvasToTensor(src: CanvasImageSource, size: number, mean: number[], st
   return t;
 }
 
-const MASK_EDGE = 2048;
+const maskEdge = () => memoryProfile().aiMaskEdge;
 
 /* ------------------------------ 主体识别 ------------------------------ */
 
@@ -264,7 +297,7 @@ async function runSubject(src: HTMLCanvasElement): Promise<RawMask> {
   const range = Math.max(1e-6, mx - mn);
   const f = new Float32Array(S * S);
   for (let i = 0; i < f.length; i++) f[i] = (data[i] - mn) / range;
-  const { w, h } = fitSize(src.width, src.height, MASK_EDGE);
+  const { w, h } = fitSize(src.width, src.height, maskEdge());
   return { data: resizeGray(f, S, S, w, h, true), width: w, height: h };
 }
 
@@ -287,8 +320,14 @@ export const SCENE_MODEL_SPECS: Record<string, { size: number; mean: number[]; s
 };
 let recommendedSceneTier: 'lite' | 'hq' = 'lite';
 async function updateSceneAdvice() {
-  const [hardware, webGpu] = await Promise.all([getHardwareInfo(), webGpuAvailable()]);
-  recommendedSceneTier = adviseSceneModel({ hardware, webGpuAvailable: webGpu, aiGpuEnabled: getSettings().aiGpu }).recommendedSceneTier;
+  if (memoryProfile().aiPreferLiteScene) {
+    recommendedSceneTier = 'lite';
+  } else {
+    const [hardware, webGpu] = await Promise.all([getHardwareInfo(), webGpuAvailable()]);
+    // The setting may have changed while the hardware probe was pending.
+    recommendedSceneTier = memoryProfile().aiPreferLiteScene ? 'lite'
+      : adviseSceneModel({ hardware, webGpuAvailable: webGpu, aiGpuEnabled: getSettings().aiGpu }).recommendedSceneTier;
+  }
   invalidateModelCaches();
 }
 async function runScene(src: HTMLCanvasElement): Promise<Record<string, RawMask>> {
@@ -317,7 +356,7 @@ async function runScene(src: HTMLCanvasElement): Promise<Record<string, RawMask>
       probs[gi][i] = p / sum;
     });
   }
-  const { w, h } = fitSize(src.width, src.height, MASK_EDGE);
+  const { w, h } = fitSize(src.width, src.height, maskEdge());
   const out: Record<string, RawMask> = {};
   groups.forEach(([name], gi) => {
     // 概率 → 稍微提升对比，减少灰色过渡
@@ -337,6 +376,40 @@ type Vision = typeof import('@mediapipe/tasks-vision');
 let visionMod: Promise<Vision> | null = null;
 let segmenterP: Promise<any> | null = null;
 let landmarkerP: Promise<any> | null = null;
+let mediapipeActive = 0;
+let mediapipeIdleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelMediapipeIdleRelease() {
+  if (mediapipeIdleTimer !== null) clearTimeout(mediapipeIdleTimer);
+  mediapipeIdleTimer = null;
+}
+
+function releaseMediapipeIfIdle() {
+  cancelMediapipeIdleRelease();
+  if (mediapipeActive !== 0) return;
+  const instances = [segmenterP, landmarkerP];
+  segmenterP = landmarkerP = null;
+  for (const pending of instances) {
+    void pending?.then(instance => instance?.close?.()).catch(() => {});
+  }
+}
+
+function scheduleMediapipeIdleRelease() {
+  cancelMediapipeIdleRelease();
+  mediapipeIdleTimer = setTimeout(releaseMediapipeIfIdle, memoryProfile().mediapipeIdleMs);
+}
+
+/** Count loading as active too; an idle release cannot detach an awaited instance. */
+async function withMediapipe<T>(run: () => Promise<T>): Promise<T> {
+  cancelMediapipeIdleRelease();
+  mediapipeActive++;
+  try {
+    return await run();
+  } finally {
+    mediapipeActive--;
+    if (mediapipeActive === 0) scheduleMediapipeIdleRelease();
+  }
+}
 
 function loadVision() {
   if (!visionMod) visionMod = import('@mediapipe/tasks-vision');
@@ -355,7 +428,8 @@ async function getSegmenter() {
         outputConfidenceMasks: true,
       });
     })();
-    segmenterP.catch(() => (segmenterP = null));
+    const pending = segmenterP;
+    pending.catch(() => { if (segmenterP === pending) segmenterP = null; });
   }
   return segmenterP;
 }
@@ -373,21 +447,37 @@ async function getLandmarker() {
         minFacePresenceConfidence: 0.4,
       });
     })();
-    landmarkerP.catch(() => (landmarkerP = null));
+    const pending = landmarkerP;
+    pending.catch(() => { if (landmarkerP === pending) landmarkerP = null; });
   }
   return landmarkerP;
 }
 
 // 0 背景 1 头发 2 身体皮肤 3 面部皮肤 4 衣服 5 配饰
 async function segmentMulticlass(canvas: HTMLCanvasElement): Promise<{ masks: Float32Array[]; w: number; h: number }> {
-  const seg = await getSegmenter();
-  const res = seg.segment(canvas);
-  const cms = res.confidenceMasks ?? [];
-  const w = cms[0]?.width ?? canvas.width;
-  const h = cms[0]?.height ?? canvas.height;
-  const masks = cms.map((m: any) => new Float32Array(m.getAsFloat32Array()));
-  res.close?.();
-  return { masks, w, h };
+  return withMediapipe(async () => {
+    const seg = await getSegmenter();
+    const res = seg.segment(canvas);
+    try {
+      const cms = res.confidenceMasks ?? [];
+      const w = cms[0]?.width ?? canvas.width;
+      const h = cms[0]?.height ?? canvas.height;
+      const masks = cms.map((m: any) => new Float32Array(m.getAsFloat32Array()));
+      return { masks, w, h };
+    } finally {
+      res.close?.();
+    }
+  });
+}
+
+async function detectFaces(canvas: HTMLCanvasElement): Promise<FaceGeometry[]> {
+  return withMediapipe(async () => {
+    const lm = await getLandmarker();
+    const r = lm.detect(canvas);
+    return (r.faceLandmarks ?? []).map((pts: Array<{ x: number; y: number }>) => ({
+      landmarks: pts.map(p => ({ x: p.x, y: p.y })),
+    }));
+  });
 }
 
 /**
@@ -538,7 +628,7 @@ function blurF(f: Float32Array, w: number, h: number, px: number): Float32Array 
 }
 
 async function runPeople(src: HTMLCanvasElement, matteRaw: RawMask | null): Promise<PeopleResult> {
-  const { w, h } = fitSize(src.width, src.height, MASK_EDGE);
+  const { w, h } = fitSize(src.width, src.height, maskEdge());
   const n = w * h;
   const empty = (): Float32Array => new Float32Array(n);
   const acc = [empty(), empty(), empty(), empty(), empty(), empty()];
@@ -640,14 +730,10 @@ async function runPeople(src: HTMLCanvasElement, matteRaw: RawMask | null): Prom
   // ---------- 4. 人脸关键点 ----------
   let faces: FaceGeometry[] = [];
   try {
-    const lm = await getLandmarker();
     const fs = fitSize(src.width, src.height, 1600);
     const fc = makeCanvas(fs.w, fs.h);
     fc.getContext('2d')!.drawImage(src, 0, 0, fc.width, fc.height);
-    const r = lm.detect(fc);
-    faces = (r.faceLandmarks ?? []).map((pts: Array<{ x: number; y: number }>) => ({
-      landmarks: pts.map((p) => ({ x: p.x, y: p.y })),
-    }));
+    faces = await detectFaces(fc);
   } catch (e) {
     console.warn('Face landmarker failed', e);
   }
@@ -717,6 +803,7 @@ const PEOPLE_KINDS: AiMaskKind[] = [
 const SCENE_KINDS: AiMaskKind[] = ['sky', 'vegetation', 'water', 'mountain', 'architecture', 'ground'];
 
 const cache = createAiMaskCache<RawMask, Record<string, RawMask>, PeopleResult>({
+  maxBytes: memoryProfile().aiCacheMaxBytes,
   measureSubject: mask => mask.data.byteLength,
   measureScene: masks => Object.values(masks).reduce((bytes, mask) => bytes + mask.data.byteLength, 0),
   measurePeople: result => Object.values(result.masks).reduce((bytes, mask) => bytes + (mask?.data.byteLength ?? 0), 0),
@@ -742,7 +829,7 @@ export function clearAiCacheGroup(cacheKey: string, group: AiCacheGroup) {
 }
 
 function snapshot(src: HTMLCanvasElement): HTMLCanvasElement {
-  const { w, h } = fitSize(src.width, src.height, 2048);
+  const { w, h } = fitSize(src.width, src.height, maskEdge());
   const c = makeCanvas(w, h);
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingQuality = 'high';
@@ -839,6 +926,7 @@ export function clearAiCache(target?: string) {
   cache.clear(target);
   if (target === undefined) {
     for (const slot of Object.values(slots)) slot.worker?.postMessage({ action: 'reset' });
+    releaseMediapipeIfIdle();
   }
 }
 
@@ -872,15 +960,36 @@ function invalidateModelCaches() {
 if (typeof window !== 'undefined') window.addEventListener('vrcpa-models-changed', invalidateModelCaches);
 let lastAiGpu = getSettings().aiGpu;
 let lastSceneModelPref = getSettings().sceneModel;
+let lastMemoryProfile = memoryProfile();
 subscribeSettings(() => {
   const s = getSettings();
-  if (s.aiGpu === lastAiGpu && s.sceneModel === lastSceneModelPref) return;
+  const profile = memoryProfile();
+  const memoryChanged = profile !== lastMemoryProfile;
+  if (s.aiGpu === lastAiGpu && s.sceneModel === lastSceneModelPref && !memoryChanged) return;
   const gpuChanged = s.aiGpu !== lastAiGpu;
+  if (memoryChanged) {
+    cache.setMaxBytes(profile.aiCacheMaxBytes);
+    if (profile.aiMaskEdge !== lastMemoryProfile.aiMaskEdge) {
+      for (const pending of preparations) pending.valid = false;
+      cache.invalidateGroups({ subject: true, scene: true, people: true });
+    }
+    lastMemoryProfile = profile;
+    for (const slot of Object.values(slots)) {
+      if (slot.pending.size === 0) {
+        if (profile.lowMemory) releaseIfIdle(slot);
+        else if (slot.worker) scheduleIdleRelease(slot);
+      }
+    }
+    if (mediapipeActive === 0) {
+      if (profile.lowMemory) releaseMediapipeIfIdle();
+      else if (segmenterP || landmarkerP) scheduleMediapipeIdleRelease();
+    }
+  }
   lastAiGpu = s.aiGpu;
   lastSceneModelPref = s.sceneModel;
   // Auto advice updates asynchronously. Detach scene results now so the next
   // request waits for the new tier instead of restoring the previous texture.
   if (gpuChanged) cache.invalidateGroups({ scene: true });
   invalidateModelCaches();
-  if (gpuChanged) void updateSceneAdvice();
+  if (gpuChanged || memoryChanged) void updateSceneAdvice();
 });

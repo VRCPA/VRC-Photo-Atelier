@@ -10,6 +10,7 @@ const ts = require('typescript');
 const { aiCacheKey, createAiMaskCache } = require('../src/ai/maskCache.ts');
 const { createDefaultParams } = require('../src/constants/defaults.ts');
 const { createPhotoStore } = require('../src/state/photoStore.ts');
+const { getMemoryProfile } = require('../src/settings/memoryProfile.ts');
 
 const filename = path.resolve(__dirname, '../src/app/hooks/useDevelopEngine.ts');
 const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
@@ -101,7 +102,7 @@ class HookHarness {
   }
 }
 
-function fixture(t, { needed = [], temporary = false } = {}) {
+function fixture(t, { needed = [], temporary = false, lowMemoryMode = false, width = 20, height = 10, deferImage = false } = {}) {
   const harness = new HookHarness();
   t.after(() => harness.unmount());
   const cache = createAiMaskCache({ measureSubject: () => 0, measureScene: () => 0, measurePeople: () => 0 });
@@ -111,25 +112,34 @@ function fixture(t, { needed = [], temporary = false } = {}) {
   const params = createDefaultParams();
   params.testNeeded = needed;
   const photo = {
-    id: 'photo', url: 'photo-v1', name: 'photo.png', width: 20, height: 10,
+    id: 'photo', url: 'photo-v1', name: 'photo.png', width, height,
     mtime: temporary ? undefined : 1, fileSize: temporary ? undefined : 100,
     sidecarState: 'full', params,
   };
   const photoStore = createPhotoStore([photo]);
   const canvas = { width: 20, height: 10, getBoundingClientRect: () => ({}) };
+  const images = [];
+  let workSize;
   class Engine {
-    constructor(target) { this.canvas = target; this.masks = new Map(); this.disposed = false; }
+    constructor(target, options) {
+      this.canvas = target; this.masks = new Map(); this.disposed = false;
+      this.maxWorkDim = options.maxWorkDim; this.imageLoads = 0; this.renders = 0;
+    }
     getCanvas() { return this.canvas; }
-    getWorkSize() { return { w: 20, h: 10 }; }
+    setMaxWorkDim(dim) { this.maxWorkDim = dim; }
+    getWorkSize() {
+      const scale = Math.min(1, this.maxWorkDim / Math.max(width, height));
+      return { w: Math.round(width * scale), h: Math.round(height * scale) };
+    }
     getSourceCanvas() { return { image: this.image }; }
-    setImage(image) { this.image = image; this.masks.clear(); }
+    setImage(image) { this.image = image; this.masks.clear(); this.imageLoads++; }
     hasAiMask(kind) { return this.masks.has(kind); }
     setAiMask(kind, raw) {
       uploads.push({ kind, raw });
       if (raw) this.masks.set(kind, raw); else this.masks.delete(kind);
     }
     setFaces(faces) { faceUploads.push(faces); }
-    render() {}
+    render() { this.renders++; }
     dispose() { this.disposed = true; }
   }
   const modules = {
@@ -157,12 +167,18 @@ function fixture(t, { needed = [], temporary = false } = {}) {
     '../../constants/defaults': { sanitizeParams: value => value },
     '../../engine/autoTone': { computeAutoTone: () => ({ exposure: 1 }), computeVrcAuto: () => ({ params: { exposure: 2 }, night: false }) },
     '../../engine/geometry': { computeViewportView: () => undefined },
-    '../../engine/imageLoader': { loadPhotoSource: url => Promise.resolve({ url, naturalWidth: 20, naturalHeight: 10 }) },
+    '../../engine/imageLoader': { loadPhotoSource: url => {
+      const image = { url, naturalWidth: width, naturalHeight: height };
+      const job = { ...deferred(), image };
+      images.push(job);
+      return deferImage ? job.promise : Promise.resolve(image);
+    } },
     '../../engine/WebGLEngine': { WebGLPhotoEngine: Engine },
     '../../i18n': { getLocale: () => 'en', t: key => key },
     '../../lut/lutStore': { ensureLutAssets() {} },
     '../../mcp/agent': { toJpeg() {} },
     '../../settings/settings': { getSettings: () => ({ autoStyle: 'vrc' }), MCP_TERMS_VERSION: 1 },
+    '../../settings/memoryProfile': { getMemoryProfile },
     '../../platform/bridge': { vrcpa: null },
     '../../workspace/workspace': { isPhotoDirty: () => false },
   };
@@ -176,18 +192,21 @@ function fixture(t, { needed = [], temporary = false } = {}) {
   }, { filename });
   const options = {
     moduleMode: 'develop', workspace: 'workspace-a', currentPhoto: photo, hasPhoto: true, params, photoStore,
-    optionalModels: [{ id: 'subject', revision: 1, installed: true }], showToast() {}, setWorkSize() {},
+    optionalModels: [{ id: 'subject', revision: 1, installed: true }], showToast() {},
+    setWorkSize(next) { workSize = typeof next === 'function' ? next(workSize ?? { w: 0, h: 0 }) : next; },
     stageRef: { current: null }, zoom: 1, pan: { x: 0, y: 0 }, cssW: 20, cssH: 10, viewportSize: { w: 20, h: 10 },
     lutPresets: [], bypassPreview: false, splitCompare: false, splitPos: 0.5, showClipping: false,
     showMaskOverlay: false, activeTool: 'develop', activeMaskId: null, cropMode: false,
-    settings: { shadowban: { enabled: false }, mcp: { consentVersion: 0 }, sceneModel: 'auto', aiGpu: false },
+    settings: { shadowban: { enabled: false }, mcp: { consentVersion: 0 }, sceneModel: 'auto', aiGpu: false, lowMemoryMode },
     agentCtxRef: { current: { params } }, handleUpdateParams: patch => updates.push(patch), handleCommitHistory: label => commits.push(label),
   };
   harness.render = () => module.exports.useDevelopEngine(options);
-  harness.attachRefs = output => { output.glCanvasRef.current = options.hasPhoto && options.currentPhoto.sidecarState !== 'summary' ? canvas : null; };
+  harness.attachRefs = output => { output.glCanvasRef.current = output.keepEngineMounted ? canvas : null; };
   harness.flush();
   return {
     harness, options, photoStore, cache, masks, tones, clears, uploads, faceUploads, updates, commits, logs,
+    images,
+    get workSize() { return workSize; },
     get output() { return harness.output; },
     change(patch) { Object.assign(options, patch); harness.dirty = true; harness.flush(); },
     select(next) {
@@ -338,14 +357,14 @@ test('changing model revision clears status and textures and rejects the old job
   assert.equal(f.output.engineRef.current.masks.size, 0);
 });
 
-for (const setting of ['aiGpu', 'sceneModel']) {
+for (const setting of ['aiGpu', 'sceneModel', 'lowMemoryMode']) {
   test(`changing ${setting} reschedules scene masks and detaches old inference`, async t => {
     const f = fixture(t, { needed: ['sky', 'vegetation'] });
     await f.harness.settle();
     const stale = f.masks.find(job => job.kind === 'vegetation');
     f.masks.find(job => job.kind === 'sky').resolve({ raw: rawMask(1), faces: null });
     await f.harness.settle();
-    const value = setting === 'aiGpu' ? true : 'scene-hq';
+    const value = setting === 'sceneModel' ? 'scene-hq' : true;
     f.change({ settings: { ...f.options.settings, [setting]: value } });
     await f.harness.settle();
     assert.equal(f.output.engineRef.current.hasAiMask('sky'), false);
@@ -376,7 +395,7 @@ test('selection and unmount release only the Develop pin while preserving anothe
   assert.equal(f.cache.stats().pinnedKeys, 0);
 });
 
-for (const transition of ['source', 'workspace', 'model', 'recompute', 'delete', 'aiGpu']) {
+for (const transition of ['source', 'workspace', 'model', 'recompute', 'delete', 'aiGpu', 'lowMemoryMode']) {
   test(`late auto-tone mask cannot change params after ${transition} changes`, async t => {
     const f = fixture(t);
     await f.harness.settle();
@@ -389,6 +408,7 @@ for (const transition of ['source', 'workspace', 'model', 'recompute', 'delete',
     if (transition === 'recompute') f.output.recomputeAi('subject');
     if (transition === 'delete') f.photoStore.set([]);
     if (transition === 'aiGpu') f.change({ settings: { ...f.options.settings, aiGpu: true } });
+    if (transition === 'lowMemoryMode') f.change({ settings: { ...f.options.settings, lowMemoryMode: true } });
     await f.harness.settle();
     old.resolve(rawMask(1));
     await tone;
@@ -411,4 +431,90 @@ test('auto-tone for the current version applies params and installs the matching
   assert.deepEqual(f.commits, ['hist.autoVrc']);
   assert.equal(f.output.engineRef.current.masks.get('subject'), subject);
   assert.equal(f.output.aiStatus.photo.subject, 'ready');
+});
+
+test('live memory toggles re-upload the same decoded image at the new work size and redraw', async t => {
+  const f = fixture(t, { width: 6000, height: 4000, deferImage: true });
+  const image = f.images[0].image;
+  f.images[0].resolve(image);
+  await f.harness.settle();
+  const engine = f.output.engineRef.current;
+  assert.equal(engine.maxWorkDim, 10240);
+  assert.deepEqual(f.workSize, { w: 6000, h: 4000 });
+  for (const lowMemoryMode of [true, false]) {
+    const loads = engine.imageLoads, renders = engine.renders;
+    f.change({ settings: { ...f.options.settings, lowMemoryMode } });
+    f.images.at(-1).resolve(image);
+    await f.harness.settle();
+    assert.equal(f.output.engineRef.current, engine);
+    assert.equal(engine.maxWorkDim, lowMemoryMode ? 2560 : 10240);
+    assert.equal(engine.imageLoads, loads + 1, 'same image object must still be uploaded at the new size');
+    assert.ok(engine.renders > renders);
+    assert.deepEqual(f.workSize, lowMemoryMode ? { w: 2560, h: 1707 } : { w: 6000, h: 4000 });
+    assert.equal(f.options.currentPhoto.width, 6000, 'original dimensions remain available for export');
+  }
+});
+
+for (const moduleMode of ['library', 'more', 'livecam']) {
+  test(`low memory releases the engine and pin on entering ${moduleMode}, then rebuilds and resumes AI`, async t => {
+    const f = fixture(t, { needed: ['sky'], lowMemoryMode: true });
+    await f.harness.settle();
+    const engine = f.output.engineRef.current;
+    const stale = f.masks[0];
+    const releaseExport = f.cache.pin(aiCacheKey(f.options.currentPhoto));
+    f.change({ moduleMode });
+    assert.equal(engine.disposed, true);
+    assert.equal(f.output.engineRef.current, null);
+    assert.equal(f.output.glCanvasRef.current, null);
+    assert.equal(f.output.loadedPhotoId, null);
+    assert.equal(f.output.aiStatus.photo, undefined);
+    assert.equal(f.cache.stats().pinnedKeys, 1, 'export pin remains independent');
+    releaseExport();
+    assert.equal(f.cache.stats().pinnedKeys, 0);
+    stale.resolve({ raw: rawMask(1), faces: null });
+    await f.harness.settle();
+    f.change({ moduleMode: 'develop' });
+    await f.harness.settle();
+    const rebuilt = f.output.engineRef.current;
+    assert.ok(rebuilt && rebuilt !== engine);
+    assert.equal(rebuilt.disposed, false);
+    assert.equal(rebuilt.maxWorkDim, 2560);
+    assert.equal(f.output.loadedPhotoId, 'photo');
+    assert.equal(f.output.aiStatus.photo.sky, 'loading');
+    assert.equal(f.masks.length, 2);
+    f.masks[1].resolve({ raw: rawMask(2), faces: null });
+    await f.harness.settle();
+    assert.equal(f.output.aiStatus.photo.sky, 'ready');
+    assert.ok(rebuilt.renders > 0);
+  });
+}
+
+test('normal mode retains the engine across modules; toggling low memory outside Develop releases it', async t => {
+  const f = fixture(t);
+  await f.harness.settle();
+  const engine = f.output.engineRef.current;
+  f.change({ moduleMode: 'library' });
+  assert.equal(f.output.engineRef.current, engine);
+  assert.equal(engine.disposed, false);
+  assert.equal(f.cache.stats().pinnedKeys, 1);
+  f.change({ settings: { ...f.options.settings, lowMemoryMode: true } });
+  assert.equal(engine.disposed, true);
+  assert.equal(f.output.keepEngineMounted, false);
+  f.change({ settings: { ...f.options.settings, lowMemoryMode: false } });
+  f.change({ moduleMode: 'develop' });
+  await f.harness.settle();
+  assert.equal(f.output.engineRef.current.maxWorkDim, 10240);
+  assert.equal(f.output.loadedPhotoId, 'photo');
+});
+
+test('leaving Develop during decoding cannot recreate the low-memory engine in the background', async t => {
+  const f = fixture(t, { lowMemoryMode: true, deferImage: true });
+  f.change({ moduleMode: 'library' });
+  f.images[0].resolve(f.images[0].image);
+  await f.harness.settle();
+  assert.equal(f.output.engineRef.current, null);
+  f.change({ moduleMode: 'develop' });
+  f.images.at(-1).resolve(f.images.at(-1).image);
+  await f.harness.settle();
+  assert.equal(f.output.loadedPhotoId, 'photo');
 });

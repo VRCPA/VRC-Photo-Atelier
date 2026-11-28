@@ -13,6 +13,7 @@ import { getLocale, t } from '../../i18n';
 import { ensureLutAssets } from '../../lut/lutStore';
 import { toJpeg } from '../../mcp/agent';
 import { getSettings, MCP_TERMS_VERSION, updateSettings, type AppSettings, type ExportSettings } from '../../settings/settings';
+import { getMemoryProfile } from '../../settings/memoryProfile';
 import type { PhotoStore } from '../../state/photoStore';
 import type { AiMaskKind, DevelopParams, ModuleMode, PhotoItem, PresetItem } from '../../types/editor';
 import { vrcpa, type ShadowbanResult, type WorkspacePick } from '../../platform/bridge';
@@ -57,11 +58,12 @@ interface DevelopEngineOptions {
   activeTool: 'develop' | 'crop' | 'mask' | 'layers';
   activeMaskId: string | null;
   cropMode: boolean;
-  settings: Pick<AppSettings, 'shadowban' | 'mcp' | 'sceneModel' | 'aiGpu'>;
+  settings: Pick<AppSettings, 'shadowban' | 'mcp' | 'sceneModel' | 'aiGpu' | 'lowMemoryMode'>;
   agentCtxRef: RefObject<{ params: DevelopParams }>;
 }
 
 interface DevelopEngine {
+  keepEngineMounted: boolean;
   glCanvasRef: RefObject<HTMLCanvasElement | null>;
   engineRef: RefObject<WebGLPhotoEngine | null>;
   loadedPhotoIdRef: RefObject<string | null>;
@@ -83,9 +85,11 @@ export function useDevelopEngine({
   zoom, pan, cssW, cssH, viewportSize, lutPresets, bypassPreview, splitCompare, splitPos, showClipping,
   showMaskOverlay, activeTool, activeMaskId, cropMode, settings, agentCtxRef, handleUpdateParams, handleCommitHistory,
 }: DevelopEngineOptions): DevelopEngine {
+  const profile = getMemoryProfile(settings.lowMemoryMode);
   const glCanvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<WebGLPhotoEngine | null>(null);
   const loadedImageRef = useRef<HTMLImageElement | null>(null);
+  const loadedWorkDimRef = useRef<number | null>(null);
   const loadedPhotoIdRef = useRef<string | null>(null);
   const loadedPhotoUrlRef = useRef<string | null>(null);
   const loadedPhotoCacheKeyRef = useRef<string | null>(null);
@@ -113,7 +117,8 @@ export function useDevelopEngine({
     if (!engineRef.current || engineRef.current.getCanvas() !== canvas) {
       try {
         engineRef.current?.dispose();
-        engineRef.current = new WebGLPhotoEngine(canvas);
+        engineRef.current = new WebGLPhotoEngine(canvas, { maxWorkDim: profile.developMaxWorkDim });
+        loadedWorkDimRef.current = null;
         loadedPhotoIdRef.current = null;
         loadedPhotoUrlRef.current = null;
         loadedPhotoCacheKeyRef.current = null;
@@ -124,16 +129,18 @@ export function useDevelopEngine({
         showToast(String((err as Error).message));
         return null;
       }
+    } else if (loadedWorkDimRef.current !== profile.developMaxWorkDim) {
+      engineRef.current.setMaxWorkDim(profile.developMaxWorkDim);
     }
     return engineRef.current;
-  }, [showToast]);
+  }, [showToast, profile.developMaxWorkDim]);
 
-  // Keep the develop canvas and WebGL engine alive across module switches so
-  // returning to Develop does not recompile shaders or re-upload the full-res photo.
-  // Only dispose GPU resources when the canvas itself unmounts (no photo / summary / unmount).
+  // Normal mode retains the engine across modules; low-memory mode releases it
+  // together with the canvas DOM and decoded image as soon as Develop is left.
   const canvasMounted = hasPhoto && currentPhoto.sidecarState !== 'summary';
+  const keepEngineMounted = canvasMounted && (profile.keepDevelopEngineAlive || moduleMode === 'develop');
   useLayoutEffect(() => {
-    if (!canvasMounted) return;
+    if (!keepEngineMounted) return;
     return () => {
       const previousPhotoId = loadedPhotoIdRef.current;
       engineRef.current?.dispose();
@@ -144,6 +151,7 @@ export function useDevelopEngine({
       aiRequestsRef.current.clear();
       aiRevisionRef.current++;
       loadedImageRef.current = null;
+      loadedWorkDimRef.current = null;
       lastRenderRef.current = null;
       lastHistRef.current = null;
       setLoadedPhotoId(null);
@@ -155,11 +163,11 @@ export function useDevelopEngine({
         return next;
       });
     };
-  }, [canvasMounted]);
+  }, [keepEngineMounted]);
 
   useEffect(() => {
-    if (canvasMounted) return pinAiCache(currentPhotoCacheKey);
-  }, [canvasMounted, currentPhotoCacheKey, workspace]);
+    if (keepEngineMounted) return pinAiCache(currentPhotoCacheKey);
+  }, [keepEngineMounted, currentPhotoCacheKey, workspace]);
 
   useLayoutEffect(() => {
     loadedPhotoIdRef.current = null;
@@ -192,7 +200,8 @@ export function useDevelopEngine({
       existing.getCanvas() === glCanvasRef.current &&
       loadedPhotoIdRef.current === currentPhoto.id &&
       loadedPhotoUrlRef.current === currentPhoto.url &&
-      loadedPhotoCacheKeyRef.current === currentPhotoCacheKey
+      loadedPhotoCacheKeyRef.current === currentPhotoCacheKey &&
+      loadedWorkDimRef.current === profile.developMaxWorkDim
     ) {
       ensureLutAssets(photoStore.find(currentPhoto.id)?.params ?? currentPhoto.params, existing);
       if (loadedPhotoId !== currentPhoto.id) setLoadedPhotoId(currentPhoto.id);
@@ -218,10 +227,12 @@ export function useDevelopEngine({
           loadedPhotoIdRef.current !== currentPhoto.id ||
           loadedPhotoUrlRef.current !== currentPhoto.url ||
           loadedPhotoCacheKeyRef.current !== currentPhotoCacheKey ||
-          loadedImageRef.current !== img
+          loadedImageRef.current !== img ||
+          loadedWorkDimRef.current !== profile.developMaxWorkDim
         ) {
           engine.setImage(img);
           loadedImageRef.current = img;
+          loadedWorkDimRef.current = profile.developMaxWorkDim;
           loadedPhotoIdRef.current = currentPhoto.id;
           loadedPhotoUrlRef.current = currentPhoto.url;
           loadedPhotoCacheKeyRef.current = currentPhotoCacheKey;
@@ -249,7 +260,7 @@ export function useDevelopEngine({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPhoto.id, currentPhoto.url, currentPhotoCacheKey, currentPhoto.sidecarState, moduleMode, workspace, ensureEngine]);
+  }, [currentPhoto.id, currentPhoto.url, currentPhotoCacheKey, currentPhoto.sidecarState, moduleMode, workspace, ensureEngine, profile.developMaxWorkDim]);
 
   /* ------------------------------ AI 调度 ------------------------------ */
 
@@ -331,7 +342,7 @@ export function useDevelopEngine({
     for (const kind of AI_KINDS) engine?.setAiMask(kind, null);
     engine?.setFaces([]);
     setAiTick(t => t + 1);
-  }, [installedModelKey, settings.sceneModel, settings.aiGpu]);
+  }, [installedModelKey, settings.sceneModel, settings.aiGpu, settings.lowMemoryMode]);
 
   const neededAi = useMemo(() => developMaskKinds(params).sort().join(','), [params, optionalModels]);
 
@@ -560,6 +571,7 @@ export function useDevelopEngine({
   };
 
   return {
+    keepEngineMounted,
     glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
     aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
   };

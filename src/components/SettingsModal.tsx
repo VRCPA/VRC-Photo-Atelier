@@ -24,6 +24,7 @@ import { ExportSettingsForm } from './ExportSettingsForm';
 import { IconButton, Segmented, SelectField, SettingRow, Toggle } from './ui';
 import { DictKey, LOCALES, useT } from '../i18n';
 import type { SettingsTabKey } from '../guide/types';
+import { getHardwareInfo } from '../ai/gpuSupport';
 
 interface SettingsModalProps {
   open: boolean;
@@ -111,6 +112,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
   const t = useT();
   const s = useSettings();
   const [tab, setTab] = useState<SettingsTabKey>('general');
+  const [memoryGB, setMemoryGB] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    void getHardwareInfo().then(info => {
+      if (alive) setMemoryGB((info?.totalMemoryMB ?? 0) / 1024);
+    });
+    return () => { alive = false; };
+  }, [open]);
   useEffect(() => {
     if (open && initialTab) setTab(initialTab);
   }, [open, initialTab]);
@@ -242,6 +252,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                       ]}
                     />
                   </SettingRow>
+                </div>
+                <h4 className="settings-group-title">{t('settings.groupPerformance')}</h4>
+                <div className="settings-group">
+                  <SettingRow label={t('settings.lowMemoryMode')} description={t('settings.lowMemoryModeDesc')}>
+                    <Toggle
+                      ariaLabel={t('settings.lowMemoryMode')}
+                      isSelected={s.lowMemoryMode}
+                      onChange={(lowMemoryMode) => updateSettings({ lowMemoryMode })}
+                    />
+                  </SettingRow>
+                  {memoryGB > 0 && memoryGB <= 16 && !s.lowMemoryMode && (
+                    <p className="settings-group-hint">{t('settings.lowMemoryModeHint')}</p>
+                  )}
                 </div>
                 <h4 className="settings-group-title">{t('settings.groupTags')}</h4>
                 <div className="settings-group">

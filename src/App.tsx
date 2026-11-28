@@ -275,7 +275,7 @@ export const App: React.FC = () => {
 
   const agentCtxRef = useRef<AgentContext>(null!);
   const {
-    glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
+    keepEngineMounted, glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
     aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
   } = useDevelopEngine({
     moduleMode, workspace, currentPhoto, hasPhoto, params, photoStore, showToast, optionalModels, setWorkSize, stageRef,
@@ -902,7 +902,7 @@ export const App: React.FC = () => {
               meta={{ done: 0, total: 1, errors: 0 }} centered
               onRetry={() => { void ensureHydrated(currentPhoto.id).catch(() => {}); }} />
           )}
-          {hasPhoto && currentPhoto.sidecarState !== 'summary' && (
+          {keepEngineMounted && (
             <div
               ref={viewportRef}
               hidden={moduleMode !== 'develop'}

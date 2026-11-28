@@ -43,6 +43,7 @@ const NODE_TESTS = [
   'lut-codec',
   'lut-store',
   'mcp-tool-settings',
+  'memory-profile',
   'meta-cache-unit',
   'meta-patches',
   'onboarding-flow',

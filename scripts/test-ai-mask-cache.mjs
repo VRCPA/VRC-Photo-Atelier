@@ -220,3 +220,34 @@ test('late rejection after full clear leaves the new entry and byte count intact
   await rejected;
   assert.deepEqual(cache.stats(), { entries: 1, totalBytes: 5, pinnedKeys: 0 });
 });
+
+test('runtime budgets evict LRU immediately, preserve pins and pending work, and validate input', async () => {
+  const cache = makeCache(100);
+  const unpin = cache.pin('pinned');
+  for (const key of ['oldest', 'pinned', 'newest']) await cache.getOrCompute(key, 'subject', () => mask(20));
+  cache.setMaxBytes(40);
+  assert.equal(cache.has('oldest', 'subject'), false);
+  assert.equal(cache.has('pinned', 'subject'), true);
+  assert.equal(cache.has('newest', 'subject'), true);
+  cache.setMaxBytes(0);
+  assert.equal(cache.has('newest', 'subject'), false);
+  assert.equal(cache.stats().totalBytes, 20);
+  for (const value of [-1, NaN, Infinity, -Infinity, '10', undefined]) {
+    assert.throws(() => cache.setMaxBytes(value), RangeError);
+  }
+  assert.equal(cache.stats().totalBytes, 20);
+  unpin();
+  assert.equal(cache.stats().totalBytes, 0);
+  cache.setMaxBytes(100);
+  await cache.getOrCompute('pending', 'subject', () => mask(20));
+  const gate = deferred();
+  const request = cache.getOrCompute('pending', 'people', () => gate.promise);
+  cache.setMaxBytes(0);
+  assert.equal(cache.has('pending', 'subject'), true);
+  gate.resolve(people(2));
+  await request;
+  assert.equal(cache.stats().totalBytes, 0, 'pending entry is evicted once it finishes');
+  cache.setMaxBytes(100);
+  await cache.getOrCompute('restored', 'subject', () => mask(30));
+  assert.equal(cache.stats().totalBytes, 30);
+});
