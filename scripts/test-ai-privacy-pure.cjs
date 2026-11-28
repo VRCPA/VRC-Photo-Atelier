@@ -137,6 +137,33 @@ test('decodeYolo filters by threshold, normalizes coords, and performs per-class
   assert.equal(kept[1].label, 'pussy');
 });
 
+test('decodeYolo rejects non-finite scores and coordinates even below the score threshold', () => {
+  for (const invalid of [NaN, Infinity, -Infinity]) {
+    for (let row = 0; row < 7; row++) {
+      for (const score of [0.1, 0.9]) {
+        const out = new Float32Array([320, 160, 128, 64, score, 0.05, 0.02]);
+        out[row] = invalid;
+        assert.throws(
+          () => decodeYolo(out, [1, 7, 1], 640, 320, 0.238),
+          /Non-finite YOLO output/,
+          `row ${row}, score ${score}, value ${invalid}`,
+        );
+      }
+    }
+  }
+});
+
+test('decodeYolo preserves finite class ties, clipping, and degenerate box filtering', () => {
+  const tied = new Float32Array([0, 160, 128, 160, 0.5, 0.5, 0.1]);
+  assert.deepEqual(decodeYolo(tied, [1, 7, 1], 640, 320, 0.5), [{
+    x: 0, y: 0.25, w: 0.1, h: 0.5, label: 'nipple_f', score: 0.5,
+  }]);
+  for (const width of [0, -128]) {
+    const out = new Float32Array([320, 160, width, 64, 0.5, 0.1, 0.1]);
+    assert.deepEqual(decodeYolo(out, [1, 7, 1], 640, 320, 0.5), []);
+  }
+});
+
 test('prepRatingInput stretches to 384x384, composites transparency on white, and normalizes (x-0.5)/0.5', () => {
   // Solid gray 128 -> (128/255 - 0.5) / 0.5 ≈ 0.00392157
   const gray = new Uint8ClampedArray(16 * 12 * 4);
@@ -178,6 +205,25 @@ test('toRating passes through softmax probabilities and applies softmax to logit
   const neg = toRating(new Float32Array([2, -0.5, -0.5]));
   assert.ok(neg.safe > 0 && neg.r15 > 0 && neg.r18 > 0);
   near(neg.safe + neg.r15 + neg.r18, 1, 1e-6);
+});
+
+test('toRating rejects non-finite values in every output class', () => {
+  for (const invalid of [NaN, Infinity, -Infinity]) {
+    for (let cls = 0; cls < 3; cls++) {
+      const out = new Float32Array([0.92, 0.06, 0.02]);
+      out[cls] = invalid;
+      assert.throws(() => toRating(out), /Non-finite rating output/, `class ${cls}, value ${invalid}`);
+    }
+  }
+});
+
+test('padBox rejects non-finite coordinates before clamping', () => {
+  for (const invalid of [NaN, Infinity, -Infinity]) {
+    for (const field of ['x', 'y', 'w', 'h']) {
+      const box = { x: 0.1, y: 0.2, w: 0.3, h: 0.4, [field]: invalid };
+      assert.throws(() => padBox(box, 0.25, 0.02, 1), /Non-finite coordinate/);
+    }
+  }
 });
 
 test('padBox clamps to 0..1 and applies padMin relative to image short side', () => {

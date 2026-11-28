@@ -13,11 +13,58 @@ const forbidden = /^[、。，．！？!?ー〜～…‥」』）】〕〉》)]/
 const smallKana = /^[ぁぃぅぇぉゃゅょっァィゥェォャュョッヮヵヶ]/u;
 const rotated = /^[ー〜～「」『』（）：；〈〉《》【】〔〕]$/u;
 const align = (available: number, used: number, value: TextStyle['align']) => value === 'center' ? (available - used) / 2 : value === 'end' ? available - used : 0;
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-export const graphemes = (text: string): string[] => [...segmenter.segment(text)].map(segment => segment.segment);
+let segmenter: Intl.Segmenter | null | undefined;
+export function graphemes(text: string): string[] {
+  if (segmenter === undefined) {
+    try { segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' }); } catch { segmenter = null; }
+  }
+  return segmenter ? Array.from(segmenter.segment(text), part => part.segment) : Array.from(text);
+}
+const normalizedLines = (text: string) => text.replace(/\r\n?/g, '\n');
 /** Two or fewer ASCII digits share one vertical cell; longer runs remain one digit per cell. */
 export function verticalTokens(text: string): string[] {
-  return (text.replace(/\r\n?/g, '\n').match(/\d+|[^\d]/gu) ?? []).flatMap(run => /^\d{1,2}$/.test(run) ? [run] : graphemes(run));
+  const chars = graphemes(normalizedLines(text)), tokens: string[] = [];
+  for (let i = 0; i < chars.length;) {
+    if (/^\d$/.test(chars[i])) {
+      let end = i + 1;
+      while (end < chars.length && /^\d$/.test(chars[end])) end++;
+      const run = chars.slice(i, end);
+      if (run.length <= 2) tokens.push(run.join('')); else tokens.push(...run);
+      i = end;
+      continue;
+    }
+    tokens.push(chars[i]); i++;
+  }
+  return tokens;
+}
+const asciiWord = /^[A-Za-z0-9]$/;
+const wordJoin = /^['’-]$/;
+const horizontalSpace = /^[^\S\n]$/;
+/** ASCII words and whitespace stay grouped; every other unit is already one grapheme cluster. */
+export function horizontalTokens(text: string): string[] {
+  const chars = graphemes(normalizedLines(text)), tokens: string[] = [];
+  for (let i = 0; i < chars.length;) {
+    const char = chars[i];
+    if (char === '\n') { tokens.push(char); i++; continue; }
+    if (asciiWord.test(char)) {
+      let end = i + 1;
+      while (end < chars.length && asciiWord.test(chars[end])) end++;
+      while (end < chars.length && wordJoin.test(chars[end])) {
+        let next = end + 1;
+        if (next >= chars.length || !asciiWord.test(chars[next])) break;
+        while (next < chars.length && asciiWord.test(chars[next])) next++;
+        end = next;
+      }
+      tokens.push(chars.slice(i, end).join('')); i = end; continue;
+    }
+    if (char.length === 1 && horizontalSpace.test(char)) {
+      let end = i + 1;
+      while (end < chars.length && chars[end].length === 1 && horizontalSpace.test(chars[end])) end++;
+      tokens.push(chars.slice(i, end).join('')); i = end; continue;
+    }
+    tokens.push(char); i++;
+  }
+  return tokens;
 }
 
 /** Quote a system family so spaces stay one name in canvas and CSS font shorthand. */
@@ -81,7 +128,7 @@ export function layoutText(ctx: CanvasRenderingContext2D, text: string, style: T
     } else {
       const width = (value: string) => ctx.measureText(value).width + Math.max(0, graphemes(value).length - 1) * spacing;
       const lines: string[] = [''];
-      const words = text.replace(/\r\n?/g, '\n').match(/\n|[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[^\S\n]+|[^\x00-\x7f]|./gu) ?? [];
+      const words = horizontalTokens(text);
       for (const word of words) {
         if (word === '\n') { lines.push(''); continue; }
         const parts = width(word) > box.width ? graphemes(word) : [word];

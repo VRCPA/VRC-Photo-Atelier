@@ -15,7 +15,8 @@ const THUMBNAIL_MEMORY_POLICIES = Object.freeze({
 });
 const getThumbnailMemoryPolicy = lowMemory => THUMBNAIL_MEMORY_POLICIES[lowMemory ? 'low' : 'normal'];
 // The absolute path namespaces relative paths by workspace. v retains sub-ms precision.
-const thumbnailKey = (abs, version, size) => `${abs}|${version}|${size}`;
+// fileSize matches the disk-cache granularity. Unknown sizes stay blank so older callers still hit.
+const thumbnailKey = (abs, version, size, fileSize = '') => `${abs}|${fileSize}|${version}|${size}`;
 const cancelled = () => Object.assign(new Error('Thumbnail request cancelled'), { name: 'AbortError' });
 
 function createThumbnailService(options = {}) {
@@ -211,7 +212,8 @@ function createThumbnailService(options = {}) {
       const stat = options.version == null ? await fs.stat(abs) : null;
       if (disposed || signal?.aborted) throw cancelled();
       const version = stat ? stat.mtimeMs : options.version;
-      const key = thumbnailKey(abs, version, size);
+      const fileSize = stat ? stat.size : options.fileSize ?? '';
+      const key = thumbnailKey(abs, version, size, fileSize);
       const hit = peek(key);
       if (hit) return hit;
       // Reserve before the disk read so concurrent callers share one result.

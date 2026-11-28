@@ -28,7 +28,10 @@ export const CENSOR_LABELS: readonly CensorLabel[] = ['nipple_f', 'penis', 'puss
 export const CENSOR_MAX = 640;   // 推理长边
 export const RATING_SIZE = 384;
 
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const clamp01 = (v: number) => {
+  if (!Number.isFinite(v)) throw new Error('Non-finite coordinate');
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+};
 
 /**
  * 纯 JS 双线性缩放 RGBA → CHW Float32Array
@@ -234,25 +237,31 @@ export function decodeYolo(
   const candidates: CensorBox[] = [];
   for (let j = 0; j < n; j++) {
     let bestCls = 0;
-    let bestScore = out[4 * n + j];
-    for (let c = 1; c < numClasses; c++) {
+    let bestScore = -Infinity;
+    for (let c = 0; c < numClasses; c++) {
       const s = out[(4 + c) * n + j];
+      if (!Number.isFinite(s)) throw new Error('Non-finite YOLO output');
       if (s > bestScore) {
         bestScore = s;
         bestCls = c;
       }
     }
-    if (!(bestScore >= threshold)) continue;
-
     const cx = out[j];
     const cy = out[n + j];
     const bw = out[2 * n + j];
     const bh = out[3 * n + j];
+    // 低分 anchor 也必须校验坐标，异常模型输出不能静默丢弃。
+    if (!(Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(bw) && Number.isFinite(bh))) {
+      throw new Error('Non-finite YOLO output');
+    }
+    if (!(bestScore >= threshold)) continue;
+
     const x1 = clamp01((cx - bw * 0.5) / inputW);
     const y1 = clamp01((cy - bh * 0.5) / inputH);
     const x2 = clamp01((cx + bw * 0.5) / inputW);
     const y2 = clamp01((cy + bh * 0.5) / inputH);
-    if (x2 <= x1 || y2 <= y1) continue;
+    if (!(Number.isFinite(x1) && Number.isFinite(y1) && Number.isFinite(x2) && Number.isFinite(y2)
+      && x2 > x1 && y2 > y1)) continue;
 
     candidates.push({
       x: x1,
@@ -281,6 +290,9 @@ export function toRating(out: Float32Array): RatingResult {
   const a = out[0] ?? 0;
   const b = out[1] ?? 0;
   const c = out[2] ?? 0;
+  if (!(Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c))) {
+    throw new Error('Non-finite rating output');
+  }
   const sum = a + b + c;
   if (a >= 0 && b >= 0 && c >= 0 && Math.abs(sum - 1) <= 0.05) {
     return { safe: a, r15: b, r18: c };

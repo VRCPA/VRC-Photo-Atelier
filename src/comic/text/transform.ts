@@ -1,6 +1,6 @@
 import { rotationFromPointer } from '../../engine/overlayTransform';
 import type { ComicTextItem, Vec2 } from '../types';
-import { textItemLocalBounds } from './draw';
+import { bubbleContentFactor, textItemLocalBounds } from './draw';
 
 export const TEXT_HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
 export type TextHandle = typeof TEXT_HANDLES[number];
@@ -19,10 +19,17 @@ export function resizeTextItem(item: ComicTextItem, handle: TextHandle, delta: V
   const c = Math.cos(item.rotation), s = Math.sin(item.rotation);
   const dx = delta.x * c + delta.y * s, dy = -delta.x * s + delta.y * c;
   const oldW = b.width * (item.kind === 'sfx' ? item.scale.x : 1), oldH = b.height * (item.kind === 'sfx' ? item.scale.y : 1);
-  let w = Math.max(24, oldW + axes.x * dx), h = Math.max(24, oldH + axes.y * dy);
+  const min = item.kind === 'bubble'
+    ? Math.max(48, Math.ceil((item.padding * 2 + Math.max(24, item.style.size)) / bubbleContentFactor(item.shape)))
+    : 24;
+  let w = Math.max(min, oldW + axes.x * dx), h = Math.max(min, oldH + axes.y * dy);
   if (proportional) {
-    const factor = axes.x === 0 ? h / oldH : axes.y === 0 ? w / oldW : Math.abs(w / oldW - 1) >= Math.abs(h / oldH - 1) ? w / oldW : h / oldH;
-    w = oldW * factor; h = oldH * factor;
+    const ratio = axes.x === 0 ? h / oldH : axes.y === 0 ? w / oldW : Math.abs(w / oldW - 1) >= Math.abs(h / oldH - 1) ? w / oldW : h / oldH;
+    w = oldW * ratio; h = oldH * ratio;
+    if (item.kind === 'bubble' && w > 0 && h > 0) {
+      const lift = Math.max(min / w, min / h, 1);
+      w *= lift; h *= lift;
+    }
   }
   if (next.kind === 'bubble') next.size = { w, h };
   else next.scale = { x: w / b.width, y: h / b.height };

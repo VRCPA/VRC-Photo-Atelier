@@ -2,9 +2,84 @@ require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createDefaultParams } = require('../src/constants/defaults.ts');
-const { outputToSource } = require('../src/engine/geometry.ts');
+const { applyLensDistortion, removeLensDistortion, outputToSource } = require('../src/engine/geometry.ts');
 const { computeLightOrient, planLight, qualityPlan, rimColorLinear } = require('../src/engine/light/plan.ts');
-const { findBrightest } = require('../src/engine/light/locate.ts');
+const { findBrightest, locateLightSource } = require('../src/engine/light/locate.ts');
+const { WebGLPhotoEngine } = require('../src/engine/WebGLEngine.ts');
+
+test('prepareLight maps its source through the GLSL radial warp after crop geometry', () => {
+  const engine = Object.create(WebGLPhotoEngine.prototype);
+  let prepared;
+  Object.assign(engine, {
+    aiRefined: new Map(), kit: () => ({}),
+    light: { prepare: (_kit, plan) => { prepared = plan; return true; } },
+  });
+  const base = createDefaultParams();
+  for (const [w, h] of [[1600, 900], [900, 1600], [800, 800]]) {
+    engine.imageWidth = w;
+    engine.imageHeight = h;
+    for (const rotate90 of [0, 90, 180, 270]) for (const flipH of [false, true]) {
+      for (const ignoreCrop of [false, true]) for (const lensDistortion of [-100, -40, -0.01, 0, 0.01, 40, 100]) {
+        for (const [lightX, lightY] of [[0.5, 0.5], [0.82, 0.17], [-0.5, 1.5]]) {
+          const params = { ...base, raysAmount: 50, lightX, lightY, lensDistortion,
+            crop: { ...base.crop, rotate90, flipH, flipV: true, straighten: 13, x: 0.12, y: 0.08, w: 0.7, h: 0.8 } };
+          assert.equal(engine.prepareLight(params, { ignoreCrop }, 1), true);
+          const p = outputToSource({ x: lightX, y: lightY }, w, h, params.crop, ignoreCrop);
+          // Independent transcription of GLSL_SOURCE_WARP, including its dead zone.
+          const k = lensDistortion / 100 * 0.3;
+          const hd = 0.5 * Math.hypot(w, h);
+          let nx = (p.x - 0.5) * w / hd, ny = (p.y - 0.5) * h / hd;
+          if (Math.abs(k) > 1e-4) {
+            const scale = (1 + k * (nx * nx + ny * ny)) / (1 + Math.max(k, 0));
+            nx *= scale; ny *= scale;
+          }
+          assert.ok(Math.abs(prepared.lightSrc.x - (nx * hd / w + 0.5)) < 1e-12);
+          assert.ok(Math.abs(prepared.lightSrc.y - (ny * hd / h + 0.5)) < 1e-12);
+          assert.deepEqual(prepared.light, { x: lightX, y: lightY });
+        }
+      }
+    }
+  }
+});
+
+test('inverse lens mapping round-trips both signs and rejects unreachable source points', () => {
+  for (const [w, h] of [[1600, 900], [900, 1600], [800, 800]]) {
+    for (const lens of [-100, -40, -0.01, 0, 0.01, 40, 100]) {
+      for (const x of [0, 0.17, 0.5, 0.82, 1]) for (const y of [0, 0.23, 0.5, 0.9, 1]) {
+        const original = { x, y };
+        const inverted = removeLensDistortion(applyLensDistortion(original, w, h, lens), w, h, lens);
+        assert.ok(inverted);
+        assert.ok(Math.hypot(inverted.x - x, inverted.y - y) < 1e-10);
+      }
+    }
+  }
+  const corner = applyLensDistortion({ x: 1, y: 1 }, 800, 800, -100);
+  assert.ok(Math.abs(corner.x - 0.85) < 1e-12 && Math.abs(corner.y - 0.85) < 1e-12);
+  assert.equal(removeLensDistortion({ x: 1, y: 1 }, 800, 800, -100), null);
+});
+
+test('auto-located source uses inverse lens mapping before crop/rotation mapping', () => {
+  const w = 96, h = 54, ix = 65, iy = 16;
+  const kit = {
+    imageW: 1600, imageH: 900,
+    gl: { NO_ERROR: 0, getError: () => 0, readPixels: (_x, _y, _w, _h, _fmt, _type, rgba) => { rgba[(iy * w + ix) * 4] = 1; } },
+    downsampleSource: () => ({ w, h }), aiMask: () => null, program: () => ({}),
+    makeTex: () => ({}), freeTex: () => {},
+    pass: (_prog, _targets, _w, _h, setup) => setup({ tex() {}, i() {}, f() {} }),
+  };
+  const base = createDefaultParams();
+  for (const lensDistortion of [-100, 0, 100]) for (const ignoreCrop of [false, true]) {
+    for (const rotate90 of [0, 90, 180, 270]) {
+      const params = { ...base, lensDistortion,
+        crop: { ...base.crop, rotate90, flipH: true, straighten: 8, x: 0.1, y: 0.1, w: 0.8, h: 0.8 } };
+      const located = locateLightSource(kit, params, ignoreCrop);
+      assert.ok(located);
+      const sampled = applyLensDistortion(outputToSource(located, kit.imageW, kit.imageH, params.crop, ignoreCrop), kit.imageW, kit.imageH, lensDistortion);
+      assert.ok(Math.abs(sampled.x - (ix + 0.5) / w) < 1e-10);
+      assert.ok(Math.abs(sampled.y - (iy + 0.5) / h) < 1e-10);
+    }
+  }
+});
 
 test('planLight disables all effects for defaults and when k = 0', () => {
   const defaults = createDefaultParams();

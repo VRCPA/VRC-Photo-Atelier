@@ -32,6 +32,53 @@ const {
 const { developMaskKinds } = require('../src/ai/developMasks.ts');
 const { refreshModels } = require('../src/ai/optionalModels.ts');
 const { getLutExclusions } = require('../src/lut/lutCoverage.ts');
+const { WebGLPhotoEngine } = require('../src/engine/WebGLEngine.ts');
+
+test('same-size live frames invalidate only source-sampled mask and nested group signatures', () => {
+  const { createMask, createMaskComponent } = require('../src/constants/defaults.ts');
+  const engine = Object.create(WebGLPhotoEngine.prototype);
+  const gl = { pixelStorei() {}, bindTexture() {}, texSubImage2D() {}, generateMipmap() {} };
+  Object.assign(engine, {
+    gl, hasImage: true, maxWorkDim: 4096, imageWidth: 32, imageHeight: 16,
+    srcTex: { tex: {}, w: 32, h: 16 }, srcFrameVer: 0,
+    aiVersion: new Map([['subject', 1]]), compTex: new Map(), maskSigs: ['cached'],
+    maskW: 32, maskH: 16, makeTex: () => ({}),
+  });
+  const geometric = ['linear', 'radial', 'brush', 'ai'].map(type => createMaskComponent(type, { aiKind: 'subject' }));
+  const ranges = ['colorRange', 'lumRange'].map(type => createMaskComponent(type));
+  const rangeGroup = createMaskComponent('group', { children: ranges });
+  const nested = createMaskComponent('group', { children: [rangeGroup, ...geometric] });
+  const staticGroup = createMaskComponent('group', { children: geometric });
+  const components = [...ranges, ...geometric, rangeGroup, nested, staticGroup];
+  const masks = components.map(c => createMask(c, 1));
+  const signatures = () => masks.map(m => engine.maskSignature(m));
+  // Preserve recursive prepareGroups behavior while replacing the GPU fold with a counter.
+  const folds = [];
+  engine.foldComponents = list => { engine.prepareGroups(list); folds.push(list); };
+  const groups = [nested, staticGroup];
+  engine.prepareGroups(groups);
+  const groupTex = engine.compTex.get(rangeGroup.id).tex;
+  const stableKey = engine.compTex.get(staticGroup.id).key;
+  const before = signatures();
+  const frame = { kind: 'rgba8', data: new Uint8Array(32 * 16 * 4) };
+  for (let i = 0; i < 2; i++) {
+    const old = signatures();
+    engine.setFrame(frame, 32, 16);
+    const next = signatures();
+    for (const index of [0, 1, 6, 7]) assert.notEqual(next[index], old[index]);
+    for (const index of [2, 3, 4, 5, 8]) assert.equal(next[index], before[index]);
+    assert.deepEqual(engine.maskSigs, ['cached'], 'setFrame must not blanket-clear mask signatures');
+    folds.length = 0;
+    engine.prepareGroups(groups);
+    assert.deepEqual(folds, [ranges, nested.children]);
+    assert.strictEqual(engine.compTex.get(rangeGroup.id).tex, groupTex, 'reuse group texture');
+    assert.equal(engine.compTex.get(staticGroup.id).key, stableKey);
+    folds.length = 0;
+    engine.prepareGroups(groups);
+    assert.equal(folds.length, 0, 'unchanged frame keeps group cache hits');
+  }
+  assert.equal(engine.srcFrameVer, 2);
+});
 
 const EXPECTED_NEW_DEFAULTS = {
   lightX: 0.8,

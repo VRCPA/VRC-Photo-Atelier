@@ -1,8 +1,8 @@
-import { localBlurValue } from '../engine/maskBlur';
 import { sanitizeOverlays } from '../engine/overlays';
 import {
   AiMaskKind,
   BOKEH_SHAPES,
+  ColorGradingSettings,
   DevelopParams,
   LocalAdjustments,
   MaskComponent,
@@ -11,12 +11,20 @@ import {
   MaskSettingsClip,
   PresetItem,
   STAR_POINTS,
+  ToneCurveSettings,
   XPanelRatio,
   XSplitSettings,
 } from '../types/editor';
 
 import { t, hasKey, DictKey } from '../i18n';
 import { createDefaultHSL } from './hsl';
+import {
+  CG_WHEELS, COLOR_GRADING_RANGES, COLOR_WHEEL_RANGES,
+  CROP_ASPECT_RATIOS, CROP_RANGES, CROP_ROTATIONS,
+  CURVE_CHANNELS, CURVE_POINT_COUNT, CURVE_POINT_RANGES,
+  GLOBAL_RANGES, HSL_RANGES, LOCAL_RANGES, TONE_CURVE_RANGES, X_SPLIT_COUNT_RANGE,
+} from './paramRanges';
+import type { NumberRange, NumericRanges } from './paramRanges';
 export { HSL_BANDS, createDefaultHSL } from './hsl';
 
 export function createDefaultParams(): DevelopParams {
@@ -255,7 +263,7 @@ export function createMask(component: MaskComponent, index: number, name?: strin
 
 function sanitizeComponent(c: any): MaskComponent {
   const out: MaskComponent = { ...createMaskComponent(c.type), ...c };
-  if (out.type === 'group') out.children = Array.isArray(c.children) ? c.children.map(sanitizeComponent) : [];
+  if (out.type === 'group') out.children = Array.isArray(c.children) ? c.children.filter(isRecord).map(sanitizeComponent) : [];
   else delete out.children;
   return out;
 }
@@ -264,41 +272,118 @@ function effectPercent(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : fallback;
 }
 
+function isRecord(value: unknown): value is Record<string, any> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finiteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function sanitizeNumber(value: unknown, fallback: number, range?: NumberRange): number {
+  if (!finiteNumber(value)) return fallback;
+  return range ? Math.max(range[0], Math.min(range[1], value)) : value;
+}
+
+/** Preserve legacy extension keys, but never coerce or round known numeric values. */
+function sanitizeNumbers<T extends object>(input: unknown, base: T, ranges: NumericRanges): T {
+  const source = isRecord(input) ? input : {};
+  const out: any = { ...base, ...source };
+  for (const [key, fallback] of Object.entries(base)) {
+    if (typeof fallback === 'number') out[key] = sanitizeNumber(source[key], fallback, ranges[key]);
+  }
+  // Optional local fields (e.g. vibrance) have a neutral zero fallback and stay absent if unset.
+  for (const [key, range] of Object.entries(ranges)) {
+    if (Object.hasOwn(source, key) && !Object.hasOwn(base, key)) out[key] = sanitizeNumber(source[key], 0, range);
+  }
+  return out;
+}
+
+function sanitizeToneCurve(input: unknown, base: ToneCurveSettings): ToneCurveSettings {
+  const source = isRecord(input) ? input : {};
+  const out = sanitizeNumbers(source, base, TONE_CURVE_RANGES);
+  // These optional fields use the same defaults as the curve evaluator without changing saved defaults.
+  const splits = { splitShadows: 0.25, splitMidtones: 0.5, splitHighlights: 0.75 } as const;
+  for (const key of Object.keys(splits) as Array<keyof typeof splits>) {
+    if (Object.hasOwn(source, key)) out[key] = sanitizeNumber(source[key], splits[key], TONE_CURVE_RANGES[key]);
+  }
+  for (const channel of CURVE_CHANNELS) {
+    const points = source[channel];
+    const clean = Array.isArray(points) && points.length >= CURVE_POINT_COUNT[0] && points.length <= CURVE_POINT_COUNT[1]
+      ? points.filter((p) => isRecord(p) && finiteNumber(p.x) && finiteNumber(p.y))
+        .map((p) => ({
+          x: sanitizeNumber(p.x, 0, CURVE_POINT_RANGES.x),
+          y: sanitizeNumber(p.y, 0, CURVE_POINT_RANGES.y),
+        }))
+        .sort((a, b) => a.x - b.x)
+      : [];
+    out[channel] = clean.length >= CURVE_POINT_COUNT[0] ? clean : base[channel].map((p) => ({ ...p }));
+  }
+  return out;
+}
+
+function sanitizeHSL(input: unknown, base: DevelopParams['hsl']): DevelopParams['hsl'] {
+  const source = isRecord(input) ? input : {};
+  const out = { ...base, ...source };
+  for (const band of Object.keys(base) as Array<keyof typeof base>) {
+    out[band] = sanitizeNumbers(source[band], base[band], HSL_RANGES);
+  }
+  return out;
+}
+
+function sanitizeColorGrading(input: unknown, base: ColorGradingSettings): ColorGradingSettings {
+  const source = isRecord(input) ? input : {};
+  const out = sanitizeNumbers(source, base, COLOR_GRADING_RANGES);
+  for (const wheel of CG_WHEELS) out[wheel] = sanitizeNumbers(source[wheel], base[wheel]!, COLOR_WHEEL_RANGES);
+  return out;
+}
+
+function sanitizeLocalAdjustments(input: unknown, base: DevelopParams): LocalAdjustments {
+  const source = isRecord(input) ? input : {};
+  const out = sanitizeNumbers(source, createDefaultLocalAdjustments(), LOCAL_RANGES);
+  if (Object.hasOwn(source, 'toneCurve')) out.toneCurve = sanitizeToneCurve(source.toneCurve, base.toneCurve);
+  if (Object.hasOwn(source, 'hsl')) out.hsl = sanitizeHSL(source.hsl, base.hsl);
+  if (Object.hasOwn(source, 'colorGrading')) out.colorGrading = sanitizeColorGrading(source.colorGrading, base.colorGrading);
+  return out;
+}
+
 /** 兼容旧版本数据（旧蒙版结构 / 缺失的新参数） */
 export function sanitizeParams(input: any): DevelopParams {
   const base = createDefaultParams();
-  const p: any = { ...base, ...(input || {}) };
+  input = isRecord(input) ? input : {};
+  const p = sanitizeNumbers(input, base, GLOBAL_RANGES);
   const lut = input?.lut;
   p.lut = lut && typeof lut === 'object' && typeof lut.id === 'string' && /^lut-[0-9a-f]{16}$/.test(lut.id)
     && typeof lut.name === 'string' && Number.isInteger(lut.size) && lut.size >= 2 && lut.size <= 65
     ? { id: lut.id, name: lut.name.slice(0, 120), size: lut.size }
     : null;
-  p.toneCurve = { ...base.toneCurve, ...(input?.toneCurve || {}) };
-  p.hsl = { ...base.hsl, ...(input?.hsl || {}) };
-  p.colorGrading = { ...base.colorGrading, ...(input?.colorGrading || {}) };
-  if (!p.colorGrading.global) p.colorGrading.global = { hue: 0, sat: 0, lum: 0 };
+  p.toneCurve = sanitizeToneCurve(input.toneCurve, base.toneCurve);
+  p.hsl = sanitizeHSL(input.hsl, base.hsl);
+  p.colorGrading = sanitizeColorGrading(input.colorGrading, base.colorGrading);
   p.bokehShape = (BOKEH_SHAPES as readonly unknown[]).includes(p.bokehShape) ? p.bokehShape : base.bokehShape;
   p.starPoints = (STAR_POINTS as readonly unknown[]).includes(p.starPoints) ? p.starPoints : base.starPoints;
-  const coord = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-0.5, Math.min(1.5, v)) : d);
-  p.lightX = coord(p.lightX, base.lightX);
-  p.lightY = coord(p.lightY, base.lightY);
-  p.crop = { ...base.crop, ...(input?.crop || {}) };
+  p.crop = sanitizeNumbers(input.crop, base.crop, CROP_RANGES);
+  if (!(CROP_ASPECT_RATIOS as readonly unknown[]).includes(p.crop.aspectRatio)) p.crop.aspectRatio = base.crop.aspectRatio;
+  if (!(CROP_ROTATIONS as readonly unknown[]).includes(p.crop.rotate90)) p.crop.rotate90 = base.crop.rotate90;
+  p.crop.flipH = typeof p.crop.flipH === 'boolean' ? p.crop.flipH : base.crop.flipH;
+  p.crop.flipV = typeof p.crop.flipV === 'boolean' ? p.crop.flipV : base.crop.flipV;
   p.crop.xSplit = sanitizeXSplit(p.crop.xSplit);
   if (!p.crop.xSplit && p.crop.aspectRatio === 'x') p.crop.aspectRatio = 'free';
   const masks: any[] = Array.isArray(input?.masks) ? input.masks : [];
   p.overlays = sanitizeOverlays(input?.overlays);
   p.masks = masks
+    .filter(isRecord)
     .map((m, i) => {
       if (Array.isArray(m.components)) {
         return {
           ...m,
-          amount: m.amount ?? 100,
+          amount: effectPercent(m.amount, 100),
           effect: m.effect === 'holyLight' || m.effect === 'mosaic' ? m.effect : undefined,
           effectAmount: effectPercent(m.effectAmount, 50),
           lightBrightness: m.effect === 'holyLight' || m.lightBrightness !== undefined ? effectPercent(m.lightBrightness, 100) : undefined,
           lightOpacity: m.effect === 'holyLight' || m.lightOpacity !== undefined ? effectPercent(m.lightOpacity, 100) : undefined,
-          adjustments: { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}), blur: localBlurValue(m.adjustments?.blur), blurFeather: localBlurValue(m.adjustments?.blurFeather) },
-          components: m.components.map(sanitizeComponent),
+          adjustments: sanitizeLocalAdjustments(m.adjustments, base),
+          components: m.components.filter(isRecord).map(sanitizeComponent),
         } as MaskLayer;
       }
       // 旧结构：type/x1.../strokes 在蒙版本身
@@ -307,17 +392,17 @@ export function sanitizeParams(input: any): DevelopParams {
           x1: m.x1, y1: m.y1, x2: m.x2, y2: m.y2,
           cx: m.cx, cy: m.cy, rx: m.rx, ry: m.ry,
           feather: m.type === 'radial' ? m.feather ?? 50 : 0,
-          strokes: (m.strokes || []).map((s: any) => ({ flow: 1, ...s, radius: (s.radius ?? 0.05) * 0.5 })),
+          strokes: (Array.isArray(m.strokes) ? m.strokes : []).filter(isRecord).map((s: any) => ({ flow: 1, ...s, radius: (s.radius ?? 0.05) * 0.5 })),
         });
         const mk = createMask(comp, i + 1, m.name);
         mk.inverted = !!m.inverted;
         mk.enabled = m.enabled !== false;
-        mk.adjustments = { ...createDefaultLocalAdjustments(), ...(m.adjustments || {}), blur: localBlurValue(m.adjustments?.blur), blurFeather: localBlurValue(m.adjustments?.blurFeather) };
+        mk.adjustments = sanitizeLocalAdjustments(m.adjustments, base);
         return mk;
       }
       return null;
     })
-    .filter(Boolean);
+    .filter((m): m is MaskLayer => m !== null);
   return p as DevelopParams;
 }
 
@@ -330,11 +415,11 @@ export const X_PANEL_RATIOS: Record<Exclude<XPanelRatio, 'auto'>, number> = {
 };
 
 function sanitizeXSplit(v: any): XSplitSettings | undefined {
-  if (!v || typeof v !== 'object') return undefined;
-  const count = Math.round(Number(v.count));
-  if (!Number.isFinite(count) || count < 2) return undefined;
-  const ratio = v.ratio === 'auto' || v.ratio in X_PANEL_RATIOS ? (v.ratio as XPanelRatio) : 'auto';
-  return { count: Math.min(20, count), ratio };
+  if (!isRecord(v) || !finiteNumber(v.count)) return undefined;
+  const count = Math.round(v.count);
+  if (count < X_SPLIT_COUNT_RANGE[0]) return undefined;
+  const ratio = v.ratio === 'auto' || Object.hasOwn(X_PANEL_RATIOS, v.ratio) ? (v.ratio as XPanelRatio) : 'auto';
+  return { count: Math.min(X_SPLIT_COUNT_RANGE[1], count), ratio };
 }
 
 export { BUILTIN_PRESETS } from './builtinPresets';

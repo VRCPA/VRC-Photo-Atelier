@@ -63,8 +63,8 @@ void main() {
     vec2 uv = v_uv + stepVec * (float(i) + jit);
     if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
       acc += textureLod(u_in, uv, 0.0).rgb * w;
+      wSum += w;
     }
-    wSum += w;
     w *= u_decay;
   }
   o = vec4(acc / max(wSum, 1e-5), 1.0);

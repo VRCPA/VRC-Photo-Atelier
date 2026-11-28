@@ -236,7 +236,8 @@ const INSTRUCTIONS = [
 function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTools = () => [], isToolAvailable = () => true }) {
   const toolListed = name => {
     const disabled = getDisabledTools();
-    return (!Array.isArray(disabled) || !disabled.includes(name)) && isToolAvailable(name);
+    if (disabled !== undefined && !Array.isArray(disabled)) return false;
+    return (disabled === undefined || !disabled.includes(name)) && isToolAvailable(name);
   };
   let server = null;
   let state = { running: false, port: 0, error: null };

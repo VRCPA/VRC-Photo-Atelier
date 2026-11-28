@@ -28,7 +28,8 @@ app.whenReady().then(async () => {
     const result = JSON.parse(output);
     assert.ok(!result.error, result.error);
     assert.equal(result.fingerprint, EXPECTED_PIXEL_FINGERPRINT, `Pixel fingerprint on ${result.renderer}: ${output}`);
-    console.log(JSON.stringify({ renderer: result.renderer, cases: result.hashes.length, samples: result.samples, fingerprint: result.fingerprint }));
+    console.log(JSON.stringify({ renderer: result.renderer, cases: result.hashes.length, samples: result.samples,
+      lightRegressions: result.lightRegressions, fingerprint: result.fingerprint }));
     exitCode = 0;
   } catch (error) {
     console.error(error);

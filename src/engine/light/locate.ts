@@ -1,5 +1,5 @@
 import type { DevelopParams } from '../../types/editor';
-import { sourceToOutput } from '../geometry';
+import { removeLensDistortion, sourceToOutput } from '../geometry';
 import type { GpuKit } from './types';
 
 const FS_LOCATE_LUMA = `#version 300 es
@@ -124,7 +124,9 @@ export function locateLightSource(
 
   const srcPt = findBrightest(grid, w, h);
   if (!srcPt) return null;
-  const outPt = sourceToOutput(srcPt, kit.imageW, kit.imageH, params.crop, ignoreCrop);
+  const unwarped = removeLensDistortion(srcPt, kit.imageW, kit.imageH, params.lensDistortion);
+  if (!unwarped) return null;
+  const outPt = sourceToOutput(unwarped, kit.imageW, kit.imageH, params.crop, ignoreCrop);
   return {
     x: Math.max(-0.1, Math.min(1.1, outPt.x)),
     y: Math.max(-0.1, Math.min(1.1, outPt.y)),

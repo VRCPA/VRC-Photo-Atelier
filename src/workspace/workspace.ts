@@ -12,7 +12,8 @@ const RAW_EXTS = ['ARW', 'CR2', 'CR3', 'NEF', 'DNG', 'ORF', 'RW2', 'PEF', 'RAF',
 
 const enc = (rel: string) => rel.split('/').map(encodeURIComponent).join('/');
 export const wsFileUrl = (rel: string, mtime = 0) => `${MEDIA_SCHEME}://ws/${enc(rel)}?v=${mtime}`;
-export const wsThumbUrl = (rel: string, mtime = 0) => `${MEDIA_SCHEME}://thumb/${enc(rel)}?s=360&v=${mtime}`;
+export const wsThumbUrl = (rel: string, mtime = 0, fileSize?: number) =>
+  `${MEDIA_SCHEME}://thumb/${enc(rel)}?s=360${fileSize == null ? '' : `&fs=${fileSize}`}&v=${mtime}`;
 
 export const isRawName = (name: string) => RAW_EXTS.includes((name.split('.').pop() || '').toUpperCase());
 
@@ -138,7 +139,7 @@ export function photoFromEntry(e: WorkspaceEntry, root: string): PhotoItem {
     name: e.name,
     relPath: e.rel,
     url: wsFileUrl(e.rel, e.mtime),
-    thumbUrl: wsThumbUrl(e.rel, e.mtime),
+    thumbUrl: wsThumbUrl(e.rel, e.mtime, e.size),
     width: sc?.width ?? 0,
     height: sc?.height ?? 0,
     fileSize: e.size,
@@ -171,7 +172,7 @@ function catalogPhoto(e: WorkspaceEntry, root: string, patch?: PhotoMetaPatch): 
   const sidecar = patch?.sidecar;
   const initialId = `init-${e.rel}`, ext = (e.name.split('.').pop() || '').toUpperCase();
   return { id: `${root}|${e.rel}`, name: e.name, relPath: e.rel,
-    url: wsFileUrl(e.rel, e.mtime), thumbUrl: wsThumbUrl(e.rel, e.mtime), fileSize: e.size, mtime: e.mtime,
+    url: wsFileUrl(e.rel, e.mtime), thumbUrl: wsThumbUrl(e.rel, e.mtime, e.size), fileSize: e.size, mtime: e.mtime,
     metaStatus: patch?.status ?? 'pending', sidecarState: e.hasSidecar ? 'summary' : 'none',
     ...(patch ? { savedEdits: sidecar?.hasEdits ?? false } : {}), vrc: patch ? patch.vrc : parseVrcMeta(null, e.name),
     width: patch?.width ?? sidecar?.width ?? (dimensions ? Number(dimensions[1]) : 0),

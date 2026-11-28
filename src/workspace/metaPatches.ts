@@ -18,7 +18,7 @@ export function applyMetaPatches(photos: PhotoItem[], patches: PhotoMetaPatch[],
     const fields: Partial<PhotoItem> = { metaStatus: patch.status, vrc: patch.vrc,
       ...(patch.width !== undefined ? { width: patch.width } : {}),
       ...(patch.height !== undefined ? { height: patch.height } : {}),
-      ...(mismatch ? { fileSize: patch.size, mtime: patch.mtime, url: wsFileUrl(patch.rel, patch.mtime), thumbUrl: wsThumbUrl(patch.rel, patch.mtime) } : {}),
+      ...(mismatch ? { fileSize: patch.size, mtime: patch.mtime, url: wsFileUrl(patch.rel, patch.mtime), thumbUrl: wsThumbUrl(patch.rel, patch.mtime, patch.size) } : {}),
     };
     if (photo.sidecarState !== 'full') {
       if (patch.sidecar) {

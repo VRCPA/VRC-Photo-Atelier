@@ -172,6 +172,7 @@ function createSession(deps = {}) {
   const capturePulseMs = deps.capturePulseMs ?? 100; // true → 100ms → false 脉冲触发一次快门
   const touchHoldMs = deps.touchHoldMs ?? 400;        // 模拟触屏：TouchOverride 保持 1 的时长
   const readCurrent = deps.readCurrent ?? null;
+  const shutdownReadTimeoutMs = deps.shutdownReadTimeoutMs ?? 300;
   const hasSpoutSender = deps.hasSpoutSender ?? (() => false);
   const onChange = deps.onChange ?? (() => {});
 
@@ -369,8 +370,12 @@ function createSession(deps = {}) {
     }
   }
 
-  async function readFresh() {
-    const fresh = await readCurrentState();
+  async function readFresh(timeoutMs) {
+    let timer;
+    const fresh = await (timeoutMs === undefined ? readCurrentState() : Promise.race([
+      readCurrentState(),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), timeoutMs); }),
+    ])).finally(() => clearTimeout(timer));
     if (!fresh) {
       return null;
     }
@@ -524,7 +529,7 @@ function createSession(deps = {}) {
       onChange();
 
       const snap = snapshot ?? { mode: 1, streaming: false, vl2Enable: 0, externalPose: 0, hasCamera: true };
-      const fresh = (await readFresh()) ?? pollState;
+      const fresh = (await readFresh(opts.readTimeoutMs)) ?? pollState;
       // 相机关闭保护：
       // 1) 若用户已在游戏里手动把相机关闭（open === false），绝不补发 /usercamera/*，避免 VRChat 缓存关机指令导致下次点开相机被秒关；
       // 2) 若相机仍开着，先复原 Streaming（确保关闭 VRCSender1），等待 80ms 再复原 Mode。
@@ -642,7 +647,7 @@ function createSession(deps = {}) {
     }
     await restoreVl2Settings();
     if (camera !== 'off') {
-      await setCamera(false);
+      await setCamera(false, { readTimeoutMs: shutdownReadTimeoutMs });
     } else if (takeover) {
       await setTakeover(false);
     } else {

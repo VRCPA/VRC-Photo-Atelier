@@ -1,12 +1,25 @@
-import type { ComicTextItem, Vec2 } from '../types';
+import type { ComicBubble, ComicTextItem, Vec2 } from '../types';
 import type { PanelBounds } from '../geometry';
 import { bubbleLocalPoint, bubblePath, seededRandom } from './shapes';
 import { comicFont, graphemes, layoutText, verticalTokens, type TextBox } from './layout';
 
+const bubbleInnerRadius = (shape: ComicBubble['shape']) => shape === 'shout' ? .8 : shape === 'thought' ? .88 : shape === 'wavy' ? .92 : 1;
+/** Ellipse and decorative outlines use the inscribed square; rectangular bubbles use the full body. */
+export const bubbleContentFactor = (shape: ComicBubble['shape']) => shape === 'box' ? 1 : Math.SQRT1_2 * bubbleInnerRadius(shape);
+
+/** Centered text rectangle shared by drawing and the inline editor. */
+export function bubbleTextBox(item: ComicBubble): { width: number; height: number } {
+  const factor = bubbleContentFactor(item.shape);
+  return {
+    width: Math.max(1, item.size.w * factor - item.padding * 2),
+    height: Math.max(1, item.size.h * factor - item.padding * 2),
+  };
+}
+
 let measurement: CanvasRenderingContext2D | null = null;
 const measureContext = () => measurement ??= document.createElement('canvas').getContext('2d')!;
 
-/** Local content rectangle. Bubbles use an inscribed rectangle, not ellipse corners. */
+/** Local body rectangle. Bubble text uses `bubbleTextBox`, not this outer frame. */
 export function textItemLocalBounds(item: ComicTextItem): TextBox {
   if (item.kind === 'bubble') return { x: -item.size.w / 2, y: -item.size.h / 2, width: item.size.w, height: item.size.h };
   const ctx = measureContext(); ctx.font = comicFont(item.style);
@@ -62,11 +75,10 @@ export function drawTextItem(ctx: CanvasRenderingContext2D, item: ComicTextItem,
       }
     }
     const outer = textItemLocalBounds(item);
-    const innerRadius = item.kind === 'bubble' ? item.shape === 'shout' ? .8 : item.shape === 'thought' ? .88 : item.shape === 'wavy' ? .92 : 1 : 1;
-    const factor = item.kind === 'bubble' && item.shape !== 'box' ? Math.SQRT1_2 * innerRadius : 1;
-    const padding = item.kind === 'bubble' ? item.padding : 0;
-    const box = { x: -outer.width * factor / 2 + padding, y: -outer.height * factor / 2 + padding,
-      width: Math.max(1, outer.width * factor - padding * 2), height: Math.max(1, outer.height * factor - padding * 2) };
+    const fitted = item.kind === 'bubble' ? bubbleTextBox(item) : { width: Math.max(1, outer.width), height: Math.max(1, outer.height) };
+    const box = item.kind === 'bubble'
+      ? { x: -fitted.width / 2, y: -fitted.height / 2, width: fitted.width, height: fitted.height }
+      : { x: -outer.width / 2, y: -outer.height / 2, width: fitted.width, height: fitted.height };
     const layout = layoutText(ctx, item.text, item.style, box);
     if (opts.clipText !== false && item.kind === 'bubble') { ctx.beginPath(); ctx.rect(box.x, box.y, box.width, box.height); ctx.clip(); ctx.clip(bubblePath(item)); }
     ctx.font = comicFont(item.style); ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';

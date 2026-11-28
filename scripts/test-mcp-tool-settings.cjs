@@ -47,6 +47,16 @@ test('HTTP tool permissions apply immediately to lists, cached calls, batches an
   const rpc = (method, params) => request(msg(method, params));
   const names = async () => (await rpc('tools/list')).result.tools.map(tool => tool.name);
   assert.deepEqual(await names(), TOOL_NAMES, 'legacy settings default to all enabled');
+  for (const bad of ['undo', {}, null, true, 42]) {
+    disabled = bad;
+    assert.deepEqual(await names(), [], `invalid disabledTools (${JSON.stringify(bad)}) hides all tools`);
+    const result = await rpc('tools/call', { name: 'set_adjustments' });
+    assert.equal(result.result.isError, true);
+    assert.match(result.result.content[0].text, /disabled/);
+    assert.deepEqual(executed, [], 'invalid permissions block cached calls before the renderer');
+  }
+  disabled = undefined;
+  assert.deepEqual(await names(), TOOL_NAMES, 'undefined remains compatible after invalid settings');
   disabled = ['set_adjustments', 'comic_export_png'];
   assert.equal((await names()).length, TOOL_NAMES.length - 2);
   const blocked = await rpc('tools/call', { name: 'set_adjustments' });

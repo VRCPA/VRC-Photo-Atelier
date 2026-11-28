@@ -34,6 +34,9 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
   const t = useT();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const dirtyRef = useRef(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
   // Sync CSS custom properties for progress() and attr() fallback per modern-web-guidance `slider`
   useEffect(() => {
@@ -48,10 +51,18 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
   const zero = min < 0 && max > 0 ? ((0 - min) / (max - min)) * 100 : 0;
 
   const handleReset = () => {
-    if (value !== defaultValue) {
+    if (valueRef.current !== defaultValue) {
+      valueRef.current = defaultValue;
+      dirtyRef.current = false;
       onChange(defaultValue);
       onCommit?.(t('common.resetValue', { label }));
     }
+  };
+
+  const commitChange = (v: number) => {
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
   };
 
   const formatted = formatValue
@@ -100,16 +111,17 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
             onChange={(e) => {
               const v = parseFloat(e.target.value);
               e.currentTarget.style.setProperty('--control-value', String(v));
+              if (v === valueRef.current) return;
+              valueRef.current = v;
+              dirtyRef.current = true;
               onChange(v);
             }}
             onPointerUp={(e) => {
-              const v = parseFloat((e.currentTarget as HTMLInputElement).value);
-              onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
+              commitChange(parseFloat(e.currentTarget.value));
             }}
             onKeyUp={(e) => {
-              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
-                const v = parseFloat((e.currentTarget as HTMLInputElement).value);
-                onCommit?.(`${label} ${v > 0 && min < 0 ? '+' : ''}${step < 1 ? v.toFixed(2) : Math.round(v)}`);
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                commitChange(parseFloat(e.currentTarget.value));
               }
             }}
           />

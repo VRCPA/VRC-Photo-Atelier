@@ -116,6 +116,20 @@ app.whenReady().then(async () => {
     await run(`document.querySelector('.comic-canvas').dispatchEvent(new MouseEvent('dblclick',{clientX:${textCenter.x},clientY:${textCenter.y},bubbles:true}))`);
     await until('document.querySelector(".comic-inline-text")', 'inline editor');
     await check('getComputedStyle(document.querySelector(".comic-inline-text")).writingMode === "vertical-rl"', 'Inline Japanese editor uses vertical-rl');
+    await check(`(async()=>{
+      const { bubbleTextBox } = await import('/src/comic/text/draw.ts');
+      const el = document.querySelector('.comic-inline-text');
+      const item = window.__comicTest.project.texts[0];
+      const scale = window.__comicTest.view.getView().scale;
+      const box = bubbleTextBox(item);
+      const style = getComputedStyle(el);
+      const width = parseFloat(style.width), height = parseFloat(style.height), font = parseFloat(style.fontSize);
+      return item.kind === 'bubble' && el.hasAttribute('data-bubble')
+        && Math.abs(width - box.width * scale) < 1 && Math.abs(height - box.height * scale) < 1
+        && Math.abs(font - Math.max(1, item.style.size) * scale) < 1
+        && style.paddingTop === '0px' && style.paddingLeft === '0px'
+        && width < item.size.w * scale - 1;
+    })()`, 'Inline bubble editor matches the inscribed text box');
     await run("document.querySelector('.comic-inline-text').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
     await until('!document.querySelector(".comic-inline-text")', 'inline editing canceled');
 

@@ -11,7 +11,7 @@ import { withComicImageSizes } from '../../comic/render';
 import { comicPhotoLookup } from '../../comic/photoReferences';
 import { beginComicImageAttachment } from '../../comic/storage';
 import { usePanelImageEdit } from '../../comic/usePanelImageEdit';
-import { hitTestTextItem, textItemLocalBounds } from '../../comic/text/draw';
+import { bubbleTextBox, hitTestTextItem, textItemLocalBounds } from '../../comic/text/draw';
 import { moveTextItem } from '../../comic/text/transform';
 import { comicFontFamily } from '../../comic/text/layout';
 import { useT } from '../../i18n';
@@ -156,7 +156,7 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
     if (result) { change(result.project); commit(result.project); select({ kind: 'panel', id: result.panelId }); onSplitSelect?.(result.path); }
   };
   const editItem = editingText ? project.texts.find(item => item.id === editingText.id) : null;
-  const editBounds = editItem ? textItemLocalBounds(editItem) : null;
+  const editFrame = editItem ? editItem.kind === 'bubble' ? bubbleTextBox(editItem) : textItemLocalBounds(editItem) : null;
   const splitHandles = layoutEditing ? findSplitHandles(project.page, project.layout) : [];
   return <div ref={view.containerRef} tabIndex={active ? 0 : -1} className="comic-canvas" role="group" aria-label={t('comic.canvas')} data-active={active} data-layout-editing={layoutEditing}
     onBlur={event => { if (isCanvasEvent(event) && !event.currentTarget.contains(event.relatedTarget as Node | null)) { space.current = false; finishGesture(); panelEdit.flush(); } }}
@@ -247,10 +247,13 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
       {selectedPanel.image && <IconButton icon={<RotateCcw size={16} />} label={t('comic.resetCrop')} onPress={() => panelEdit.reset(selectedPanel.id)} />}
     </div>}
     {active && !layoutEditing && selectedText && !editingText && <TextTransformLayer item={selectedText} scale={view.scale} origin={view.origin} screenToPage={view.screenToPage} onChange={item => patchText(item)} onCommit={item => patchText(item, true)} onEdit={() => setEditingText({ id: selectedText.id, text: selectedText.text })} />}
-    {editItem && editBounds && <textarea ref={editorRef} className="comic-inline-text" aria-label={t('comic.editText')} value={editingText!.text}
-      style={{ left: view.origin.x + editItem.center.x * view.scale, top: view.origin.y + editItem.center.y * view.scale, width: Math.max(60, editBounds.width * view.scale), height: Math.max(60, editBounds.height * view.scale),
+    {editItem && editFrame && <textarea ref={editorRef} className="comic-inline-text" data-bubble={editItem.kind === 'bubble' ? '' : undefined} aria-label={t('comic.editText')} value={editingText!.text}
+      style={{ left: view.origin.x + editItem.center.x * view.scale, top: view.origin.y + editItem.center.y * view.scale,
+        width: editItem.kind === 'bubble' ? editFrame.width * view.scale : Math.max(60, editFrame.width * view.scale),
+        height: editItem.kind === 'bubble' ? editFrame.height * view.scale : Math.max(60, editFrame.height * view.scale),
         transform: `translate(-50%,-50%) rotate(${editItem.rotation}rad)${editItem.kind === 'sfx' ? ` scale(${editItem.scale.x},${editItem.scale.y}) skewX(${editItem.skewX}rad)` : ''}`,
-        writingMode: editItem.style.vertical ? 'vertical-rl' : 'horizontal-tb', fontSize: Math.max(12, editItem.style.size * view.scale), fontFamily: comicFontFamily(editItem.style),
+        writingMode: editItem.style.vertical ? 'vertical-rl' : 'horizontal-tb',
+        fontSize: editItem.kind === 'bubble' ? Math.max(1, editItem.style.size) * view.scale : Math.max(12, editItem.style.size * view.scale), fontFamily: comicFontFamily(editItem.style),
         fontWeight: editItem.style.font === 'heavy' ? 900 : editItem.style.bold ? 700 : 400, lineHeight: editItem.style.lineHeight, letterSpacing: editItem.style.letterSpacing * view.scale }}
       onChange={event => setEditingText({ id: editItem.id, text: event.target.value })} onBlur={() => finishText()}
       onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finishText(true); } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText(); } }} />}

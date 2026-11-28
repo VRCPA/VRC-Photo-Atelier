@@ -25,3 +25,11 @@ endforeach()
 
 add_executable(vcam-inspect bridge/inspect-frame.cpp)
 set_target_properties(vcam-inspect PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}")
+
+# Compile the real filter into a standalone regression binary. No COM registration.
+add_executable(vcam-frame-test tests/frame-buffer.cpp softcam/softcam/softcam.cpp ${CORE})
+target_include_directories(vcam-frame-test PRIVATE softcam softcam/softcam)
+target_link_libraries(vcam-frame-test PRIVATE baseclasses winmm strmiids ole32 oleaut32 uuid advapi32)
+set_target_properties(vcam-frame-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}")
+enable_testing()
+add_test(NAME vcam-frame-buffer COMMAND vcam-frame-test)

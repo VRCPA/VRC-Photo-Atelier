@@ -5,6 +5,7 @@ const { app, BrowserWindow, dialog, shell } = require('electron');
 const { filesEqual } = require('../file-compare.cjs');
 const { scanPhotos } = require('../workspace-scan.cjs');
 const { TARGET: VRC_IMPORT_DIR } = require('../vrc-import.cjs');
+const { readSidecarFile, MAX_SIDECAR_BYTES } = require('../indexer/sidecar-file.cjs');
 
 /** 旧版本使用的导出目录名（扫描时继续跳过） */
 const LEGACY_EXPORT_DIR = '导出';
@@ -180,7 +181,7 @@ function registerWorkspaceIpc(ipcMain, ctx) {
   });
   ipcMain.on('gallery:visible', (event, range) => {
     // Only the application renderer can reprioritize background work.
-    if (!BrowserWindow.fromWebContents(event.sender) || event.sender.getURL().startsWith('file:')) return;
+    if (ctx.getMainWebContents() !== event.sender || event.senderFrame !== event.sender.mainFrame) return;
     if (!range || !Number.isSafeInteger(range.generation) || range.generation < 0 ||
         !Array.isArray(range.visible) || !Array.isArray(range.prefetch) ||
         range.visible.length > 10000 || range.prefetch.length > 10000 ||
@@ -345,8 +346,10 @@ function registerWorkspaceIpc(ipcMain, ctx) {
   ipcMain.handle('ws:readSidecar', async (_event, rel) => {
     const abs = ctx.resolveInWorkspace(rel);
     if (!abs || !ctx.isPhoto(abs)) throw new Error(ctx.tr('badPath'));
+    const side = ctx.resolveInWorkspace(rel + ctx.getSidecarExt());
+    if (!side) throw new Error(ctx.tr('badPath'));
     try {
-      const sidecar = JSON.parse(await fs.promises.readFile(abs + ctx.getSidecarExt(), 'utf8'));
+      const sidecar = JSON.parse((await readSidecarFile(side)).text);
       if (!sidecar || typeof sidecar !== 'object' || Array.isArray(sidecar)) throw new Error(ctx.tr('badData'));
       return sidecar;
     } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
@@ -357,9 +360,11 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     const root = ctx.getWorkspace();
     const abs = ctx.resolveInWorkspace(rel);
     if (!abs || !ctx.isPhoto(abs)) throw new Error(ctx.tr('badPath'));
-    if (typeof text !== 'string' || text.length > 200 * 1024 * 1024) throw new Error(ctx.tr('badData'));
-    const dest = abs + ctx.getSidecarExt();
+    if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_SIDECAR_BYTES) throw new Error(ctx.tr('badData'));
+    const dest = ctx.resolveInWorkspace(rel + ctx.getSidecarExt());
+    if (!dest) throw new Error(ctx.tr('badPath'));
     const write = (sidecarWrites.get(abs) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      if (ctx.getWorkspace() !== root || ctx.resolveInWorkspace(rel + ctx.getSidecarExt()) !== dest) throw new Error(ctx.tr('badPath'));
       const tmp = dest + '.' + crypto.randomUUID() + '.tmp';
       try { await fs.promises.writeFile(tmp, text, 'utf8'); await fs.promises.rename(tmp, dest); }
       finally { await fs.promises.unlink(tmp).catch(() => {}); }
@@ -377,9 +382,9 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     const abs = typeof rel === 'string' && rel ? ctx.resolveInWorkspace(rel) : null;
     if (!abs || !ctx.isPhoto(abs)) return { ok: false, error: 'badPath' };
     try {
-      const side = abs + ctx.getSidecarExt();
-      if (await pathExists(side)) await shell.trashItem(side);
+      const side = ctx.resolveInWorkspace(rel + ctx.getSidecarExt());
       await shell.trashItem(abs);
+      if (side && await pathExists(side)) await shell.trashItem(side).catch(() => {});
       await ctx.getIndexer().remove?.(root, rel);
       return { ok: true };
     } catch (err) {

@@ -31,6 +31,14 @@ import {
   presetName,
   sanitizeParams,
 } from '../constants/defaults';
+import {
+  CG_WHEELS, COLOR_GRADING_RANGES, COLOR_WHEEL_RANGES,
+  CURVE_CHANNELS, CURVE_PARAMS, CURVE_POINT_COUNT, CURVE_POINT_RANGES,
+  GLOBAL_RANGES, HSL_RANGES, LOCAL_RANGES, TONE_CURVE_RANGES,
+} from '../constants/paramRanges';
+import type { NumberRange } from '../constants/paramRanges';
+import { HSL_BANDS as HSL_BAND_DEFS } from '../constants/hsl';
+import { mergePresetParams } from '../develop/presets';
 import { isPhotoDirty } from '../workspace/workspace';
 import { createComicTools } from './comicAgent';
 import { createLiveCamTools } from './livecamAgent';
@@ -93,126 +101,11 @@ const AI_KINDS: AiMaskKind[] = [
 
 /* ------------------------------ 参数范围 ------------------------------ */
 
-const GLOBAL_RANGES: Record<string, [number, number]> = {
-  temp: [-100, 100],
-  tint: [-100, 100],
-  exposure: [-5, 5],
-  contrast: [-100, 100],
-  highlights: [-100, 100],
-  shadows: [-100, 100],
-  whites: [-100, 100],
-  blacks: [-100, 100],
-  texture: [-100, 100],
-  clarity: [-100, 100],
-  dehaze: [-100, 100],
-  vibrance: [-100, 100],
-  saturation: [-100, 100],
-  skinSmooth: [0, 100],
-  skinUnify: [0, 100],
-  skinWhiten: [0, 100],
-  skinRuddy: [-50, 50],
-  faceSlim: [0, 100],
-  eyeBrighten: [0, 100],
-  teethWhiten: [0, 100],
-  sharpenAmount: [0, 150],
-  sharpenRadius: [0.5, 3],
-  sharpenDetail: [0, 100],
-  sharpenMasking: [0, 100],
-  noiseLuminance: [0, 100],
-  noiseLumDetail: [0, 100],
-  noiseColor: [0, 100],
-  vignetteAmount: [-100, 100],
-  vignetteMidpoint: [0, 100],
-  vignetteRoundness: [-100, 100],
-  vignetteFeather: [0, 100],
-  vignetteHighlights: [0, 100],
-  grainAmount: [0, 100],
-  grainSize: [0, 100],
-  grainRoughness: [0, 100],
-  lensDistortion: [-100, 100],
-  lensVignette: [-100, 100],
-  chromaticAberration: [-100, 100],
-  bgBlur: [0, 100],
-  glowSoft: [0, 100],
-  glowBloom: [0, 100],
-  glowSize: [0, 100],
-  lightX: [-0.5, 1.5],
-  lightY: [-0.5, 1.5],
-  flareAmount: [0, 100],
-  flareRainbow: [0, 100],
-  flareGhosts: [0, 100],
-  flareSize: [0, 100],
-  flareDust: [0, 100],
-  leakAmount: [0, 100],
-  leakHue: [0, 360],
-  raysAmount: [0, 100],
-  raysLength: [0, 100],
-  raysThreshold: [0, 100],
-  starAmount: [0, 100],
-  starLength: [0, 100],
-  starAngle: [0, 180],
-  starRainbow: [0, 100],
-  streakAmount: [0, 100],
-  streakLength: [0, 100],
-  streakHue: [0, 360],
-  glintThreshold: [0, 100],
-  bokehHighlights: [0, 100],
-  rimAmount: [0, 100],
-  rimAngle: [0, 360],
-  rimWidth: [0, 100],
-  rimFeather: [0, 100],
-  rimHue: [0, 360],
-  rimSat: [0, 100],
-  antialias: [0, 100],
-  deband: [0, 100],
-  presetIntensity: [0, 150],
-};
-
-const LOCAL_RANGES: Record<string, [number, number]> = {
-  blur: [0, 100],
-  blurFeather: [0, 100],
-  exposure: [-4, 4],
-  contrast: [-100, 100],
-  highlights: [-100, 100],
-  shadows: [-100, 100],
-  whites: [-100, 100],
-  blacks: [-100, 100],
-  temp: [-100, 100],
-  tint: [-100, 100],
-  hue: [-100, 100],
-  saturation: [-100, 100],
-  vibrance: [-100, 100],
-  texture: [-100, 100],
-  clarity: [-100, 100],
-  dehaze: [-100, 100],
-  sharpness: [-100, 100],
-  noise: [-100, 100],
-  noiseColor: [0, 100],
-  skinSmooth: [0, 100],
-  skinUnify: [0, 100],
-  skinWhiten: [0, 100],
-  skinRuddy: [-50, 50],
-  glowSoft: [0, 100],
-  glowBloom: [0, 100],
-  grain: [0, 100],
-  rimAmount: [0, 100],
-  rimAngle: [0, 360],
-  rimWidth: [0, 100],
-  rimFeather: [0, 100],
-  rimHue: [0, 360],
-  rimSat: [0, 100],
-  colorHue: [0, 360],
-  colorSat: [0, 100],
-};
-
-const HSL_BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'] as const;
-const CG_WHEELS = ['shadows', 'midtones', 'highlights', 'global'] as const;
-const CURVE_PARAMS = ['parametricHighlights', 'parametricLights', 'parametricDarks', 'parametricShadows'] as const;
-const CURVE_CHANNELS = ['rgb', 'r', 'g', 'b'] as const;
+const HSL_BANDS = HSL_BAND_DEFS.map((band) => band.key);
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
-function clampNum(key: string, v: unknown, range: [number, number], notes: string[]): number {
+function clampNum(key: string, v: unknown, range: NumberRange, notes: string[]): number {
   const n = Number(v);
   if (!Number.isFinite(n)) throw new Error(`${key} must be a number`);
   const c = Math.max(range[0], Math.min(range[1], n));
@@ -246,8 +139,8 @@ function applyGlobalPatch(base: DevelopParams, patch: Record<string, any>, notes
         }
         const cur = (next.hsl as any)[band];
         for (const [k, v] of Object.entries(ch)) {
-          if (!['hue', 'sat', 'lum'].includes(k)) unknown.push(`hsl.${band}.${k}`);
-          else cur[k] = clampNum(`hsl.${band}.${k}`, v, [-100, 100], notes);
+          if (!Object.hasOwn(HSL_RANGES, k)) unknown.push(`hsl.${band}.${k}`);
+          else cur[k] = clampNum(`hsl.${band}.${k}`, v, HSL_RANGES[k], notes);
         }
       }
     } else if (key === 'colorGrading') {
@@ -257,26 +150,26 @@ function applyGlobalPatch(base: DevelopParams, patch: Record<string, any>, notes
         if ((CG_WHEELS as readonly string[]).includes(k) && isObj(v)) {
           cg[k] = cg[k] ?? { hue: 0, sat: 0, lum: 0 };
           for (const [wk, wv] of Object.entries(v)) {
-            const r: [number, number] | null = wk === 'hue' ? [0, 360] : wk === 'sat' ? [0, 100] : wk === 'lum' ? [-100, 100] : null;
+            const r = Object.hasOwn(COLOR_WHEEL_RANGES, wk) ? COLOR_WHEEL_RANGES[wk] : null;
             if (!r) unknown.push(`colorGrading.${k}.${wk}`);
             else cg[k][wk] = clampNum(`colorGrading.${k}.${wk}`, wv, r, notes);
           }
-        } else if (k === 'blending') cg.blending = clampNum('colorGrading.blending', v, [0, 100], notes);
-        else if (k === 'balance') cg.balance = clampNum('colorGrading.balance', v, [-100, 100], notes);
+        } else if (k === 'blending') cg.blending = clampNum('colorGrading.blending', v, COLOR_GRADING_RANGES.blending, notes);
+        else if (k === 'balance') cg.balance = clampNum('colorGrading.balance', v, COLOR_GRADING_RANGES.balance, notes);
         else unknown.push(`colorGrading.${k}`);
       }
     } else if (key === 'toneCurve') {
       if (!isObj(val)) throw new Error('toneCurve must be an object');
       const tc = next.toneCurve as any;
       for (const [k, v] of Object.entries(val)) {
-        if ((CURVE_PARAMS as readonly string[]).includes(k)) tc[k] = clampNum(`toneCurve.${k}`, v, [-100, 100], notes);
+        if ((CURVE_PARAMS as readonly string[]).includes(k)) tc[k] = clampNum(`toneCurve.${k}`, v, TONE_CURVE_RANGES[k], notes);
         else if ((CURVE_CHANNELS as readonly string[]).includes(k)) {
-          if (!Array.isArray(v) || v.length < 2 || v.length > 16) throw new Error(`toneCurve.${k} needs 2-16 points`);
+          if (!Array.isArray(v) || v.length < CURVE_POINT_COUNT[0] || v.length > CURVE_POINT_COUNT[1]) throw new Error(`toneCurve.${k} needs 2-16 points`);
           const pts = v
-            .map((p: any) => ({ x: Math.max(0, Math.min(1, Number(p?.x))), y: Math.max(0, Math.min(1, Number(p?.y))) }))
+            .map((p: any) => ({ x: Math.max(CURVE_POINT_RANGES.x[0], Math.min(CURVE_POINT_RANGES.x[1], Number(p?.x))), y: Math.max(CURVE_POINT_RANGES.y[0], Math.min(CURVE_POINT_RANGES.y[1], Number(p?.y))) }))
             .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
             .sort((a, b) => a.x - b.x);
-          if (pts.length < 2) throw new Error(`toneCurve.${k} has invalid points`);
+          if (pts.length < CURVE_POINT_COUNT[0]) throw new Error(`toneCurve.${k} has invalid points`);
           tc[k] = pts;
         } else unknown.push(`toneCurve.${k}`);
       }
@@ -303,41 +196,52 @@ function applyLocalPatch(base: LocalAdjustments, patch: unknown, notes: string[]
 
 /* ------------------------------ 摘要（发给 AI 的文本） ------------------------------ */
 
+/** 全局与蒙版共用的可选曲线 / 色彩摘要；未启用的调整不输出。 */
+function colorAdjustmentsSummary(p: Pick<LocalAdjustments, 'hsl' | 'colorGrading' | 'toneCurve'>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const hsl: Record<string, unknown> = {};
+  HSL_BANDS.forEach((b) => {
+    const c = p.hsl?.[b];
+    if (c && (c.hue || c.sat || c.lum)) hsl[b] = c;
+  });
+  if (Object.keys(hsl).length) out.hsl = hsl;
+  const cg = p.colorGrading;
+  const cgOut: Record<string, unknown> = {};
+  if (cg) {
+    CG_WHEELS.forEach((w) => {
+      const wheel = cg[w];
+      if (wheel && (wheel.sat || wheel.lum)) cgOut[w] = wheel;
+    });
+    if (Object.keys(cgOut).length) out.colorGrading = { ...cgOut, blending: cg.blending, balance: cg.balance };
+  }
+  const tc = p.toneCurve;
+  if (tc) {
+    const tcOut: Record<string, unknown> = {};
+    CURVE_PARAMS.forEach((k) => tc[k] && (tcOut[k] = tc[k]));
+    CURVE_CHANNELS.forEach((k) => {
+      const pts = tc[k];
+      const identity = pts.length === 2 && pts[0].x === 0 && pts[0].y === 0 && pts[1].x === 1 && pts[1].y === 1;
+      if (!identity) tcOut[k] = pts;
+    });
+    if (Object.keys(tcOut).length) out.toneCurve = tcOut;
+  }
+  return out;
+}
+
 function diffFromDefault(p: DevelopParams): Record<string, unknown> {
   const d = createDefaultParams();
-  const out: Record<string, unknown> = {};
+  const out = colorAdjustmentsSummary(p);
   for (const k of Object.keys(GLOBAL_RANGES)) {
     const v = (p as any)[k];
     if (typeof v === 'number' && Math.abs(v - (d as any)[k]) > 1e-6) out[k] = v;
   }
-  const hsl: Record<string, unknown> = {};
-  HSL_BANDS.forEach((b) => {
-    const c = p.hsl[b];
-    if (c && (c.hue || c.sat || c.lum)) hsl[b] = c;
-  });
-  if (Object.keys(hsl).length) out.hsl = hsl;
-  const cg = p.colorGrading as any;
-  const cgOut: Record<string, unknown> = {};
-  CG_WHEELS.forEach((w) => {
-    if (cg[w] && (cg[w].sat || cg[w].lum)) cgOut[w] = cg[w];
-  });
-  if (Object.keys(cgOut).length) out.colorGrading = { ...cgOut, blending: cg.blending, balance: cg.balance };
-  const tc = p.toneCurve as any;
-  const tcOut: Record<string, unknown> = {};
-  CURVE_PARAMS.forEach((k) => tc[k] && (tcOut[k] = tc[k]));
-  CURVE_CHANNELS.forEach((k) => {
-    const pts = tc[k] as Array<{ x: number; y: number }>;
-    const identity = pts.length === 2 && pts[0].x === 0 && pts[0].y === 0 && pts[1].x === 1 && pts[1].y === 1;
-    if (!identity) tcOut[k] = pts;
-  });
-  if (Object.keys(tcOut).length) out.toneCurve = tcOut;
   if (p.bokehShape !== d.bokehShape) out.bokehShape = p.bokehShape;
   if (p.starPoints !== d.starPoints) out.starPoints = p.starPoints;
   return out;
 }
 
-function maskSummary(m: MaskLayer) {
-  const adj: Record<string, number> = {};
+function maskSummary(m: MaskLayer): Record<string, unknown> {
+  const adj = colorAdjustmentsSummary(m.adjustments);
   for (const [k, v] of Object.entries(m.adjustments)) {
     if (typeof v === 'number' && k in LOCAL_RANGES && (k === 'colorHue' ? false : Math.abs(v) > 1e-6)) adj[k] = v;
   }
@@ -397,8 +301,8 @@ async function ensureLoaded(ctx: Ctx) {
 }
 
 /** 等到参数已经生效、需要的 AI 蒙版也算完 */
-async function settle(ctx: Ctx, next?: DevelopParams) {
-  if (next) await waitFor(() => ctx().params === next, 5000, 'the edit to apply');
+async function settle(ctx: Ctx, beforeParams?: DevelopParams) {
+  if (beforeParams) await waitFor(() => ctx().params !== beforeParams, 5000, 'the edit to apply');
   await sleep(60);
   await waitFor(() => !Object.values(ctx().aiStatus).some((s) => s === 'loading'), 90000, 'AI masks');
   await sleep(60);
@@ -453,8 +357,8 @@ async function previewContent(ctx: Ctx, size: number, view: 'after' | 'before' |
 }
 
 /** 修改类工具的统一收尾：等生效 → 可选附带预览 */
-async function finishEdit(ctx: Ctx, next: DevelopParams | undefined, summary: unknown, args: Args): Promise<McpToolResult> {
-  await settle(ctx, next);
+async function finishEdit(ctx: Ctx, beforeParams: DevelopParams | undefined, summary: unknown, args: Args): Promise<McpToolResult> {
+  await settle(ctx, beforeParams);
   const content: McpContent[] = [text(summary), text({ capabilities: await modelCapabilities() })];
   if (args.return_preview !== false) content.push(...(await previewContent(ctx, 768)));
   return { content };
@@ -462,11 +366,34 @@ async function finishEdit(ctx: Ctx, next: DevelopParams | undefined, summary: un
 
 const label = (s: string) => `AI · ${s}`.slice(0, 64);
 
+/** 参数是普通数据；引用快速比较后只遍历有差异的分支，避免序列化大蒙版。 */
+function sameValues(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((value, i) => sameValues(value, b[i]));
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  // 历史 JSON 快照省略 undefined；可选键缺省与 undefined 应视为同值。
+  return Object.keys(left).every((key) => sameValues(left[key], Object.hasOwn(right, key) ? right[key] : undefined)) &&
+    Object.keys(right).every((key) => Object.hasOwn(left, key) || right[key] === undefined);
+}
+
+/** 无变更时不提交、不等待新引用，兼容历史记录去重。返回需要等待的修改前参数。 */
+function commitEdit(c: AgentContext, editLabel: string, next: DevelopParams): DevelopParams | undefined {
+  const before = c.params;
+  if (sameValues(before, next)) return undefined;
+  c.commit(editLabel, next);
+  return before;
+}
+
+const SNAPSHOT_TOOLS = new Set(['get_editor_state', 'list_photos', 'list_presets', 'comic_get_state', 'livecam_get_state']);
+
 /* ------------------------------ 工具 ------------------------------ */
 
 export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
-  // 工具串行执行，避免两个调用同时改同一张照片
-  let queue: Promise<unknown> = Promise.resolve();
+  // 快照直接读取；其余工具在所属域内串行，耗时识别不会阻塞其他域。
+  const queues: Record<'photo' | 'comic' | 'livecam', Promise<unknown>> = {
+    photo: Promise.resolve(), comic: Promise.resolve(), livecam: Promise.resolve(),
+  };
 
   const tools: Record<string, (a: Args) => Promise<McpToolResult>> = {
     ...createComicTools(mode => ctx().setModuleMode(mode)),
@@ -549,8 +476,8 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
         : c.params;
       const next = applyGlobalPatch(base, a.adjustments, notes);
       next.masks = c.params.masks;
-      c.commit(label(String(a.label || Object.keys(a.adjustments).join(', '))), next);
-      return finishEdit(ctx, next, { ok: true, changed: Object.keys(a.adjustments), notes }, a);
+      const before = commitEdit(c, label(String(a.label || Object.keys(a.adjustments).join(', '))), next);
+      return finishEdit(ctx, before, { ok: true, changed: Object.keys(a.adjustments), notes }, a);
     },
 
     async list_presets() {
@@ -575,8 +502,10 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       const preset = c.presets.find((p) => p.id === a.preset_id);
       if (!preset) throw new Error(`Unknown preset_id "${a.preset_id}". Use list_presets.`);
       const before = c.params;
-      c.applyPreset(preset);
-      await waitFor(() => ctx().params !== before, 5000, 'the preset to apply');
+      if (!sameValues(before, mergePresetParams(before, preset))) {
+        c.applyPreset(preset);
+        await waitFor(() => ctx().params !== before, 5000, 'the preset to apply');
+      }
       return finishEdit(ctx, undefined, { ok: true, preset: presetName(preset) }, a);
     },
 
@@ -621,8 +550,8 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       mk.inverted = a.inverted === true;
       if (a.amount !== undefined) mk.amount = clampNum('amount', a.amount, [0, 100], notes);
       const next = { ...c.params, masks: [...c.params.masks, mk] };
-      c.commit(label(mk.name), next);
-      await settle(ctx, next);
+      const before = commitEdit(c, label(mk.name), next);
+      await settle(ctx, before);
       if (comp.type === 'ai') {
         // 识别是异步触发的：等到这一种 AI 蒙版有结果
         const k = comp.aiKind!;
@@ -654,8 +583,8 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
         name: a.name ? String(a.name).slice(0, 40) : m.name,
       };
       const next = { ...c.params, masks: c.params.masks.map((x) => (x.id === m.id ? upd : x)) };
-      c.commit(label(upd.name), next);
-      return finishEdit(ctx, next, { ok: true, mask: maskSummary(upd), notes }, a);
+      const before = commitEdit(c, label(upd.name), next);
+      return finishEdit(ctx, before, { ok: true, mask: maskSummary(upd), notes }, a);
     },
 
     async delete_mask(a) {
@@ -664,8 +593,8 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       const m = c.params.masks.find((x) => x.id === a.mask_id);
       if (!m) throw new Error(`No mask with mask_id "${a.mask_id}".`);
       const next = { ...c.params, masks: c.params.masks.filter((x) => x.id !== m.id) };
-      c.commit(label(`− ${m.name}`), next);
-      await settle(ctx, next);
+      const before = commitEdit(c, label(`− ${m.name}`), next);
+      await settle(ctx, before);
       return { content: [text({ ok: true, deleted: m.name })] };
     },
 
@@ -681,9 +610,15 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       let p = a.photo_id ? c.photos.find((x) => photoIdOf(x) === a.photo_id) : c.hasPhoto ? c.currentPhoto : null;
       if (!p) throw new Error(a.photo_id ? `No photo with photo_id "${a.photo_id}".` : 'No photo is open.');
       const id = p.id;
+      const workspace = c.workspace;
+      const findPhoto = (current: AgentContext) => {
+        const photo = current.photos.find(photo => photo.id === id);
+        if (current.workspace !== workspace || !photo) throw new Error('Photo is no longer available.');
+        return photo;
+      };
       await c.ensureHydrated?.(id);
-      await waitFor(() => ctx().photos.find(photo => photo.id === id)?.sidecarState !== 'summary', 5000, 'saved photo history');
-      c = ctx(); p = c.photos.find(photo => photo.id === id)!;
+      await waitFor(() => findPhoto(ctx()).sidecarState !== 'summary', 5000, 'saved photo history');
+      c = ctx(); p = findPhoto(c);
       const patch: Partial<Pick<PhotoItem, 'rating' | 'flag' | 'tags'>> = {};
       if (a.rating !== undefined) patch.rating = Math.max(0, Math.min(5, Math.round(Number(a.rating) || 0)));
       if (a.flag !== undefined) {
@@ -702,8 +637,9 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
       }
       c.updateMeta(p.id, patch);
       await sleep(80);
-      const after = ctx().photos.find((x) => x.id === p.id)!;
-      return { content: [text({ ok: true, photo: photoSummary(ctx(), after) })] };
+      c = ctx();
+      const after = findPhoto(c);
+      return { content: [text({ ok: true, photo: photoSummary(c, after) })] };
     },
 
     async save_photo() {
@@ -742,14 +678,16 @@ export function createAgent(ctx: Ctx, onActivity: (tool: string) => void) {
         throw new Error(`Tool "${name}" is disabled in Settings > AI Access.`);
       }
       onActivity(name);
-      if (!name.startsWith('comic_') && !name.startsWith('livecam_') && !['list_photos', 'get_editor_state', 'select_photo'].includes(name) && ctx().hasPhoto) {
+      if (!SNAPSHOT_TOOLS.has(name) && !name.startsWith('comic_') && !name.startsWith('livecam_') && !['select_photo', 'set_photo_marks'].includes(name) && ctx().hasPhoto) {
         await ctx().ensureHydrated?.(ctx().currentPhoto.id);
         await waitFor(() => ctx().currentPhoto.sidecarState !== 'summary', 5000, 'saved photo history');
       }
       return fn(args ?? {});
     };
-    const p = queue.then(run, run);
-    queue = p.catch(() => {});
+    if (SNAPSHOT_TOOLS.has(name)) return run();
+    const domain = name.startsWith('comic_') ? 'comic' : name.startsWith('livecam_') ? 'livecam' : 'photo';
+    const p = queues[domain].then(run, run);
+    queues[domain] = p.catch(() => {});
     return p;
   };
 }

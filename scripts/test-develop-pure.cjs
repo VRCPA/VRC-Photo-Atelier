@@ -1,11 +1,212 @@
 require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { createDefaultParams, cloneParams, sanitizeParams } = require('../src/constants/defaults.ts');
+const { createDefaultParams, createDefaultLocalAdjustments, cloneParams, sanitizeParams } = require('../src/constants/defaults.ts');
+const { GLOBAL_RANGES, LOCAL_RANGES, CURVE_CHANNELS } = require('../src/constants/paramRanges.ts');
+const { buildCurveLUT } = require('../src/engine/colorMath.ts');
 const { dragAngle, dragCropRect, straightenFromDrag } = require('../src/develop/cropDrag.ts');
 const { commitHistory, HISTORY_LIMIT, jumpHistory, newHistoryStamp } = require('../src/develop/history.ts');
 const { dragMaskShape, extendBrushStroke } = require('../src/develop/maskDrag.ts');
 const { mergePresetParams } = require('../src/develop/presets.ts');
+const { isPhotoDirty } = require('../src/workspace/photoDirty.ts');
+
+test('sanitizeParams keeps saved defaults and tolerates malformed roots and nested containers', () => {
+  const base = createDefaultParams();
+  for (const input of [undefined, null, NaN, Infinity, 'bad', 42, true, [], {}]) {
+    assert.deepEqual(cloneParams(sanitizeParams(input)), base);
+  }
+  for (const invalid of [null, NaN, Infinity, 'bad', 42, true, []]) {
+    const clean = sanitizeParams({ toneCurve: invalid, hsl: invalid, colorGrading: invalid, crop: invalid, masks: invalid });
+    assert.deepEqual(cloneParams(clean), base);
+  }
+});
+
+test('shared ranges cover every default numeric field and optional local vibrance', () => {
+  for (const [key, value] of Object.entries(createDefaultParams())) {
+    if (typeof value === 'number' && key !== 'starPoints') assert.ok(Object.hasOwn(GLOBAL_RANGES, key), key);
+  }
+  for (const [key, value] of Object.entries(createDefaultLocalAdjustments())) {
+    if (typeof value === 'number') assert.ok(Object.hasOwn(LOCAL_RANGES, key), key);
+  }
+  assert.deepEqual(LOCAL_RANGES.vibrance, [-100, 100]);
+});
+
+test('sanitizeParams rejects non-number and non-finite scalars and clamps all global and local ranges without rounding', () => {
+  const defaults = createDefaultParams();
+  const localDefaults = createDefaultLocalAdjustments();
+  const invalidValues = [NaN, Infinity, -Infinity, '12.5', null, undefined, false, [], {}];
+  for (const ranges of [GLOBAL_RANGES, LOCAL_RANGES]) {
+    const local = ranges === LOCAL_RANGES;
+    const sanitize = (patch) => local
+      ? sanitizeParams({ masks: [{ components: [], adjustments: patch }] }).masks[0].adjustments
+      : sanitizeParams(patch);
+    const base = local ? localDefaults : defaults;
+    for (const invalid of invalidValues) {
+      const patch = Object.fromEntries(Object.keys(ranges).map((key) => [key, invalid]));
+      const clean = sanitize(patch);
+      for (const key of Object.keys(ranges)) assert.equal(clean[key], base[key] ?? 0, `${local ? 'local' : 'global'}.${key}: ${String(invalid)}`);
+    }
+    for (const position of ['below', 'above', 'inside']) {
+      const patch = Object.fromEntries(Object.entries(ranges).map(([key, [min, max]]) => [
+        key, position === 'below' ? min - 1000 : position === 'above' ? max + 1000 : min + (max - min) * 0.123456789,
+      ]));
+      const clean = sanitize(patch);
+      for (const [key, [min, max]] of Object.entries(ranges)) {
+        assert.equal(clean[key], position === 'below' ? min : position === 'above' ? max : patch[key], key);
+      }
+    }
+  }
+  for (const invalid of [NaN, Infinity, '6', 5]) assert.equal(sanitizeParams({ starPoints: invalid }).starPoints, 4);
+});
+
+test('sanitizeParams repairs every HSL band and color wheel, including partial objects', () => {
+  const base = createDefaultParams();
+  const hsl = Object.fromEntries(Object.keys(base.hsl).map((band) => [band, { hue: -999, sat: 999, lum: '20' }]));
+  const colorGrading = {
+    ...Object.fromEntries(['shadows', 'midtones', 'highlights', 'global'].map((wheel) => [wheel, { hue: -20, sat: 300, lum: -200 }])),
+    blending: Infinity, balance: 999,
+  };
+  const clean = sanitizeParams({ hsl, colorGrading });
+  for (const band of Object.keys(base.hsl)) assert.deepEqual(clean.hsl[band], { hue: -100, sat: 100, lum: 0 });
+  for (const wheel of ['shadows', 'midtones', 'highlights', 'global']) {
+    assert.deepEqual(clean.colorGrading[wheel], { hue: 0, sat: 100, lum: -100 });
+    const partial = sanitizeParams({ colorGrading: { [wheel]: { sat: 12.3456789, hue: NaN, lum: Infinity } } });
+    assert.deepEqual(partial.colorGrading[wheel], { ...base.colorGrading[wheel], sat: 12.3456789 });
+    for (const invalid of [null, [], 'bad', 42]) {
+      assert.deepEqual(sanitizeParams({ colorGrading: { [wheel]: invalid } }).colorGrading[wheel], base.colorGrading[wheel]);
+    }
+  }
+  assert.equal(clean.colorGrading.blending, 50);
+  assert.equal(clean.colorGrading.balance, 100);
+  assert.equal(sanitizeParams({ colorGrading: { blending: -1, balance: -999 } }).colorGrading.blending, 0);
+  assert.equal(sanitizeParams({ colorGrading: { blending: 999, balance: -999 } }).colorGrading.balance, -100);
+  for (const band of Object.keys(base.hsl)) {
+    for (const invalid of [null, [], 'bad', 42]) assert.deepEqual(sanitizeParams({ hsl: { [band]: invalid } }).hsl[band], base.hsl[band]);
+  }
+  assert.deepEqual(sanitizeParams({ hsl: { red: { sat: 12.3456789 } } }).hsl.red, { hue: 0, sat: 12.3456789, lum: 0 });
+});
+
+test('sanitizeParams repairs curve controls and yields finite curve LUTs for damaged point arrays', () => {
+  const toneCurve = {
+    parametricHighlights: 999, parametricLights: -999, parametricDarks: NaN, parametricShadows: '50',
+    splitShadows: NaN, splitMidtones: Infinity, splitHighlights: '0.9',
+    rgb: [{ x: 2, y: 1.4 }, null, { x: -1, y: -2 }, { x: 0.123456789, y: 0.234567891 }, { x: NaN, y: 1 }],
+    r: [{ x: 0, y: '1' }, { x: 1, y: Infinity }],
+    g: [{ x: 0.5, y: 0.5 }],
+    b: Array.from({ length: 17 }, (_, i) => ({ x: i / 16, y: i / 16 })),
+  };
+  const clean = sanitizeParams({ toneCurve }).toneCurve;
+  assert.equal(clean.parametricHighlights, 100);
+  assert.equal(clean.parametricLights, -100);
+  assert.equal(clean.parametricDarks, 0);
+  assert.equal(clean.parametricShadows, 0);
+  assert.equal(clean.splitShadows, 0.25);
+  assert.equal(clean.splitMidtones, 0.5);
+  assert.equal(clean.splitHighlights, 0.75);
+  assert.deepEqual(clean.rgb, [{ x: 0, y: 0 }, { x: 0.123456789, y: 0.234567891 }, { x: 1, y: 1 }]);
+  const base = createDefaultParams().toneCurve;
+  for (const channel of ['r', 'g', 'b']) assert.deepEqual(clean[channel], base[channel]);
+  assert.ok([...buildCurveLUT(clean)].every(Number.isFinite), 'repaired curve is safe for rendering');
+  for (const channel of CURVE_CHANNELS) {
+    for (const invalid of [null, 'bad', 42, [], [null, null], [{ x: 0, y: 0 }, { x: Infinity, y: 1 }]]) {
+      assert.deepEqual(sanitizeParams({ toneCurve: { [channel]: invalid } }).toneCurve[channel], base[channel]);
+    }
+    const points = Array.from({ length: 16 }, (_, i) => ({ x: i / 15, y: (i / 15) ** 2 }));
+    assert.deepEqual(sanitizeParams({ toneCurve: { [channel]: points } }).toneCurve[channel], points);
+  }
+  const splits = sanitizeParams({ toneCurve: { splitShadows: -3, splitMidtones: 0.456789123, splitHighlights: 5 } }).toneCurve;
+  assert.equal(splits.splitShadows, 0);
+  assert.equal(splits.splitMidtones, 0.456789123);
+  assert.equal(splits.splitHighlights, 1);
+  assert.equal(Object.hasOwn(sanitizeParams({}).toneCurve, 'splitMidtones'), false);
+});
+
+test('sanitizeParams cleans crop numbers and keeps existing rotation and X split semantics', () => {
+  const clean = sanitizeParams({ crop: {
+    x: -2, y: 2, w: '0.5', h: Infinity, straighten: -999, rotate90: '90', flipH: 1, flipV: 'true', aspectRatio: 'bad',
+  } }).crop;
+  assert.deepEqual(clean, { ...createDefaultParams().crop, x: 0, y: 1, straighten: -45, xSplit: undefined });
+  for (const rotate90 of [0, 90, 180, 270]) assert.equal(sanitizeParams({ crop: { rotate90 } }).crop.rotate90, rotate90);
+  for (const rotate90 of [NaN, Infinity, 45]) assert.equal(sanitizeParams({ crop: { rotate90 } }).crop.rotate90, 0);
+  const precise = { x: 0.123456789, y: 0.234567891, w: 0.7654321, h: 0.654321, straighten: 1.23456789 };
+  const crop = sanitizeParams({ crop: precise }).crop;
+  for (const [key, value] of Object.entries(precise)) assert.equal(crop[key], value);
+  assert.deepEqual(sanitizeParams({ crop: { aspectRatio: 'x', xSplit: { count: 99, ratio: '4:5' } } }).crop.xSplit, { count: 20, ratio: '4:5' });
+  assert.deepEqual(sanitizeParams({ crop: { xSplit: { count: 2.6, ratio: 'legacy' } } }).crop.xSplit, { count: 3, ratio: 'auto' });
+  for (const count of [NaN, Infinity, '3', null, 1]) {
+    const crop = sanitizeParams({ crop: { aspectRatio: 'x', xSplit: { count, ratio: 'auto' } } }).crop;
+    assert.equal(crop.aspectRatio, 'free');
+    assert.equal(crop.xSplit, undefined);
+  }
+});
+
+test('sanitizeParams cleans modern and legacy mask adjustments and optional nested settings', () => {
+  const adjustments = {
+    exposure: 12, blur: NaN, blurFeather: '50', vibrance: -999, rimAngle: Infinity,
+    toneCurve: { rgb: null, parametricShadows: -999, splitMidtones: NaN },
+    hsl: { blue: { hue: Infinity, sat: 1234, lum: -2345 } },
+    colorGrading: { shadows: { hue: '42', sat: NaN, lum: 1234 }, blending: '50' },
+    legacyExtension: { enabled: true },
+  };
+  const clean = sanitizeParams({ masks: [
+    null, 42, 'bad', [], { components: [null, { type: 'group', children: [null] }], amount: NaN, adjustments },
+    { type: 'brush', strokes: 'bad', adjustments },
+  ] });
+  assert.equal(clean.masks.length, 2);
+  assert.equal(clean.masks[0].amount, 100);
+  assert.deepEqual(clean.masks[0].components[0].children, []);
+  for (const mask of clean.masks) {
+    const local = mask.adjustments;
+    assert.equal(local.exposure, 4);
+    assert.equal(local.blur, 0);
+    assert.equal(local.blurFeather, 0);
+    assert.equal(local.vibrance, -100);
+    assert.equal(local.rimAngle, 90);
+    assert.deepEqual(local.toneCurve.rgb, createDefaultParams().toneCurve.rgb);
+    assert.equal(local.toneCurve.parametricShadows, -100);
+    assert.equal(local.toneCurve.splitMidtones, 0.5);
+    assert.ok([...buildCurveLUT(local.toneCurve)].every(Number.isFinite));
+    assert.deepEqual(local.hsl.blue, { hue: 0, sat: 100, lum: -100 });
+    assert.deepEqual(local.colorGrading.shadows, { hue: 220, sat: 0, lum: 100 });
+    assert.equal(local.colorGrading.blending, 50);
+    assert.deepEqual(local.legacyExtension, { enabled: true });
+  }
+  for (const invalid of [null, 'bad', [], NaN]) {
+    assert.deepEqual(sanitizeParams({ masks: [{ components: [], adjustments: invalid }] }).masks[0].adjustments, createDefaultLocalAdjustments());
+  }
+  const nested = sanitizeParams({ masks: [{ components: [], adjustments: { toneCurve: null, hsl: [], colorGrading: 'bad' } }] }).masks[0].adjustments;
+  for (const key of ['toneCurve', 'hsl', 'colorGrading']) assert.deepEqual(nested[key], createDefaultParams()[key]);
+  const unset = sanitizeParams({ masks: [{ components: [], adjustments: {} }] }).masks[0].adjustments;
+  for (const key of ['toneCurve', 'hsl', 'colorGrading', 'vibrance']) assert.equal(Object.hasOwn(unset, key), false);
+});
+
+test('sanitizeParams preserves extension keys and leaves frozen source objects untouched', () => {
+  const input = {
+    exposure: 0.123456789, legacyExtension: { version: 1 },
+    toneCurve: { rgb: [{ x: 1, y: 2 }, { x: 0, y: -1 }], oldFlag: true },
+    hsl: { red: { sat: 12.3456789, oldFlag: true } },
+    colorGrading: { shadows: { hue: 240.123456789, oldFlag: true } },
+    crop: { x: 0.123456789, oldFlag: true },
+    masks: [{ components: [], adjustments: { toneCurve: { r: [{ x: 1, y: 1 }, { x: 0, y: 0 }] } } }],
+  };
+  const snapshot = structuredClone(input);
+  function freeze(value) {
+    if (!value || typeof value !== 'object') return;
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  freeze(input);
+  const clean = sanitizeParams(input);
+  assert.deepEqual(input, snapshot);
+  assert.equal(clean.exposure, input.exposure);
+  assert.equal(clean.colorGrading.shadows.hue, input.colorGrading.shadows.hue);
+  assert.equal(clean.hsl.red.sat, input.hsl.red.sat);
+  assert.deepEqual(clean.legacyExtension, { version: 1 });
+  for (const nested of [clean.toneCurve, clean.hsl.red, clean.colorGrading.shadows, clean.crop]) assert.equal(nested.oldFlag, true);
+  assert.notEqual(clean.toneCurve.rgb, input.toneCurve.rgb);
+  assert.notEqual(clean.masks[0].adjustments.toneCurve.r, input.masks[0].adjustments.toneCurve.r);
+  assert.deepEqual(sanitizeParams(clean), clean, 'cleaning is idempotent');
+});
 
 // 独立的裁剪行为基线；调整实现时保持该参照不变，以检出行为变化。
 function referenceCrop(dragMode, c0, du, dv) {
@@ -134,6 +335,7 @@ function photoWithHistory(length, historyIndex) {
 
 test('commit drops redo steps, keeps live parameters and clones the snapshot', () => {
   const photo = photoWithHistory(3, 1);
+  photo.params = { ...photo.params, exposure: 1.5 };
   const updated = commitHistory(photo, 'Exposure', undefined, stamp);
   assert.deepEqual(updated.history.map(step => step.id), ['0', '1', stamp.id]);
   assert.equal(updated.historyIndex, 2);
@@ -142,12 +344,113 @@ test('commit drops redo steps, keeps live parameters and clones the snapshot', (
   assert.notEqual(updated.history[2].params, updated.params);
   assert.deepEqual(updated.history[2], { ...stamp, label: 'Exposure', params: updated.params });
   assert.equal(commitHistory(photo, 'Click', { type: 'click' }, stamp).params, photo.params);
-  const explicit = createDefaultParams();
-  assert.equal(commitHistory(photo, 'Explicit', explicit, stamp).params, explicit);
+  const explicit = { ...createDefaultParams(), exposure: 2 };
+  const explicitCommit = commitHistory(photo, 'Explicit', explicit, stamp);
+  assert.equal(explicitCommit.params, explicit);
+  assert.notEqual(explicitCommit.history[2].params, explicit);
+  assert.deepEqual(explicitCommit.history[2].params, explicit);
+});
+
+test('unchanged commits keep redo, history identity, live references and saved dirty state', () => {
+  for (const copied of [false, true]) {
+    const photo = { ...photoWithHistory(3, 1), pendingEdit: false, relPath: 'photo.png', savedHistoryId: '1' };
+    if (copied) photo.params = cloneParams(photo.params);
+    assert.equal(isPhotoDirty(photo), false);
+    for (const explicit of [undefined, cloneParams(photo.params), { type: 'click' }]) {
+      const updated = commitHistory(photo, 'No change', explicit, stamp);
+      assert.equal(updated, photo);
+      assert.equal(updated.params, photo.params);
+      assert.equal(updated.history, photo.history);
+      assert.equal(updated.historyIndex, 1);
+      assert.equal(updated.history[2].id, '2', 'redo survives');
+      assert.equal(updated.savedHistoryId, '1');
+      assert.equal(isPhotoDirty(updated), false);
+    }
+    for (const dirty of [{ metaDirty: true }, { savedHistoryId: '0' }]) {
+      const unsaved = { ...photo, ...dirty };
+      assert.equal(isPhotoDirty(commitHistory(unsaved, 'No change', undefined, stamp)), true);
+    }
+    const pending = { ...photo, pendingEdit: true };
+    const cleared = commitHistory(pending, 'Returned to original', undefined, stamp);
+    assert.deepEqual(cleared, { ...pending, pendingEdit: false });
+    assert.equal(cleared.params, pending.params);
+    assert.equal(cleared.history, pending.history);
+    assert.equal(pending.pendingEdit, true, 'input remains untouched');
+    assert.equal(isPhotoDirty(cleared), false);
+    assert.equal(commitHistory(cleared, 'Again', undefined, stamp), cleared);
+  }
+});
+
+test('history deduplication compares nested JSON content, optional fields and all scalar params', () => {
+  const params = createDefaultParams();
+  params.crop.xSplit = { count: 2, ratio: 'auto' };
+  params.lut = { id: 'lut-test', name: 'Film', size: 17 };
+  params.masks = [{ id: 'mask', components: [{ type: 'group', children: [{
+    type: 'brush', strokes: [{ points: [{ x: 0.2, y: 0.3 }], radius: 0.1, feather: 0.5, flow: 1 }],
+    samples: [{ r: 0.1, g: 0.2, b: 0.3 }],
+  }] }], adjustments: { ...createDefaultLocalAdjustments(), toneCurve: cloneParams(params.toneCurve) } }];
+  params.overlays = [{ id: 'overlay', text: 'Caption', src: 'data:image/png;base64,AA==',
+    frameConfig: { fields: { author: { text: 'Name', enabled: true } } } }];
+  params.legacyExtension = { enabled: true };
+  params.crop.xSplit.optional = undefined;
+  const photo = { params, history: [{ id: 'saved', params: cloneParams(params) }], historyIndex: 0, pendingEdit: false };
+  assert.equal(commitHistory(photo, 'Copy', cloneParams(params), stamp), photo);
+  const reordered = Object.fromEntries(Object.entries(params).reverse());
+  assert.equal(commitHistory(photo, 'Key order', reordered, stamp), photo);
+  const changed = [
+    ...Object.keys(params).filter(key => typeof params[key] === 'number').map(key => p => { p[key] += 0.125; }),
+    p => { p.toneCurve.rgb[1].y = 0.8; },
+    p => { p.toneCurve.rgb.reverse(); },
+    p => { p.hsl.red.sat = 10; },
+    p => { p.colorGrading.global.hue = 10; },
+    p => { p.crop.xSplit.count = 3; },
+    p => { p.crop.flipH = true; },
+    p => { p.lut.name = 'Other'; },
+    p => { p.masks[0].components[0].children[0].strokes[0].points[0].x = 0.4; },
+    p => { p.masks[0].components[0].children[0].samples[0].r = 0.4; },
+    p => { p.masks[0].adjustments.toneCurve.r.push({ x: 0.5, y: 0.4 }); },
+    p => { p.overlays[0].frameConfig.fields.author.text = 'Other'; },
+    p => { p.overlays[0].src += 'A'; },
+    p => { p.activePresetId = 'preset'; },
+    p => { p.legacyExtension.enabled = false; },
+    p => { p.newExtension = { version: 1 }; },
+    p => { delete p.legacyExtension; },
+  ];
+  const before = structuredClone(params);
+  for (const mutate of changed) {
+    const explicit = cloneParams(params);
+    mutate(explicit);
+    const updated = commitHistory(photo, 'Changed', explicit, stamp);
+    assert.equal(updated.history.length, 2);
+    assert.equal(updated.params, explicit);
+    assert.notEqual(updated.history[1].params, explicit);
+    assert.deepEqual(updated.history[1].params, explicit);
+  }
+  assert.deepEqual(params, before, 'comparison leaves live params untouched');
+  const omitted = { ...photo, params: cloneParams(params) };
+  omitted.history = [{ id: 'saved', params }];
+  assert.equal(commitHistory(omitted, 'Omitted optional', undefined, stamp), omitted);
+});
+
+test('unchanged commits at the history limit cannot evict saved history', () => {
+  let photo = { ...photoWithHistory(HISTORY_LIMIT, HISTORY_LIMIT - 1), pendingEdit: false, savedHistoryId: '0' };
+  const original = photo;
+  for (let i = 0; i < HISTORY_LIMIT + 1; i++) photo = commitHistory(photo, 'No change', undefined, stamp);
+  assert.equal(photo, original);
+  assert.equal(photo.history[0].id, photo.savedHistoryId);
+});
+
+test('commit initializes an empty history', () => {
+  const photo = { params: createDefaultParams(), history: [], historyIndex: -1, pendingEdit: true };
+  const updated = commitHistory(photo, 'Initial', undefined, stamp);
+  assert.equal(updated.history.length, 1);
+  assert.equal(updated.historyIndex, 0);
+  assert.equal(updated.params, photo.params);
 });
 
 test('commit trims the oldest step at the history limit', () => {
   const photo = photoWithHistory(HISTORY_LIMIT, HISTORY_LIMIT - 1);
+  photo.params = { ...photo.params, exposure: HISTORY_LIMIT };
   const updated = commitHistory(photo, 'Exposure', undefined, stamp);
   assert.equal(updated.history.length, 200);
   assert.equal(updated.history[0].id, '1');

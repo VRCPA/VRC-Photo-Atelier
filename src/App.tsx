@@ -250,7 +250,7 @@ export const App: React.FC = () => {
   const {
     stageRef, viewportRef, zoom, setZoom, pan, setPan, isPanning, setIsPanning, panStartRef,
     viewportSize, outDims, cropDims, cssW, cssH, dpr, zoom100, maxZoom,
-  } = useViewport({ moduleMode, params, cropMode, workSize, brushOn, setBrush });
+  } = useViewport({ moduleMode, photoId: currentPhoto.id, params, cropMode, workSize, brushOn, setBrush });
 
   useEffect(() => {
     if (moduleMode === 'develop') return;
@@ -562,9 +562,11 @@ export const App: React.FC = () => {
 
   const { lastAutoSave } = useAutoSave({ photoStore, currentPhotoId, workspace, settings, savePhotos });
 
+  const cursorUvRef = useRef<{ u: number; v: number } | null>(null);
   const { altDown, setAltDown, spaceDown, setSpaceDown, spaceDownRef } = useKeyboardShortcuts({
     actions: { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick },
-    currentPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, cssW, dpr, maxZoom, zoom100,
+    currentPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, viewportSize, cssW, cssH, dpr,
+    zoom, pan, cursorUvRef, maxZoom, zoom100,
     setZoom, setPan, setBrush, setActiveTool, setModuleMode, setSettingsOpen, setBypassPreview, setSplitCompare,
     setShowClipping, setWbPickerActive, setSamplingColor, openExport, toggleMaskOverlay,
     handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast,
@@ -632,11 +634,12 @@ export const App: React.FC = () => {
     cursorUv, setCursorUv, cursorRgb, setCursorRgb, setDragMode, setDraggingSplit, cropK, overlay, brushRingPx,
     handleApplyAspect, handleApplyXSplit, startHandleDrag, handleCanvasPointerDown, handleCanvasPointerMove, handleCanvasPointerUp,
   } = useCanvasInteraction({
-    stageRef, engineRef, spaceDownRef, panStartRef, workSize, outDims, cssW, cssH, pan, zoom,
+    stageRef, engineRef, spaceDownRef, panStartRef, workSize, outDims, viewportSize, cssW, cssH, pan, zoom,
     isPanning, setPan, setIsPanning, setSplitPos, params, activeMask, activeComp, isLightMask,
     cropMode, maskToolOn, brushOn, brush, wbPickerActive, setWbPickerActive, samplingColor,
     handleUpdateParams, handleCommitHistory, showToast,
   });
+  cursorUvRef.current = cursorUv;
 
   const browseDir = (current: string) => (vrcpa ? vrcpa.chooseDirectory(current || workspace || undefined) : Promise.resolve(null));
 
@@ -963,7 +966,20 @@ export const App: React.FC = () => {
                     title={t('export.compare.centerTip')}
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      e.currentTarget.setPointerCapture(e.pointerId);
                       setDraggingSplit(true);
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+                      setDraggingSplit(false);
+                    }}
+                    onPointerCancel={(e) => {
+                      e.stopPropagation();
+                      setDraggingSplit(false);
+                    }}
+                    onLostPointerCapture={() => {
+                      setDraggingSplit(false);
                     }}
                     onDoubleClick={(e) => {
                       e.stopPropagation();
@@ -1084,6 +1100,7 @@ export const App: React.FC = () => {
         </main>
 
         <RightDevelopDock
+          disabled={hasPhoto && currentPhoto.sidecarState === 'summary'}
           openSections={rightSections}
           onChangeOpenSections={setRightSections}
           photo={currentPhoto}

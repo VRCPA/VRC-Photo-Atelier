@@ -159,6 +159,14 @@ function compIcon(c: MaskComponent) {
 
 const modeLabel = (m: MaskCombineMode) => tr(`mask.mode.${m}` as DictKey);
 
+/** Next i18n name whose full string is not already used. `format` keeps the existing template. */
+function uniqueMaskName(taken: Set<string>, format: (n: number) => string): string {
+  let n = 1;
+  let name = format(n);
+  while (taken.has(name)) name = format(++n);
+  return name;
+}
+
 export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   masks,
   activeMaskId,
@@ -216,16 +224,19 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       }
       const comps = makeComponents(spec, 'add', kinds);
       if (!comps.length) return;
-      const name =
+      const taken = new Set(masks.map((m) => m.name));
+      const label =
         spec.kind === 'aiMulti'
-          ? t('mask.name', { n: masks.length + 1, label: (kinds ?? []).map(aiMaskLabel).join('+') })
-          : undefined;
+          ? (kinds ?? []).map(aiMaskLabel).join('+')
+          : spec.kind === 'fx'
+            ? effectLabel(spec.fx)
+            : componentLabel(comps[0]);
+      const name = uniqueMaskName(taken, (n) => t('mask.name', { n, label }));
       const mk = createMask(comps[0], masks.length + 1, name);
       mk.components = comps;
       if (spec.kind === 'fx') {
         mk.effect = spec.fx;
         mk.effectAmount = 50;
-        mk.name = t('mask.name', { n: masks.length + 1, label: effectLabel(spec.fx) });
       }
       onChangeMasks([...masks, mk]);
       onSelect(mk.id, comps[comps.length - 1].id);
@@ -270,7 +281,9 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
       alert(t('toast.maxMasks'));
       return;
     }
-    const copy = duplicateMask(m, t('mask.copyName', { name: m.name }));
+    const taken = new Set(masks.map((m) => m.name));
+    const copyLabel = t('mask.copyName', { name: m.name });
+    const copy = duplicateMask(m, uniqueMaskName(taken, (n) => (n === 1 ? copyLabel : `${copyLabel} ${n}`)));
     const idx = masks.findIndex((x) => x.id === m.id);
     const next = [...masks.slice(0, idx + 1), copy, ...masks.slice(idx + 1)];
     onChangeMasks(next);
@@ -731,8 +744,16 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
           )}
           {activeComp?.type === 'lumRange' && (
             <div className="brush-settings-box">
-              <ProSlider label={t('mask.lumMin')} value={Math.round((activeComp.lumMin ?? 0.6) * 100)} min={0} max={100} defaultValue={60} onChange={(v) => updateComp({ lumMin: Math.min(v / 100, activeComp.lumMax ?? 1) })} onCommit={onCommit} />
-              <ProSlider label={t('mask.lumMax')} value={Math.round((activeComp.lumMax ?? 1) * 100)} min={0} max={100} defaultValue={100} onChange={(v) => updateComp({ lumMax: Math.max(v / 100, activeComp.lumMin ?? 0) })} onCommit={onCommit} />
+              <ProSlider label={t('mask.lumMin')} value={Math.round((activeComp.lumMin ?? 0.6) * 100)} min={0} max={100} defaultValue={60} onChange={(v) => {
+                const next = Math.min(1, Math.max(0, v / 100));
+                const lumMax = Math.min(1, Math.max(0, activeComp.lumMax ?? 1));
+                updateComp({ lumMin: next, lumMax: Math.max(lumMax, next) });
+              }} onCommit={onCommit} />
+              <ProSlider label={t('mask.lumMax')} value={Math.round((activeComp.lumMax ?? 1) * 100)} min={0} max={100} defaultValue={100} onChange={(v) => {
+                const next = Math.min(1, Math.max(0, v / 100));
+                const lumMin = Math.min(1, Math.max(0, activeComp.lumMin ?? 0.6));
+                updateComp({ lumMax: next, lumMin: Math.min(lumMin, next) });
+              }} onCommit={onCommit} />
               <ProSlider label={t('mask.lumSmooth')} value={Math.round((activeComp.lumFeather ?? 0.15) * 100)} min={0} max={50} defaultValue={15} onChange={(v) => updateComp({ lumFeather: v / 100 })} onCommit={onCommit} />
             </div>
           )}

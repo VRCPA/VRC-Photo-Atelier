@@ -6,7 +6,10 @@ import { recordComicRevision, startComicTimeline } from '../src/comic/timeline';
 import { createComicArchive, readComicArchive } from '../src/comic/archive';
 import type { ComicPage, ComicProject, ComicTemplate, PanelImage, SplitNode, Vec2 } from '../src/comic/types';
 import { updateSettings } from '../src/settings/settings';
-import { createSfx } from '../src/comic/text/presets';
+import { BUBBLE_PRESETS, createBubble, createSfx } from '../src/comic/text/presets';
+import { bubbleTextBox, textItemLocalBounds } from '../src/comic/text/draw';
+import { horizontalTokens, layoutText, verticalTokens } from '../src/comic/text/layout';
+import { resizeTextItem } from '../src/comic/text/transform';
 import { photoFromEntry } from '../src/workspace/workspace';
 
 const results: string[] = [];
@@ -78,6 +81,35 @@ try {
 
   const canvas = document.createElement('canvas'); canvas.width = page.width; canvas.height = page.height;
   const ctx = canvas.getContext('2d')!, images = new Map<string, CanvasImageSource>();
+  const inscription = { oval: Math.SQRT1_2, flash: Math.SQRT1_2, box: 1, wavy: Math.SQRT1_2 * .92, thought: Math.SQRT1_2 * .88, shout: Math.SQRT1_2 * .8 } as const;
+  for (const shape of BUBBLE_PRESETS) {
+    const item = createBubble(shape, { x: 0, y: 0 }, 'あ');
+    const box = bubbleTextBox(item);
+    check(close(box.width, item.size.w * inscription[shape] - item.padding * 2) && close(box.height, item.size.h * inscription[shape] - item.padding * 2), `${shape}: text box matches the inscribed padding rule`);
+    const minOuter = Math.max(48, Math.ceil((item.padding * 2 + Math.max(24, item.style.size)) / inscription[shape]));
+    const shrunk = resizeTextItem(item, 'se', { x: -1e6, y: -1e6 }, false);
+    check(shrunk.kind === 'bubble' && shrunk.size.w === minOuter && shrunk.size.h === minOuter, `${shape}: shrink stops at the readable outer minimum`);
+    const inner = bubbleTextBox(shrunk.kind === 'bubble' ? shrunk : item);
+    check(inner.width > 1 && inner.height > 1 && inner.width + 1e-6 >= Math.max(24, item.style.size) && inner.height + 1e-6 >= Math.max(24, item.style.size), `${shape}: minimum text box stays at least one em wide`);
+    const proportional = resizeTextItem(item, 'se', { x: -1e6, y: -1e6 }, true);
+    check(proportional.kind === 'bubble' && Math.abs(proportional.size.w / proportional.size.h - item.size.w / item.size.h) < 1e-8
+      && proportional.size.w + 1e-6 >= minOuter && proportional.size.h + 1e-6 >= minOuter, `${shape}: proportional shrink keeps aspect and the minimum`);
+  }
+  const sfxMin = createSfx('whisper', { x: 0, y: 0 }, 'あ');
+  const sfxBounds = textItemLocalBounds(sfxMin);
+  const sfxShrunk = resizeTextItem(sfxMin, 'se', { x: -1e6, y: -1e6 }, false);
+  check(sfxShrunk.kind === 'sfx' && close(sfxShrunk.scale.x * sfxBounds.width, 24) && close(sfxShrunk.scale.y * sfxBounds.height, 24), 'Plain text keeps the existing 24px resize floor');
+  const family = '👨‍👩‍👧‍👦', thumb = '👍🏽', flag = '🇯🇵', accented = 'e\u0301', cluster = family + thumb + flag + accented;
+  check(Array.from(cluster).length > 4, 'Grapheme fixture contains more than one code point per cluster');
+  check(JSON.stringify(verticalTokens(cluster)) === JSON.stringify([family, thumb, flag, accented]), 'Vertical tokens keep ZWJ emoji, skin tone, flags and combining marks intact');
+  check(JSON.stringify(verticalTokens(`${family}\r\n${thumb}`)) === JSON.stringify([family, '\n', thumb]), 'Vertical tokens normalize newlines without splitting a cluster');
+  check(JSON.stringify(verticalTokens('12\n123')) === JSON.stringify(['12', '\n', '1', '2', '3']), 'Vertical digits still pair only runs of one or two');
+  check(JSON.stringify(horizontalTokens(`Hello  don’t\n${cluster}`)) === JSON.stringify(['Hello', '  ', 'don’t', '\n', family, thumb, flag, accented]), 'Horizontal tokens merge ASCII words without splitting grapheme clusters');
+  const clusterStyle = { font: 'gothic' as const, size: 32, color: '#111111', vertical: true, lineHeight: 1.2, letterSpacing: 0, align: 'start' as const, bold: false };
+  const verticalCluster = layoutText(ctx, cluster, clusterStyle, { x: 0, y: 0, width: 400, height: 800 });
+  const horizontalCluster = layoutText(ctx, cluster, { ...clusterStyle, vertical: false }, { x: 0, y: 0, width: 800, height: 200 });
+  check(verticalCluster.glyphs.length === 4 && verticalCluster.glyphs.map(glyph => glyph.text).join('') === cluster, 'Vertical layout paints each grapheme cluster as one glyph');
+  check(horizontalCluster.glyphs.length === 4 && horizontalCluster.glyphs.map(glyph => glyph.text).join('') === cluster, 'Horizontal layout paints each grapheme cluster as one glyph');
   renderComic(ctx, project, { scale: 1, images });
   const baseline = ctx.getImageData(0, 0, page.width, page.height).data;
   check(baseline[0] === 255 && baseline[3] === 255, 'Renderer paints opaque white page margin');

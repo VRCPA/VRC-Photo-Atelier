@@ -11,6 +11,7 @@ import type { WebGLPhotoEngine } from '../../engine/WebGLEngine';
 import { snapSplitPosition } from '../../export/compareExport';
 import { t } from '../../i18n';
 import type { BrushStroke, CropSettings, DevelopParams, MaskComponent, MaskLayer, XSplitSettings } from '../../types/editor';
+import { clampPan } from './useViewport';
 
 interface Point {
   x: number;
@@ -45,6 +46,7 @@ interface CanvasInteractionOptions {
   panStartRef: RefObject<Point>;
   workSize: Size;
   outDims: Size;
+  viewportSize: Size;
   cssW: number;
   cssH: number;
   pan: Point;
@@ -97,7 +99,7 @@ const ASPECTS: Record<string, number> = {
 };
 
 export function useCanvasInteraction({
-  stageRef, engineRef, spaceDownRef, panStartRef, workSize, outDims, cssW, cssH, pan, zoom,
+  stageRef, engineRef, spaceDownRef, panStartRef, workSize, outDims, viewportSize, cssW, cssH, pan, zoom,
   isPanning, setPan, setIsPanning, setSplitPos, params, activeMask, activeComp, isLightMask,
   cropMode, maskToolOn, brushOn, brush, wbPickerActive, setWbPickerActive, samplingColor,
   handleUpdateParams, handleCommitHistory, showToast,
@@ -107,6 +109,7 @@ export function useCanvasInteraction({
   const [cursorRgb, setCursorRgb] = useState<RGB | null>(null);
   const [dragMode, setDragMode] = useState<DragMode>(null);
   const dragStartRef = useRef<{ u: number; v: number; crop?: CropSettings; comp?: MaskComponent; angle?: number } | null>(null);
+  const didMutateRef = useRef(false);
 
   /* ------------------------------ 裁剪 ------------------------------ */
 
@@ -184,19 +187,28 @@ export function useCanvasInteraction({
   };
   const clamp01 = (p: { x: number; y: number }) => ({ x: Math.max(0, Math.min(1, p.x)), y: Math.max(0, Math.min(1, p.y)) });
 
-  const updateComponent = (patch: Partial<MaskComponent> | ((c: MaskComponent) => Partial<MaskComponent> | null)) => {
+  const updateComponent = (patch: Partial<MaskComponent> | ((c: MaskComponent) => Partial<MaskComponent> | null), dragging = false) => {
     if (!activeMask || !activeComp) return;
     handleUpdateParams((live) => {
       const mask = live.masks.find((m) => m.id === activeMask.id);
       const comp = mask?.components.find((c) => c.id === activeComp.id);
       if (!mask || !comp) return null;
       const next = typeof patch === 'function' ? patch(comp) : patch;
-      if (!next) return null;
+      if (!next || !Object.keys(next).some((key) => next[key as keyof MaskComponent] !== comp[key as keyof MaskComponent])) return null;
+      if (dragging) didMutateRef.current = true;
       return {
         masks: live.masks.map((m) => m === mask
           ? { ...m, components: m.components.map((c) => c === comp ? { ...c, ...next } : c) }
           : m),
       };
+    });
+  };
+
+  const updateDraggedCrop = (patch: Partial<CropSettings>) => {
+    handleUpdateParams((live) => {
+      if (!Object.keys(patch).some((key) => patch[key as keyof CropSettings] !== live.crop[key as keyof CropSettings])) return null;
+      didMutateRef.current = true;
+      return { crop: { ...live.crop, ...patch } };
     });
   };
 
@@ -238,6 +250,7 @@ export function useCanvasInteraction({
     }
 
     if (cropMode && e.button === 0) {
+      didMutateRef.current = false;
       e.currentTarget.setPointerCapture(e.pointerId);
       dragStartRef.current = {
         u,
@@ -251,6 +264,7 @@ export function useCanvasInteraction({
 
     if (brushOn) {
       if (e.button !== 0) return;
+      didMutateRef.current = false;
       e.currentTarget.setPointerCapture(e.pointerId);
       setDragMode(isLightMask && (brush.straight || e.shiftKey) ? 'brush-line' : 'brush');
       const stroke: BrushStroke = {
@@ -260,7 +274,7 @@ export function useCanvasInteraction({
         flow: brush.flow / 100,
         erase: brush.erase || e.altKey,
       };
-      updateComponent((c) => ({ strokes: [...c.strokes, stroke] }));
+      updateComponent((c) => ({ strokes: [...c.strokes, stroke] }), true);
       return;
     }
 
@@ -274,6 +288,7 @@ export function useCanvasInteraction({
   const startHandleDrag = (mode: DragMode) => (e: PointerEvent) => {
     e.stopPropagation();
     if (!e.isPrimary) return;
+    didMutateRef.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const canvas = stageRef.current;
     if (canvas) {
@@ -293,14 +308,14 @@ export function useCanvasInteraction({
     const s = toSrc(u, v);
     if (dragMode === 'brush' || dragMode === 'brush-line') {
       const line = dragMode === 'brush-line';
-      updateComponent((c) => extendBrushStroke(c, s, line));
+      updateComponent((c) => extendBrushStroke(c, s, line), true);
       return true;
     }
     if (dragMode === 'crop-rotate') {
       const st = dragStartRef.current;
       if (st?.crop) {
         const next = straightenFromDrag(st.crop.straighten, st.angle ?? 0, dragAngle(u, v, cssW, cssH));
-        handleUpdateParams({ crop: { ...params.crop, straighten: next } });
+        updateDraggedCrop({ straighten: next });
       }
     } else if (dragMode.startsWith('crop')) {
       const st = dragStartRef.current;
@@ -308,13 +323,15 @@ export function useCanvasInteraction({
         // 裁剪参数在“拉直放大后的定向 UV”空间；裁剪视图未放大，故屏幕位移 × k
         const du = (u - st.u) * cropK;
         const dv = (v - st.v) * cropK;
-        const rect = dragCropRect(dragMode as CropHandle, st.crop, du, dv);
-        if (rect) handleUpdateParams({ crop: { ...params.crop, ...rect } });
+        const rect = du === 0 && dv === 0
+          ? { x: st.crop.x, y: st.crop.y, w: st.crop.w, h: st.crop.h }
+          : dragCropRect(dragMode as CropHandle, st.crop, du, dv);
+        if (rect) updateDraggedCrop(rect);
       }
     } else {
       const st = dragStartRef.current;
       const patch = dragMaskShape(dragMode as MaskHandle, s, st ? toSrc(st.u, st.v) : null, st?.comp, activeComp);
-      if (patch) updateComponent(patch);
+      if (patch) updateComponent(patch, true);
     }
     return true;
   };
@@ -332,7 +349,9 @@ export function useCanvasInteraction({
       return;
     }
     if (handleDragMove(u, v)) return;
-    if (isPanning) setPan({ x: e.clientX - panStartRef.current.x, y: e.clientY - panStartRef.current.y });
+    if (isPanning) {
+      setPan(clampPan({ x: e.clientX - panStartRef.current.x, y: e.clientY - panStartRef.current.y }, zoom, cssW, cssH, viewportSize));
+    }
   };
 
   const handleCanvasPointerUp = (e: PointerEvent<HTMLDivElement>) => {
@@ -346,7 +365,7 @@ export function useCanvasInteraction({
       }
       setDragMode(null);
       dragStartRef.current = null;
-      handleCommitHistory(
+      if (didMutateRef.current) handleCommitHistory(
         mode === 'brush' || mode === 'brush-line'
           ? t('hist.brush')
           : mode === 'crop-rotate'
@@ -356,6 +375,7 @@ export function useCanvasInteraction({
               : t('hist.maskShape')
       );
     }
+    didMutateRef.current = false;
     if (isPanning) setIsPanning(false);
   };
 

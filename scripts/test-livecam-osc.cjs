@@ -373,7 +373,7 @@ test('OSC disconnects when the camera namespace is empty, even with built-in ava
 
 /* ============================== 4. 会话状态机 ============================== */
 
-function makeHarness(initial = {}) {
+function makeHarness(initial = {}, deps = {}) {
   const sent = [];
   const state = {
     osc: 'ok',
@@ -412,6 +412,7 @@ function makeHarness(initial = {}) {
     modeToStreamDelayMs: 10,
     verifyTimeoutMs: 50,
     verifyPollMs: 10,
+    ...deps,
   });
   session.applyPollSnapshot(state);
   return { session, sent, state, setSleepGate: (fn) => { sleepGate = fn; } };
@@ -727,6 +728,34 @@ test('endSession handles camera-on, takeover-only, and idle states', async () =>
 });
 
 /* ============================== 5. 推送去重 + 模拟器集成 ============================== */
+
+test('endSession bounds a stalled OSCQuery read and restores from the cached poll state', async () => {
+  for (const fail of ['hang', 'reject']) {
+    let closing = false, resolveLate;
+    const h = makeHarness({}, { shutdownReadTimeoutMs: 30, readCurrent: async () => {
+      if (closing) {
+        if (fail === 'reject') throw new Error('offline');
+        return new Promise(resolve => { resolveLate = resolve; });
+      }
+      return { ...h.state };
+    } });
+    await h.session.setCamera(true);
+    h.session.applyPollSnapshot({ ...h.state, camera: { ...h.state.camera } });
+    h.sent.length = 0;
+    closing = true;
+    const start = performance.now();
+    await h.session.endSession();
+    assert.ok(performance.now() - start < 500, 'shutdown must not wait for a hung OSCQuery request');
+    assert.deepEqual(h.sent.map(m => m.address), [OSC_ADDR.cameraStreaming, OSC_ADDR.cameraMode, OSC_ADDR.vl2ExternalPose, OSC_ADDR.vl2Enable]);
+    assert.equal(h.sent[1].args[0].value, 1);
+    assert.equal(h.session.getState().camera, 'off');
+    if (resolveLate) {
+      resolveLate({ ...h.state, camera: { mode: 99, open: true } });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.notEqual(h.session.getState().vrcCameraMode, 99, 'late reads must not overwrite the cached state');
+    }
+  }
+});
 
 test('createLiveCam marks fresh control reads and completes the full fake-vrchat-osc cycle', async () => {
   let shutterPressed;

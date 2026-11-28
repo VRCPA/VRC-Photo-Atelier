@@ -32,15 +32,21 @@ app.whenReady().then(async () => {
     }
     const coldMs = performance.now() - start;
     const warmStart = performance.now();
-    const version = fs.statSync(files[0]).mtimeMs;
+    const cachedStat = fs.statSync(files[0]);
+    const version = cachedStat.mtimeMs;
     const promisesFs = require('node:fs/promises'), stat = promisesFs.stat;
     let cacheStats = 0;
     promisesFs.stat = (...args) => { cacheStats++; return stat(...args); };
     let cached;
-    try { cached = await service.get(files[0], 360, undefined, { rel: 'first', version }); }
+    try { cached = await service.get(files[0], 360, undefined, { rel: 'first', version, fileSize: cachedStat.size }); }
     finally { promisesFs.stat = stat; }
     assert.equal(cacheStats, 0, 'versioned cache hits must not stat');
-    assert.strictEqual(service.peek(thumbnailKey(files[0], version, 360)), cached);
+    assert.strictEqual(service.peek(thumbnailKey(files[0], version, 360, cachedStat.size)), cached);
+    const decodesBeforeResize = service.getStats().decodeCount;
+    const resized = await service.get(files[0], 360, undefined, { version, fileSize: cachedStat.size + 1 });
+    assert.ok(service.getStats().decodeCount > decodesBeforeResize, 'same mtime with a different file size must miss memory');
+    assert.notStrictEqual(resized, cached);
+    assert.strictEqual(service.peek(thumbnailKey(files[0], version, 360, cachedStat.size)), cached);
     assert.deepEqual(cached, results[0]);
     const warmMs = performance.now() - warmStart;
     const [a, b] = await Promise.all([service.get(files[0], 128), service.get(files[0], 128)]);
@@ -69,7 +75,6 @@ app.whenReady().then(async () => {
     clearInterval(timer);
     await service.flushDisk();
     const finalStats = service.getStats();
-    const cachedStat = fs.statSync(files[0]);
     const diskDir = path.join(app.getPath('userData'), 'thumb-cache', CACHE_VERSION);
     const cachedFile = cacheFilePath(diskDir, files[0], cachedStat.size, cachedStat.mtimeMs, 360);
     assert.ok(fs.existsSync(cachedFile) && fs.statSync(cachedFile).size >= 100, 'decoded thumbnail is stored on disk');

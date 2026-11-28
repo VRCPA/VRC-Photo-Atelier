@@ -21,7 +21,7 @@ import {
   linearToOklab,
   srgbToLinear,
 } from './colorMath';
-import { computeGeometry, outputSize, outputToSource, sourceToOutput } from './geometry';
+import { applyLensDistortion, computeGeometry, outputSize, outputToSource, sourceToOutput } from './geometry';
 import {
   FS_BLUR1,
   FS_BLUR2,
@@ -230,6 +230,7 @@ export class WebGLPhotoEngine {
   private hasImage = false;
 
   private srcTex: Tex | null = null;
+  private srcFrameVer = 0;
   private dummy2D: Tex;
   private dummyArr: WebGLTexture;
   private identityLutTex: WebGLTexture;
@@ -294,6 +295,7 @@ export class WebGLPhotoEngine {
   private light = new LightFxRenderer();
   private sourceFilter = new SourceFilter();
   private lightBaseTex: Tex | null = null;
+  private histLightBaseTex: Tex | null = null;
   private gpuKit: GpuKit | null = null;
 
   private viewTex: Tex | null = null;
@@ -726,8 +728,7 @@ export class WebGLPhotoEngine {
       this.light.reset(this.gpuKit);
       this.sourceFilter.reset(this.gpuKit);
     }
-    this.freeTex(this.lightBaseTex);
-    this.lightBaseTex = null;
+    this.freeLightBaseTextures();
 
     this.freeTex(this.frameRawTex);
     this.freeTex(this.airlightTex);
@@ -824,6 +825,7 @@ export class WebGLPhotoEngine {
       gl.generateMipmap(gl.TEXTURE_2D);
     }
 
+    this.srcFrameVer++;
     if (sizeChanged) {
       this.resetCachesForNewSize(w, h);
       this.darkRaw = null;
@@ -939,8 +941,7 @@ export class WebGLPhotoEngine {
       this.light.reset(this.gpuKit);
       this.sourceFilter.reset(this.gpuKit);
     }
-    this.freeTex(this.lightBaseTex);
-    this.lightBaseTex = null;
+    this.freeLightBaseTextures();
   }
 
   /* ============================ 导向滤波 ============================ */
@@ -1570,8 +1571,9 @@ export class WebGLPhotoEngine {
     return list
       .map((c) => {
         const ai = c.type === 'ai' && c.aiKind ? `@${this.aiVersion.get(c.aiKind) ?? 0}` : '';
+        const frame = c.type === 'colorRange' || c.type === 'lumRange' ? `#${this.srcFrameVer}` : '';
         const sub = c.type === 'group' ? `[${this.compSignature(c.children ?? [])}]` : '';
-        return `${c.id}:${versionOf(c)}${ai}${sub}`;
+        return `${c.id}:${versionOf(c)}${ai}${frame}${sub}`;
       })
       .join(',');
   }
@@ -1810,13 +1812,16 @@ export class WebGLPhotoEngine {
     const plan = planLight(P, k, { hasSubject: modelInstalled('subject') && this.aiRefined.has('subject') });
     if (!plan.active) {
       if (this.gpuKit) this.light.prepare(this.gpuKit, plan);
-      if (this.lightBaseTex) { this.freeTex(this.lightBaseTex); this.lightBaseTex = null; }
+      this.freeLightBaseTextures();
       return false;
     }
-    plan.lightSrc = outputToSource(plan.light, this.imageWidth, this.imageHeight, P.crop, options.ignoreCrop);
+    plan.lightSrc = applyLensDistortion(
+      outputToSource(plan.light, this.imageWidth, this.imageHeight, P.crop, options.ignoreCrop),
+      this.imageWidth, this.imageHeight, P.lensDistortion,
+    );
     plan.orient = computeLightOrient(this.imageWidth, this.imageHeight, P.crop, options.ignoreCrop);
     const active = this.light.prepare(this.kit(), plan);
-    if (!active && this.lightBaseTex) { this.freeTex(this.lightBaseTex); this.lightBaseTex = null; }
+    if (!active) this.freeLightBaseTextures();
     return active;
   }
 
@@ -2172,10 +2177,17 @@ export class WebGLPhotoEngine {
     };
   }
 
-  /** 光效开启时先渲染到 base，再合成到 target；关闭时直接渲染到 target。 */
+  private freeLightBaseTextures(): void {
+    this.freeTex(this.lightBaseTex);
+    this.freeTex(this.histLightBaseTex);
+    this.lightBaseTex = this.histLightBaseTex = null;
+  }
+
+  /** 光效开启时先渲染到 base，再合成到 target；直方图独立复用，视口与导出按需共用。 */
   private developInto(
     target: Tex, w: number, h: number, prep: ReturnType<WebGLPhotoEngine['prepare']>,
     region: { x: number; y: number; w: number; h: number }, lod: number, display: boolean, options: RenderOptions,
+    role: 'view' | 'histogram' = 'view',
   ): void {
     const patchRawBefore = () => {
       const split = display ? (options.splitPos ?? -1) : -1;
@@ -2194,13 +2206,16 @@ export class WebGLPhotoEngine {
       return;
     }
     const gl = this.gl;
-    if (!this.lightBaseTex || this.lightBaseTex.w !== w || this.lightBaseTex.h !== h) {
-      this.freeTex(this.lightBaseTex);
-      this.lightBaseTex = this.makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+    const slot = role === 'histogram' ? 'histLightBaseTex' : 'lightBaseTex';
+    let base = this[slot];
+    if (!base || base.w !== w || base.h !== h) {
+      this.freeTex(base);
+      this[slot] = null;
+      base = this[slot] = this.makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
     }
-    this.pass(this.progs.develop, [this.lightBaseTex], w, h, () => prep.setup(region, lod, display));
+    this.pass(this.progs.develop, [base], w, h, () => prep.setup(region, lod, display));
     this.light.composite(
-      this.kit(), this.lightBaseTex, target,
+      this.kit(), base, target,
       { outW: prep.out.w, outH: prep.out.h, srcW: prep.geometry.srcW, srcH: prep.geometry.srcH },
       { bypass: !!(display && options.bypass), split: display ? (options.splitPos ?? -1) : -1, showClip: !!(display && options.showClipping), seed: 17.0 },
       (prog) => this.geometryUniforms(prog as Prog, region, prep.P, options, prep.geometry, prep.liquify),
@@ -2608,7 +2623,7 @@ export class WebGLPhotoEngine {
       this.histTex = this.makeTex(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.NEAREST);
     }
     const lod = Math.max(0, Math.log2(1 / sc));
-    this.developInto(this.histTex, w, h, prep, { x: 0, y: 0, w: 1, h: 1 }, lod, false, histOpts);
+    this.developInto(this.histTex, w, h, prep, { x: 0, y: 0, w: 1, h: 1 }, lod, false, histOpts, 'histogram');
     const px = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     return histogramFromPixels(px);
@@ -2786,7 +2801,7 @@ export class WebGLPhotoEngine {
         ...[...this.liveGuidedOut.values()].flatMap(c => [c.A, c.B]),
         this.skin?.A, this.skin?.B, this.nr?.A, this.nr?.B, this.chromaAB, this.sharpTex, this.sharpTmp,
         ...(this.maskHaloScratch ?? []), this.ping, this.pong, this.portraitTex,
-        this.bokehTex, this.localBokehTex, this.glowTex, this.lightBaseTex, this.viewTex, this.halfTex, this.histTex,
+        this.bokehTex, this.localBokehTex, this.glowTex, this.lightBaseTex, this.histLightBaseTex, this.viewTex, this.halfTex, this.histTex,
         ...[...this.gfScratch.values()].flat(), ...[...this.compTex.values()].map(e => e.tex),
         ...this.aiRefined.values(), ...[...this.overlayTextures.values()].map(e => e.tex),
       ];
@@ -2820,6 +2835,7 @@ export class WebGLPhotoEngine {
     this.liveGuidedOut.clear();
     this.airlightBuf = null;
     this.ping = this.pong = this.portraitTex = this.bokehTex = this.localBokehTex = this.glowTex = this.lightBaseTex = null;
+    this.histLightBaseTex = null;
     this.viewTex = this.halfTex = this.histTex = null;
     this.gpuKit = null;
     this.skin = this.nr = null; this.maskHaloScratch = null; this.maskArr = null;

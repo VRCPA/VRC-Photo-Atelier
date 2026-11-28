@@ -73,13 +73,23 @@ app.whenReady().then(async () => {
   await fs.writeFile(stale, 'old'); await fs.writeFile(recent, 'recent');
   await fs.utimes(stale, new Date(0), new Date(0)); await createMetaCache(directory).cleanup();
   await assert.rejects(fs.stat(stale), /ENOENT/); assert.ok(await fs.stat(recent));
+  const bounded = createMetaCache(directory, { maxDiskBytes: 64 });
+  const protectedFile = (await bounded.load(root)).file;
+  const oldExtra = path.join(directory, 'c'.repeat(40) + '.bin'), newExtra = path.join(directory, 'd'.repeat(40) + '.bin');
+  await fs.writeFile(oldExtra, Buffer.alloc(128, 1)); await fs.writeFile(newExtra, Buffer.alloc(128, 2));
+  await fs.utimes(oldExtra, new Date(Date.now() - 80_000), new Date(Date.now() - 80_000));
+  await fs.utimes(newExtra, new Date(Date.now() - 40_000), new Date(Date.now() - 40_000));
+  await fs.utimes(protectedFile, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
+  await bounded.cleanup();
+  assert.ok(await fs.stat(protectedFile));
+  await assert.rejects(fs.stat(oldExtra), /ENOENT/); await assert.rejects(fs.stat(newExtra), /ENOENT/);
   // Keep the desktop fixture within the application's documented 10000-card cap.
   for (let i = 10004; i < 10010; i++) await fs.unlink(path.join(root, name(i)));
   await index('desktop-prime', await discover());
   const fixture = { root, profile, directory, base, name0: name(0) };
   await fs.writeFile('tmp/meta-cache-fixture.json', JSON.stringify(fixture));
   const result = { ok: true, fixture, coldReads: cold.stats.reads, hot: { ...hot.stats, predictionMs: hot.predictionMs },
-    incremental: changed.stats, checks: ['10000 ready predictions', '18 changed reads only', 'Saved rating survives worker restart', 'Deletion persisted', 'Truncation and garbage rebuild', 'Parser upgrade rebuild', '90-day cleanup', 'No full history cached'] };
+    incremental: changed.stats, checks: ['10000 ready predictions', '18 changed reads only', 'Saved rating survives worker restart', 'Deletion persisted', 'Truncation and garbage rebuild', 'Parser upgrade rebuild', '90-day cleanup', 'Disk byte cap keeps the active workspace file', 'No full history cached'] };
   await fs.mkdir('tmp/bench/meta-cache', { recursive: true }); await fs.writeFile('tmp/bench/meta-cache/cache.json', JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2)); clearTimeout(timeout); app.exit(0);
 }).catch(async error => { console.error(error); await Promise.all(services.map(service => service.dispose())); clearTimeout(timeout); app.exit(1); });

@@ -17,6 +17,7 @@ async function run() {
   assert.equal(compacted.readUInt32LE(16), 100);
   await cache.put(root, { ...patch(150), status: 'error' }); assert.equal(store.records.has('150.png'), false);
   await cache.remove(root, '1.png'); await cache.flush();
+  assert.equal(store.revisions.has('1.png'), false);
   assert.equal((await createMetaCache(directory).load(root)).records.has('1.png'), false);
   // A result started before an in-app save/delete cannot resurrect the old summary.
   const version = store.revisions.get('1.png') ?? 0;
@@ -55,7 +56,55 @@ async function run() {
   assert.deepEqual(await cleanup.storageUsage(), { count: 0, bytes: 0 });
   assert.deepEqual(await cleanup.entries(root), []);
   assert.ok(await fs.stat(path.join(root, '0.png.vrcpa')));
+  const govDir = await fs.mkdtemp(path.resolve('tmp/meta-cache-govern-'));
+  const gov = createMetaCache(govDir, { maxStores: 1, maxDiskBytes: 150 });
+  const roots = ['a', 'b', 'c'].map(name => path.join(govDir, name));
+  await Promise.all(roots.map(dir => fs.mkdir(dir)));
+  await gov.put(roots[0], patch(1));
+  await gov.put(roots[0], patch(2));
+  await gov.put(roots[0], patch(3));
+  const resident = await gov.load(roots[0]);
+  resident.revisions.set('2.png', 9);
+  resident.revisions.set('3.png', 6);
+  await gov.remove(roots[0], '2.png');
+  assert.equal(resident.revisions.has('2.png'), false);
+  await gov.put(roots[0], patch(2), null, 9);
+  assert.equal(resident.records.has('2.png'), false);
+  await gov.reconcile(roots[0], ['1.png']);
+  assert.equal(resident.records.has('3.png'), false);
+  assert.equal(resident.revisions.has('3.png'), false);
+  await gov.put(roots[0], patch(3), null, 6);
+  assert.equal(resident.records.has('3.png'), false);
+  assert.equal(resident.revisions.get('1.png'), undefined);
+  await gov.put(roots[1], patch(1));
+  await gov.put(roots[2], patch(1));
+  const revived = await gov.load(roots[0]);
+  assert.notStrictEqual(revived, resident);
+  assert.equal(revived.records.get('1.png').size, 1);
+  assert.equal(revived.records.has('3.png'), false);
+  const stamp = async (dir, name, bytes, age) => {
+    const file = path.join(dir, name);
+    await fs.writeFile(file, Buffer.alloc(bytes, 7));
+    const when = new Date(Date.now() - age);
+    await fs.utimes(file, when, when);
+    return file;
+  };
+  const diskDir = await fs.mkdtemp(path.resolve('tmp/meta-cache-disk-'));
+  const disk = createMetaCache(diskDir, { maxDiskBytes: 150 });
+  const oldest = await stamp(diskDir, 'a'.repeat(40) + '.bin', 80, 90_000);
+  const middle = await stamp(diskDir, 'b'.repeat(40) + '.bin', 80, 60_000);
+  const newest = await stamp(diskDir, 'c'.repeat(40) + '.bin', 80, 30_000);
+  await disk.cleanup();
+  await assert.rejects(fs.stat(oldest));
+  await assert.rejects(fs.stat(middle));
+  assert.equal((await fs.stat(newest)).size, 80);
+  const activeFile = revived.file;
+  await fs.utimes(activeFile, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
+  const extra = await stamp(govDir, 'd'.repeat(40) + '.bin', 80, 10_000);
+  await gov.cleanup();
+  assert.ok(await fs.stat(activeFile));
+  await assert.rejects(fs.stat(extra));
   console.log(JSON.stringify({ok:true,peakSidecarStatConcurrency:peak,sidecarContentReads:contents,
-    checks:['Append journal roundtrip','30-percent atomic compaction','Deletion tombstone','Ready only','Obsolete read cannot resurrect deleted record','Photo size/mtime and sidecar presence invalidation','Invalid record count discarded','Storage stats count live records and cleanup invalidates memory and disk']}));
+    checks:['Append journal roundtrip','30-percent atomic compaction','Deletion tombstone','Ready only','Obsolete read cannot resurrect deleted record','Photo size/mtime and sidecar presence invalidation','Invalid record count discarded','Storage stats count live records and cleanup invalidates memory and disk','Removed revisions stay cleared','Inactive workspace stores are evicted after flush','Oldest metadata cache files are deleted past the byte cap']}));
 }
 run().catch(error => {console.error(error);process.exitCode=1});

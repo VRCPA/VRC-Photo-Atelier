@@ -2456,7 +2456,7 @@ export const zh: Dict = {
   'livecam.bm.recall': "移到「{name}」",
   'livecam.bm.rename': "重命名",
   'livecam.bm.delete': "删除",
-  'livecam.bm.keys': "数字键调用 · Ctrl+数字保存 · 平滑移过去",
+  'livecam.bm.keys': "数字键 1–{max} 调用 · Ctrl+数字保存 · 平滑移过去",
   'livecam.bm.poseOnly': "仅机位",
   'livecam.bm.saved': "已保存到 {n} 号书签",
   'livecam.path.title': "运镜",

@@ -37,7 +37,9 @@ class FrameBuffer
 
     void            deactivate();
     void            write(const void* image_bits);
-    void            transferToDIB(void* image_bits, uint64_t* out_frame_counter);
+    // Output is bottom-up BGR24 with DWORD-aligned rows. No allocation per frame.
+    bool            transferToDIB(void* image_bits, std::size_t capacity,
+                                 int width, int height, uint64_t* out_frame_counter);
     bool            waitForNewFrame(uint64_t frame_counter, float time_out = 0.5f);
 
     void            release();

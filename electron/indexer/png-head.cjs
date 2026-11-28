@@ -32,13 +32,14 @@ function decodeTextChunk(type, data) {
   const keyEnd = data.indexOf(0);
   if (keyEnd <= 0 || keyEnd > 79) return null;
   const key = data.toString('latin1', 0, keyEnd);
+  if (!TARGET_KEYS.includes(key)) return null;
   try {
     if (type === 'tEXt') {
       return { key, value: data.toString('latin1', keyEnd + 1) };
     }
     if (type === 'zTXt') {
       if (data[keyEnd + 1] !== 0) return null; // 只支持压缩方法 0（deflate）
-      const raw = zlib.inflateSync(data.subarray(keyEnd + 2));
+      const raw = zlib.inflateSync(data.subarray(keyEnd + 2), { maxOutputLength: MAX_TEXT_BLOCK_SIZE });
       return { key, value: raw.toString('latin1') };
     }
     // iTXt: 关键字 \0 压缩标志 压缩方法 语言标签 \0 翻译关键字 \0 文本(UTF-8)
@@ -51,10 +52,10 @@ function decodeTextChunk(type, data) {
     p = data.indexOf(0, p + 1);
     if (p < 0) return null;
     let body = data.subarray(p + 1);
-    if (compressed === 1) body = zlib.inflateSync(body);
+    if (compressed === 1) body = zlib.inflateSync(body, { maxOutputLength: MAX_TEXT_BLOCK_SIZE });
     return { key, value: body.toString('utf8') };
   } catch {
-    // 压缩数据损坏：当作没有这个文本块，继续解析后面的块。
+    // 压缩数据损坏或解压超限：跳过这个文本块，继续解析后面的块。
     return null;
   }
 }

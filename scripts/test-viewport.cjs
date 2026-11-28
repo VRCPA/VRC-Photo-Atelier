@@ -57,17 +57,18 @@ app.whenReady().then(async () => {
       await until('(()=>{const s=window.__viewportTest.state();return s && s.width===s.fitWidth && s.height===s.fitHeight})()', 'fit uses the current viewport size');
     };
     const hydrate = async name => {
-      const before = await state();
       await run('void (window.__viewportTest.detachedViewport = document.querySelector(".canvas-viewport"))');
       await select(name);
       await until(`window.__viewportTest.pendingReads.includes(${JSON.stringify(name)}) && !document.querySelector('.canvas-viewport')`, 'sidecar loading removes the viewport');
+      assert.equal(await run('document.querySelector(".right-panel")?.classList.contains("is-disabled") && document.querySelector(".right-panel")?.hasAttribute("inert")'), true, 'right dock is disabled while sidecar is loading');
       await run(`window.__viewportTest.completeRead(${JSON.stringify(name)})`);
       await until(`window.__viewportTest.state() && window.__vrcpa.engine && window.__vrcpa.photoList.find(p=>p.name===${JSON.stringify(name)}).sidecarState==='full'`, 'hydration recreates the viewport');
+      assert.equal(await run('document.querySelector(".right-panel")?.classList.contains("is-disabled") || document.querySelector(".right-panel")?.hasAttribute("inert")'), false, 'right dock re-enables after hydration');
       assert.ok(await run('document.querySelector(".canvas-viewport") !== window.__viewportTest.detachedViewport'), 'viewport DOM was replaced');
       const after = await state();
-      assert.equal(after.zoom, before.zoom, 'hydration preserves zoom');
-      assert.equal(after.x, before.x, 'hydration preserves horizontal pan');
-      assert.equal(after.y, before.y, 'hydration preserves vertical pan');
+      assert.equal(after.zoom, 1, 'photo switch resets zoom');
+      assert.equal(after.x, 0, 'photo switch resets horizontal pan');
+      assert.equal(after.y, 0, 'photo switch resets vertical pan');
       await wheel(-100);
       const zoom = (await state()).zoom;
       assert.equal(await run('window.__viewportTest.wheel(100, window.__viewportTest.detachedViewport)'), false, 'detached viewport no longer handles wheel events');
@@ -101,10 +102,12 @@ app.whenReady().then(async () => {
     await assertFit();
     checks.push('ResizeObserver measures the replacement viewport after window resizing');
 
-    const beforeSwitch = await state();
     await select('third.png');
     await until('document.querySelector(".viewport-hud-pill")?.textContent.includes("third.png")', 'third photo');
-    assert.equal((await state()).zoom, beforeSwitch.zoom);
+    assert.equal((await state()).zoom, 1, 'switching to another photo resets zoom');
+    assert.equal((await state()).x, 0, 'switching to another photo resets horizontal pan');
+    assert.equal((await state()).y, 0, 'switching to another photo resets vertical pan');
+    await wheel(-100);
     await wheel(100);
     await mode('library');
     assert.equal(await run('!!document.querySelector(".canvas-viewport")'), false, 'low-memory mode releases the viewport');

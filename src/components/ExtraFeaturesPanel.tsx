@@ -88,16 +88,21 @@ export function ExtraFeaturesPanel() {
 
   useEffect(() => {
     void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
+  }, []);
+
+  useEffect(() => {
+    if (!anyDownloading) return;
     const timer = window.setInterval(() => {
       void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
     }, 300);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [anyDownloading]);
 
   const verifyAll = async () => {
     if (verifying || !vrcpa?.modelVerify) return;
     setError('');
     setVerifying(true);
+    void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
     try {
       const res = await vrcpa.modelVerify();
       await refreshModels();
@@ -459,7 +464,9 @@ function ModelActionFooter({
     setError('');
     setAction('downloading');
     try {
-      await vrcpa.modelDownload(model.id, model.revision, true);
+      const pending = vrcpa.modelDownload(model.id, model.revision, true);
+      void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
+      await pending;
       onEnable?.();
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
@@ -473,6 +480,7 @@ function ModelActionFooter({
     if (busy || model.downloading || !vrcpa?.modelRemove) return;
     setError('');
     setAction('removing');
+    void refreshModels().catch((e) => setError(String((e as Error)?.message ?? e)));
     try {
       await vrcpa.modelRemove(model.id);
       setAccepted(false);

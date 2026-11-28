@@ -257,6 +257,11 @@
 .right-panel {
   overflow: hidden;
 }
+.right-panel.is-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
 
 .left-panel > .panel-section {
   display: flex;

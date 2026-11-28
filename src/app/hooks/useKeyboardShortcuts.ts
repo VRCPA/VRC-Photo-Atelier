@@ -5,6 +5,7 @@ import { isGuideActive } from '../../guide/store';
 import { t } from '../../i18n';
 import type { ModuleMode, PhotoItem } from '../../types/editor';
 import { resolveShortcut, type ShortcutContext } from '../shortcuts';
+import { clampPan, zoomAroundPoint } from './useViewport';
 
 interface KeyboardActions {
   save: () => void;
@@ -20,12 +21,17 @@ interface KeyboardShortcutsOptions {
   activeTool: ShortcutContext['activeTool'];
   guideHost: RefObject<GuideHost>;
   outDims: { w: number };
+  viewportSize: { w: number; h: number };
   cssW: number;
+  cssH: number;
   dpr: number;
+  zoom: number;
+  pan: { x: number; y: number };
+  cursorUvRef: RefObject<{ u: number; v: number } | null>;
   maxZoom: number;
   zoom100: number;
   setZoom: Dispatch<SetStateAction<number>>;
-  setPan: (point: { x: number; y: number }) => void;
+  setPan: Dispatch<SetStateAction<{ x: number; y: number }>>;
   setBrush: Dispatch<SetStateAction<BrushSettings>>;
   setActiveTool: Dispatch<SetStateAction<ShortcutContext['activeTool']>>;
   setModuleMode: (mode: ModuleMode) => void;
@@ -54,7 +60,8 @@ interface KeyboardShortcuts {
 }
 
 export function useKeyboardShortcuts({
-  actions, currentPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, cssW, dpr, maxZoom, zoom100,
+  actions, currentPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, viewportSize, cssW, cssH, dpr,
+  zoom, pan, cursorUvRef, maxZoom, zoom100,
   setZoom, setPan, setBrush, setActiveTool, setModuleMode, setSettingsOpen, setBypassPreview, setSplitCompare,
   setShowClipping, setWbPickerActive, setSamplingColor, openExport, toggleMaskOverlay,
   handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast,
@@ -64,6 +71,8 @@ export function useKeyboardShortcuts({
   const spaceDownRef = useRef(false);
   const keyActionsRef = useRef(actions);
   keyActionsRef.current = actions;
+  const viewRef = useRef({ zoom, pan, cursorUvRef, cssW, cssH, viewportSize, zoom100 });
+  viewRef.current = { zoom, pan, cursorUvRef, cssW, cssH, viewportSize, zoom100 };
 
   useEffect(() => {
     const isTextField = (t: EventTarget | null) => {
@@ -106,13 +115,13 @@ export function useKeyboardShortcuts({
         case 'zoomIn':
           setZoom((z) => Math.min(maxZoom, z * 1.25));
           return;
-        case 'zoomOut':
-          setZoom((z) => {
-            const n = Math.max(0.5, z / 1.25);
-            if (n <= 1) setPan({ x: 0, y: 0 });
-            return n;
-          });
+        case 'zoomOut': {
+          const v = viewRef.current;
+          const nextZoom = Math.max(0.5, v.zoom / 1.25);
+          setZoom(nextZoom);
+          setPan((prev) => clampPan(prev, nextZoom, v.cssW, v.cssH, v.viewportSize));
           return;
+        }
         case 'zoomReset':
           setZoom(1);
           setPan({ x: 0, y: 0 });
@@ -134,10 +143,26 @@ export function useKeyboardShortcuts({
         case 'toggleCrop': setActiveTool((t) => (t === 'crop' ? 'develop' : 'crop')); return;
         case 'toggleMask': setActiveTool((t) => (t === 'mask' ? 'develop' : 'mask')); return;
         case 'toggleWhiteBalance': setWbPickerActive((v) => !v); return;
-        case 'zoomToggle100':
-          setZoom((z) => (z > 1.01 ? 1 : zoom100));
-          setPan({ x: 0, y: 0 });
+        case 'zoomToggle100': {
+          const v = viewRef.current;
+          if (v.zoom > 1.01) {
+            setZoom(1);
+            setPan({ x: 0, y: 0 });
+            return;
+          }
+          const nextZoom = v.zoom100;
+          const uv = v.cursorUvRef.current;
+          const inBounds = uv && uv.u >= 0 && uv.u <= 1 && uv.v >= 0 && uv.v <= 1;
+          const focus = inBounds
+            ? {
+                x: v.pan.x + (uv.u - 0.5) * v.cssW * v.zoom,
+                y: v.pan.y + (uv.v - 0.5) * v.cssH * v.zoom,
+              }
+            : { x: 0, y: 0 };
+          setZoom(nextZoom);
+          setPan(zoomAroundPoint(focus, v.zoom, nextZoom, v.pan, v.cssW, v.cssH, v.viewportSize));
           return;
+        }
         case 'brushSmaller':
           setBrush((b) => ({ ...b, radius: Math.max(0.003, b.radius / 1.15) }));
           return;

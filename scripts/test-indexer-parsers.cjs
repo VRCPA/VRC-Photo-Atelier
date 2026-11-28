@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { performance } = require('node:perf_hooks');
-const { parsePngHead, TARGET_KEYS } = require('../electron/indexer/png-head.cjs');
+const { parsePngHead, TARGET_KEYS, MAX_TEXT_BLOCK_SIZE } = require('../electron/indexer/png-head.cjs');
 const { summarizeVrc } = require('../electron/indexer/vrc-summary.cjs');
 
 /* ─────────────────────────── PNG 构造工具 ─────────────────────────── */
@@ -472,6 +472,33 @@ test('附加：超过 2MB 的非目标文本块被跳过，后续目标块仍能
 });
 
 /* ─────────────────────────── 10 ─────────────────────────── */
+
+test('压缩炸弹：zTXt/iTXt 输出超限被跳过，仍解析后续目标块', () => {
+  const bomb = 'x'.repeat(MAX_TEXT_BLOCK_SIZE * 8);
+  for (const make of [zTXt, (key, value) => iTXt(key, value, true)]) {
+    const compressed = make('Description', bomb);
+    assert.ok(compressed.length < MAX_TEXT_BLOCK_SIZE / 100);
+    const png = buildPng({ before: [compressed, tEXt('Description', 'safe')] });
+    assert.equal(parsePngHead(png, png.length).text.Description, 'safe');
+    const boundary = buildPng({ before: [make('Description', 'x'.repeat(MAX_TEXT_BLOCK_SIZE))] });
+    assert.equal(parsePngHead(boundary, boundary.length).text.Description.length, MAX_TEXT_BLOCK_SIZE);
+  }
+});
+
+test('非目标 zTXt/iTXt 在解压前过滤，目标块显式传输出上限', () => {
+  const png = buildPng({ before: [zTXt('Comment', 'ignored'), iTXt('Other', 'ignored', true),
+    zTXt('Description', 'safe'), iTXt('XML:com.adobe.xmp', 'safe', true)] });
+  const original = zlib.inflateSync, calls = [];
+  Object.defineProperty(zlib, 'inflateSync', { configurable: true, value: (body, options) => {
+    calls.push(options);
+    return original(body, options);
+  } });
+  try {
+    const result = parsePngHead(png, png.length);
+    assert.deepEqual(result.text, { Description: 'safe', 'XML:com.adobe.xmp': 'safe' });
+    assert.deepEqual(calls, [{ maxOutputLength: MAX_TEXT_BLOCK_SIZE }, { maxOutputLength: MAX_TEXT_BLOCK_SIZE }]);
+  } finally { Object.defineProperty(zlib, 'inflateSync', { configurable: true, value: original }); }
+});
 
 test('10. 性能：1 万个典型头部 buffer < 1s', () => {
   const samples = [];

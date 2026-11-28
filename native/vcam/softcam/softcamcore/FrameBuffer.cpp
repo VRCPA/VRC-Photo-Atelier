@@ -152,7 +152,8 @@ FrameBuffer FrameBuffer::open()
             return fb;
         }
         uint32_t image_size = (uint32_t)frame->m_width * (uint32_t)frame->m_height * 3;
-        if (size <= frame->m_image_offset ||
+        if (frame->m_image_offset < sizeof(Header) ||
+            size <= frame->m_image_offset ||
             size - frame->m_image_offset < image_size)
         {
             fb.m_shmem = {};
@@ -275,30 +276,66 @@ void FrameBuffer::write(const void* image_bits)
     frame->m_frame_counter += 1;
 }
 
-void FrameBuffer::transferToDIB(void* image_bits, uint64_t* out_frame_counter)
+bool FrameBuffer::transferToDIB(void* image_bits, std::size_t capacity,
+                              int width, int height, uint64_t* out_frame_counter)
 {
-    if (!m_shmem)
+    if (!out_frame_counter) return false;
+    *out_frame_counter = 0;
+    if (!m_shmem || !image_bits ||
+        width < 1 || width > 16384 || height < 1 || height > 16384)
     {
-        *out_frame_counter = 0;
-        return;
+        return false;
     }
+    const std::size_t row_bytes = std::size_t(width) * 3;
+    const std::size_t stride = (row_bytes + 3) & ~std::size_t(3);
+    if (std::size_t(height) > capacity / stride) return false;
+
     std::lock_guard<NamedMutex> lock(m_mutex);
 
+    // Recheck the mapped extent and dimensions under the same lock as the copy.
+    // A reopened sender may have a different size from the negotiated DIB.
+    const auto size = m_shmem.size();
+    if (size < sizeof(Header)) return false;
     auto frame = header();
+    const int w = frame->m_width;
+    const int h = frame->m_height;
+    if (!checkDimensions(w, h) || frame->m_image_offset < sizeof(Header) ||
+        frame->m_image_offset > size ||
+        std::size_t(w) * h * 3 > size - frame->m_image_offset)
     {
-        int w = frame->m_width;
-        int h = frame->m_height;
-        int gap = ((w * 3 + 3) & ~3) - w * 3;
-        const std::uint8_t* image = frame->imageData();
-        std::uint8_t* dest = (std::uint8_t*)image_bits;
+        return false;
+    }
+    const std::uint8_t* image = frame->imageData();
+    auto dest = static_cast<std::uint8_t*>(image_bits);
+    if (w == width && h == height)
+    {
+        // Keep the original row-memcpy fast path when no scaling is needed.
         for (int y = 0; y < h; y++)
         {
-            const std::uint8_t* src = image + 3 * w * (h - 1 - y);
-            std::memcpy(dest, src, 3 * (uint32_t)w);
-            dest += 3 * w + gap;
+            const auto src = image + std::size_t(3) * w * (h - 1 - y);
+            std::memcpy(dest, src, row_bytes);
+            dest += stride;
         }
-        *out_frame_counter = frame->m_frame_counter;
     }
+    else
+    {
+        // Nearest-neighbor from top-down source coordinates, then flip for DIB.
+        // Integer products are bounded by the validated 16384-pixel dimensions.
+        for (int y = 0; y < height; y++)
+        {
+            const int src_y = (height - 1 - y) * h / height;
+            const auto src = image + std::size_t(3) * w * src_y;
+            for (int x = 0; x < width; x++)
+            {
+                const int src_x = x * w / width;
+                std::memcpy(dest + std::size_t(x) * 3, src + std::size_t(src_x) * 3, 3);
+            }
+            if (stride != row_bytes) std::memset(dest + row_bytes, 0, stride - row_bytes);
+            dest += stride;
+        }
+    }
+    *out_frame_counter = frame->m_frame_counter;
+    return true;
 }
 
 bool FrameBuffer::waitForNewFrame(uint64_t frame_counter, float time_out)

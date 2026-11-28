@@ -5,6 +5,9 @@ const crypto = require('node:crypto');
 const { sidecarExt: SIDECAR_EXT } = require('../brand.json');
 // Bump PARSER_VERSION when PNG/VRC parsing or sidecar-summary semantics change.
 const FORMAT_VERSION = 1, PARSER_VERSION = 1;
+const MAX_CACHED_STORES = 2;
+const MAX_DISK_CACHE_BYTES = 256 * 1024 * 1024;
+const MAX_RETIRED_REVISIONS = 4096;
 const MAGIC = Buffer.from('VRCPAM01');
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 function validRel(rel) {
@@ -49,7 +52,16 @@ function decodeRecords(buffer, parserVersion) {
   return { records, appended };
 }
 
-function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
+function currentRevision(store, rel) {
+  if (store.revisions.has(rel)) return store.revisions.get(rel);
+  return store.retired?.get(rel) ?? 0;
+}
+function rememberRetired(store, rel, revision) {
+  if (store.retired.has(rel)) store.retired.delete(rel);
+  store.retired.set(rel, revision);
+  while (store.retired.size > MAX_RETIRED_REVISIONS) store.retired.delete(store.retired.keys().next().value);
+}
+function createMetaCache(directory, { parserVersion = PARSER_VERSION, maxDiskBytes = MAX_DISK_CACHE_BYTES, maxStores = MAX_CACHED_STORES } = {}) {
   const stores = new Map();
   let statActive = 0; const statWaiters = [];
   async function stat(file) {
@@ -58,23 +70,48 @@ function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
     try { return await fs.stat(file); }
     finally { const next = statWaiters.shift(); if (next) next(); else statActive--; }
   }
+  async function openStore(root, key) {
+    const started = performance.now();
+    const file = path.join(directory, crypto.createHash('sha1').update(key).digest('hex') + '.bin');
+    const store = { root, file, records: new Map(), pending: new Map(), appended: 0, exists: false,
+      chain: Promise.resolve(), timer: null, revisions: new Map(), retired: new Map(), stats: { hits: 0, reads: 0, sidecarStats: 0 } };
+    try {
+      Object.assign(store, decodeRecords(await fs.readFile(file), parserVersion));
+      store.exists = true;
+      await fs.utimes(file, new Date(), new Date()).catch(() => {});
+    } catch { store.records.clear(); await fs.unlink(file).catch(() => {}); }
+    store.stats.loadMs = performance.now() - started;
+    return store;
+  }
+  // Drop stores only after their promise resolves, so two loads cannot wait on each other's eviction.
+  async function retain(activeKey) {
+    for (const key of [...stores.keys()]) {
+      if (stores.size <= maxStores) break;
+      if (key === activeKey) continue;
+      const pending = stores.get(key);
+      if (!pending) continue;
+      const store = await pending.catch(() => null);
+      if (stores.get(key) !== pending || stores.size <= maxStores) continue;
+      if (!store) { stores.delete(key); continue; }
+      try { await flushStore(store); }
+      catch { continue; }
+      if (stores.get(key) === pending && stores.size > maxStores) stores.delete(key);
+    }
+  }
   async function load(root) {
     const key = path.resolve(root).toLowerCase();
-    if (stores.has(key)) return stores.get(key);
-    const loading = (async () => {
-      const started = performance.now();
-      const file = path.join(directory, crypto.createHash('sha1').update(key).digest('hex') + '.bin');
-      const store = { root, file, records: new Map(), pending: new Map(), appended: 0, exists: false,
-        chain: Promise.resolve(), timer: null, revisions: new Map(), stats: { hits: 0, reads: 0, sidecarStats: 0 } };
-      try {
-        Object.assign(store, decodeRecords(await fs.readFile(file), parserVersion));
-        store.exists = true;
-        await fs.utimes(file, new Date(), new Date()).catch(() => {});
-      } catch { store.records.clear(); await fs.unlink(file).catch(() => {}); }
-      store.stats.loadMs = performance.now() - started;
-      return store;
-    })();
-    stores.set(key, loading); return loading;
+    const cached = stores.get(key);
+    if (cached) { stores.delete(key); stores.set(key, cached); return cached; }
+    const loading = openStore(root, key);
+    stores.set(key, loading);
+    const store = await loading;
+    await retain(key);
+    return store;
+  }
+  function retireRevision(store, rel) {
+    rememberRetired(store, rel, currentRevision(store, rel) + 1);
+    store.revisions.delete(rel);
+    if (store.records.delete(rel)) queue(store, { rel, deleted: true });
   }
   function queue(store, record) {
     store.pending.set(record.rel, record);
@@ -151,27 +188,50 @@ function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
     },
     async put(root, patch, side = null, revision) {
       const store = await load(root);
-      if (revision !== undefined && revision !== (store.revisions.get(patch.rel) ?? 0)) return;
+      if (revision !== undefined && revision !== currentRevision(store, patch.rel)) return;
       if (patch.status !== 'ready') { service.removeFrom(store, patch.rel); return; }
       const record = { ...asPatch(patch), sidecarSize: side?.size ?? null, sidecarMtime: side?.mtimeMs ?? null };
       if (!valid(record)) return;
       store.records.set(record.rel, record); queue(store, record);
     },
     removeFrom(store, rel) { if (store.records.delete(rel)) queue(store, { rel, deleted: true }); },
-    async remove(root, rel) { const store = await load(root); store.revisions.set(rel, (store.revisions.get(rel) ?? 0) + 1); service.removeFrom(store, rel); },
+    async remove(root, rel) { retireRevision(await load(root), rel); },
     async reconcile(root, rels) {
       const store = await load(root), seen = new Set(rels);
       store.order = new Map(rels.map((rel, index) => [rel, index]));
-      for (const rel of store.records.keys()) if (!seen.has(rel)) {
-        store.revisions.set(rel, (store.revisions.get(rel) ?? 0) + 1); service.removeFrom(store, rel);
-      }
+      for (const rel of [...store.records.keys()]) if (!seen.has(rel)) retireRevision(store, rel);
+      for (const rel of [...store.revisions.keys()]) if (!seen.has(rel)) retireRevision(store, rel);
     },
     async cleanup() {
-      try { for (const name of await fs.readdir(directory)) {
-        if (!/^[a-f0-9]{40}\.bin(?:\..*\.tmp)?$/.test(name)) continue;
-        const file = path.join(directory, name), info = await fs.stat(file);
-        if (Date.now() - info.mtimeMs > 90 * 86400000) await fs.unlink(file).catch(() => {});
-      } } catch {}
+      try {
+        const active = new Set();
+        for (const pending of stores.values()) {
+          const store = await Promise.resolve(pending).catch(() => null);
+          if (store?.file) active.add(path.resolve(store.file));
+        }
+        const names = await fs.readdir(directory);
+        const files = [];
+        for (const name of names) {
+          if (!/^[a-f0-9]{40}\.bin(?:\..*\.tmp)?$/.test(name)) continue;
+          const file = path.join(directory, name);
+          let info;
+          try { info = await fs.stat(file); } catch { continue; }
+          if (Date.now() - info.mtimeMs > 90 * 86400000) {
+            if (!active.has(path.resolve(file))) await fs.unlink(file).catch(() => {});
+            continue;
+          }
+          files.push({ file, size: info.size, mtimeMs: info.mtimeMs });
+        }
+        let total = files.reduce((sum, file) => sum + file.size, 0);
+        if (total <= maxDiskBytes) return;
+        files.sort((a, b) => a.mtimeMs - b.mtimeMs || (a.file < b.file ? -1 : 1));
+        for (const file of files) {
+          if (total <= maxDiskBytes) break;
+          if (active.has(path.resolve(file.file))) continue;
+          try { await fs.unlink(file.file); total -= file.size; }
+          catch (error) { if (error.code === 'ENOENT') total -= file.size; }
+        }
+      } catch {}
     },
     async flush(compact = false) { await Promise.all([...stores.values()].map(async value => flushStore(await value, compact))); },
     async stats(root) { return { ...(await load(root)).stats }; },
@@ -203,4 +263,4 @@ function createMetaCache(directory, { parserVersion = PARSER_VERSION } = {}) {
   };
   return service;
 }
-module.exports = { createMetaCache, prediction, asPatch, PARSER_VERSION, FORMAT_VERSION };
+module.exports = { createMetaCache, prediction, asPatch, currentRevision, PARSER_VERSION, FORMAT_VERSION, MAX_CACHED_STORES, MAX_DISK_CACHE_BYTES };

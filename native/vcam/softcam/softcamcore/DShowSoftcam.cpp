@@ -342,8 +342,8 @@ FrameBuffer* Softcam::getFrameBuffer()
         auto fb = FrameBuffer::open();
         if (fb &&
             fb.active() &&
-            fb.width() == m_width &&
-            fb.height() == m_height)
+            fb.width() > 0 &&
+            fb.height() > 0)
         {
             m_frame_buffer = fb;
         }
@@ -408,21 +408,31 @@ HRESULT SoftcamStream::FillBuffer(IMediaSample *pms)
 {
     CheckPointer(pms,E_POINTER);
 
-    BYTE *pData;
-    pms->GetPointer(&pData);
+    BYTE *pData = nullptr;
+    HRESULT hr = pms->GetPointer(&pData);
+    if (FAILED(hr)) return hr;
+    CheckPointer(pData,E_POINTER);
     long lDataLen = pms->GetSize();
+    if (lDataLen <= 0 || (std::size_t)lDataLen < calcDIBSize(m_width, m_height))
+    {
+        return VFW_E_BUFFER_OVERFLOW;
+    }
     ZeroMemory(pData, (std::size_t)lDataLen);
     {
         if (auto fb = getParent()->getFrameBuffer())
         {
             bool active = fb->waitForNewFrame(m_frame_counter);
-            fb->transferToDIB(pData, &m_frame_counter);
-
-            if (!active)
+            if (active)
+            {
+                fb->transferToDIB(pData, (std::size_t)lDataLen,
+                                  m_width, m_height, &m_frame_counter);
+            }
+            else
             {
                 // The sender has deactivated this stream and stopped sending frames.
                 // We release this stream and will wait a new stream to be available.
                 getParent()->releaseFrameBuffer();
+                m_frame_counter = 0;
 
                 // VRCPA: source shutdown must never leave a previous photo visible.
                 ZeroMemory(pData, (std::size_t)lDataLen);

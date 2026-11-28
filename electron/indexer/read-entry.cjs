@@ -3,6 +3,7 @@ const path = require('node:path');
 const { parsePngHead } = require('./png-head.cjs');
 const { summarizeVrc } = require('./vrc-summary.cjs');
 const { summarizeSidecar } = require('./sidecar-summary.cjs');
+const { readSidecarFile } = require('./sidecar-file.cjs');
 const { sidecarExt: SIDECAR_EXT } = require('../brand.json');
 const MAX_HEAD = 4 * 1024 * 1024;
 
@@ -65,8 +66,9 @@ async function readEntry(root, entry, onRecord) {
     if (head.height) patch.height = head.height;
     if (png) patch.vrc = summarizeVrc(head.text, entry.name);
     if (entry.hasSidecar) {
-      sideStat = await fs.stat(abs + SIDECAR_EXT);
-      patch.sidecar = summarizeSidecar(await fs.readFile(abs + SIDECAR_EXT, 'utf8'));
+      const side = await readSidecarFile(abs + SIDECAR_EXT);
+      sideStat = side.stat;
+      patch.sidecar = summarizeSidecar(side.text);
       if (!patch.sidecar) throw new Error('Invalid sidecar JSON');
       const after = await fs.stat(abs + SIDECAR_EXT);
       if (after.size !== sideStat.size || after.mtimeMs !== sideStat.mtimeMs) throw new Error('Sidecar changed during indexing');

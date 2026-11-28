@@ -15,11 +15,37 @@ interface Size {
 
 interface ViewportOptions {
   moduleMode: ModuleMode;
+  photoId?: string | null;
   params: DevelopParams;
   cropMode: boolean;
   workSize: Size;
   brushOn: boolean;
   setBrush: Dispatch<SetStateAction<BrushSettings>>;
+}
+
+export function clampPan(pan: Point, zoom: number, cssW: number, cssH: number, viewportSize: Size): Point {
+  if (zoom <= 1) return { x: 0, y: 0 };
+  const maxX = Math.max(0, (cssW * zoom - viewportSize.w) / 2);
+  const maxY = Math.max(0, (cssH * zoom - viewportSize.h) / 2);
+  return {
+    x: Math.max(-maxX, Math.min(maxX, pan.x)),
+    y: Math.max(-maxY, Math.min(maxY, pan.y)),
+  };
+}
+
+export function zoomAroundPoint(
+  point: Point,
+  currentZoom: number,
+  nextZoom: number,
+  currentPan: Point,
+  cssW: number,
+  cssH: number,
+  viewportSize: Size,
+): Point {
+  if (nextZoom <= 1) return { x: 0, y: 0 };
+  const qx = (point.x - currentPan.x) / currentZoom;
+  const qy = (point.y - currentPan.y) / currentZoom;
+  return clampPan({ x: point.x - qx * nextZoom, y: point.y - qy * nextZoom }, nextZoom, cssW, cssH, viewportSize);
 }
 
 interface Viewport {
@@ -42,7 +68,7 @@ interface Viewport {
   maxZoom: number;
 }
 
-export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, setBrush }: ViewportOptions): Viewport {
+export function useViewport({ moduleMode, photoId, params, cropMode, workSize, brushOn, setBrush }: ViewportOptions): Viewport {
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -86,7 +112,13 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
   const zoom100 = Math.max(1, outDims.w / (cssW * dpr));
   const maxZoom = Math.max(8, zoom100 * 4);
 
-  const wheelStateRef = useRef({ zoom, pan, maxZoom, brushOn: false });
+  const wheelStateRef = useRef({ zoom, pan, maxZoom, brushOn: false, cssW, cssH, viewportSize });
+  useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setIsPanning(false);
+    wheelStateRef.current = { ...wheelStateRef.current, zoom: 1, pan: { x: 0, y: 0 } };
+  }, [photoId]);
   useEffect(() => {
     // 全局阻止 Ctrl+滚轮 触发浏览器/Chromium 页面缩放
     const blockZoom = (e: WheelEvent) => {
@@ -118,9 +150,7 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
       const py = e.clientY - rect.top - rect.height / 2;
       const z0 = st.zoom;
       const z1 = Math.max(0.5, Math.min(st.maxZoom, z0 * (dir > 0 ? 1.15 : 1 / 1.15)));
-      const qx = (px - st.pan.x) / z0;
-      const qy = (py - st.pan.y) / z0;
-      const nextPan = z1 <= 1 ? { x: 0, y: 0 } : { x: px - qx * z1, y: py - qy * z1 };
+      const nextPan = zoomAroundPoint({ x: px, y: py }, z0, z1, st.pan, st.cssW, st.cssH, st.viewportSize);
       wheelStateRef.current = { ...st, zoom: z1, pan: nextPan };
       setZoom(z1);
       setPan(nextPan);
@@ -128,7 +158,7 @@ export function useViewport({ moduleMode, params, cropMode, workSize, brushOn, s
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, [viewportElement, setBrush]);
-  wheelStateRef.current = { zoom, pan, maxZoom, brushOn };
+  wheelStateRef.current = { zoom, pan, maxZoom, brushOn, cssW, cssH, viewportSize };
 
   return {
     stageRef, viewportRef, zoom, setZoom, pan, setPan, isPanning, setIsPanning, panStartRef,

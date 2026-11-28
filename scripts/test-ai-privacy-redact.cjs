@@ -17,6 +17,7 @@ before(async () => {
         "export * from './src/ai/aiPrivacy/redact';",
         "export { createDefaultParams } from './src/constants/defaults';",
         "export { sourceToOutput } from './src/engine/geometry';",
+        "export { decodeYolo, toRating } from './src/ai/aiPrivacy/pure';",
       ].join('\n'),
       resolveDir: path.resolve(__dirname, '..'),
       loader: 'ts',
@@ -155,6 +156,83 @@ test('all four withheld reasons trigger correctly and errors never leak the orig
     assert.equal(failed.withheld, 'check_failed');
   }
   assert.equal(warns.length, 3);
+});
+
+for (const { name, fullFrame, targetCall } of [
+  { name: 'full-frame pre-redaction', fullFrame: true, targetCall: 1 },
+  { name: 'full-frame post-redaction', fullFrame: true, targetCall: 2 },
+  { name: 'local pre-redaction', fullFrame: false, targetCall: 1 },
+  { name: 'local post-redaction', fullFrame: false, targetCall: 2 },
+]) {
+  test(`${name} fails closed on invalid ratings and classifier errors`, async () => {
+    const image = makeImage(20, 20, () => [180, 160, 150]);
+    const fullImage = makeImage(40, 40, () => [120, 100, 80]);
+    const input = { image, photo: { width: 40, height: 40 }, crop: null };
+    if (fullFrame) {
+      input.region = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 };
+      input.fullFrame = () => fullImage;
+    }
+    const snapshot = new Uint8ClampedArray(image.data);
+    const fullSnapshot = new Uint8ClampedArray(fullImage.data);
+    const safeRating = { safe: 0.98, r15: 0.01, r18: 0.01 };
+    const failures = [
+      ...[NaN, Infinity, -Infinity].map(r18 => ({
+        name: `r18=${r18}`, run: () => ({ ...safeRating, r18 }),
+      })),
+      { name: 'classifier throws', run: () => { throw new Error('rating crash'); } },
+      { name: 'non-finite model tensor', run: () => api.toRating(new Float32Array([NaN, 0, 0])) },
+    ];
+    for (const failure of failures) {
+      let ratingCalls = 0;
+      let detectorCalls = 0;
+      const report = await api.buildAiViewWithDeps(input, baseDeps({
+        getPrivacySettings: () => ({ auto: true, strictness: 'standard' }),
+        detectCensors: async () => {
+          detectorCalls++;
+          return [{ x: 0.4, y: 0.4, w: 0.1, h: 0.1, label: 'nipple_f', score: 0.9 }];
+        },
+        classifyRating: async () => ++ratingCalls === targetCall ? failure.run() : safeRating,
+      }));
+      assert.equal(ratingCalls, targetCall, failure.name);
+      assert.equal(detectorCalls, 1, failure.name);
+      assert.equal(report.withheld, 'check_failed', failure.name);
+      assert.equal(report.image, null, failure.name);
+      assert.deepEqual(image.data, snapshot);
+      assert.deepEqual(fullImage.data, fullSnapshot);
+      const content = api.aiViewContent(report, 'image/jpeg');
+      assert.deepEqual(content.map(item => item.type), ['text']);
+      assert.equal(JSON.parse(content[0].text).ai_privacy.reason, 'check_failed');
+    }
+  });
+}
+
+test('non-finite YOLO outputs withhold both full-frame and local views', async () => {
+  const image = makeImage(20, 20, () => [180, 160, 150]);
+  for (const fullFrame of [false, true]) {
+    for (const row of [0, 4]) {
+      for (const invalid of [NaN, Infinity, -Infinity]) {
+        const out = new Float32Array([10, 10, 4, 4, 0.1, 0.05, 0.02]);
+        out[row] = invalid;
+        const input = { image, photo: null, crop: null };
+        if (fullFrame) {
+          input.region = { x: 0.25, y: 0.25, w: 0.5, h: 0.5 };
+          input.fullFrame = () => image;
+        }
+        let ratingCalls = 0;
+        const report = await api.buildAiViewWithDeps(input, baseDeps({
+          getPrivacySettings: () => ({ auto: true, strictness: 'standard' }),
+          detectCensors: async () => api.decodeYolo(out, [1, 7, 1], 20, 20, 0.238),
+          classifyRating: async () => {
+            ratingCalls++;
+            return { safe: 0.98, r15: 0.01, r18: 0.01 };
+          },
+        }));
+        assert.equal(report.withheld, 'check_failed');
+        assert.equal(report.image, null);
+        assert.equal(ratingCalls, 0);
+      }
+    }
+  }
 });
 
 test('manual rect maps accurately through rotate90, flipH, and crop without mutating source ImageData', async () => {

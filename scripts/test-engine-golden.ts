@@ -1,6 +1,7 @@
 import { WebGLPhotoEngine } from '../src/engine/WebGLEngine';
 import { BUILTIN_PRESETS, createDefaultParams, createMask, createMaskComponent, sanitizeParams } from '../src/constants/defaults';
 import type { DevelopParams } from '../src/types/editor';
+import { runLightRegressions } from './test-engine-light-checks';
 
 const result = document.querySelector('#result')!;
 
@@ -110,7 +111,8 @@ async function run() {
       }
     }
     if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error in the live preview path');
-    return { renderer, hashes, samples, fingerprint: await sha256(new TextEncoder().encode(JSON.stringify(hashes))) };
+    const lightRegressions = runLightRegressions();
+    return { renderer, hashes, samples, lightRegressions, fingerprint: await sha256(new TextEncoder().encode(JSON.stringify(hashes))) };
   } finally {
     engine.dispose();
   }

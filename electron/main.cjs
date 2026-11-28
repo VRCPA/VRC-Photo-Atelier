@@ -10,6 +10,8 @@ const crypto = require('node:crypto');
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, powerMonitor, protocol, screen, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const { resolveWorkspacePath, resolveDistFile } = require('./path-boundary.cjs');
+const { shutdownLivecam } = require('./livecam/shutdown.cjs');
 const { registerLutIpc } = require('./luts.cjs');
 const { registerStorageIpc } = require('./ipc/storage.cjs');
 const { registerWorkspaceIpc } = require('./ipc/workspace.cjs');
@@ -224,6 +226,7 @@ function saveConfig() {
 
 /** @type {string | null} */
 let workspace = null; // 绝对路径
+let workspaceReal = null;
 
 function isDir(p) {
   try {
@@ -245,7 +248,9 @@ async function isDirAsync(p) {
 async function setWorkspace(dir) {
   const abs = path.resolve(dir);
   if (!(await isDirAsync(abs))) throw new Error(tr('wsMissing', { p: abs }));
+  const real = fs.realpathSync(abs);
   workspace = abs;
+  workspaceReal = real;
   config.lastWorkspace = abs;
   config.recent = [abs, ...config.recent.filter((p) => path.resolve(p) !== abs)].slice(0, 8);
   saveConfig();
@@ -255,10 +260,7 @@ async function setWorkspace(dir) {
 
 /** 把相对路径解析为工作目录内的绝对路径；越界返回 null */
 function resolveInWorkspace(rel) {
-  if (!workspace || typeof rel !== 'string') return null;
-  const abs = path.resolve(workspace, rel);
-  const root = workspace.endsWith(path.sep) ? workspace : workspace + path.sep;
-  return abs.startsWith(root) ? abs : null;
+  return resolveWorkspacePath(workspace, workspaceReal, rel);
 }
 
 
@@ -333,11 +335,7 @@ const CROSS = {
 };
 
 function resolveDist(rel) {
-  for (const root of [DIST, DIST_UNPACKED]) {
-    const file = path.normalize(path.join(root, rel));
-    if (file.startsWith(root) && fs.existsSync(file)) return file;
-  }
-  return null;
+  return resolveDistFile([DIST, DIST_UNPACKED], rel);
 }
 
 function registerProtocols() {
@@ -363,6 +361,8 @@ function registerProtocols() {
         const size = Math.max(64, Math.min(1024, Number(url.searchParams.get('s')) || 360));
         const rawVersion = url.searchParams.get('v');
         const version = rawVersion !== null && Number.isFinite(Number(rawVersion)) ? Number(rawVersion) : undefined;
+        const rawFileSize = url.searchParams.get('fs');
+        const fileSize = rawFileSize !== null && Number.isFinite(Number(rawFileSize)) ? Number(rawFileSize) : undefined;
         const controller = new AbortController();
         const abort = () => controller.abort();
         // Electron does not reliably abort request.signal while handle() awaits a
@@ -372,7 +372,7 @@ function registerProtocols() {
           start(stream) {
             request.signal.addEventListener('abort', abort, { once: true });
             if (request.signal.aborted) abort();
-            thumbnails.get(abs, size, controller.signal, { rel, version }).then(data => {
+            thumbnails.get(abs, size, controller.signal, { rel, version, fileSize }).then(data => {
               if (controller.signal.aborted) return;
               stream.enqueue(data); stream.close();
             }).catch(error => {
@@ -419,6 +419,7 @@ function sendVrcImport(root, channel, value) {
  * @typedef {object} IpcContext
  * @property {() => string} getAppName
  * @property {() => string | null} getWorkspace
+ * @property {() => import('electron').WebContents | null} getMainWebContents
  * @property {typeof setWorkspace} setWorkspace
  * @property {() => typeof config} getConfig
  * @property {typeof saveConfig} saveConfig
@@ -468,6 +469,7 @@ function registerIpc() {
   const ctx = {
     getAppName: () => APP_NAME,
     getWorkspace: () => workspace,
+    getMainWebContents: () => mcpWin?.webContents ?? null,
     setWorkspace,
     getConfig: () => config,
     saveConfig,
@@ -634,7 +636,7 @@ function createWindow() {
     }
   });
   wc.on('before-input-event', (event, input) => {
-    if (input.type === 'keyDown' && input.key === 'F12') {
+    if ((DEV_URL || !app.isPackaged) && input.type === 'keyDown' && input.key === 'F12') {
       wc.toggleDevTools();
       event.preventDefault();
     }
@@ -678,15 +680,14 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
   let cacheFlushed = false;
+  let quitting = false;
   app.on('before-quit', event => {
     if (cacheFlushed) return;
-    event.preventDefault(); cancelMetadata();
-    const stopLivecam = livecam
-      ? Promise.race([
-          Promise.resolve(livecam.endSession()).catch(() => {}).finally(() => livecam.dispose()),
-          new Promise(resolve => setTimeout(resolve, 300)),
-        ])
-      : Promise.resolve();
+    event.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    cancelMetadata();
+    const stopLivecam = shutdownLivecam(livecam);
     Promise.allSettled([indexer.dispose(), vrcImport.close(), stopLivecam]).finally(() => { cacheFlushed = true; app.quit(); });
   });
 }

@@ -71,7 +71,9 @@ test('history branches truncate redo, honor explicit params and retain the histo
   a.jumpPhotoHistory('p', 1);
   a.commitPhotoHistory('p', 'branch', stamp(3), { ...get().params, exposure: 3 });
   assert.deepEqual(get().history.map(h => h.id), ['h-0', 'h-1', 'h-3']);
-  for (let i = 4; i < HISTORY_LIMIT + 10; i++) a.commitPhotoHistory('p', String(i), stamp(i));
+  for (let i = 4; i < HISTORY_LIMIT + 10; i++) {
+    a.commitPhotoHistory('p', String(i), stamp(i), { ...get().params, exposure: i });
+  }
   assert.equal(get().history.length, HISTORY_LIMIT);
   assert.equal(get().historyIndex, HISTORY_LIMIT - 1);
   assert.equal(get().savedHistoryId, 'h-0');
@@ -79,6 +81,35 @@ test('history branches truncate redo, honor explicit params and retain the histo
   assert.equal(get().historyIndex, 0);
   a.jumpPhotoHistory('p', 9999);
   assert.equal(get().historyIndex, HISTORY_LIMIT - 1);
+});
+
+test('unchanged action commits preserve saved state and redo without notifying subscribers', () => {
+  const { actions: a, get, store } = setup();
+  a.commitPhotoHistory('p', 'one', stamp(1), { ...get().params, exposure: 1 });
+  a.undoPhoto('p');
+  const original = get();
+  const history = original.history;
+  let notifications = 0;
+  const unsubscribe = store.subscribe(() => { notifications++; });
+  a.commitPhotoHistory('p', 'canvas click', stamp(2));
+  a.commitPhotoHistory('p', 'equal copy', stamp(3), cloneParams(get().params));
+  assert.equal(get(), original);
+  assert.equal(get().history, history);
+  assert.equal(get().historyIndex, 0);
+  assert.equal(get().savedHistoryId, 'h-0');
+  assert.equal(isPhotoDirty(get()), false);
+  assert.equal(notifications, 0);
+  a.updatePhotoParams('p', { exposure: 0 });
+  const live = get().params;
+  assert.equal(get().pendingEdit, true);
+  a.commitPhotoHistory('p', 'no effective change', stamp(4));
+  assert.equal(get().params, live);
+  assert.equal(get().pendingEdit, false);
+  assert.equal(get().history, history);
+  assert.equal(isPhotoDirty(get()), false);
+  assert.equal(a.redoPhoto('p'), 'one');
+  assert.equal(get().params.exposure, 1);
+  unsubscribe();
 });
 
 test('light detection is injected and only runs on a default-position zero-to-positive transition', () => {

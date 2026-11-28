@@ -2456,7 +2456,7 @@ export const ja: Dict = {
   'livecam.bm.recall': "「{name}」へ移動",
   'livecam.bm.rename': "名前を変更",
   'livecam.bm.delete': "削除",
-  'livecam.bm.keys': "数字キーで呼び出し・Ctrl+数字で保存・なめらかに移動",
+  'livecam.bm.keys': "数字キー 1–{max} で呼び出し・Ctrl+数字で保存・なめらかに移動",
   'livecam.bm.poseOnly': "位置のみ",
   'livecam.bm.saved': "{n} 番に保存しました",
   'livecam.path.title': "カメラワーク",

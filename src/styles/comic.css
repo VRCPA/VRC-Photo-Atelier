@@ -59,6 +59,7 @@
 .comic-rotate-handle { color: var(--accent); }
 .comic-tail-handle::after { border-radius: 50%; }
 .comic-inline-text { position: absolute; resize: none; background: var(--glass-strong); color: var(--fg); border: 2px solid var(--accent); border-radius: var(--field-radius); padding: 8px; outline: none; line-height: 1.25; }
+.comic-inline-text[data-bubble] { box-sizing: border-box; min-width: 0; min-height: 0; padding: 0; border: 0; overflow: hidden; outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .comic-canvas *, .comic-picker * { transition: none; animation: none; } }
 
 .comic-editor { height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; container-type: inline-size; color: var(--fg); }

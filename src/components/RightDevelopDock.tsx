@@ -24,7 +24,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { CropSettings, DevelopParams, PhotoItem, XPanelRatio, XSplitSettings } from '../types/editor';
-import { createDefaultHSL, QUALITY_FIX_PRESET } from '../constants/defaults';
+import { createDefaultHSL, createDefaultParams, QUALITY_FIX_PRESET } from '../constants/defaults';
 import { Histogram } from './Histogram';
 import { ProSlider } from './ProSlider';
 import { ToneCurveEditor } from './ToneCurveEditor';
@@ -42,6 +42,7 @@ import type { LiveDockRestriction } from '../livecam/caps';
 type Tool = 'develop' | 'crop' | 'mask' | 'layers';
 
 interface RightDevelopDockProps {
+  disabled?: boolean;
   restriction?: LiveDockRestriction;
   onResetGrade?: () => void;
   openSections?: Record<string, boolean>;
@@ -97,6 +98,7 @@ export const DEFAULT_RIGHT_SECTIONS: Record<string, boolean> = {
 };
 
 export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
+  disabled = false,
   restriction,
   onResetGrade,
   openSections,
@@ -200,7 +202,13 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
     : allToolOptions;
 
   return (
-    <aside className="side-panel right-panel" aria-label={t('top.develop')} {...guideAnchor('dock')}>
+    <aside
+      className={`side-panel right-panel${disabled ? ' is-disabled' : ''}`}
+      aria-label={t('top.develop')}
+      aria-disabled={disabled || undefined}
+      inert={disabled ? true : undefined}
+      {...guideAnchor('dock')}
+    >
       <Histogram
         data={histogramData}
         showClipping={showClipping}
@@ -262,7 +270,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             guideId="dock-crop"
             title={t('crop.title')}
             icon={<Crop size={14} className="accent-icon" />}
-            onReset={() => onApplyAspect?.('original')}
+            onReset={() => resetPanel('crop.title', { crop: createDefaultParams().crop })}
             resetLabel={t('common.reset')}
           >
             <div className="aspect-grid" role="radiogroup" aria-label={t('crop.title')} {...guideAnchor('dock-crop-aspect')}>

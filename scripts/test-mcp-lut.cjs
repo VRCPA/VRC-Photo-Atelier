@@ -139,6 +139,65 @@ if (process.versions.electron) {
     assert.deepEqual(params.lut, lut);
     await assert.rejects(agent('set_adjustments', { adjustments: { notARealKey: 1 }, return_preview: false }), /Unknown adjustment keys: notARealKey/);
     assert.equal(params.exposure, 0.4);
+    const beforeInvalid = params;
+    for (const invalid of [NaN, Infinity, -Infinity, 'bad']) {
+      for (const [adjustments, error] of [
+        [{ exposure: invalid }, /exposure must be a number/],
+        [{ hsl: { red: { sat: invalid } } }, /hsl\.red\.sat must be a number/],
+        [{ colorGrading: { global: { hue: invalid } } }, /colorGrading\.global\.hue must be a number/],
+        [{ colorGrading: { blending: invalid } }, /colorGrading\.blending must be a number/],
+        [{ toneCurve: { parametricLights: invalid } }, /toneCurve\.parametricLights must be a number/],
+      ]) {
+        await assert.rejects(agent('set_adjustments', { adjustments, return_preview: false }), error);
+        assert.equal(params, beforeInvalid, 'invalid patches must not commit');
+      }
+    }
+    for (const adjustments of [
+      { hsl: { red: { unknown: 1 } } },
+      { colorGrading: { global: { unknown: 1 } } },
+      { colorGrading: { unknown: 1 } },
+      { toneCurve: { unknown: 1 } },
+      { toneCurve: { splitMidtones: 0.5 } },
+    ]) await assert.rejects(agent('set_adjustments', { adjustments, return_preview: false }), /Unknown adjustment keys/);
+    for (const points of [[], [{ x: 0, y: 0 }], Array(17).fill({ x: 0, y: 0 })]) {
+      await assert.rejects(agent('set_adjustments', { adjustments: { toneCurve: { rgb: points } }, return_preview: false }), /needs 2-16 points/);
+    }
+    await assert.rejects(agent('set_adjustments', {
+      adjustments: { toneCurve: { rgb: [null, { x: NaN, y: NaN }] } }, return_preview: false,
+    }), /has invalid points/);
+    const clamped = await text('set_adjustments', { adjustments: {
+      exposure: 99, sharpenRadius: 1.23456789, contrast: 12.6, lightY: 0.123456789,
+      hsl: { red: { hue: -999, sat: 12.6 } },
+      colorGrading: { shadows: { hue: 999, sat: 12.6, lum: -999 }, blending: 999, balance: -999 },
+      toneCurve: { parametricLights: 999, rgb: [{ x: 2, y: 2 }, { x: -2, y: -2 }] },
+    }, return_preview: false });
+    assert.ok(clamped.notes.includes('exposure clamped to 5'));
+    assert.equal(params.exposure, 5);
+    assert.equal(params.sharpenRadius, 1.23);
+    assert.equal(params.contrast, 13);
+    assert.equal(params.lightY, 0.12);
+    assert.deepEqual(params.hsl.red, { hue: -100, sat: 13, lum: 0 });
+    assert.deepEqual(params.colorGrading.shadows, { hue: 360, sat: 13, lum: -100 });
+    assert.equal(params.colorGrading.blending, 100);
+    assert.equal(params.colorGrading.balance, -100);
+    assert.equal(params.toneCurve.parametricLights, 100);
+    assert.deepEqual(params.toneCurve.rgb, [{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+    // Keep the existing MCP numeric conversion contract; sidecar imports do not coerce strings.
+    await text('set_adjustments', { adjustments: { exposure: '0.3456' }, return_preview: false });
+    assert.equal(params.exposure, 0.35);
+    const added = await text('add_mask', { kind: 'radial', adjustments: { exposure: 99, contrast: 12.6, vibrance: -999 }, return_preview: false });
+    assert.equal(params.masks[0].adjustments.exposure, 4);
+    assert.equal(params.masks[0].adjustments.contrast, 13);
+    assert.equal(params.masks[0].adjustments.vibrance, -100);
+    const beforeMaskInvalid = params;
+    for (const invalid of [NaN, Infinity, -Infinity, 'bad']) {
+      await assert.rejects(agent('update_mask', { mask_id: added.mask_id, adjustments: { exposure: invalid }, return_preview: false }), /exposure must be a number/);
+      assert.equal(params, beforeMaskInvalid);
+    }
+    for (const adjustments of [{ unknown: 1 }, { toneCurve: {} }]) {
+      await assert.rejects(agent('update_mask', { mask_id: added.mask_id, adjustments, return_preview: false }), /Unknown mask adjustment keys/);
+      assert.equal(params, beforeMaskInvalid);
+    }
     await text('set_adjustments', { adjustments: { exposure: 0.2 }, reset_first: true, return_preview: false });
     assert.equal(params.lut, null);
     assert.equal(params.exposure, 0.2);

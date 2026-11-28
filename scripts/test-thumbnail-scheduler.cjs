@@ -68,6 +68,18 @@ async function run() {
   assert.equal(service.peek(thumbnailKey('/fixture/changing', version - 1, 360)), undefined);
   checks.push('New mtime invalidates cache; stale URLs and changes during decode cannot populate old versions');
 
+  const sized = service.get('/fixture/sized', 360, undefined, { rel: 'sized', version, fileSize: 40 });
+  await flush(); finish(); await sized;
+  const sizedStats = stats;
+  const sizedHit = await service.get('/fixture/sized', 360, undefined, { rel: 'sized', version, fileSize: 40 });
+  assert.equal(stats, sizedStats);
+  assert.strictEqual(service.peek(thumbnailKey('/fixture/sized', version, 360, 40)), sizedHit);
+  const resized = service.get('/fixture/sized', 360, undefined, { rel: 'sized', version, fileSize: 41 });
+  await flush();
+  assert.equal(inflight.length, 1, 'same mtime with a different file size must miss memory');
+  finish(); await resized;
+  checks.push('Memory cache key includes file size; same mtime with a different size misses');
+
   const cancels = Array.from({ length: 500 }, () => new AbortController());
   const jobs = cancels.map((controller, i) => get('cancel-' + i, controller.signal).catch(error => error.name));
   for (const controller of cancels) controller.abort();

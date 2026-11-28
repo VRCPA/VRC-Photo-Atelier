@@ -133,6 +133,42 @@ export function sourceToOutput(
   return { x: (ox - cx) / cw, y: (oy - cy) / ch };
 }
 
+/** 原图 UV 径向畸变；与 GLSL_SOURCE_WARP 的镜头部分及 u_lensK 系数一致。 */
+export function applyLensDistortion(
+  p: { x: number; y: number }, srcW: number, srcH: number, lensDistortion: number,
+): { x: number; y: number } {
+  const k = lensDistortion / 100 * 0.3;
+  if (Math.abs(k) <= 1e-4) return p;
+  const hd = 0.5 * Math.hypot(srcW, srcH);
+  const nx = (p.x - 0.5) * srcW / hd;
+  const ny = (p.y - 0.5) * srcH / hd;
+  const scale = (1 + k * (nx * nx + ny * ny)) / (1 + Math.max(k, 0));
+  return { x: (p.x - 0.5) * scale + 0.5, y: (p.y - 0.5) * scale + 0.5 };
+}
+
+/** 逆径向畸变：取靠近光轴的单调分支；强负畸变下无法到达的源点返回 null。 */
+export function removeLensDistortion(
+  p: { x: number; y: number }, srcW: number, srcH: number, lensDistortion: number,
+): { x: number; y: number } | null {
+  const k = lensDistortion / 100 * 0.3;
+  if (Math.abs(k) <= 1e-4) return p;
+  const hd = 0.5 * Math.hypot(srcW, srcH);
+  const rd = Math.hypot((p.x - 0.5) * srcW / hd, (p.y - 0.5) * srcH / hd);
+  if (rd === 0) return p;
+  const norm = 1 + Math.max(k, 0);
+  const warpRadius = (r: number) => r * (1 + k * r * r) / norm;
+  let lo = 0;
+  let hi = k < 0 ? Math.sqrt(-1 / (3 * k)) : rd * norm;
+  if (k < 0 && rd > warpRadius(hi)) return null;
+  for (let i = 0; i < 48; i++) {
+    const mid = (lo + hi) / 2;
+    if (warpRadius(mid) < rd) lo = mid;
+    else hi = mid;
+  }
+  const scale = (lo + hi) / (2 * rd);
+  return { x: (p.x - 0.5) * scale + 0.5, y: (p.y - 0.5) * scale + 0.5 };
+}
+
 export interface RectLike {
   left: number;
   top: number;

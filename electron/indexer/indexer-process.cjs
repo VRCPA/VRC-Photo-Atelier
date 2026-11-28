@@ -1,4 +1,5 @@
 const { readEntry } = require('./read-entry.cjs');
+const { readSidecarFile, checkSidecarSize } = require('./sidecar-file.cjs');
 const { sidecarExt: SIDECAR_EXT } = require('../brand.json');
 const port = process.parentPort;
 let session, active = 0, concurrency = 4, latencies = [], timer;
@@ -34,7 +35,7 @@ function pump() {
     const start = performance.now();
     const read = async () => {
       const store = cache && await cache.load(context.root);
-      const revision = store?.revisions.get(entry.rel) ?? 0;
+      const revision = store?.revisions.get(entry.rel) ?? store?.retired?.get(entry.rel) ?? 0;
       if (store) store.stats.reads++;
       return readEntry(context.root, entry, cache ? (patch, side) => cache.put(context.root, patch, side, revision).catch(() => {}) : undefined);
     };
@@ -90,12 +91,16 @@ port.on('message', ({ data: message }) => {
         const { summarizeSidecar } = require('./sidecar-summary.cjs');
         const store = await cache.load(message.root), rel = message.rel, abs = path.resolve(message.root, rel);
         if (!abs.startsWith(path.resolve(message.root) + path.sep)) return;
-        store.revisions.set(rel, (store.revisions.get(rel) ?? 0) + 1);
-        const version = store.revisions.get(rel), previous = store.records.get(rel);
+        const version = (store.revisions.get(rel) ?? store.retired?.get(rel) ?? 0) + 1;
+        store.retired?.delete(rel);
+        store.revisions.set(rel, version);
+        const previous = store.records.get(rel);
         const photo = await fs.stat(abs), side = await fs.stat(abs + SIDECAR_EXT);
+        checkSidecarSize(side.size);
         if (previous && previous.size === photo.size && previous.mtime === photo.mtimeMs) {
-          const summary = summarizeSidecar(await fs.readFile(abs + SIDECAR_EXT, 'utf8'));
-          if (summary) await cache.put(message.root, { ...previous, sidecar: summary }, side, version);
+          const data = await readSidecarFile(abs + SIDECAR_EXT);
+          const summary = summarizeSidecar(data.text);
+          if (summary) await cache.put(message.root, { ...previous, sidecar: summary }, data.stat, version);
         } else await readEntry(message.root, { rel, name: path.basename(rel), size: photo.size, mtime: photo.mtimeMs, hasSidecar: true },
           (patch, stat) => cache.put(message.root, patch, stat, version));
         await cache.flush();

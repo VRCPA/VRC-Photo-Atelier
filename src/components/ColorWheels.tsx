@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect } from 'react';
 import { ColorGradingSettings, ColorWheelState } from '../types/editor';
 import { ProSlider } from './ProSlider';
 import { useT } from '../i18n';
@@ -18,7 +18,10 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
 }) => {
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [dragging, setDragging] = useState(false);
+  const draggingRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -98,11 +101,16 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
     const dy = e.clientY - rect.top - cy;
     const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
     const sat = Math.min(100, Math.round((Math.hypot(dx, dy) / maxR) * 100));
-    onChange({
-      ...state,
+    const current = stateRef.current;
+    const next = {
+      ...current,
       hue: Math.round(angle),
       sat,
-    });
+    };
+    if (next.hue === current.hue && next.sat === current.sat) return;
+    stateRef.current = next;
+    dirtyRef.current = true;
+    onChange(next);
   };
 
   return (
@@ -121,20 +129,29 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
         title={t('grading.wheelTip')}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          setDragging(true);
+          draggingRef.current = true;
+          dirtyRef.current = false;
           updateFromPointer(e);
         }}
         onPointerMove={(e) => {
-          if (dragging) updateFromPointer(e);
+          if (draggingRef.current) updateFromPointer(e);
         }}
         onPointerUp={() => {
-          if (dragging) {
-            setDragging(false);
+          if (draggingRef.current) {
+            draggingRef.current = false;
+            const dirty = dirtyRef.current;
+            dirtyRef.current = false;
+            if (!dirty) return;
             onCommit(t('grading.histWheel', { title }));
           }
         }}
         onDoubleClick={() => {
-          onChange({ ...state, sat: 0, lum: 0 });
+          const current = stateRef.current;
+          if (current.sat === 0 && current.lum === 0) return;
+          const next = { ...current, sat: 0, lum: 0 };
+          stateRef.current = next;
+          dirtyRef.current = false;
+          onChange(next);
           onCommit(t('grading.histReset', { title }));
         }}
       />

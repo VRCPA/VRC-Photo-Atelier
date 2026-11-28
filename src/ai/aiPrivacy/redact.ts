@@ -49,6 +49,7 @@ interface FillSpec {
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
+const exceedsOrInvalid = (score: number, threshold: number) => !Number.isFinite(score) || score >= threshold;
 
 function cloneImageData(img: ImageData): ImageData {
   const copy = new Uint8ClampedArray(img.data);
@@ -327,10 +328,10 @@ export async function buildAiViewWithDeps(
       const fullBoxes = await deps.detectCensors(fullWorking, params.detect);
       if (fullBoxes.length > 0) {
         const preFullRating = await deps.classifyRating(fullWorking);
-        if (preFullRating.r18 >= params.r18Pre) {
+        if (exceedsOrInvalid(preFullRating.r18, params.r18Pre)) {
           return {
             image: null,
-            withheld: 'still_sensitive',
+            withheld: Number.isFinite(preFullRating.r18) ? 'still_sensitive' : 'check_failed',
             manualRegions: manualCount,
             autoRegions: 0,
             regions,
@@ -347,10 +348,10 @@ export async function buildAiViewWithDeps(
         fillRegions(fullImg, fullWorking, fullAutoSpecs);
       }
       const fullRating = await deps.classifyRating(fullWorking);
-      if (fullRating.r18 >= params.r18) {
+      if (exceedsOrInvalid(fullRating.r18, params.r18)) {
         return {
           image: null,
-          withheld: 'still_sensitive',
+          withheld: Number.isFinite(fullRating.r18) ? 'still_sensitive' : 'check_failed',
           manualRegions: manualCount,
           autoRegions: 0,
           regions,
@@ -367,11 +368,13 @@ export async function buildAiViewWithDeps(
     for (const b of localBoxes) detectedBoxes.push({ x: b.x, y: b.y, w: b.w, h: b.h });
 
     let autoCount = 0;
-    let preWithheld = false;
+    let preWithheld: AiViewReport['withheld'] = null;
     if (detectedBoxes.length > 0) {
       // 遮挡前分级兜底：若原图整体显著超标（r18Pre），局部小色块可能骗过遮挡后分类器，直接扣图
       const preRating = await deps.classifyRating(working);
-      preWithheld = preRating.r18 >= params.r18Pre;
+      if (exceedsOrInvalid(preRating.r18, params.r18Pre)) {
+        preWithheld = Number.isFinite(preRating.r18) ? 'still_sensitive' : 'check_failed';
+      }
       const aspect = orig.height > 0 ? orig.width / orig.height : 1;
       const autoSpecs: FillSpec[] = detectedBoxes.map((box) => ({
         sample: box,
@@ -387,7 +390,7 @@ export async function buildAiViewWithDeps(
     if (preWithheld) {
       return {
         image: null,
-        withheld: 'still_sensitive',
+        withheld: preWithheld,
         manualRegions: manualCount,
         autoRegions: autoCount,
         regions,
@@ -395,10 +398,10 @@ export async function buildAiViewWithDeps(
       };
     }
     const rating = await deps.classifyRating(working);
-    if (rating.r18 >= params.r18) {
+    if (exceedsOrInvalid(rating.r18, params.r18)) {
       return {
         image: null,
-        withheld: 'still_sensitive',
+        withheld: Number.isFinite(rating.r18) ? 'still_sensitive' : 'check_failed',
         manualRegions: manualCount,
         autoRegions: autoCount,
         regions,
