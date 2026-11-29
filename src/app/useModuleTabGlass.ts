@@ -57,6 +57,16 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
       .filter(tab => tab.getAttribute('aria-disabled') !== 'true');
     const selectedTab = () => tabs().find(tab => tab.dataset.module === selectedRef.current);
 
+    // The WebVideo host scales the whole studio. Keep lens geometry and pointer
+    // coordinates in CSS pixels so its transform does not apply the scale twice.
+    const scale = () => root.offsetWidth ? root.getBoundingClientRect().width / root.offsetWidth || 1 : 1;
+    const bounds = (element: HTMLElement) => {
+      const box = element.getBoundingClientRect();
+      const s = scale();
+      return { left: box.left / s, right: box.right / s, top: box.top / s,
+        bottom: box.bottom / s, width: box.width / s, height: box.height / s };
+    };
+
     const prepareRefraction = (width: number, height: number) => {
       const w = Math.ceil(width + GLASS_PAD_X * 2);
       const h = Math.ceil(height + GLASS_PAD_Y * 2);
@@ -218,8 +228,8 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
 
     const snap = (tab?: HTMLElement, fromTab?: HTMLElement) => {
       if (!tab) { hide(); return; }
-      const box = root.getBoundingClientRect();
-      const target = tab.getBoundingClientRect();
+      const box = bounds(root);
+      const target = bounds(tab);
 
       if (prefersReducedMotion()) {
         hide();
@@ -229,7 +239,7 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
       // If coming from a short click on a different tab, launch a light liquid-glass glide.
       if (!spring.phase) {
         if (!fromTab || fromTab === tab) { hide(); return; }
-        const origin = fromTab.getBoundingClientRect();
+        const origin = bounds(fromTab);
         prepareRefraction(origin.width, origin.height);
         spring.x = origin.left - box.left;
         spring.y = origin.top - box.top;
@@ -272,13 +282,13 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
     cancelRef.current = cancel;
 
     const nearest = (x: number) => tabs().reduce<HTMLElement | undefined>((best, tab) => {
-      const box = tab.getBoundingClientRect(), prior = best?.getBoundingClientRect();
+      const box = bounds(tab), prior = best ? bounds(best) : undefined;
       return !prior || Math.abs(x - box.left - box.width / 2) < Math.abs(x - prior.left - prior.width / 2) ? tab : best;
     }, undefined);
 
     const moveGlass = (x: number, immediate = false) => {
       if (!session) return;
-      const box = root.getBoundingClientRect(), origin = session.tab.getBoundingClientRect();
+      const box = bounds(root), origin = bounds(session.tab);
       const left = x - box.left - session.offset;
       const max = Math.max(3, box.width - session.width - 3);
       const clamped = clamp(left, 3, max);
@@ -316,15 +326,16 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
       hide();
       suppressClick = true;
       busy.current = true;
-      const box = tab.getBoundingClientRect();
-      session = { id: event.pointerId, tab, x: event.clientX, y: event.clientY,
-        width: box.width, offset: event.clientX - box.left, dragging: false };
+      const box = bounds(tab);
+      const x = event.clientX / scale(), y = event.clientY / scale();
+      session = { id: event.pointerId, tab, x, y,
+        width: box.width, offset: x - box.left, dragging: false };
       root.setPointerCapture(event.pointerId);
       // Eligibility is fixed at pointer down; holding an inactive option is just a click.
       if (tab.dataset.module !== selectedRef.current) return;
       holdTimer = setTimeout(() => {
         if (!session) return;
-        const origin = session.tab.getBoundingClientRect();
+        const origin = bounds(session.tab);
         prepareRefraction(session.width, origin.height);
         session.dragging = true;
         spring.phase = 'dragging';
@@ -343,26 +354,28 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
       if (!session || event.pointerId !== session.id) return;
       event.preventDefault();
       event.stopPropagation();
-      if (session.dragging) moveGlass(event.clientX);
-      else if (Math.hypot(event.clientX - session.x, event.clientY - session.y) > 8) cancel();
+      const x = event.clientX / scale(), y = event.clientY / scale();
+      if (session.dragging) moveGlass(x);
+      else if (Math.hypot(x - session.x, y - session.y) > 8) cancel();
     };
 
     const up = (event: PointerEvent) => {
       if (!session || event.pointerId !== session.id) return;
       event.preventDefault();
       event.stopPropagation();
-      const box = root.getBoundingClientRect();
+      const box = bounds(root);
+      const x = event.clientX / scale(), y = event.clientY / scale();
       const previousSelected = selectedTab();
       const wasDragging = session.dragging;
       let target: HTMLElement | undefined;
       if (wasDragging) {
-        moveGlass(event.clientX);
-        if (event.clientY >= box.top - 56 && event.clientY <= box.bottom + 56) {
+        moveGlass(x);
+        if (y >= box.top - 56 && y <= box.bottom + 56) {
           target = tabs().find(tab => tab.dataset.glassTarget);
         }
       } else {
-        const hit = session.tab.getBoundingClientRect();
-        if (event.clientX >= hit.left && event.clientX <= hit.right && event.clientY >= hit.top && event.clientY <= hit.bottom) target = session.tab;
+        const hit = bounds(session.tab);
+        if (x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) target = session.tab;
       }
       // Keep the guard active while focus events pass through React Aria.
       target?.focus({ preventScroll: true });

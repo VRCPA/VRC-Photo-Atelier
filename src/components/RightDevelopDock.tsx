@@ -5,6 +5,7 @@ import { Button, Chip } from '@heroui/react';
 import {
   Aperture,
   Circle,
+  CircleDashed,
   Crop,
   Droplet,
   Minus,
@@ -181,21 +182,43 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   };
 
   const allToolOptions: Array<React.ComponentProps<typeof Segmented<Tool>>['options'][number]> = [
-    { id: 'develop', icon: <Sliders size={14} />, label: t('tool.edit'), tip: t('tool.editTip') },
-    { id: 'crop', icon: <Crop size={14} />, label: t('tool.crop'), tip: t('tool.cropTip') },
+    {
+      id: 'develop',
+      icon: <Sliders size={15} />,
+      label: <span className="dock-tool-label">{t('tool.edit')}</span>,
+      ariaLabel: t('tool.edit'),
+      tip: t('tool.editTip'),
+    },
+    {
+      id: 'crop',
+      icon: <Crop size={15} />,
+      label: <span className="dock-tool-label">{t('tool.crop')}</span>,
+      ariaLabel: t('tool.crop'),
+      tip: t('tool.cropTip'),
+    },
     {
       id: 'mask',
-      icon: <Layers size={14} />,
+      icon: <CircleDashed size={15} />,
       label: (
         <>
-          {t('tool.mask')}
-          {params.masks.length > 0 && <span className="count-pill is-accent">{params.masks.length}</span>}
+          <span className="dock-tool-label">{t('tool.mask')}</span>
+          {params.masks.length > 0 && (
+            <span className="dock-tool-badge" aria-hidden="true">
+              {params.masks.length}
+            </span>
+          )}
         </>
       ),
-      ariaLabel: t('tool.mask'),
+      ariaLabel: params.masks.length > 0 ? `${t('tool.mask')} (${params.masks.length})` : t('tool.mask'),
       tip: t('tool.maskTip'),
     },
-    { id: 'layers', icon: <Layers size={14} />, label: t('layers.title'), tip: t('layers.hint') },
+    {
+      id: 'layers',
+      icon: <Layers size={15} />,
+      label: <span className="dock-tool-label">{t('layers.title')}</span>,
+      ariaLabel: t('layers.title'),
+      tip: t('layers.hint'),
+    },
   ];
   const visibleToolOptions = restriction
     ? allToolOptions.filter((opt) => !restriction.hiddenTools.includes(opt.id))
@@ -225,6 +248,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
             value={activeTool}
             onChange={(v) => onChangeActiveTool(v)}
             size="sm"
+            className="dock-tool-tabs"
             options={visibleToolOptions}
           />
         )}

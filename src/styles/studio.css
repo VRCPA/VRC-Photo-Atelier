@@ -885,9 +885,60 @@ input[type="range"].pro-range-input:focus-visible {
   padding: 4px 12px 12px;
   flex-shrink: 0;
 }
+.vrcpa-segmented.dock-tool-tabs {
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+}
+.vrcpa-segmented.dock-tool-tabs .toggle-button {
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: auto;
+  min-height: 44px;
+  padding: 5px 4px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.15;
+}
+.vrcpa-segmented.dock-tool-tabs .toggle-button svg {
+  flex-shrink: 0;
+}
+.dock-tool-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-tool-badge {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 .dock-quick-actions {
   display: flex;
   gap: 6px;
+}
+.dock-quick-actions .button:not(.vrcpa-icon-btn) {
+  min-width: 0;
+  padding-inline: 10px;
 }
 
 .panel-segmented {
