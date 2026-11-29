@@ -24,6 +24,7 @@ import { MCP_TERMS_VERSION, type AppSettings } from '../settings/settings';
 import type { ModuleMode } from '../types/editor';
 import { vrcpa, type WorkspacePick } from '../platform/bridge';
 import { APP_NAME } from '../constants/brand';
+import { useModuleTabGlass } from './useModuleTabGlass';
 
 export interface TopBarProps {
   workspace: string | null;
@@ -73,7 +74,9 @@ export const TopBar: FC<TopBarProps> = ({
   aiActivity,
   setSettingsTab,
   setSettingsOpen,
-}) => (
+}) => {
+  const moduleGlass = useModuleTabGlass(moduleMode, liveCamEnabled, setModuleMode);
+  return (
   <header className="topbar">
     <div className="topbar-left">
       <div className="topbar-brand">
@@ -104,11 +107,27 @@ export const TopBar: FC<TopBarProps> = ({
     </div>
 
     <Tabs
+      ref={moduleGlass.ref}
       {...guideAnchor('top-modules')}
       selectedKey={moduleMode}
-      onSelectionChange={(k) => { if (k === 'library' || k === 'develop' || k === 'livecam' || k === 'more') setModuleMode(k); }}
+      onSelectionChange={moduleGlass.onSelectionChange}
       className="module-tabs"
     >
+      <svg className="module-glass-filter" aria-hidden="true" width="0" height="0">
+        <defs>
+          <filter id={moduleGlass.filterId} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feImage ref={moduleGlass.mapRef} preserveAspectRatio="none" result="rim" />
+            <feDisplacementMap in="SourceGraphic" in2="rim" scale="16.5" xChannelSelector="R" yChannelSelector="G" result="dispR" />
+            <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r" />
+            <feDisplacementMap in="SourceGraphic" in2="rim" scale="14.5" xChannelSelector="R" yChannelSelector="G" result="dispG" />
+            <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g" />
+            <feDisplacementMap in="SourceGraphic" in2="rim" scale="12.5" xChannelSelector="R" yChannelSelector="G" result="dispB" />
+            <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b" />
+            <feBlend in="r" in2="g" mode="screen" result="rg" />
+            <feBlend in="rg" in2="b" mode="screen" />
+          </filter>
+        </defs>
+      </svg>
       <Tabs.ListContainer>
         <Tabs.List
           aria-label={
@@ -117,25 +136,25 @@ export const TopBar: FC<TopBarProps> = ({
               : `${t('top.library')} / ${t('top.develop')} / ${t('top.more')}`
           }
         >
-          <Tabs.Tab id="library">
+          <Tabs.Tab id="library" data-module="library">
             <Grid size={14} />
             {t('top.library')}
             <Tabs.Indicator />
           </Tabs.Tab>
-          <Tabs.Tab id="develop">
+          <Tabs.Tab id="develop" data-module="develop">
             <Sliders size={14} />
             {t('top.develop')}
             <Tabs.Indicator />
           </Tabs.Tab>
           {liveCamEnabled && (
-            <Tabs.Tab id="livecam" {...guideAnchor('top-livecam')}>
+            <Tabs.Tab id="livecam" data-module="livecam" {...guideAnchor('top-livecam')}>
               <Video size={14} />
               {t('top.livecam')}
               {liveCamOn && <span className="livecam-tab-dot" aria-label={t('top.livecamOnTip')} />}
               <Tabs.Indicator />
             </Tabs.Tab>
           )}
-          <Tabs.Tab id="more">
+          <Tabs.Tab id="more" data-module="more">
             <LayoutGrid size={14} />
             {t('top.more')}
             <Tabs.Indicator />
@@ -215,3 +234,4 @@ export const TopBar: FC<TopBarProps> = ({
     </div>
   </header>
 );
+};

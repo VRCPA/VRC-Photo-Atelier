@@ -94,6 +94,7 @@ const DESKTOP_TESTS = [
   { name: 'meta-cache', needs: [] },
   { name: 'meta-cache-desktop', needs: ['dist'] },
   { name: 'meta-gallery', needs: [] },
+  { name: 'module-glass', needs: [] },
   { name: 'overlays', needs: ['vite5174'] },
   { name: 'personal-card', needs: ['vite5174'] },
   { name: 'thumbnails', needs: [] },

@@ -249,7 +249,7 @@ export const guideSettings: GuideCategory = {
           steps: {},
         },
         ja: {
-          title: 'ストレージとキャッシュ',
+          title: 'ストレージ',
           summary: 'サムネイルやメタデータのキャッシュと、端末内のマンガデータの容量を確認・整理できます。',
           howTo: [
             '「使用量を更新」で「再生成できるキャッシュ」と「この端末のマンガデータ」を確認します。',

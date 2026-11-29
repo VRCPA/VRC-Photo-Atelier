@@ -1226,7 +1226,7 @@ export const ja: Dict = {
   'settings.title': '環境設定',
   'settings.general': '一般',
   'settings.saving': '保存',
-  'storage.title': 'ストレージとキャッシュ',
+  'storage.title': 'ストレージ',
   'storage.disk': '再生成できるキャッシュ',
   'storage.comic': 'この端末のマンガデータ',
   'storage.refresh': '使用量を更新',

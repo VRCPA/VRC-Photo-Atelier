@@ -144,6 +144,10 @@
   border: 1px solid var(--hairline);
   box-shadow: var(--shadow-card);
 }
+.module-tabs .tabs__list-container__scroller {
+  /* Labels stay above the settled fill; the floating rim refracts the layer above. */
+  z-index: 1;
+}
 .module-tabs .tabs__list {
   display: grid;
   grid-auto-flow: column;
@@ -169,6 +173,104 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
   transition-property: translate;
 }
+.module-tabs {
+  position: relative;
+  isolation: isolate;
+  touch-action: none;
+  user-select: none;
+}
+.module-tabs,
+.module-tabs * {
+  /* The selected indicator and its children must not become native window drag regions. */
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.module-glass-filter { position: absolute; pointer-events: none; }
+.module-tabs::before,
+.module-tabs::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  left: calc(var(--module-glass-x, 0px) - 4px);
+  top: calc(var(--module-glass-y, 0px) - 7px);
+  width: calc(var(--module-glass-width, 0px) + 8px);
+  height: calc(var(--module-glass-height, 0px) + 14px);
+  border-radius: 999px;
+  box-sizing: border-box;
+  opacity: 0;
+  transform: scale(var(--module-glass-sx, 1), var(--module-glass-sy, 1));
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.module-tabs::before {
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 11%) 0%,
+    rgb(255 255 255 / 2.5%) 52%,
+    rgb(255 255 255 / 7%) 100%
+  );
+  backdrop-filter: var(--module-glass-refraction) brightness(1.06) saturate(1.16);
+}
+.module-tabs::after {
+  z-index: 3;
+  padding: 1px;
+  background: linear-gradient(
+    165deg,
+    rgb(255 255 255 / 58%) 0%,
+    rgb(255 255 255 / 12%) 28%,
+    rgb(255 255 255 / 6%) 55%,
+    rgb(255 255 255 / 34%) 100%
+  ) border-box;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+[data-theme="light"] .module-tabs::before {
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 24%) 0%,
+    rgb(255 255 255 / 4%) 52%,
+    rgb(255 255 255 / 16%) 100%
+  );
+  backdrop-filter: var(--module-glass-refraction) brightness(1.03) saturate(1.14);
+}
+[data-theme="light"] .module-tabs::after {
+  background: linear-gradient(
+    165deg,
+    rgb(255 255 255 / 95%) 0%,
+    rgb(0 0 0 / 7%) 32%,
+    rgb(0 0 0 / 5%) 62%,
+    rgb(255 255 255 / 85%) 100%
+  ) border-box;
+}
+.module-tabs[data-glass-phase]::before {
+  opacity: clamp(0, calc(var(--module-glass-lift, 1) * 1.15), 1);
+  box-shadow:
+    inset 0 1px 1.5px rgb(255 255 255 / 34%),
+    inset 0 -1.5px 2px rgb(0 0 0 / 32%),
+    0 0 0 0.5px rgb(255 255 255 / 14%),
+    0 8px 22px rgb(0 0 0 / 44%),
+    0 2px 6px rgb(0 0 0 / 26%);
+}
+.module-tabs[data-glass-phase]::after {
+  opacity: clamp(0, var(--module-glass-lift, 1), 1);
+}
+[data-theme="light"] .module-tabs[data-glass-phase]::before {
+  box-shadow:
+    inset 0 1.5px 2px rgb(255 255 255 / 92%),
+    inset 0 -1.5px 2.5px rgb(0 0 0 / 8%),
+    0 0 0 0.75px rgb(0 0 0 / 12%),
+    0 6px 18px rgb(0 0 0 / 12%),
+    0 2px 5px rgb(0 0 0 / 7%);
+}
+.module-tabs[data-glass-phase] .tabs__indicator {
+  /* Prevent HeroUI's indicator from sliding over from the previous tab while the glass lens is active. */
+  transition: none;
+  opacity: var(--module-glass-indicator-opacity, 0);
+}
+.module-tabs[data-glass-phase="dragging"] { cursor: grabbing; }
+.module-tabs[data-glass-phase="dragging"] .tabs__tab { cursor: grabbing; }
+.module-tabs .tabs__tab[data-glass-target] { color: var(--fg); }
 @media (prefers-reduced-motion: reduce) {
   .module-tabs .tabs__indicator {
     transition: none;
