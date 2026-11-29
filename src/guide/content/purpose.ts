@@ -128,7 +128,7 @@ export const guidePurpose: GuideCategory = {
           }
         },
         "ja": {
-          "title": "VRChat 写真を加工したい！",
+          "title": "VRChat 写真を加工したい",
           "summary": "写真の自動取り込みから色調補正、書き出しまでの流れを確認します。",
           "howTo": [
             "自動コピーをオンにして、撮影した写真をワークスペースへ取り込みます。",

@@ -5,7 +5,7 @@ export const ja: Dict = {
   'onboarding.title': '何から始めますか？',
   'onboarding.subtitle': '目的を選んでください。設定やマニュアルからいつでも開き直せます。',
   'onboarding.stepIndicator': '{step} / {total}',
-  'onboarding.enhance.title': 'VRChat の写真を手軽にきれいにしたい！',
+  'onboarding.enhance.title': 'VRChat の写真を手軽にきれいにしたい',
   'onboarding.enhance.desc': 'VRChat の写真の自動コピーを設定し、プリセット、AI 連携、マニュアルを順に確認します。',
   'onboarding.vl2.title': 'VirtualLens2 で写真を撮りたい',
   'onboarding.vl2.desc': '自動コピーの設定後、VirtualLens2 モードを有効にしてカメラ画面へ進みます。',
