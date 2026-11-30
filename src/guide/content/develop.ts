@@ -15,7 +15,7 @@ import type { GuideCategory } from '../types';
 export const guideDevelop: GuideCategory = {
   id: 'develop',
   icon: SlidersHorizontal,
-  title: { zh: '修改照片', ja: '現像', en: 'Develop' },
+  title: { zh: '修改照片', ja: '画像編集', en: 'Develop' },
   topics: [
     {
       // 依据：App.tsx 快捷键、Histogram.tsx、top.*
@@ -68,18 +68,18 @@ export const guideDevelop: GuideCategory = {
           },
         },
         ja: {
-          title: '現像と画面の確認',
+          title: '画像編集と画面の確認',
           summary: '拡大・縮小、画像の移動、補正前後の比較、操作の取り消し、ヒストグラムのクリッピング表示を確認します。',
           howTo: [
-            'ライブラリで写真をダブルクリックするか、上部の「現像」（`D`）を押します。',
+            'ライブラリで写真をダブルクリックするか、上部の「画像編集」（`D`）を押します。',
             '`Ctrl+=` / `-` / `0` や `Z` で拡大縮小し、`Space` ドラッグで移動。',
             '`Y` で「補正前/補正後」の分割比較、`\\` を押している間は「補正前」を表示します。',
             '`Ctrl+Z` 元に戻す、`Ctrl+Y` やり直し、`J` 白飛び・黒つぶれ警告の切り替え。',
           ],
           steps: {
             tab: {
-              title: '現像を開く',
-              body: 'ライブラリから写真をダブルクリック、または「現像」（`D`）で編集画面へ切り替えます。',
+              title: '画像編集を開く',
+              body: 'ライブラリから写真をダブルクリック、または「画像編集」（`D`）で編集画面へ切り替えます。',
             },
             stage: {
               title: 'ズームと移動',
