@@ -10,8 +10,8 @@
 .livecam-cp,
 .livecam-sp { display: flex; flex-direction: column; }
 .livecam-cp-scroll,
-.livecam-sp-scroll { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; padding: 10px; }
-.livecam-cp-group { display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 8px; border-radius: 12px; background: var(--group); border: 1px solid var(--hairline); }
+.livecam-sp-scroll { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 10px; }
+.livecam-cp-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 10px 8px; border-radius: 12px; background: var(--group); border: 1px solid var(--hairline); }
 .livecam-cp-group h4 { margin: 0 0 2px; font-size: 12px; font-weight: 650; color: var(--fg); }
 .livecam-cp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 12px; color: var(--fg-2); }
 .livecam-cp-row > span:first-child { flex: none; white-space: nowrap; }
@@ -100,8 +100,12 @@
 .livecam-bm-rename { font-size: 10px; font-weight: 700; }
 
 /* 运镜 */
-.livecam-path-seg .toggle-button { height: 24px; padding-inline: 4px; font-size: 11.5px; }
-.livecam-path-keybtns { display: flex; align-items: center; gap: 2px; }
+.livecam-path-seg { width: 100%; }
+.livecam-path-seg .toggle-button { flex: 1 1 auto; height: 24px; padding-inline: 3px; font-size: 10.5px; white-space: nowrap; }
+.livecam-path-keys { gap: 4px; }
+.livecam-path-keybtns { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.livecam-sp .livecam-path-addkey { flex: 1; min-width: 0; }
+.livecam-path-keybtns .vrcpa-icon-btn { flex: none; width: 24px; height: 24px; min-width: 24px; }
 .livecam-path-shots { align-items: flex-start; padding-top: 4px; }
 .livecam-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .livecam-chip {

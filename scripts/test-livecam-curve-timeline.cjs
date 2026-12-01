@@ -45,7 +45,7 @@ async function main() {
       const png = (await win.webContents.capturePage()).toPNG();
       fs.writeFileSync(path.join(out, 'curve-timeline-fail.png'), png);
       const state = await win.webContents.executeJavaScript(`(() => ({
-        title: document.querySelector('.livecam-curve-sub')?.textContent ?? null,
+        title: document.querySelector('.livecam-curve-apply')?.textContent ?? null,
         inputs: [...document.querySelectorAll('.lc-key-time input')].map(i => i.value),
         spans: document.querySelectorAll('.lc-tl-span').length,
         keys: document.querySelectorAll('.lc-tl-key').length,
@@ -173,7 +173,7 @@ async function main() {
       svg.focus();
       svg.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true, cancelable: true }));
     })()`);
-    await until('document.querySelector(".livecam-curve-sub")?.textContent.includes("第 1 → 3 帧")', 'all 3 keys selected');
+    await until('document.querySelector(".livecam-curve-apply")?.textContent.includes("第 1 → 3 帧")', 'all 3 keys selected');
 
     await clickButton('.livecam-curve-presets', '缓入');
     await delay(100);

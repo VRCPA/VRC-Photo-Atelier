@@ -514,6 +514,42 @@ export function deleteKeys<K extends TimedKey>(keys: K[], selected: number[], mi
 }
 
 /**
+ * 调换关键帧顺序：把 fromIndex 对应的关键帧内容（机位 pose / 镜头 value 与 hold 标记）
+ * 移动到 toIndex，保留各槽位原本的时间点 t 与段缓动曲线，确保时间轴仍严格递增。
+ */
+export function reorderKeys<K extends SpanKey>(
+  keys: K[],
+  spans: EaseSpan[],
+  fromIndex: number,
+  toIndex: number,
+): { keys: K[]; spans: EaseSpan[] } {
+  const n = keys.length;
+  if (fromIndex === toIndex || fromIndex < 0 || fromIndex >= n || toIndex < 0 || toIndex >= n) {
+    return { keys, spans };
+  }
+  const payloads = [...keys];
+  const [moved] = payloads.splice(fromIndex, 1);
+  payloads.splice(toIndex, 0, moved);
+
+  const nextKeys = keys.map((slot, idx) => {
+    const src = payloads[idx];
+    const slotOut = slot.ease?.out ? ([...slot.ease.out] as [number, number]) : undefined;
+    const slotIn = slot.ease?.in ? ([...slot.ease.in] as [number, number]) : undefined;
+    const keepHold = Boolean(src.ease?.hold) && idx < n - 1 && spanAt(spans, idx) === null;
+    const nextEase: KeyEase = {};
+    if (slotOut) nextEase.out = slotOut;
+    if (slotIn) nextEase.in = slotIn;
+    if (keepHold) nextEase.hold = true;
+    const next: K = { ...src, t: slot.t };
+    if (Object.keys(nextEase).length > 0) next.ease = nextEase;
+    else delete next.ease;
+    return next;
+  });
+
+  return { keys: nextKeys, spans };
+}
+
+/**
  * 时间吸附（容差 0.05 s）：
  * enabled 为 false 直接返回原值（落到 0.01 s）；
  * 否则优先吸附到 keep（其他关键帧 / 拍摄点）以及 0 / duration 中最近且距离 ≤ 0.05 s 的目标，

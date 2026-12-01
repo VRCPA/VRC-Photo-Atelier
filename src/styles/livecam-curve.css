@@ -114,13 +114,6 @@
   white-space: nowrap;
 }
 
-.livecam-curve-sub {
-  font-size: 11px;
-  color: var(--fg-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .livecam-curve-head-actions {
   display: inline-flex;
   align-items: center;

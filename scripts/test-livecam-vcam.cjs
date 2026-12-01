@@ -1,9 +1,12 @@
 'use strict';
 require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { test } = require('node:test');
 const { EventEmitter } = require('node:events');
-const { createVcam, parseRegInprocPath, classifyDriverState, resolveVcamPaths } = require('../electron/livecam/vcam.cjs');
+const { createVcam, parseRegInprocPath, classifyDriverState, resolveVcamPaths, syncDriverDll } = require('../electron/livecam/vcam.cjs');
 const { createLiveCam } = require('../electron/livecam/index.cjs');
 const { sanitizeSettings } = require('../src/settings/settings.ts');
 const options = { width: 1280, height: 720, fps: 30 };
@@ -33,7 +36,70 @@ test('driver parsing, paths and classification', () => {
   for (const [dllExists, registeredPath, expected] of [[false,null,'unavailable'],[true,null,'not_installed'],[true,'c:\\APP\\a.dll','installed'],[true,'D:\\a.dll','mismatch']]) {
     assert.equal(classifyDriverState({ dllExists, registeredPath, expectedDllPath: 'C:\\app\\a.dll' }), expected);
   }
+  assert.equal(classifyDriverState({ dllExists: true, registeredPath: 'C:\\app\\a.dll', expectedDllPath: 'C:\\app\\a.dll', registeredDllExists: false }), 'mismatch');
   assert.match(resolveVcamPaths({ isPackaged: true, resourcesPath: 'C:/resources' }).dllPath, /vcam[\\/]vrcpa-vcam.dll$/);
+  const stable = resolveVcamPaths({ isPackaged: true, resourcesPath: 'C:/resources', env: { LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local' } });
+  assert.equal(stable.dllPath, path.join('C:\\Users\\demo\\AppData\\Local', 'VRC Photo Atelier', 'vcam', 'vrcpa-vcam.dll'));
+  assert.match(stable.bundledDllPath, /resources[\\/]vcam[\\/]vrcpa-vcam.dll$/);
+});
+
+test('syncDriverDll copies, skips identical files, and rotates locked DLLs on update', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrcpa-vcam-sync-'));
+  try {
+    const src = path.join(dir, 'src', 'vrcpa-vcam.dll');
+    const dst = path.join(dir, 'dst', 'vrcpa-vcam.dll');
+    fs.mkdirSync(path.dirname(src), { recursive: true });
+    fs.writeFileSync(src, Buffer.from('v1-binary'));
+
+    syncDriverDll(src, dst);
+    assert.deepEqual(fs.readFileSync(dst), Buffer.from('v1-binary'));
+
+    // Identical bytes skip copyFileSync completely even if the file is held open.
+    syncDriverDll(src, dst, { ...fs, copyFileSync: () => assert.fail('must skip identical copy') });
+
+    // Updated binary falls back to rename + copy when the existing DLL is locked (EPERM).
+    fs.writeFileSync(src, Buffer.from('v2-binary-longer'));
+    let lockedOnce = true;
+    syncDriverDll(src, dst, {
+      ...fs,
+      copyFileSync(from, to) {
+        if (lockedOnce && to === dst) {
+          lockedOnce = false;
+          throw Object.assign(new Error('locked'), { code: 'EPERM' });
+        }
+        return fs.copyFileSync(from, to);
+      },
+    });
+    assert.deepEqual(fs.readFileSync(dst), Buffer.from('v2-binary-longer'));
+    const parked = fs.readdirSync(path.dirname(dst)).filter(n => /^vrcpa-vcam\.old\.\d+\.dll$/i.test(n));
+    assert.equal(parked.length, 1);
+
+    // Next sync reaps unlocked stale DLLs.
+    syncDriverDll(src, dst);
+    assert.equal(fs.readdirSync(path.dirname(dst)).filter(n => /^vrcpa-vcam\.old\.\d+\.dll$/i.test(n)).length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('installDriver syncs bundled DLL to LOCALAPPDATA and registers the stable path', async () => {
+  let synced, invoked;
+  const env = { LOCALAPPDATA: 'C:\\Users\\demo\\AppData\\Local' };
+  const expected = resolveVcamPaths({ isPackaged: true, resourcesPath: 'C:\\app\\resources', env });
+  const h = harness({
+    isPackaged: true, resourcesPath: 'C:\\app\\resources', env,
+    syncDriverDll: (src, dst) => { synced = { src, dst }; },
+    execFile: (file, args, opts, cb) => {
+      h.calls.push(file);
+      if (file === 'powershell.exe') invoked = { args, opts };
+      cb(null, `    (Default)    REG_SZ    ${expected.dllPath}`);
+    },
+  });
+  assert.deepEqual(await h.vcam.installDriver(), { ok: true });
+  assert.deepEqual(synced, { src: expected.bundledDllPath, dst: expected.dllPath });
+  assert.equal(invoked.opts.env.VRCPA_VCAM_DLL, expected.dllPath);
+  assert.equal(h.vcam.status().driver, 'installed');
+  await h.vcam.dispose();
 });
 test('fake output validates frames, acknowledges even malformed frames, closes and changes registration', async () => {
   const h = harness();

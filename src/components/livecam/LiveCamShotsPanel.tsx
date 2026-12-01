@@ -174,10 +174,12 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
                   lensTracks: clampLensTracksDuration(d.lensTracks, customDuration),
                   shots: d.shots.filter((s) => s <= customDuration),
                 })} />
-              <div className="livecam-cp-row">
-                <span>{t('livecam.path.keys', { n: d.keys.length })}</span>
+              <div className="livecam-cp-col livecam-path-keys">
+                <div className="livecam-cp-row">
+                  <span>{t('livecam.path.keys', { n: d.keys.length })}</span>
+                </div>
                 <div className="livecam-path-keybtns">
-                  <Button size="sm" variant="secondary" className="livecam-mini-btn"
+                  <Button size="sm" variant="secondary" className="livecam-mini-btn livecam-path-addkey"
                     isDisabled={!p.canSave || d.keys.length >= PATH_LIMITS.maxKeys} onPress={p.onAddKey}>
                     <Plus size={12} />{t('livecam.path.addKey')}
                   </Button>

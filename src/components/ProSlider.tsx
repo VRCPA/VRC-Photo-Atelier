@@ -2,6 +2,14 @@ import React, { useId, useRef, useEffect } from 'react';
 import { useT } from '../i18n';
 import { Tip, TipTrigger } from './ui';
 
+export interface ProSliderStepControl {
+  onStep: (dir: -1 | 1) => void;
+  canDecrement?: boolean;
+  canIncrement?: boolean;
+  decrementLabel?: string;
+  incrementLabel?: string;
+}
+
 interface ProSliderProps {
   label: string;
   value: number;
@@ -13,6 +21,7 @@ interface ProSliderProps {
   trackGradient?: string;
   accentColor?: string;
   formatValue?: (val: number) => string;
+  stepControl?: ProSliderStepControl;
   onChange: (val: number) => void;
   onCommit?: (label: string) => void;
 }
@@ -28,6 +37,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
   trackGradient,
   accentColor,
   formatValue,
+  stepControl,
   onChange,
   onCommit,
 }) => {
@@ -73,6 +83,13 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
 
   const isModified = Math.abs(value - defaultValue) > (step < 1 ? 0.005 : 0.1);
 
+  const handleStep = (dir: -1 | 1) => {
+    if (!stepControl) return;
+    if (dir < 0 && stepControl.canDecrement === false) return;
+    if (dir > 0 && stepControl.canIncrement === false) return;
+    stepControl.onStep(dir);
+  };
+
   return (
     <Tip tip={t('common.dblReset')} placement="top">
       <TipTrigger as="div" className="pro-slider-row" tabIndex={-1} onDoubleClick={handleReset}>
@@ -80,12 +97,49 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
           <label htmlFor={id} className={`pro-slider-label ${isModified ? 'is-modified' : ''}`}>
             {label}
           </label>
-          <span
-            className={`pro-slider-value ${isModified ? 'is-modified' : ''}`}
-            aria-live="off"
-          >
-            {formatted}
-          </span>
+          {stepControl ? (
+            <div className="pro-slider-stepper" onDoubleClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className="pro-slider-step-btn"
+                data-step="-1"
+                aria-label={stepControl.decrementLabel ?? `${label} −`}
+                disabled={stepControl.canDecrement === false}
+                onClick={() => handleStep(-1)}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+              <span
+                className={`pro-slider-value ${isModified ? 'is-modified' : ''}`}
+                aria-live="off"
+              >
+                {formatted}
+              </span>
+              <button
+                type="button"
+                className="pro-slider-step-btn"
+                data-step="1"
+                aria-label={stepControl.incrementLabel ?? `${label} +`}
+                disabled={stepControl.canIncrement === false}
+                onClick={() => handleStep(1)}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M5 12h14M12 5v14" />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <span
+              className={`pro-slider-value ${isModified ? 'is-modified' : ''}`}
+              aria-live="off"
+            >
+              {formatted}
+            </span>
+          )}
         </div>
         <div className="pro-slider-track-wrap">
           <input
@@ -119,6 +173,15 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
             onPointerUp={(e) => {
               commitChange(parseFloat(e.currentTarget.value));
             }}
+            onKeyDown={stepControl ? (e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                handleStep(-1);
+              } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                handleStep(1);
+              }
+            } : undefined}
             onKeyUp={(e) => {
               if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
                 commitChange(parseFloat(e.currentTarget.value));

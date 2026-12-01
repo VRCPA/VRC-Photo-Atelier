@@ -182,16 +182,6 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
     ? (presetOf(baseCurve)?.id ?? null)
     : (span ? (span.preset === 'custom' ? null : span.preset) : null);
 
-  const selLabel = !spanMode
-    ? t('livecam.curve.whole')
-    : n === 0
-      ? t('livecam.curve.noKeysShort')
-      : !hasSpan
-        ? t('livecam.curve.singleKey')
-        : validSel.length === 0
-          ? t('livecam.curve.noSel')
-          : t('livecam.curve.spanSel', { a: spanFrom + 1, b: spanTo + 1 });
-
   /* ---------------- 曲线预设与手柄提交 ---------------- */
 
   const commitCurve = (next: EaseCurve) => {
@@ -362,7 +352,6 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
         <div className="livecam-curve-head-brand">
           <LineChart size={14} className="livecam-curve-head-icon" aria-hidden />
           <h3>{t('livecam.curve.title')}</h3>
-          <span className="livecam-curve-sub">{selLabel}</span>
         </div>
 
         <div className="livecam-curve-channels">

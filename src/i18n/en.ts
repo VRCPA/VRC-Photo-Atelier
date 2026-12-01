@@ -2551,6 +2551,8 @@ export const en = {
   'livecam.curve.holdKey': "Hold keyframe {n} until the next key",
   'livecam.curve.holdInSpan': "This key is inside an eased range. Reset the curve first.",
   'livecam.curve.delete': "Delete keyframe {n}",
+  'livecam.curve.moveUp': "Move keyframe {n} earlier",
+  'livecam.curve.moveDown': "Move keyframe {n} later",
   'livecam.curve.add': "Add current pose",
   'livecam.curve.spread': "Spread evenly",
   'livecam.curve.duration': "Duration",

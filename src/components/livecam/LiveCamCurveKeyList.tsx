@@ -1,12 +1,13 @@
 import '../../styles/livecam-curve-keys.css';
+import { useState } from 'react';
 import { Button, Slider } from '@heroui/react';
-import { Crosshair, Eraser, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Crosshair, Eraser, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useT, type DictKey } from '../../i18n';
 import { lensDisplay, lensFromSlider, lensToSlider } from '../../livecam/lens';
 import type { KeyEase, LensCurveChannel, LensKey } from '../../livecam/path';
 import { DEFAULT_LENS_VALUES, evenTimedKeys } from '../../livecam/pathDraft';
 import {
-  adjustSpansAfterDelete, deleteKeys, retimeWithSpans, spanAt, type EaseSpan,
+  adjustSpansAfterDelete, deleteKeys, reorderKeys, retimeWithSpans, spanAt, type EaseSpan,
 } from '../../livecam/timeline';
 import type { LiveLensRanges } from '../../livecam/types';
 import { IconButton } from '../ui';
@@ -58,6 +59,8 @@ export function LiveCamCurveKeyList<K extends KeyListItem = KeyListItem>({
   onClear,
 }: LiveCamCurveKeyListProps<K>) {
   const t = useT();
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ index: number; after: boolean } | null>(null);
   const focusIdx = focus !== undefined && focus >= 0 && focus < keys.length
     ? focus
     : selected.length > 0 && selected[selected.length - 1] < keys.length
@@ -71,6 +74,14 @@ export function LiveCamCurveKeyList<K extends KeyListItem = KeyListItem>({
     if (commit || !onDraftChange) onChange({ keys: nextKeys, spans });
     else onDraftChange({ keys: nextKeys, spans });
   };
+
+  const moveKey = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || fromIndex >= keys.length || toIndex < 0 || toIndex >= keys.length) return;
+    onChange(reorderKeys(keys, spans, fromIndex, toIndex));
+    onSelect(toIndex);
+  };
+
+  const canReorder = keys.length >= 2;
 
   return (
     <div className="livecam-curve-keys">
@@ -87,8 +98,48 @@ export function LiveCamCurveKeyList<K extends KeyListItem = KeyListItem>({
             const valText = lens && typeof key.value === 'number'
               ? lensDisplay(lens.channel, key.value, lens.ranges)
               : null;
+            const isDragging = dragIdx === i;
+            const dropClass = dropTarget && dropTarget.index === i && dragIdx !== i
+              ? (dropTarget.after ? ' is-drop-after' : ' is-drop-before')
+              : '';
             return (
-              <li key={i} className={`lc-key-row${on ? ' is-sel' : ''}`}>
+              <li
+                key={i}
+                className={`lc-key-row${on ? ' is-sel' : ''}${canReorder ? ' is-draggable' : ''}${isDragging ? ' is-dragging' : ''}${dropClass}`}
+                draggable={canReorder}
+                onDragStart={(e) => {
+                  if (!canReorder || (e.target as HTMLElement | null)?.closest('input, button')) {
+                    e.preventDefault();
+                    return;
+                  }
+                  setDragIdx(i);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(i));
+                }}
+                onDragOver={(e) => {
+                  if (dragIdx === null || dragIdx === i) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const after = e.clientY > rect.top + rect.height / 2;
+                  setDropTarget((prev) => (prev && prev.index === i && prev.after === after ? prev : { index: i, after }));
+                }}
+                onDrop={(e) => {
+                  if (dragIdx === null) return;
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const after = e.clientY > rect.top + rect.height / 2;
+                  const slot = after ? i + 1 : i;
+                  const toIndex = Math.max(0, Math.min(keys.length - 1, dragIdx < slot ? slot - 1 : slot));
+                  setDragIdx(null);
+                  setDropTarget(null);
+                  moveKey(dragIdx, toIndex);
+                }}
+                onDragEnd={() => {
+                  setDragIdx(null);
+                  setDropTarget(null);
+                }}
+              >
                 <button
                   type="button"
                   className="lc-key-dot"
@@ -117,6 +168,30 @@ export function LiveCamCurveKeyList<K extends KeyListItem = KeyListItem>({
                 </label>
                 {valText !== null && (
                   <span className="lc-key-val" title={valText}>{valText}</span>
+                )}
+                {canReorder && (
+                  <div className="lc-key-move">
+                    <button
+                      type="button"
+                      className="lc-key-move-btn"
+                      data-move="up"
+                      aria-label={t('livecam.curve.moveUp', { n: i + 1 })}
+                      disabled={i === 0}
+                      onClick={() => moveKey(i, i - 1)}
+                    >
+                      <ChevronUp size={10} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className="lc-key-move-btn"
+                      data-move="down"
+                      aria-label={t('livecam.curve.moveDown', { n: i + 1 })}
+                      disabled={isLast}
+                      onClick={() => moveKey(i, i + 1)}
+                    >
+                      <ChevronDown size={10} aria-hidden />
+                    </button>
+                  </div>
                 )}
                 <button
                   type="button"

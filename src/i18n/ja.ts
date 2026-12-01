@@ -2550,6 +2550,8 @@ export const ja: Dict = {
   'livecam.curve.holdKey': "キーフレーム {n} の値を次のキーフレームまで維持",
   'livecam.curve.holdInSpan': "このキーフレームはカーブの適用範囲内です。先にカーブをリセットしてください。",
   'livecam.curve.delete': "キーフレーム {n} を削除",
+  'livecam.curve.moveUp': "キーフレーム {n} を前へ",
+  'livecam.curve.moveDown': "キーフレーム {n} を後ろへ",
   'livecam.curve.add': "現在のカメラ位置を追加",
   'livecam.curve.spread': "均等に配置",
   'livecam.curve.duration': "全体の長さ",

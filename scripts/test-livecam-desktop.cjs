@@ -169,6 +169,7 @@ async function main() {
     for (const selector of ['.exif-bar', '[data-guide=dock-tools]', '[data-guide=dock-sec-portrait]', '[data-guide=left-snapshots]', '[data-guide=left-history]']) {
       assert.ok(await run(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), selector);
     }
+    await run('localStorage.setItem("vrcpa.vl2.connectionTourSeen", "1"); true');
     await setFeature(true);
     await click(tab);
     await until('document.querySelectorAll(".livecam-onb-req[data-state=ok]").length === 3', 'first-run checks');
@@ -466,11 +467,29 @@ async function verifyNewControls({ run, until, click, clickButton, messages, fak
   await snap('3-camera-page');
   await clickButton('.livecam-side-slot:last-child .livecam-side-tabs', '调色');
 
-  // 对焦：手动 → 发送距离；点 → 距离归零并切回点对焦
+  // 镜头 - / + 微调按钮：按显示单位 1 步进，且快速双击不误触发重置
+  const zoomRow = '.livecam-lens-list > :nth-child(1)';
+  const readText = (sel) => run(`document.querySelector(${JSON.stringify(sel)})?.textContent?.trim()`);
+  const parseNum = (text) => Number(String(text).replace('\u2212', '-').match(/-?\d+(?:\.\d+)?/)?.[0]);
+  const zoomBefore = parseNum(await readText(`${zoomRow} .pro-slider-value`));
+  await click(`${zoomRow} .pro-slider-step-btn[data-step="1"]`);
+  await until(`Number(document.querySelector('${zoomRow} .pro-slider-value')?.textContent?.match(/\\d+/)?.[0]) === ${zoomBefore + 1}`, 'zoom +1 display step');
+  await run(`document.querySelector('${zoomRow} .pro-slider-step-btn[data-step="1"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); true`);
+  await delay(60);
+  assert.equal(parseNum(await readText(`${zoomRow} .pro-slider-value`)), zoomBefore + 1, 'dblclick on stepper button does not reset slider');
+  await click(`${zoomRow} .pro-slider-step-btn[data-step="-1"]`);
+  await until(`Number(document.querySelector('${zoomRow} .pro-slider-value')?.textContent?.match(/\\d+/)?.[0]) === ${zoomBefore}`, 'zoom -1 display step');
+
+  // 对焦：手动 → 发送距离 + 微调 1%；点 → 距离归零并切回点对焦
   offset = messages.length;
   await clickButton('.livecam-focus', '手动');
   await waitSent(offset, 'VirtualLens2_Distance', 'manual focus sends a distance', (v) => v > 0);
   await until('(await window.vrcpa.livecam.getStatus()).vl2Settings?.distance > 0', 'manual focus read back');
+  const distBefore = parseNum(await readText('.livecam-focus .pro-slider-value'));
+  await click('.livecam-focus .pro-slider-step-btn[data-step="1"]');
+  await until(`document.querySelector('.livecam-focus .pro-slider-value')?.textContent?.trim() === '${distBefore + 1}%'`, 'focus distance +1%');
+  await click('.livecam-focus .pro-slider-step-btn[data-step="-1"]');
+  await until(`document.querySelector('.livecam-focus .pro-slider-value')?.textContent?.trim() === '${distBefore}%'`, 'focus distance -1%');
   offset = messages.length;
   await clickButton('.livecam-focus', '人脸');
   await waitSent(offset, 'VirtualLens2_Distance', 'auto focus clears the distance', (v) => v === 0);
@@ -534,6 +553,18 @@ async function verifyNewControls({ run, until, click, clickButton, messages, fak
   await clickButton('.livecam-path-keybtns', '添加当前机位');
   await delay(120);
   assert.equal(await run('document.querySelector(".livecam-curve-open").disabled'), false, 'curve opens with two keyframes');
+  // 日语下检验自定义关键帧按钮与分段栏均不溢出卡片边界
+  await run('window.__vrcpa.updateSettings({ language: "ja" }); true');
+  await until('document.querySelector(".livecam-path-keybtns")?.textContent?.includes("現在の位置を追加")', 'Japanese shots panel');
+  await snap('4b-shots-ja-custom');
+  assert.equal(await run(`(() => {
+    const card = document.querySelector('[data-guide="livecam-path"]').getBoundingClientRect();
+    const scroll = document.querySelector('.livecam-sp-scroll');
+    const items = [...document.querySelectorAll('.livecam-path-seg .toggle-button, .livecam-path-keybtns button')];
+    return scroll.scrollWidth <= scroll.clientWidth + 1 && items.every(el => el.getBoundingClientRect().right <= card.right - 1);
+  })()`), true, 'Japanese path controls stay within the panel card');
+  await run('window.__vrcpa.updateSettings({ language: "zh" }); true');
+  await until('document.querySelector(".livecam-path-keybtns")?.textContent?.includes("添加当前机位")', 'Chinese shots panel restored');
   await click('.livecam-curve-open');
   await until('document.querySelector(".livecam-curve-win")', 'curve window');
   assert.equal(await run('document.querySelectorAll(".livecam-curve-preset").length'), 10, 'all curve presets listed');
@@ -546,6 +577,11 @@ async function verifyNewControls({ run, until, click, clickButton, messages, fak
   assert.equal(await run(`[...document.querySelectorAll('.livecam-curve-preset')]
     .find(button => button.textContent.trim() === '缓入').getAttribute('aria-pressed')`), 'true', 'preset is selected');
   assert.equal(await run('document.querySelectorAll(".lc-key-list li").length'), 2, 'key list shows both keys');
+  assert.equal(await run('document.querySelector(".lc-key-list li:nth-child(1) .lc-key-move-btn[data-move=up]").disabled'), true, 'first key cannot move up');
+  assert.equal(await run('document.querySelector(".lc-key-list li:nth-child(2) .lc-key-move-btn[data-move=down]").disabled'), true, 'last key cannot move down');
+  await click('.lc-key-list li:nth-child(2) .lc-key-move-btn[data-move=up]');
+  await until('document.querySelector(".lc-key-list li:nth-child(1)").classList.contains("is-sel")', 'moved key stays selected at new index');
+  await snap('5a-curve-open');
   await run(`window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', code:'Escape', bubbles:true, cancelable:true})); true`);
   await until('!document.querySelector(".livecam-curve-win")', 'Esc closes the curve window');
   await snap('5-curve-window');

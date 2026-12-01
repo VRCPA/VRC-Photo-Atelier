@@ -20,7 +20,7 @@ const {
   poseEquals,
 } = require('../src/livecam/poseMath.ts');
 
-const { lensDisplay, lensToSlider, lensFromSlider } = require('../src/livecam/lens.ts');
+const { lensDisplay, lensToSlider, lensToFineSlider, lensFromSlider, stepLensValue, canStepLensValue } = require('../src/livecam/lens.ts');
 const { createControlReadback } = require('../src/livecam/controlReadback.ts');
 
 test('lens readback cannot replace a released slider with an old value while the write is pending', () => {
@@ -266,7 +266,52 @@ test('lensDisplay and slider conversion cover ranges, endpoints, midpoints, miss
 
   // Slider 往返
   assert.equal(lensToSlider(0.354), 35);
+  assert.equal(lensToFineSlider(0.42), 42);
+  assert.equal(lensToFineSlider(0.99896), 99.9);
+  assert.equal(lensToFineSlider(NaN), 0);
   assert.equal(lensFromSlider(35), 0.35);
   assert.equal(lensToSlider(NaN), 0);
   assert.equal(lensFromSlider(150), 1);
+});
+
+test('stepLensValue and canStepLensValue step by 1 display unit across ranges, boundaries, and fallback', () => {
+  const ranges = { zoomMin: 12, zoomMax: 300, apertureMin: 1.4, apertureMax: 22, exposureRange: 3 };
+
+  // Zoom: ±1 mm（含长焦端与边界）
+  assert.equal(canStepLensValue('zoom', 0, -1, ranges), false);
+  assert.equal(canStepLensValue('zoom', 0, 1, ranges), true);
+  assert.equal(lensDisplay('zoom', stepLensValue('zoom', 0, 1, ranges), ranges), '13 mm');
+  assert.equal(lensDisplay('zoom', stepLensValue('zoom', 0.5, 1, ranges), ranges), '61 mm');
+  assert.equal(lensDisplay('zoom', stepLensValue('zoom', 0.5, -1, ranges), ranges), '59 mm');
+  const at299 = stepLensValue('zoom', 1, -1, ranges);
+  assert.equal(lensDisplay('zoom', at299, ranges), '299 mm');
+  assert.equal(lensDisplay('zoom', lensFromSlider(lensToFineSlider(at299)), ranges), '299 mm');
+  assert.equal(stepLensValue('zoom', at299, 1, ranges), 1);
+  assert.equal(canStepLensValue('zoom', 1, 1, ranges), false);
+
+  // Aperture: <10 时 ±0.1，≥10 时 ±1，且 f/9.9 ↔ f/10 对称可逆
+  assert.equal(canStepLensValue('aperture', 0, -1, ranges), false);
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', 0, 1, ranges), ranges), 'f/1.5');
+  const at10 = Math.log(10 / 1.4) / Math.log(22 / 1.4);
+  assert.equal(lensDisplay('aperture', at10, ranges), 'f/10');
+  const at99 = stepLensValue('aperture', at10, -1, ranges);
+  assert.equal(lensDisplay('aperture', at99, ranges), 'f/9.9');
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', at99, 1, ranges), ranges), 'f/10');
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', at10, 1, ranges), ranges), 'f/11');
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', 1, -1, ranges), ranges), 'f/21');
+  assert.equal(canStepLensValue('aperture', 1, 1, ranges), false);
+
+  // Exposure: ±0.1 EV
+  const plus01 = stepLensValue('exposure', 0.5, 1, ranges);
+  assert.equal(lensDisplay('exposure', plus01, ranges), '+0.1 EV');
+  assert.equal(lensDisplay('exposure', stepLensValue('exposure', plus01, -1, ranges), ranges), '0 EV');
+  assert.equal(lensDisplay('exposure', stepLensValue('exposure', 0.5, -1, ranges), ranges), '\u22120.1 EV');
+  assert.equal(canStepLensValue('exposure', 0, -1, ranges), false);
+  assert.equal(canStepLensValue('exposure', 1, 1, ranges), false);
+
+  // 无量程回退 ±1%
+  assert.equal(stepLensValue('zoom', 0.35, 1, null), 0.36);
+  assert.equal(stepLensValue('zoom', 0.35, -1, null), 0.34);
+  assert.equal(canStepLensValue('zoom', 0, -1, null), false);
+  assert.equal(canStepLensValue('zoom', 1, 1, null), false);
 });

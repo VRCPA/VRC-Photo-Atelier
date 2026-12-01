@@ -1,12 +1,12 @@
 import React from 'react';
-import { ProSlider } from '../ProSlider';
+import { ProSlider, type ProSliderStepControl } from '../ProSlider';
 
 /**
  * 推流页滑块：控件永远不隐藏。
  * - value 为 null（读不到）：显示「—」，滑轨没有把手；
  * - disabled：变灰并禁止操作，原因由调用方写在旁边（不只靠悬停提示）。
  */
-export function LiveSlider({ label, value, disabled, ...rest }: {
+export function LiveSlider({ label, value, disabled, stepControl, ...rest }: {
   label: string;
   value: number | null;
   disabled?: boolean;
@@ -16,6 +16,7 @@ export function LiveSlider({ label, value, disabled, ...rest }: {
   defaultValue?: number;
   unit?: string;
   formatValue?: (v: number) => string;
+  stepControl?: ProSliderStepControl;
   onChange: (v: number) => void;
 }) {
   if (value === null) {
@@ -29,9 +30,16 @@ export function LiveSlider({ label, value, disabled, ...rest }: {
       </div>
     );
   }
+  const effectiveStep = stepControl
+    ? {
+        ...stepControl,
+        canDecrement: !disabled && stepControl.canDecrement !== false,
+        canIncrement: !disabled && stepControl.canIncrement !== false,
+      }
+    : undefined;
   return (
     <div className="livecam-slider" data-disabled={disabled || undefined} aria-disabled={disabled || undefined} inert={disabled || undefined}>
-      <ProSlider label={label} value={value} {...rest} />
+      <ProSlider label={label} value={value} stepControl={effectiveStep} {...rest} />
     </div>
   );
 }

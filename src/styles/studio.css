@@ -699,6 +699,53 @@
   color: var(--fg);
   font-weight: 600;
 }
+.pro-slider-header:has(.pro-slider-stepper) {
+  align-items: center;
+  gap: 4px;
+}
+.pro-slider-header:has(.pro-slider-stepper) .pro-slider-label {
+  min-width: 0;
+}
+.pro-slider-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.pro-slider-stepper .pro-slider-value {
+  min-width: 44px;
+  text-align: center;
+}
+.pro-slider-step-btn {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--fill);
+  color: var(--fg-2);
+  cursor: pointer;
+  flex: none;
+  transition: background-color .12s, color .12s;
+}
+.pro-slider-step-btn:hover:not(:disabled) {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+.pro-slider-step-btn:active:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.pro-slider-step-btn:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+.pro-slider-step-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
 
 input[type="range"].pro-range-input {
   --track-h: 4px;

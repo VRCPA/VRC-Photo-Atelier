@@ -50,8 +50,79 @@ export function lensToSlider(x: number): number {
   return Math.round(clamp01(x) * 100);
 }
 
-/** ProSlider 整数 0..100 → 归一化 0..1 */
+/** 归一化 0..1 → ProSlider 细粒度 0..100（保留两位小数，支持按显示单位 1 步进且不截断整数百分比） */
+export function lensToFineSlider(x: number): number {
+  return Math.round(clamp01(x) * 10000) / 100;
+}
+
+/** ProSlider 0..100 → 归一化 0..1 */
 export function lensFromSlider(s: number): number {
   if (!Number.isFinite(s)) return 0;
   return Math.max(0, Math.min(100, s)) / 100;
+}
+
+/**
+ * 按当前显示单位微调 1 步，返回归一化 [0, 1] 值：
+ * - 有量程：zoom ±1 mm；aperture <10 时 ±0.1、≥10 时 ±1（f/10 减 1 步回 f/9.9）；exposure ±0.1 EV
+ * - 无量程（或量程非法）：±1%
+ */
+export function stepLensValue(
+  kind: LensKind,
+  x: number,
+  dir: -1 | 1,
+  ranges: LiveLensRanges | null,
+): number {
+  const t = clamp01(x);
+  if (!ranges) {
+    return Math.max(0, Math.min(100, Math.round(t * 100) + dir)) / 100;
+  }
+
+  if (kind === 'zoom') {
+    if (!validPositiveRange(ranges.zoomMin, ranges.zoomMax)) {
+      return Math.max(0, Math.min(100, Math.round(t * 100) + dir)) / 100;
+    }
+    const mm = ranges.zoomMin * Math.pow(ranges.zoomMax / ranges.zoomMin, t);
+    const nextMm = Math.round(mm) + dir;
+    if (nextMm <= ranges.zoomMin) return 0;
+    if (nextMm >= ranges.zoomMax) return 1;
+    return clamp01(Math.log(nextMm / ranges.zoomMin) / Math.log(ranges.zoomMax / ranges.zoomMin));
+  }
+
+  if (kind === 'aperture') {
+    if (!validPositiveRange(ranges.apertureMin, ranges.apertureMax)) {
+      return Math.max(0, Math.min(100, Math.round(t * 100) + dir)) / 100;
+    }
+    const fNum = ranges.apertureMin * Math.pow(ranges.apertureMax / ranges.apertureMin, t);
+    const rounded = Math.round(fNum * 10) / 10;
+    let nextF: number;
+    if (rounded < 10) {
+      nextF = Math.round((rounded + dir * 0.1) * 10) / 10;
+    } else {
+      const curInt = Math.round(fNum);
+      nextF = dir < 0 && curInt <= 10 ? 9.9 : curInt + dir;
+    }
+    if (nextF <= ranges.apertureMin) return 0;
+    if (nextF >= ranges.apertureMax) return 1;
+    return clamp01(Math.log(nextF / ranges.apertureMin) / Math.log(ranges.apertureMax / ranges.apertureMin));
+  }
+
+  if (!Number.isFinite(ranges.exposureRange) || ranges.exposureRange <= 0) {
+    return Math.max(0, Math.min(100, Math.round(t * 100) + dir)) / 100;
+  }
+  const ev = (2 * t - 1) * ranges.exposureRange;
+  const curEv = Math.round(ev * 10) / 10;
+  const nextEv = Math.round((curEv + dir * 0.1) * 10) / 10;
+  return clamp01((nextEv / ranges.exposureRange + 1) / 2);
+}
+
+/** 是否还能沿指定方向微调（到达量程边界后禁用对应按钮） */
+export function canStepLensValue(
+  kind: LensKind,
+  x: number,
+  dir: -1 | 1,
+  ranges: LiveLensRanges | null,
+): boolean {
+  const t = clamp01(x);
+  const next = stepLensValue(kind, t, dir, ranges);
+  return dir < 0 ? next < t - 1e-6 : next > t + 1e-6;
 }

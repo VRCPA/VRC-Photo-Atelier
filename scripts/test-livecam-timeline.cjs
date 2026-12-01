@@ -11,7 +11,7 @@ const {
   invertEase, monotoneCurve, curveIsSpanable,
   spanAt, applySpan, reapplySpan, clearSpans, resetSpan, retimeWithSpans,
   moveSelection, nudgeSelection, insertKeyAt, insertLensKeyAt, nextInsertTime,
-  adjustSpansAfterInsert, adjustSpansAfterDelete, deleteKeys, snapTime,
+  adjustSpansAfterInsert, adjustSpansAfterDelete, deleteKeys, reorderKeys, snapTime,
   keysInBand, tickStep,
 } = require('../src/livecam/timeline.ts');
 
@@ -269,4 +269,44 @@ test('lens keyframe helpers support 0-key deletion, insertion, and span index up
   assert.deepEqual(adjustSpansAfterInsert(spans, 2), [], 'insert inside span clears it');
   assert.deepEqual(adjustSpansAfterDelete(spans, [0]).map((s) => [s.from, s.to]), [[0, 1]]);
   assert.deepEqual(adjustSpansAfterDelete(spans, [1]), [], 'delete inside span clears it');
+});
+
+test('reorderKeys moves payloads across slots while keeping ascending times, spans, and valid hold flags', () => {
+  const keys = [
+    { t: 0, pose: { ...ZERO, x: 0.1 }, ease: { hold: true } },
+    { t: 3.5, pose: { ...ZERO, x: 0.2 } },
+    { t: 5, pose: { ...ZERO, x: 0.3 } },
+  ];
+
+  // Move last key (#3) to the front (#1): times stay [0, 3.5, 5], poses become [0.3, 0.1, 0.2], hold follows 0.1 to slot 1
+  const toFront = reorderKeys(keys, [], 2, 0);
+  assert.deepEqual(toFront.keys.map((k) => k.t), [0, 3.5, 5]);
+  assert.deepEqual(toFront.keys.map((k) => k.pose.x), [0.3, 0.1, 0.2]);
+  assert.equal(toFront.keys[0].ease, undefined);
+  assert.equal(toFront.keys[1].ease?.hold, true);
+
+  // Moving a held key into the last slot strips hold
+  const toEnd = reorderKeys(keys, [], 0, 2);
+  assert.deepEqual(toEnd.keys.map((k) => k.pose.x), [0.2, 0.3, 0.1]);
+  assert.equal(toEnd.keys[2].ease?.hold, undefined);
+
+  // 2-key span preserves slot ease handles and span record when reversing order
+  const two = applySpan(makeKeys([0, 6]), [], 0, 1, 'easeInOut');
+  const reversed = reorderKeys(two.keys, two.spans, 1, 0);
+  assert.deepEqual(reversed.keys.map((k) => k.t), [0, 6]);
+  assert.deepEqual(reversed.keys.map((k) => k.pose.x), [0.1, 0]);
+  assert.deepEqual(reversed.keys[0].ease?.out, two.keys[0].ease?.out);
+  assert.deepEqual(reversed.keys[1].ease?.in, two.keys[1].ease?.in);
+  assert.deepEqual(reversed.spans, two.spans);
+
+  // Lens channel keys reorder values while keeping time slots
+  const lensKeys = [{ t: 0, value: 0.2 }, { t: 2, value: 0.5 }, { t: 6, value: 0.9 }];
+  const lensMoved = reorderKeys(lensKeys, [], 2, 0);
+  assert.deepEqual(lensMoved.keys.map((k) => k.t), [0, 2, 6]);
+  assert.deepEqual(lensMoved.keys.map((k) => k.value), [0.9, 0.2, 0.5]);
+
+  // Out-of-bounds or no-op returns unchanged references
+  assert.equal(reorderKeys(keys, [], 1, 1).keys, keys);
+  assert.equal(reorderKeys(keys, [], -1, 0).keys, keys);
+  assert.equal(reorderKeys(keys, [], 0, 9).keys, keys);
 });

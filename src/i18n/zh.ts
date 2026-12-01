@@ -2550,6 +2550,8 @@ export const zh: Dict = {
   'livecam.curve.holdKey': "第 {n} 帧停留到下一帧",
   'livecam.curve.holdInSpan': "该帧在已套曲线的区间内，先还原曲线再设停留。",
   'livecam.curve.delete': "删除第 {n} 帧",
+  'livecam.curve.moveUp': "前移第 {n} 帧",
+  'livecam.curve.moveDown': "后移第 {n} 帧",
   'livecam.curve.add': "添加当前机位",
   'livecam.curve.spread': "均匀分布",
   'livecam.curve.duration': "总时长",

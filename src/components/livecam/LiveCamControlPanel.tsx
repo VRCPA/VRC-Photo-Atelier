@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { guideAnchor } from '../../guide/anchors';
 import { useT, type DictKey } from '../../i18n';
-import { lensDisplay, lensFromSlider, lensToSlider } from '../../livecam/lens';
+import { canStepLensValue, lensDisplay, lensFromSlider, lensToFineSlider, stepLensValue } from '../../livecam/lens';
 import { VL2_BOOTH_URL, VRCPA_VL2_PLUGIN_URL } from '../../livecam/links';
 import { usePose, usePoseRoll } from '../../livecam/pose';
 import { PITCH_RANGE_DEG, POS_RANGE_M, ROLL_RANGE_DEG, YAW_RANGE_DEG, speedFromSlider } from '../../livecam/poseMath';
@@ -267,6 +267,7 @@ function LensBlock(p: LiveCamControlPanelProps) {
   const f = p.vl2;
   const focusSupported = vl2Ok && f !== null && f.afMode !== null && f.distance !== null;
   const distance = f?.distance ?? 0;
+  const distPct = Math.round(distance * 100);
   const mode: FocusMode | null = !focusSupported ? null : distance > 0 ? 'manual' : AF_MODES[f!.afMode ?? 0] ?? 'point';
   const lastManual = useRef(0.35);
   if (distance > 0) lastManual.current = distance;
@@ -291,12 +292,17 @@ function LensBlock(p: LiveCamControlPanelProps) {
             <LiveSlider
               key={k}
               label={t(`livecam.${k}`)}
-              value={hasReading ? lensToSlider(p.lens[k]) : null}
+              value={hasReading ? lensToFineSlider(p.lens[k]) : null}
               min={0}
               max={100}
-              step={1}
+              step={0.01}
               defaultValue={k === 'exposure' ? 50 : 0}
               formatValue={(v) => lensDisplay(k, lensFromSlider(v), s.lensRanges)}
+              stepControl={{
+                onStep: (dir) => p.onLensChange({ [k]: stepLensValue(k, p.lens[k], dir, s.lensRanges) } as Partial<LiveLens>),
+                canDecrement: vl2Ok && canStepLensValue(k, p.lens[k], -1, s.lensRanges),
+                canIncrement: vl2Ok && canStepLensValue(k, p.lens[k], 1, s.lensRanges),
+              }}
               onChange={(v) => p.onLensChange({ [k]: lensFromSlider(v) } as Partial<LiveLens>)}
             />
           ))}
@@ -335,13 +341,18 @@ function LensBlock(p: LiveCamControlPanelProps) {
           />
           <LiveSlider
             label={t('livecam.focus.distance')}
-            value={focusSupported ? Math.round(distance * 100) : null}
+            value={focusSupported ? distPct : null}
             disabled={mode !== 'manual'}
             min={0}
             max={100}
             step={1}
             defaultValue={0}
             formatValue={(v) => (v <= 0 ? t('livecam.focus.auto') : `${v}%`)}
+            stepControl={{
+              onStep: (dir) => p.onVl2('distance', Math.max(1, Math.min(100, distPct + dir)) / 100),
+              canDecrement: mode === 'manual' && distPct > 1,
+              canIncrement: mode === 'manual' && distPct < 100,
+            }}
             onChange={(v) => p.onVl2('distance', Math.max(0.01, v / 100))}
           />
           {vl2Ok && !focusSupported ? (
