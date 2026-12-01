@@ -6,8 +6,10 @@
 'use strict';
 
 const { checkVrchatRunning } = require('./vrchat-process.cjs');
-const { discover, readTree, interpret } = require('./oscquery.cjs');
+const { discover, readTree, readParameter, interpret } = require('./oscquery.cjs');
 const { createSession } = require('./session.cjs');
+const { createOscDebugLog } = require('./debug.cjs');
+const { createDebugConfirmation } = require('./debug-confirm.cjs');
 const { createVcam, IDLE_STATUS: VCAM_IDLE } = require('./vcam.cjs');
 const { createSpout } = require('./spout.cjs');
 const { createCapture } = require('./capture.cjs');
@@ -32,6 +34,14 @@ function createLiveCam(opts = {}) {
   const oscPollMs = opts.oscPollMs ?? OSC_POLL_MS;
   const oscLostMs = opts.oscLostMs ?? OSC_LOST_TIMEOUT_MS;
   const onStatusPush = opts.onStatusPush ?? null;
+  const debugLog = createOscDebugLog({ now, getDirectory: opts.getDebugDirectory });
+  const readParameterFn = opts.readParameter ?? readParameter;
+  const debugConfirmation = createDebugConfirmation({
+    ...opts.debugConfirmDeps,
+    debugLog,
+    now,
+    readParameter: (endpoint, address, signal) => readParameterFn(endpoint.httpUrl, address, { signal }),
+  });
 
   let active = false;
   let disposed = false;
@@ -45,6 +55,7 @@ function createLiveCam(opts = {}) {
   let oscFailSince = null;
   let lastSentJson = '';
   let outputShutdown = 0;
+  let debugShutdown = null;
 
   const checks = {
     vrchat: 'unknown',
@@ -78,6 +89,7 @@ function createLiveCam(opts = {}) {
   const session = createSession({
     ...(opts.sessionDeps || {}),
     now,
+    debugLog: debugConfirmation,
     readCurrent: opts.sessionDeps?.readCurrent ?? readFreshFromOsc,
     hasSpoutSender: opts.sessionDeps?.hasSpoutSender ?? hasSpoutSender,
     onChange: () => {
@@ -207,6 +219,7 @@ function createLiveCam(opts = {}) {
           map = await readTreeFn(cachedEndpoint.httpUrl);
         } catch {
           // HTTP 失败后清缓存并重新发现一次
+          debugConfirmation.cancel();
           cachedEndpoint = null;
           session.setEndpoint(null);
           cachedEndpoint = await discoverFn();
@@ -236,6 +249,7 @@ function createLiveCam(opts = {}) {
         checks.osc = 'ok';
         checks.vl2 = info.vl2;
         checks.rig = info.rig;
+        if (checks.avatarId !== info.avatarId) debugConfirmation.cancel();
         checks.avatarId = info.avatarId;
         checks.controlReadVersion++;
         checks.pose = info.pose;
@@ -256,6 +270,7 @@ function createLiveCam(opts = {}) {
   }
 
   function handleOscFailure() {
+    debugConfirmation.cancel();
     const t = now();
     if (oscFailSince === null) oscFailSince = t;
     checks.osc = 'fail';
@@ -400,19 +415,33 @@ function createLiveCam(opts = {}) {
   }
 
   function dispose() {
-    if (disposed) return;
+    if (disposed) return debugShutdown;
     disposed = true;
+    debugConfirmation.cancel();
     active = false;
     stopPolling();
     session.closeTransport();
     spout.dispose();
     void vcam.dispose();
     capture.dispose();
+    debugShutdown = debugLog.dispose();
+    return debugShutdown;
   }
 
   return {
     statusChannel: STATUS_CHANNEL,
     getStatus: buildStatus,
+    getDebug: debugLog.getState,
+    setDebugRecording: (on) => {
+      const enabled = supported && !disposed && on === true;
+      if (debugLog.getState().enabled !== enabled) debugConfirmation.cancel();
+      return debugLog.setRecording(enabled);
+    },
+    setDebugReadback: (on) => {
+      if (debugLog.getState().readbackEnabled !== on) debugConfirmation.cancel();
+      return debugLog.setReadback(on);
+    },
+    flushDebug: debugLog.flush,
     setActive,
     setCamera,
     setPrintMode: async (on) => {

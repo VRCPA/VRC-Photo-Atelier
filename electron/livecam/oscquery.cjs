@@ -52,10 +52,12 @@ async function discover(opts = {}) {
  * HTTP GET 获取 JSON（纯 node:http，1500ms 超时）。
  * @param {string} url
  * @param {number} [timeoutMs]
+ * @param {AbortSignal} [signal]
  * @returns {Promise<{ status: number, json: any }>}
  */
-function httpGetJson(url, timeoutMs = HTTP_TIMEOUT_MS) {
+function httpGetJson(url, timeoutMs = HTTP_TIMEOUT_MS, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error('OSCQuery request aborted')); return; }
     const req = http.get(url, { timeout: timeoutMs }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
@@ -80,6 +82,10 @@ function httpGetJson(url, timeoutMs = HTTP_TIMEOUT_MS) {
     req.on('timeout', () => {
       req.destroy(new Error('OSCQuery HTTP timeout'));
     });
+    const abort = () => req.destroy(new Error('OSCQuery request aborted'));
+    signal?.addEventListener('abort', abort, { once: true });
+    req.once('close', () => signal?.removeEventListener('abort', abort));
+    if (signal?.aborted) abort();
     req.on('error', reject);
   });
 }
@@ -140,6 +146,22 @@ async function readTree(httpUrl, paths = ['/avatar', '/usercamera'], opts = {}) 
     if (rootRes.json) flattenTree(rootRes.json, map);
   }
   return map;
+}
+
+/** Read exactly one parameter for Debug confirmation; never fall back to a tree. */
+async function readParameter(httpUrl, address, opts = {}) {
+  if (typeof address !== 'string' || !address.startsWith('/') || address.endsWith('/')
+    || address === '/avatar' || address === '/avatar/parameters' || address === '/usercamera'
+    || address.split('/').some((part) => part === '.' || part === '..')) {
+    throw new Error('An exact OSC parameter address is required');
+  }
+  const base = String(httpUrl || '').replace(/\/+$/, '');
+  const encoded = address.split('/').map(encodeURIComponent).join('/');
+  const res = await (opts.fetchJson ?? httpGetJson)(`${base}${encoded}`, opts.timeoutMs ?? HTTP_TIMEOUT_MS, opts.signal);
+  if (res.status < 200 || res.status >= 300) throw new Error(`OSCQuery parameter HTTP ${res.status}`);
+  const node = res.json;
+  if (!node || node.FULL_PATH !== address || node.VALUE === undefined) throw new Error('OSCQuery parameter value unavailable');
+  return { type: typeof node.TYPE === 'string' ? node.TYPE : '', value: node.VALUE };
 }
 
 function unwrapValue(entry) {
@@ -411,5 +433,6 @@ module.exports = {
   httpGetJson,
   flattenTree,
   readTree,
+  readParameter,
   interpret,
 };

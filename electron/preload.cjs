@@ -155,6 +155,10 @@ contextBridge.exposeInMainWorld('vrcpa', {
     ? {
         livecam: {
           getStatus: () => ipcRenderer.invoke('livecam:getStatus'),
+          getDebug: () => ipcRenderer.invoke('livecam:getDebug'),
+          setDebugRecording: (on) => ipcRenderer.invoke('livecam:setDebugRecording', on),
+          setDebugReadback: (on) => ipcRenderer.invoke('livecam:setDebugReadback', on),
+          revealDebugLog: () => ipcRenderer.invoke('livecam:revealDebugLog'),
           setActive: (active) => ipcRenderer.invoke('livecam:setActive', active),
           vcamStart: (opts) => ipcRenderer.invoke('livecam:vcamStart', opts),
           vcamStop: () => ipcRenderer.invoke('livecam:vcamStop'),

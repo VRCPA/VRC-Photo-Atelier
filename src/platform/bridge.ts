@@ -2,6 +2,7 @@ import type { PhotoMetaPatch, WorkspaceEntry } from '../types/editor';
 import type { LutAssetPayload } from '../lut/types';
 import type {
   LiveAwaitResult,
+  LiveCamDebugState,
   LiveCamResult,
   LiveCamStatus,
   LiveVcamStatus,
@@ -221,6 +222,10 @@ export interface LiveCamBridge {
   vcamUninstallDriver(): Promise<LiveCamResult>;
   vcamRefreshDriver(): Promise<LiveVcamStatus>;
   getStatus(): Promise<LiveCamStatus>;
+  getDebug(): Promise<LiveCamDebugState>;
+  setDebugRecording(on: boolean): Promise<LiveCamDebugState>;
+  setDebugReadback(on: boolean): Promise<LiveCamDebugState>;
+  revealDebugLog(): Promise<boolean>;
   /** 页面可见或会话进行中时为 true；为 false 且无会话时主进程停止轮询 */
   setActive(active: boolean): Promise<void>;
   setPrintMode(on: boolean): Promise<LiveCamResult>;

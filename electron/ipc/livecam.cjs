@@ -3,7 +3,9 @@
  */
 'use strict';
 
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
 const { validOptions } = require('../livecam/vcam.cjs');
 const { createLiveCam } = require('../livecam/index.cjs');
 
@@ -44,6 +46,7 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     getWorkspace: () => ctx?.getWorkspace?.() ?? null,
     getVrcImport: () => ctx?.getVrcImport?.() ?? null,
     getPictures: () => app.getPath('pictures'),
+    getDebugDirectory: () => path.join(app.getPath('userData'), 'logs', 'livecam'),
     isPhoto: ctx?.isPhoto,
     importPaths,
   });
@@ -57,6 +60,32 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
   ipcMain.handle('livecam:getStatus', (event) => {
     checkCaller(event);
     return livecam.getStatus();
+  });
+
+  ipcMain.handle('livecam:getDebug', (event) => {
+    checkCaller(event);
+    return livecam.getDebug();
+  });
+
+  ipcMain.handle('livecam:setDebugRecording', (event, on) => {
+    checkCaller(event);
+    if (typeof on !== 'boolean') throw new TypeError('Expected a boolean');
+    return livecam.setDebugRecording(on);
+  });
+
+  ipcMain.handle('livecam:setDebugReadback', (event, on) => {
+    checkCaller(event);
+    if (typeof on !== 'boolean') throw new TypeError('Expected a boolean');
+    return livecam.setDebugReadback(on);
+  });
+
+  ipcMain.handle('livecam:revealDebugLog', async (event) => {
+    checkCaller(event);
+    await livecam.flushDebug();
+    const file = livecam.getDebug().filePath;
+    if (!file || !fs.existsSync(file)) return false;
+    try { shell.showItemInFolder(file); return true; }
+    catch { return false; }
   });
 
   ipcMain.handle('livecam:setActive', async (event, active) => {

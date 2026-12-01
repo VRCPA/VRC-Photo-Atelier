@@ -106,6 +106,13 @@ export interface LiveCamStatus {
 }
 
 export interface LiveCamResult { ok: boolean; error?: LiveCamErrorCode; warning?: LiveCamErrorCode }
+export interface LiveCamDebugState {
+  enabled: boolean;
+  readbackEnabled: boolean;
+  filePath: string | null;
+  count: number;
+  error: string | null;
+}
 export interface LiveShotResult { ok: boolean; shotId?: string; error?: LiveCamErrorCode; cooldownMs?: number }
 export type LiveAwaitResult =
   | { ok: true; rel: string; entry: WorkspaceEntry; size?: { width: number; height: number } }

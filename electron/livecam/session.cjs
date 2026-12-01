@@ -222,10 +222,14 @@ function createSession(deps = {}) {
   }
 
   async function sendOne(key, args) {
+    const address = addrOf(key);
+    const finishDebug = deps.debugLog?.beginSend(address, args, endpoint, key);
     try {
-      await transport.send(addrOf(key), args);
+      await transport.send(address, args);
+      finishDebug?.();
       return true;
-    } catch {
+    } catch (err) {
+      finishDebug?.(err);
       error = 'oscUnavailable';
       onChange();
       return false;

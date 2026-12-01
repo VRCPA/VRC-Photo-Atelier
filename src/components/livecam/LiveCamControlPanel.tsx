@@ -14,6 +14,7 @@ import { sessionLine } from '../../livecam/readiness';
 import type { LiveCamStatus, LiveLens, LookDir, Vl2SettingName, Vl2Settings } from '../../livecam/types';
 import { Segmented, Tip, TipTrigger, Toggle } from '../ui';
 import { LiveCamChecklist } from './LiveCamChecklist';
+import { LiveCamDebugWindow } from './LiveCamDebugWindow';
 import { LiveCamJoystick } from './LiveCamJoystick';
 import { LiveSlider } from './LiveSlider';
 import '../../styles/livecam-panel.css';
@@ -166,6 +167,7 @@ function MoveBlock(p: LiveCamControlPanelProps) {
     <section className="livecam-blk livecam-blk-move" aria-label={t('livecam.block.move')} {...guideAnchor('livecam-move')}>
       <div className="livecam-blk-head">
         <h3 className="livecam-blk-title">{t('livecam.block.move')}</h3>
+        <LiveCamDebugWindow />
         <Tip tip={t(lockTip)} placement="top">
           <Button
             size="sm"
