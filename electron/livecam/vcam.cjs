@@ -18,11 +18,14 @@ function resolveVcamPaths({ isPackaged, resourcesPath, repoRoot, env, localAppDa
   return { dllPath, bundledDllPath, bridgePath: path.join(base, 'vrcpa-vcam-bridge.node') };
 }
 function parseRegInprocPath(stdout) { return /REG_(?:EXPAND_)?SZ\s+([^\r\n]+)/i.exec(stdout)?.[1].trim() || null; }
+function sameWinPath(a, b) {
+  return path.win32.resolve(a).toLowerCase() === path.win32.resolve(b).toLowerCase();
+}
 function classifyDriverState({ dllExists, registeredPath, expectedDllPath, registeredDllExists = true }) {
   if (!dllExists) return 'unavailable';
   if (!registeredPath) return 'not_installed';
   if (!registeredDllExists) return 'mismatch';
-  return path.win32.resolve(registeredPath).toLowerCase() === path.win32.resolve(expectedDllPath).toLowerCase() ? 'installed' : 'mismatch';
+  return sameWinPath(registeredPath, expectedDllPath) ? 'installed' : 'mismatch';
 }
 function cleanupStaleDlls(dir, fsOps = fs) {
   try {
@@ -40,7 +43,7 @@ function sameFileContent(a, b, fsOps = fs) {
   } catch { return false; }
 }
 function syncDriverDll(srcPath, destPath, fsOps = fs) {
-  if (path.win32.resolve(srcPath).toLowerCase() === path.win32.resolve(destPath).toLowerCase()) return;
+  if (sameWinPath(srcPath, destPath)) return;
   const dir = path.dirname(destPath);
   fsOps.mkdirSync(dir, { recursive: true });
   cleanupStaleDlls(dir, fsOps);
@@ -181,8 +184,11 @@ function createVcam(opts = {}) {
           let targetDll = paths.dllPath;
           if (uninstall) {
             const registeredPath = await queryRegisteredPath();
-            if (registeredPath && exists(registeredPath)) targetDll = registeredPath;
-            else if (!exists(targetDll)) targetDll = paths.bundledDllPath;
+            if (registeredPath && !sameWinPath(registeredPath, paths.dllPath) && exists(registeredPath)) {
+              targetDll = registeredPath;
+            } else if (!exists(targetDll)) {
+              targetDll = paths.bundledDllPath;
+            }
             if (!exists(targetDll)) return { ok: false, error: 'vcamUnavailable' };
           } else {
             if (!exists(paths.bundledDllPath)) return { ok: false, error: 'vcamUnavailable' };
@@ -191,7 +197,7 @@ function createVcam(opts = {}) {
           // The path is data in an environment variable; quote for Start-Process's argument joining.
           const script = `$ErrorActionPreference = 'Stop'; try { $args = @(${uninstall ? "'/u', " : ''}'/s', ('"' + $env:VRCPA_VCAM_DLL + '"')); $p = Start-Process -FilePath "$env:SystemRoot\\System32\\regsvr32.exe" -ArgumentList $args -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode } catch { $failure = $_.Exception; while ($failure.InnerException) { $failure = $failure.InnerException }; [Console]::Error.WriteLine(('{0}: {1}' -f $failure.NativeErrorCode, $failure.Message)); exit 1 }`;
           await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: { ...env, VRCPA_VCAM_DLL: targetDll } });
-          if (uninstall && path.win32.resolve(paths.dllPath).toLowerCase() !== path.win32.resolve(paths.bundledDllPath).toLowerCase()) {
+          if (uninstall && !sameWinPath(paths.dllPath, paths.bundledDllPath)) {
             try { fs.unlinkSync(paths.dllPath); } catch { /* locked until host apps exit */ }
             cleanupStaleDlls(path.dirname(paths.dllPath));
           }

@@ -3,7 +3,7 @@ name: Desktop installers
 on:
   push:
     tags: ['v*']
-  # Manual runs produce a downloadable installer, never a Release.
+  # Manual runs produce downloadable installers, never a Release.
   workflow_dispatch:
 
 permissions:
@@ -14,8 +14,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fast Linux gate so broken tags/tests fail in ~1 min before spinning up Windows/macOS runners.
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Validate version and tag
+        run: node scripts/check-release-version.mjs
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Type check
+        run: npx tsc -b
+      - name: Generate test LUT fixtures
+        run: node scripts/gen-test-luts.mjs
+      - name: Unit tests
+        run: npm test
+
   build:
     name: Build ${{ matrix.platform }}
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +95,20 @@ jobs:
         run: node scripts/check-bundled-assets.mjs
       - name: Build installer
         run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Verify Windows packaged vcam resources
+        if: matrix.platform == 'windows-x64'
+        shell: pwsh
+        run: |
+          $required = @(
+            'release/win-unpacked/VRCPA.exe',
+            'release/win-unpacked/resources/vcam/vrcpa-vcam.dll',
+            'release/win-unpacked/resources/vcam/vrcpa-vcam-bridge.node'
+          )
+          foreach ($item in $required) {
+            if (-not (Test-Path -LiteralPath $item -PathType Leaf)) {
+              throw "Missing packaged Windows artifact: $item"
+            }
+          }
       - name: Create checksum
         shell: pwsh
         run: |
@@ -111,4 +150,3 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: ./scripts/create-release-draft.ps1
-

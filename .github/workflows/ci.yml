@@ -2,10 +2,15 @@ name: Code checks
 
 on:
   push:
-    branches: ['**']
+    branches: [master]
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      run_desktop_tests:
+        description: 'Run headless Electron desktop smoke tests on Linux (manual only)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +36,9 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - name: Check package versions
         run: node scripts/check-release-version.mjs
+      - name: Check Electron and script syntax
+        run: |
+          find electron scripts -type f \( -name '*.cjs' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
       - name: Type check
         run: npx tsc -b
       # tmp/ is gitignored; regenerate the deterministic LUT fixtures used by lut-codec.
@@ -42,3 +50,21 @@ jobs:
       - name: Compile frontend
         run: npx vite build
 
+  desktop-smoke:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.run_desktop_tests == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Compile frontend
+        run: npx vite build
+      - name: Desktop smoke tests (headless)
+        run: xvfb-run --auto-servernum node scripts/run-tests.mjs --desktop livecam-curve-timeline workspace-desktop comic

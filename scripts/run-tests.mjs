@@ -26,6 +26,7 @@ const NODE_TESTS = [
   'guide-text',
   'hardware-advisor',
   'history-controls',
+  'i18n',
   'indexer-parsers',
   'indexer-queue',
   'indexer-read',
