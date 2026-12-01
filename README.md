@@ -132,6 +132,19 @@ VRC Photo Atelier is a completely standalone external desktop photo editing and 
 
 It does not modify, inject into, or tamper with the VRChat game client in any way—it is neither a mod nor a cheat tool. The library and metadata features only read and write local screenshot files on your computer; the optional Live Cam feature communicates exclusively via VRChat's officially supported **OSC / OSCQuery** protocol and standard **Spout** texture streaming, operating entirely within what VRChat's Terms of Service permit.
 
+## Tested Environment
+
+| Item | Version / Spec |
+| --- | --- |
+| OS | Windows 11 *(Live Cam streaming is not available on macOS because Spout is not supported)* |
+| Memory | 16GB |
+| Graphics | GeForce RTX 4080 SUPER |
+| VRChat SDK - Avatars/Base | 3.10.6 |
+| Modular Avatar | 1.19.0 |
+| VirtualLens2 | v2.12.4 |
+
+Operation is not guaranteed in other environments, but please let us know if you encounter any issues.
+
 ---
 
 This repository was created by [sukiromu52](https://github.com/sukiromu52). VRC Photo Atelier isn't endorsed by VRChat and doesn't reflect the views or opinions of VRChat or anyone officially involved in producing or managing VRChat. VRChat and all associated properties are trademarks or registered trademarks of VRChat Inc. VRChat © VRChat Inc.

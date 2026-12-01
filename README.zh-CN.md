@@ -132,6 +132,19 @@ VRC Photo Atelier 是一个完全独立的外部桌面修图与摄影辅助工�
 
 它不会以任何方式修改、注入或篡改 VRChat 游戏客户端，不是 Mod，也不是作弊工具。图库与元数据功能仅读写你电脑本地的截图文件；可选的相机推流功能仅通过 VRChat 官方支持的 **OSC / OSCQuery** 协议以及标准的 **Spout** 纹理流进行通信，完全在 VRChat 服务条款允许的范围内工作。
 
+## 实测运行环境
+
+| 项目 | 环境 / 版本 |
+| --- | --- |
+| OS | Windows 11（macOS 无法使用 Spout，因此不支持推流画面传输） |
+| 内存 | 16GB |
+| 显卡 | GeForce RTX 4080 SUPER |
+| VRChat SDK - Avatars/Base | 3.10.6 |
+| Modular Avatar | 1.19.0 |
+| VirtualLens2 | v2.12.4 |
+
+无法保证在其他环境下的正常运行，但如果遇到任何问题，欢迎随时反馈给我们。
+
 ---
 
 本仓库由 [sukiromu52](https://github.com/sukiromu52) 创建。VRC Photo Atelier 未获得 VRChat 的认可，也不代表 VRChat 或任何正式参与制作或管理 VRChat 的个人/组织的观点或立场。VRChat 及所有相关内容均为 VRChat Inc. 的商标或注册商标。VRChat © VRChat Inc.

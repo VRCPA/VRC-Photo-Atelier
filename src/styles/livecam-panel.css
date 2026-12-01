@@ -1,7 +1,7 @@
 /* 相机推流 · 底部操作台：会话 → 机位 → 镜头·对焦 → 拍摄（从左到右按操作顺序） */
 .livecam-deck {
   display: grid;
-  grid-template-columns: 236px minmax(340px, 1fr) minmax(320px, min(430px, 30vw)) 150px;
+  grid-template-columns: 236px minmax(340px, 1fr) minmax(376px, min(500px, 34vw)) 150px;
   gap: 8px;
   flex-shrink: 0;
   user-select: none;
@@ -82,6 +82,7 @@
 .livecam-reason a:hover,
 .livecam-reason button:hover { text-decoration: underline; }
 .livecam-note { display: flex; align-items: center; gap: 5px; margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--fg-3); }
+.livecam-note svg { flex: none; }
 
 /* 滑块：读不到值时显示「—」，没有把手 */
 .livecam-slider[data-disabled] { opacity: .5; }
@@ -213,11 +214,11 @@
 .livecam-dpad-down { grid-area: 3 / 2; }
 
 /* C · 镜头 · 对焦 */
-.livecam-lens-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; flex: 1; min-height: 0; }
+.livecam-lens-cols { display: grid; grid-template-columns: minmax(140px, 0.85fr) minmax(215px, 1.15fr); gap: 12px; flex: 1; min-height: 0; }
 .livecam-lens-list { display: flex; flex-direction: column; min-width: 0; }
-.livecam-focus { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--hairline); }
+.livecam-focus { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-left: 12px; border-left: 1px solid var(--hairline); }
 .livecam-focus-head { display: flex; align-items: center; justify-content: space-between; height: 24px; font-size: 12.5px; color: var(--fg-2); }
-.livecam-focus-seg .toggle-button { height: 24px; padding-inline: 6px; font-size: 11.5px; }
+.livecam-focus-seg .toggle-button { flex: 1 1 auto; height: 24px; padding-inline: 7px; font-size: 11.5px; white-space: nowrap; }
 
 /* D · 拍摄 */
 .livecam-blk-shoot { align-items: stretch; }
