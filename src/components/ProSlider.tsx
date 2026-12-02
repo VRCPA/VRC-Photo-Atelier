@@ -57,7 +57,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
     el.style.setProperty('--control-value', String(value));
   }, [min, max, value]);
 
-  // 双向参数（如 -100..100）从 0 处开始填充，与 Lightroom / 照片 App 一致
+  // 双向参数（如 -100..100）从 0 处开始向两侧填充
   const zero = min < 0 && max > 0 ? ((0 - min) / (max - min)) * 100 : 0;
 
   const handleReset = () => {

@@ -38,7 +38,7 @@ const Field: React.FC<{ label: string; value: string; onChange: (v: string) => v
   </TextField>
 );
 
-/** Lightroom 式导出设置（导出窗口与“默认导出”设置页共用） */
+/** 导出参数表单（导出窗口与“默认导出”设置页共用） */
 export const ExportSettingsForm: React.FC<Props> = ({
   value: s,
   onChange,

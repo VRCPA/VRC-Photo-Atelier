@@ -5,7 +5,7 @@ const { app, BrowserWindow } = require('electron');
 
 // Baselines use ANGLE D3D11; GPU and driver differences can change pixel hashes.
 // Includes the name, output size and SHA-256 of every RGBA buffer.
-const EXPECTED_PIXEL_FINGERPRINT = 'aa035c2fab8df8767a5f7cfa052a20bf0f79bfe9c250aebafa6812505d087f2d';
+const EXPECTED_PIXEL_FINGERPRINT = '9038774c5bdaf8179306e22e4a716c94beb7deb584bfa1d9381a1dda9c07d293';
 app.setPath('userData', join(tmpdir(), 'vrcpa-engine-golden-' + process.pid));
 
 app.whenReady().then(async () => {

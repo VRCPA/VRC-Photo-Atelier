@@ -107,7 +107,7 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
   </span>
 );
 
-/** 软件设置（对标 Lightroom “首选项”）：修改即时生效并保存 */
+/** 软件偏好设置：修改即时生效并保存 */
 export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, vrcImportState = null, onBrowseDir, onResetDone, onDeleteTag, initialTab, onReplayOnboarding }) => {
   const t = useT();
   const s = useSettings();

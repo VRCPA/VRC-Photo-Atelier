@@ -1,6 +1,28 @@
 .layers-panel { display: grid; gap: 14px; }
-.layer-add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.layer-add-grid > button { justify-content: flex-start; font-size: 11px; }
+.layer-add-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.layer-add-grid > button {
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+}
+.layer-add-grid > button > svg { flex-shrink: 0; }
+.layer-add-grid > button:first-child {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+.layer-add-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .layer-caption { color: var(--fg-3); font-size: 11px; line-height: 1.6; margin: 0; }
 .layer-empty { display: grid; justify-items: center; padding: 28px 12px; color: var(--fg-3); text-align: center; gap: 10px; border: 1px dashed var(--hairline); border-radius: 14px; }
 .layer-empty p { color: var(--fg-2); margin: 0; font-size: 12px; }

@@ -10,6 +10,7 @@ out/
 *.tsbuildinfo
 .vite/
 .cache/
+vite.config.ts.timestamp-*
 
 # ── 运行时资源（不进 git）──────────────────────────────
 # 这些文件由 `npm run fetch-assets` 按 scripts/assets.manifest.json 重建：

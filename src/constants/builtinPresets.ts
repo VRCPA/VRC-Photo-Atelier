@@ -443,14 +443,14 @@ export const BUILTIN_PRESETS: PresetItem[] = [
       },
     },
   },
-  /* -------- VRChat 参考风格：按实拍画面整理的 19 个风格，名称与描述只说明色彩、光线与反差 -------- */
+  /* -------- VRChat 氛围与场景风格 -------- */
   {
-    id: 'vrc-ref-magenta-clouds',
+    id: 'vrc-magenta-clouds',
     name: '紫粉云海晚霞',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '紫粉渐变天空与雪山云海：高光强烈溢出成柔光，暗部带品红，四周压暗',
+    badge: 'VRC',
+    description: '紫粉渐变天空与云海晚霞：高光柔和溢散，暗部带品红，四周轻微压暗',
     params: {
       exposure: 0.15,
       contrast: 6,
@@ -481,11 +481,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-turquoise-sea',
+    id: 'vrc-turquoise-sea',
     name: '青绿清澈海面',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '正视日光下的青绿海水与浅蓝天空：通透干净，青色更浓，对比克制',
     params: {
       temp: -8,
@@ -509,11 +509,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-lantern-night',
+    id: 'vrc-lantern-night',
     name: '夜灯暖辉',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '深蓝夜幕下的暖灯主体：灯光大面积溢光，水面拉出暖色光带，暗部沉而偏蓝',
     params: {
       temp: -6,
@@ -545,11 +545,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-pastel-blowout',
+    id: 'vrc-pastel-blowout',
     name: '粉彩过曝',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '整体过曝的粉彩色调：白位大面积溢出，反差被压平，空气里都是柔光',
     params: {
       temp: -2,
@@ -585,12 +585,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-soft-garden',
+    id: 'vrc-soft-garden',
     name: '柔焦花园',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '浅景深花园的奶油柔焦：细节被磨平，绿意转淡，粉花只剩一层色雾',
+    badge: 'VRC',
+    description: '浅景深花园的奶油柔焦：细节柔和过渡，绿意转淡，花色化作一层轻雾',
     params: {
       temp: 4,
       tint: 2,
@@ -623,11 +623,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-warm-violet-room',
+    id: 'vrc-warm-violet-room',
     name: '暖室紫光',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '暖木室内混着紫蓝灯带：高光是琥珀色，暗部透出紫调，空间层次分明',
     params: {
       temp: 10,
@@ -656,11 +656,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-silver-muted',
+    id: 'vrc-silver-muted',
     name: '银灰低饱和',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '银灰底色上的低饱和人像：色彩被抽走大半，只留一点暖粉，颗粒收尾',
     params: {
       temp: -6,
@@ -691,12 +691,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-cabin-dusk',
+    id: 'vrc-cabin-dusk',
     name: '木屋黄昏灯',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '黄昏木屋的暖灯夜读感：整体压暗，橙黄灯芯亮起来，窗外蓝紫留一点冷',
+    badge: 'VRC',
+    description: '黄昏木屋的暖灯氛围：整体压暗，橙黄灯光突出，窗外蓝紫保留冷调',
     params: {
       temp: 16,
       tint: 6,
@@ -727,12 +727,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-snow-mist',
+    id: 'vrc-snow-mist',
     name: '雪雾冷灰',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '雪天灰蓝雾气：远景被雾吃掉，冷色退淡，前景的暖黄因此更亮眼',
+    badge: 'VRC',
+    description: '雪天灰蓝雾气：远景融入薄雾，冷色退淡，前景暖黄更显突出',
     params: {
       temp: -14,
       exposure: 0.12,
@@ -763,12 +763,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-warm-indoor',
+    id: 'vrc-warm-indoor',
     name: '室内暖光高调',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '暖白灯下的高调室内：干净明亮，黄绿蔬果颜色饱满，几乎不留暗角',
+    badge: 'VRC',
+    description: '暖白灯下的高调室内：干净明亮，暖色与黄绿饱满通透，几乎不留暗角',
     params: {
       temp: 12,
       tint: 2,
@@ -799,12 +799,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-violet-sunset',
+    id: 'vrc-violet-sunset',
     name: '紫罗兰日落',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '逆光剪影的紫罗兰黄昏：水天线漫出橙金光晕，人物压成暖色剪影',
+    badge: 'VRC',
+    description: '逆光剪影的紫罗兰黄昏：水天线漫出橙金光晕，主体压成暖色剪影',
     params: {
       temp: 6,
       tint: 8,
@@ -834,11 +834,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-misty-forest',
+    id: 'vrc-misty-forest',
     name: '雾林低饱和',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '雾气弥漫的林地：绿被压成灰绿，反差极低，光从雾里穿出来',
     params: {
       temp: -4,
@@ -870,11 +870,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-night-bokeh',
+    id: 'vrc-night-bokeh',
     name: '蓝紫夜景散景',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '夜景散景的蓝紫底色：背景光斑化开，前景保留暖粉，带轻微颗粒',
     params: {
       temp: -10,
@@ -908,12 +908,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-amber-nostalgia',
+    id: 'vrc-amber-nostalgia',
     name: '暖橙怀旧',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '橙红满溢的旧室内：黑位被抬起，蓝绿几乎清空，像褪色的旧相纸',
+    badge: 'VRC',
+    description: '橙红满溢的怀旧室内：黑位被抬起，蓝绿几乎清空，像褪色的旧相纸',
     params: {
       temp: 18,
       tint: 10,
@@ -947,12 +947,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-dusk-candle',
+    id: 'vrc-dusk-candle',
     name: '蓝紫暮光暖烛',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '蓝紫暮光里的一点暖烛：暗部整体提亮偏紫，粉色天光从侧面漫进来',
+    badge: 'VRC',
+    description: '蓝紫暮光里的一点暖光：暗部整体提亮偏紫，粉色天光从侧面漫进来',
     params: {
       temp: -6,
       tint: 10,
@@ -985,12 +985,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-greyblue-closeup',
+    id: 'vrc-greyblue-closeup',
     name: '灰蓝柔光近景',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '灰蓝背景的柔光近景：背景几乎无色，只有围巾保留一层暖粉',
+    badge: 'VRC',
+    description: '灰蓝基调的柔光近景：背景几乎无色，仅保留柔和暖粉点缀',
     params: {
       temp: -8,
       tint: 4,
@@ -1023,12 +1023,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-fantasy-bloom',
+    id: 'vrc-fantasy-bloom',
     name: '梦幻青绿强光',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '强烈光束穿过青绿世界：高光炸开，青与蓝被推高，饱和而有仪式感的光',
+    badge: 'VRC',
+    description: '强烈光束穿过青绿场景：高光柔和炸开，青与蓝被推高，饱和通透',
     params: {
       temp: -2,
       tint: 6,
@@ -1062,12 +1062,12 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-indigo-lanterns',
+    id: 'vrc-indigo-lanterns',
     name: '深蓝夜空灯会',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
-    description: '群青夜空下的灯会：星星与烟花点满高光，暖灯散落，饱和的蓝紫压住整体',
+    badge: 'VRC',
+    description: '群青夜空下的灯会氛围：高光点状闪烁，暖灯散落，饱和蓝紫压住整体',
     params: {
       temp: -8,
       tint: 6,
@@ -1097,11 +1097,11 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'vrc-ref-teal-monochrome',
+    id: 'vrc-teal-monochrome',
     name: '青蓝单色暗调',
     category: 'vrchat',
     categoryLabel: 'VRChat',
-    badge: 'REF',
+    badge: 'VRC',
     description: '青蓝单色的暗调画面：除青色外几乎全部去色，曝光压得很低，颗粒明显',
     params: {
       temp: -16,
@@ -1328,7 +1328,7 @@ export const BUILTIN_PRESETS: PresetItem[] = [
     },
   },
   {
-    id: 'jp-hamada',
+    id: 'jp-airy',
     name: '日系空气感',
     category: 'film',
     categoryLabel: '日系与胶片',

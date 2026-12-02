@@ -1,6 +1,6 @@
 /**
  * 世界名片：深/浅色资料卡，头部拍摄者首字母头像 + 徽标，中间照片，底部世界名与同房玩家胶囊。
- * 不含任何官方 Logo 或照抄界面。
+ * 原创卡片排版，不含任何第三方官方 Logo。
  */
 import { mixHex, withAlpha } from '../draw/color';
 import { drawPhoto } from '../draw/photo';

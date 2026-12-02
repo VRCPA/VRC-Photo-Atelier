@@ -85,9 +85,9 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
   const fontOptions = [...new Set([selected?.fontFamily ?? 'sans-serif', ...fonts.filter(f => f.toLowerCase().includes(fontQuery.toLowerCase()))])].map(f => ({ id: f, label: f }));
   return <div className="layers-panel">
     <div className="layer-add-grid" {...guideAnchor('layers-add')}>
-      <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => file.current?.click()}><ImagePlus size={15} />{t('layers.image')}</Button>
+      <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => file.current?.click()}><ImagePlus size={15} /><span className="layer-add-label">{t('layers.image')}</span></Button>
       {([['text', Type], ['bubble', MessageCircle], ['burst', Sparkles], ['surprise', Zap], ['anger', Sparkles], ['frame', Frame]] as const).map(([kind, Icon]) =>
-        <Button key={kind} size="sm" variant="secondary" onPress={() => add(kind)}><Icon size={15} />{t(`layers.${kind}`)}</Button>)}
+        <Button key={kind} size="sm" variant="secondary" onPress={() => add(kind)}><Icon size={15} /><span className="layer-add-label">{t(`layers.${kind}`)}</span></Button>)}
     </div>
     <input ref={file} type="file" accept="image/png,.png" hidden onChange={e => { void importPng(e.target.files?.[0]); e.target.value = ''; }} />
     {error && <p className="layer-error" role="alert">{error}</p>}

@@ -157,7 +157,7 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
       ctx.stroke();
     });
 
-    // Subtle Input / Output percentage readout while dragging (Lightroom style)
+    // Subtle Input / Output percentage readout while dragging
     if (draggingIdx !== null && points[draggingIdx]) {
       const pt = points[draggingIdx];
       const label = `${Math.round(pt.x * 100)}% / ${Math.round(pt.y * 100)}%`;

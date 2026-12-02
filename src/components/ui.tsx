@@ -165,7 +165,7 @@ export function Segmented<T extends string>({
   );
 }
 
-/** 可折叠的面板分区（Lightroom 式面板） */
+/** 可折叠的面板分区 */
 export const PanelSection: React.FC<{
   title: React.ReactNode;
   icon?: React.ReactNode;
