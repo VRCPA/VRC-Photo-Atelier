@@ -75,3 +75,4 @@ build/vcam/
 __pycache__/
 *.pyc
 .audit-tmp/
+Booth/

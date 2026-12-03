@@ -58,22 +58,36 @@ function registerLutIpc(ipcMain, app) {
     }
     return entries;
   });
+  const writeQueues = new Map();
+  const withWriteLock = (id, task) => {
+    const prev = writeQueues.get(id) || Promise.resolve();
+    const next = prev.then(task);
+    const tracked = next.then(() => {}, () => {}).finally(() => {
+      if (writeQueues.get(id) === tracked) writeQueues.delete(id);
+    });
+    writeQueues.set(id, tracked);
+    return next;
+  };
+
   ipcMain.handle('luts:read', (_event, id) => read(id));
   ipcMain.handle('luts:save', async (_event, request) => {
     const destination = fileFor(request?.id);
     const payload = validatePayload(request.payload);
-    await fs.mkdir(directory, { recursive: true });
-    const temp = path.join(directory, `${request.id}.${randomUUID()}.tmp`);
-    try {
-      await fs.writeFile(temp, JSON.stringify({ ...payload, importedAt: Date.now() }), { flag: 'wx' });
-      await fs.rename(temp, destination);
-    } catch (error) {
-      await fs.rm(temp, { force: true }).catch(() => {});
-      throw error;
-    }
+    return withWriteLock(request.id, async () => {
+      await fs.mkdir(directory, { recursive: true });
+      const temp = path.join(directory, `${request.id}.${randomUUID()}.tmp`);
+      try {
+        await fs.writeFile(temp, JSON.stringify({ ...payload, importedAt: Date.now() }), { flag: 'wx' });
+        await fs.rename(temp, destination);
+      } catch (error) {
+        await fs.rm(temp, { force: true }).catch(() => {});
+        throw error;
+      }
+    });
   });
   ipcMain.handle('luts:remove', async (_event, id) => {
-    await fs.rm(fileFor(id), { force: true });
+    const target = fileFor(id);
+    return withWriteLock(id, () => fs.rm(target, { force: true }));
   });
 }
 

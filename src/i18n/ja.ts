@@ -1264,7 +1264,7 @@ export const ja: Dict = {
   'storage.statsError': '一部の使用量を取得できませんでした。',
   'storage.clearError': '削除できませんでした。実行中の処理を確認し、再試行してください。',
   'settings.export': '書き出しの既定値',
-  'settings.shortcuts': 'キーボードショートカット',
+  'settings.shortcuts': 'ショートカット',
   'settings.about': 'このアプリについて',
   'settings.language': '言語',
   'settings.languageDesc': 'インターフェイスとダイアログの言語',

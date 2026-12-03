@@ -296,7 +296,7 @@ export const guideSettings: GuideCategory = {
           steps: {},
         },
         ja: {
-          title: 'キーボードショートカット',
+          title: 'ショートカット',
           summary: '一般・表示・画像編集・評価とフラグの主なショートカット一覧を確認できます。',
           howTo: [
             '`F1` でガイド、`Ctrl+,` で設定、`G` でライブラリ、`D` で画像編集を開きます。',

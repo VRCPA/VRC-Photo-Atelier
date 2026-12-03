@@ -48,8 +48,7 @@ async function testDesktopStore() {
     assert.deepEqual(await call('list'), []);
     await testRendererStore(call);
   } finally {
-    await fs.rmdir(path.join(profile, 'luts')).catch(error => { if (error.code !== 'ENOENT') throw error; });
-    await fs.rmdir(profile);
+    await fs.rm(profile, { recursive: true, force: true });
   }
 }
 

@@ -41,6 +41,10 @@ jobs:
   build:
     name: Build ${{ matrix.platform }}
     needs: verify
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -116,6 +120,10 @@ jobs:
           if ($installers.Count -ne 1) { throw 'Expected exactly one installer.' }
           $hash = (Get-FileHash -LiteralPath $installers[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $($installers[0].Name)" | Set-Content -LiteralPath release/SHA256SUMS-${{ matrix.platform }}.txt -Encoding utf8NoBOM
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release/${{ matrix.installer }}
       - name: Save installer
         uses: actions/upload-artifact@v4
         with:
