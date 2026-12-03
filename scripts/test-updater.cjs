@@ -26,7 +26,7 @@ test('about-meta.json has expected repository, Discord, and contributor metadata
   assert.equal(meta.repository.name, 'VRC-Photo-Atelier');
   assert.equal(meta.repository.url, 'https://github.com/VRCPA/VRC-Photo-Atelier');
   assert.equal(meta.repository.releasesUrl, 'https://github.com/VRCPA/VRC-Photo-Atelier/releases');
-  assert.equal(meta.repository.visibility, 'private');
+  assert.equal(meta.repository.visibility, 'public');
   assert.equal(meta.community.discordUrl, 'https://discord.gg/zJNsnX5q7Q');
   assert.ok(Array.isArray(meta.contributors) && meta.contributors.length >= 1);
   for (const c of meta.contributors) {
@@ -69,7 +69,8 @@ test('sync-contributors filters bots, ranks by contributions, and writes normali
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrcpa-sync-contrib-'));
   const tmpMeta = path.join(tmpDir, 'about-meta.json');
   try {
-    fs.writeFileSync(tmpMeta, JSON.stringify(meta, null, 2) + '\n', 'utf8');
+    const privateMeta = { ...meta, repository: { ...meta.repository, visibility: 'private' } };
+    fs.writeFileSync(tmpMeta, JSON.stringify(privateMeta, null, 2) + '\n', 'utf8');
 
     // Private repo without token skips without fetching.
     let fetched = false;
@@ -118,9 +119,10 @@ test('sync-contributors filters bots, ranks by contributions, and writes normali
 
 test('private repository returns private-repo without performing network requests', async () => {
   let called = false;
+  const privateMeta = { ...meta, repository: { ...meta.repository, visibility: 'private' } };
   const checker = createUpdateChecker({
     currentVersion: '0.0.1',
-    meta,
+    meta: privateMeta,
     fetcher: async () => {
       called = true;
       throw new Error('should not fetch');

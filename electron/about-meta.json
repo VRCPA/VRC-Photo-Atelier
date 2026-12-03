@@ -4,7 +4,7 @@
     "name": "VRC-Photo-Atelier",
     "url": "https://github.com/VRCPA/VRC-Photo-Atelier",
     "releasesUrl": "https://github.com/VRCPA/VRC-Photo-Atelier/releases",
-    "visibility": "private"
+    "visibility": "public"
   },
   "community": {
     "discordUrl": "https://discord.gg/zJNsnX5q7Q"
