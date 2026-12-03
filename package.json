@@ -107,6 +107,9 @@
       ]
     },
     "mac": {
+      "files": [
+        "!node_modules/@napolab/texture-bridge*/**"
+      ],
       "extraResources": [
         {
           "from": "LICENSE",
@@ -128,6 +131,7 @@
       "category": "public.app-category.photography",
       "artifactName": "VRCPA-${version}-mac-${arch}.${ext}",
       "identity": "-",
+      "hardenedRuntime": false,
       "notarize": false
     },
     "nsis": {
