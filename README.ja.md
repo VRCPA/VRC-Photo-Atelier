@@ -15,6 +15,10 @@ VRC Photo Atelier（VRCPA）は、VRChat で写真撮影を楽しむユーザー
 
 VRChat で撮った写真の編集をもっと手軽にし、撮影から投稿までの手間を減らすことを目的に開発しました。「ソフト・ゲーム内からのカメラ操作 → 写真の自動取り込み → 素早く編集 → SNS へ書き出してシェア」という流れをスムーズにこなせます。
 
+<a href="https://glama.ai/mcp/servers/VRCPA/VRC-Photo-Atelier">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/VRCPA/VRC-Photo-Atelier/badge" alt="VRC Photo Atelier MCP server" />
+</a>
+
 
 
 # はじめに
