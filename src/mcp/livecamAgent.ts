@@ -44,7 +44,7 @@ function lensToReal(lens: LiveLens, r: LiveLensRanges | null) {
   if (!r) return { zoom: round(lens.zoom, 3), aperture: round(lens.aperture, 3), exposure: round(lens.exposure, 3), units: 'normalized' };
   return {
     focal_mm: round(r.zoomMin * Math.pow(r.zoomMax / r.zoomMin, lens.zoom), 1),
-    f_number: round(r.apertureMin * Math.pow(r.apertureMax / r.apertureMin, lens.aperture), 1),
+    f_number: round(r.apertureMin * Math.pow(r.apertureMax / r.apertureMin, 1 - lens.aperture), 1),
     ev: round((2 * lens.exposure - 1) * r.exposureRange, 2),
   };
 }
@@ -59,7 +59,7 @@ function realToLens(a: Args, r: LiveLensRanges | null, notes: string[]): Partial
     return clamp(x, 0, 1);
   };
   if (num(a.focal_mm)) out.zoom = log(a.focal_mm, r!.zoomMin, r!.zoomMax, 'focal_mm');
-  if (num(a.f_number)) out.aperture = log(a.f_number, r!.apertureMin, r!.apertureMax, 'f_number');
+  if (num(a.f_number)) out.aperture = 1 - log(a.f_number, r!.apertureMin, r!.apertureMax, 'f_number');
   if (num(a.ev)) {
     const x = (a.ev / r!.exposureRange + 1) / 2;
     if (x < 0 || x > 1) notes.push(`ev clamped to ±${r!.exposureRange}`);

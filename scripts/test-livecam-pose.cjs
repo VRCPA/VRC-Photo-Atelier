@@ -244,10 +244,12 @@ test('lensDisplay and slider conversion cover ranges, endpoints, midpoints, miss
   assert.equal(lensDisplay('zoom', 0.5, ranges), '60 mm'); // 12 * sqrt(25) = 60
   assert.equal(lensDisplay('zoom', 1, ranges), '300 mm');
 
-  // Aperture: 1.4 * (22/1.4)^x (<10 1 decimal, ≥10 integer)
-  assert.equal(lensDisplay('aperture', 0, ranges), 'f/1.4');
+  // Aperture: 1.4 * (22/1.4)^(1-x) (VL2: 0 = F_max 景深关闭, 1 = F_min 最大光圈; <10 1 decimal, ≥10 integer)
+  assert.equal(lensDisplay('aperture', 0, ranges), 'f/22');
   assert.equal(lensDisplay('aperture', 0.5, ranges), 'f/5.5'); // 1.4 * sqrt(22/1.4) ≈ 5.549 → 5.5
-  assert.equal(lensDisplay('aperture', 1, ranges), 'f/22');
+  assert.equal(lensDisplay('aperture', 1, ranges), 'f/1.4');
+  // 与真实 OSCQuery fixture 交叉验证：f/1–22 下 x ≈ 0.327268541 对应 f/8.0
+  assert.equal(lensDisplay('aperture', 0.327268541, { ...ranges, apertureMin: 1, apertureMax: 22 }), 'f/8.0');
 
   // Exposure: (2x-1)*3, U+2212 minus sign
   assert.equal(lensDisplay('exposure', 0, ranges), '\u22123.0 EV');
@@ -289,16 +291,16 @@ test('stepLensValue and canStepLensValue step by 1 display unit across ranges, b
   assert.equal(stepLensValue('zoom', at299, 1, ranges), 1);
   assert.equal(canStepLensValue('zoom', 1, 1, ranges), false);
 
-  // Aperture: <10 时 ±0.1，≥10 时 ±1，且 f/9.9 ↔ f/10 对称可逆
+  // Aperture: 滑块右移(+1)=开大光圈(F值减小)，<10 时 ±0.1，≥10 时 ±1，且 f/10 ↔ f/9.9 对称可逆
   assert.equal(canStepLensValue('aperture', 0, -1, ranges), false);
-  assert.equal(lensDisplay('aperture', stepLensValue('aperture', 0, 1, ranges), ranges), 'f/1.5');
-  const at10 = Math.log(10 / 1.4) / Math.log(22 / 1.4);
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', 0, 1, ranges), ranges), 'f/21');
+  const at10 = 1 - Math.log(10 / 1.4) / Math.log(22 / 1.4);
   assert.equal(lensDisplay('aperture', at10, ranges), 'f/10');
-  const at99 = stepLensValue('aperture', at10, -1, ranges);
+  const at99 = stepLensValue('aperture', at10, 1, ranges);
   assert.equal(lensDisplay('aperture', at99, ranges), 'f/9.9');
-  assert.equal(lensDisplay('aperture', stepLensValue('aperture', at99, 1, ranges), ranges), 'f/10');
-  assert.equal(lensDisplay('aperture', stepLensValue('aperture', at10, 1, ranges), ranges), 'f/11');
-  assert.equal(lensDisplay('aperture', stepLensValue('aperture', 1, -1, ranges), ranges), 'f/21');
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', at99, -1, ranges), ranges), 'f/10');
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', at10, -1, ranges), ranges), 'f/11');
+  assert.equal(lensDisplay('aperture', stepLensValue('aperture', 1, -1, ranges), ranges), 'f/1.5');
   assert.equal(canStepLensValue('aperture', 1, 1, ranges), false);
 
   // Exposure: ±0.1 EV

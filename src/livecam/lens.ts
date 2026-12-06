@@ -30,7 +30,8 @@ export function lensDisplay(kind: LensKind, x: number, ranges: LiveLensRanges | 
 
   if (kind === 'aperture') {
     if (!validPositiveRange(ranges.apertureMin, ranges.apertureMax)) return `${Math.round(t * 100)}%`;
-    const fNum = ranges.apertureMin * Math.pow(ranges.apertureMax / ranges.apertureMin, t);
+    // VL2 实际语义：0 = F_max（景深关闭/最小光圈），1 = F_min（最大光圈/最强虚化）
+    const fNum = ranges.apertureMin * Math.pow(ranges.apertureMax / ranges.apertureMin, 1 - t);
     const rounded = Math.round(fNum * 10) / 10;
     return rounded < 10 ? `f/${rounded.toFixed(1)}` : `f/${Math.round(fNum)}`;
   }
@@ -92,18 +93,20 @@ export function stepLensValue(
     if (!validPositiveRange(ranges.apertureMin, ranges.apertureMax)) {
       return Math.max(0, Math.min(100, Math.round(t * 100) + dir)) / 100;
     }
-    const fNum = ranges.apertureMin * Math.pow(ranges.apertureMax / ranges.apertureMin, t);
+    // 滑块向右（dir = +1）= 开大光圈（F 值减小），向左（dir = -1）= 收小光圈（F 值增大）
+    const fNum = ranges.apertureMin * Math.pow(ranges.apertureMax / ranges.apertureMin, 1 - t);
     const rounded = Math.round(fNum * 10) / 10;
+    const fDir = -dir;
     let nextF: number;
     if (rounded < 10) {
-      nextF = Math.round((rounded + dir * 0.1) * 10) / 10;
+      nextF = Math.round((rounded + fDir * 0.1) * 10) / 10;
     } else {
       const curInt = Math.round(fNum);
-      nextF = dir < 0 && curInt <= 10 ? 9.9 : curInt + dir;
+      nextF = fDir < 0 && curInt <= 10 ? 9.9 : curInt + fDir;
     }
-    if (nextF <= ranges.apertureMin) return 0;
-    if (nextF >= ranges.apertureMax) return 1;
-    return clamp01(Math.log(nextF / ranges.apertureMin) / Math.log(ranges.apertureMax / ranges.apertureMin));
+    if (nextF >= ranges.apertureMax) return 0;
+    if (nextF <= ranges.apertureMin) return 1;
+    return clamp01(1 - Math.log(nextF / ranges.apertureMin) / Math.log(ranges.apertureMax / ranges.apertureMin));
   }
 
   if (!Number.isFinite(ranges.exposureRange) || ranges.exposureRange <= 0) {
