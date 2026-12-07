@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
-import { ImagePlus, Upload, UserRound } from 'lucide-react';
+import { ImagePlus, RotateCcw, RotateCw, Upload, UserRound } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import { useT } from '../../i18n';
 import { LibraryPhotoPickerModal } from '../LibraryPhotoPickerModal';
 import { Segmented } from '../ui';
 import { loadImageElement, loadPhotoSource } from '../../engine/imageLoader';
 import { vrcpa } from '../../platform/bridge';
-import { DEFAULT_CARD, cardCropRect, cropCardImage, loadPersonalCard, renderPersonalCard, savePersonalCard, type PersonalCard } from '../../cards/personalCard';
+import { DEFAULT_CARD, cardCropTransform, cropCardImage, drawCardCrop, loadPersonalCard, panCardCropPosition, renderPersonalCard, savePersonalCard, type PersonalCard } from '../../cards/personalCard';
 import '../../styles/personal-card.css';
 import { guideAnchor } from '../../guide/anchors';
 
@@ -28,14 +28,23 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
   const [loading, setLoading] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [position, setPosition] = useState({ x: 0.5, y: 0.5 });
+  const [quarterTurns, setQuarterTurns] = useState<0 | 90 | 180 | 270>(0);
+  const [fineRotation, setFineRotation] = useState(0);
   const preview = useRef<HTMLCanvasElement>(null);
   const crop = useRef<HTMLCanvasElement>(null);
   const loadId = useRef(0);
   const sourceObjectUrl = useRef<string | null>(null);
   const saveQueue = useRef(Promise.resolve());
-  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const ratio = slot === 'banner' ? 3 : 1;
   const cropping = Boolean(slot && source);
+  const rotation = quarterTurns + fineRotation;
+  const displayAngle = (() => {
+    let a = ((rotation % 360) + 360) % 360;
+    if (a > 180) a -= 360;
+    const rounded = Math.round(a * 10) / 10;
+    return rounded === 0 ? 0 : rounded;
+  })();
 
   const revokeSourceObjectUrl = useCallback(() => {
     if (sourceObjectUrl.current) {
@@ -53,6 +62,8 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
     setSelectedPhotoId(null);
     setSource(null);
     setLoading(false);
+    setQuarterTurns(0);
+    setFineRotation(0);
     drag.current = null;
   }, [revokeSourceObjectUrl]);
 
@@ -86,9 +97,8 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
     if (!source || !crop.current) return;
     const canvas = crop.current;
     canvas.width = 900; canvas.height = 900 / ratio;
-    const r = cardCropRect(source.naturalWidth, source.naturalHeight, ratio, zoom, position.x, position.y);
-    canvas.getContext('2d')!.drawImage(source, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
-  }, [source, ratio, zoom, position]);
+    drawCardCrop(canvas.getContext('2d')!, source, canvas.width, canvas.height, ratio, zoom, position.x, position.y, rotation);
+  }, [source, ratio, zoom, position, rotation]);
   useEffect(() => {
     if (!active) endCrop();
   }, [active, endCrop]);
@@ -105,7 +115,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
       revokeSourceObjectUrl();
       sourceObjectUrl.current = opts?.objectUrl ?? null;
       setSelectedPhotoId(opts?.photoId ?? null);
-      setSource(img); setZoom(1); setPosition({ x: 0.5, y: 0.5 });
+      setSource(img); setZoom(1); setPosition({ x: 0.5, y: 0.5 }); setQuarterTurns(0); setFineRotation(0);
       setPickerOpen(false);
     } catch {
       if (opts?.objectUrl) URL.revokeObjectURL(opts.objectUrl);
@@ -176,19 +186,62 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
         <p>{t('card.cropHint')}</p>
         <div className="card-crop-editor">
           <canvas ref={crop} className={`card-crop ${slot}`} aria-label={t('card.cropHint')}
-            onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, px: position.x, py: position.y }; }}
+            onPointerDown={e => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const ct = cardCropTransform(source.naturalWidth, source.naturalHeight, ratio, zoom, position.x, position.y, rotation);
+              drag.current = { x: e.clientX, y: e.clientY, cx: ct.cx, cy: ct.cy };
+            }}
             onPointerMove={e => {
               if (!drag.current) return;
-              const rect = cardCropRect(source.naturalWidth, source.naturalHeight, ratio, zoom, 0.5, 0.5);
-              const scale = rect.w / e.currentTarget.getBoundingClientRect().width;
-              setPosition({ x: Math.max(0, Math.min(1, drag.current.px - (e.clientX - drag.current.x) * scale / Math.max(1, source.naturalWidth - rect.w))), y: Math.max(0, Math.min(1, drag.current.py - (e.clientY - drag.current.y) * scale / Math.max(1, source.naturalHeight - rect.h))) });
+              const ct = cardCropTransform(source.naturalWidth, source.naturalHeight, ratio, zoom, position.x, position.y, rotation);
+              const scale = ct.w / Math.max(1, e.currentTarget.getBoundingClientRect().width);
+              setPosition(panCardCropPosition(
+                source.naturalWidth,
+                source.naturalHeight,
+                ratio,
+                zoom,
+                rotation,
+                drag.current.cx,
+                drag.current.cy,
+                -(e.clientX - drag.current.x) * scale,
+                -(e.clientY - drag.current.y) * scale,
+              ));
             }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} onLostPointerCapture={() => { drag.current = null; }} />
           <div className="card-crop-controls">
             <label>{t('card.zoom')}<input type="range" min="1" max="4" step="0.01" value={zoom} onChange={e => setZoom(Number(e.target.value))} /></label>
+            <div className="card-crop-rotate">
+              <div className="card-crop-rotate-head">
+                <span>{t('card.rotate')}</span>
+                <span className="card-crop-rotate-meta">
+                  <span>{displayAngle}°</span>
+                  <Button size="sm" variant="ghost" className="card-crop-rotate-reset" isDisabled={quarterTurns === 0 && fineRotation === 0} onPress={() => { setQuarterTurns(0); setFineRotation(0); }}>
+                    {t('common.reset')}
+                  </Button>
+                </span>
+              </div>
+              <div className="card-crop-rotate-actions">
+                <Button size="sm" variant="secondary" onPress={() => setQuarterTurns(q => ((((q - 90) % 360) + 360) % 360) as 0 | 90 | 180 | 270)}>
+                  <RotateCcw size={14} />{t('crop.rotL')}
+                </Button>
+                <Button size="sm" variant="secondary" onPress={() => setQuarterTurns(q => ((q + 90) % 360) as 0 | 90 | 180 | 270)}>
+                  <RotateCw size={14} />{t('crop.rotR')}
+                </Button>
+              </div>
+              <input
+                type="range"
+                min="-45"
+                max="45"
+                step="0.5"
+                value={fineRotation}
+                aria-label={t('card.rotateFine')}
+                onChange={e => setFineRotation(Number(e.target.value))}
+                onDoubleClick={() => setFineRotation(0)}
+              />
+            </div>
             <label>{t('card.horizontal')}<input type="range" min="0" max="1" step="0.01" value={position.x} onChange={e => setPosition(p => ({ ...p, x: Number(e.target.value) }))} /></label>
             <label>{t('card.vertical')}<input type="range" min="0" max="1" step="0.01" value={position.y} onChange={e => setPosition(p => ({ ...p, y: Number(e.target.value) }))} /></label>
             <Button variant="primary" isDisabled={loading} onPress={() => {
-              try { change(slot, cropCardImage(source, ratio, zoom, position.x, position.y)); endCrop(); }
+              try { change(slot, cropCardImage(source, ratio, zoom, position.x, position.y, rotation)); endCrop(); }
               catch { setError(t('card.imageError')); }
             }}>{t('card.useCrop')}</Button>
           </div>

@@ -48,7 +48,7 @@ After the first launch, you can download optional local AI models on demand unde
   - Export your color grading with one click as a universal `.cube` LUT (ready for OBS and similar software), or as a **Unity 2D lookup texture (PNG)** for VRChat worlds (Built-in + Post Processing Stack v2 LDR). See the [LUT Import & Export Guide](./docs/lut.en.md) for details. This means you can dial in the exact colors you want in VRCPA and quickly apply them to your VRChat world!
 - Live Cam Streaming & VirtualLens2 Remote Control (Windows only, optional)
   - Once enabled under `Settings -> Extra features -> VirtualLens2 Mode`, VRCPA receives the live in-game camera feed on the desktop via standard OSC / OSCQuery and Spout texture sharing, with real-time WebGL color grading preview.
-  - Supports 6-axis camera rig control, World Lock, click-to-focus on the preview, 9 camera position bookmarks, composition guides (rule of thirds / golden ratio / golden spiral, etc.) / level indicator / focus peaking, plus a visual keyframe & Bézier speed-curve camera motion player.
+  - Supports 6-axis camera rig control, World Lock, click-to-focus on the preview, 9 camera position bookmarks, composition guides (rule of thirds / golden ratio / golden spiral, etc.) / focus peaking, plus a visual keyframe & Bézier speed-curve camera motion player.
   - After triggering the shutter, it automatically tracks and imports the captured photo into the Library while preserving the live grading, with an option to jump straight into editing after shooting.
   - See the [Live Cam Guide](./docs/livecam.md) and the companion Unity plugin [VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity) for details.
 - Memory Borders, Personal Card & Comic Panels

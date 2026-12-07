@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import { Eye, EyeOff, Gauge, Loader2, Sparkles, TriangleAlert, Video } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Sparkles, TriangleAlert, Video } from 'lucide-react';
 import { useT } from '../../i18n';
 import type { LiveCamStatus } from '../../livecam/types';
 import type { LiveGuideSettings } from '../../settings/settings';
@@ -22,7 +22,6 @@ export interface LiveCamStageOverlayProps {
   onOpenHelp: () => void;
   guide: LiveGuideSettings;
   onGuideChange: (patch: Partial<LiveGuideSettings>) => void;
-  rollSupported: boolean;
   touchFocus: boolean;
   countdown: number | null;
   /** AI 正在操控相机时的说明；null 表示没有 */
@@ -118,15 +117,6 @@ export function LiveCamStageOverlay(p: LiveCamStageOverlayProps) {
       {showTools && (
         <div className="livecam-hud-tools">
           <LiveCamGuideMenu guide={p.guide} onChange={p.onGuideChange} />
-          <IconButton
-            icon={<Gauge size={14} />}
-            label={t('livecam.level.title')}
-            tip={t(p.rollSupported ? 'livecam.level.tip' : 'livecam.level.noRoll')}
-            isActive={p.guide.level && p.rollSupported}
-            isDisabled={!p.rollSupported}
-            className="livecam-tb-icon"
-            onPress={() => p.onGuideChange({ level: !p.guide.level })}
-          />
           <IconButton
             icon={<span className="livecam-peak-icon" aria-hidden />}
             label={t('livecam.peaking.title')}

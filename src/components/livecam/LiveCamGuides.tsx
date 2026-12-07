@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { aspectRect, guideStrokes, safeFrameStrokes, strokePath, type Rect } from '../../livecam/guides';
 import { drawPeaking } from '../../livecam/peaking';
-import { usePoseRoll } from '../../livecam/pose';
-import { ROLL_RANGE_DEG } from '../../livecam/poseMath';
 import type { LiveGuideSettings } from '../../settings/settings';
 
 /** 画布在容器中的显示位置（画布按画面比例居中，尺寸由实时引擎写入 style） */
@@ -31,12 +29,11 @@ export function useCanvasBox(canvasRef: RefObject<HTMLCanvasElement | null>, wra
 const PEAK_COLOR: [number, number, number] = [255, 64, 64];
 const PEAK_INTERVAL_MS = 160;
 
-/** 构图线、画幅遮罩、安全框、水平仪、峰值与对焦框（只画在预览上，不进照片） */
-export function LiveCamGuides({ box, guide, canvasRef, levelEnabled, af }: {
+/** 构图线、画幅遮罩、安全框、峰值与对焦框（只画在预览上，不进照片） */
+export function LiveCamGuides({ box, guide, canvasRef, af }: {
   box: Rect;
   guide: LiveGuideSettings;
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  levelEnabled: boolean;
   af: { x: number; y: number; key: number } | null;
 }) {
   const area = useMemo(() => aspectRect(box.w, box.h, guide.aspect), [box.w, box.h, guide.aspect]);
@@ -66,23 +63,7 @@ export function LiveCamGuides({ box, guide, canvasRef, levelEnabled, af }: {
           {masked && <rect x={area.x} y={area.y} width={area.w} height={area.h} className="livecam-guide-line" />}
         </g>
       </svg>
-      {levelEnabled && <LevelGauge />}
       {af && <span key={af.key} className="livecam-af" style={{ left: `${af.x * 100}%`, top: `${af.y * 100}%` }} aria-hidden />}
-    </div>
-  );
-}
-
-/** 水平仪：用 VRCPA 的横滚值（画面中的地平线与相机横滚方向相反） */
-function LevelGauge() {
-  const roll = usePoseRoll() * ROLL_RANGE_DEG;
-  const level = Math.abs(roll) < 0.5;
-  const shown = Math.round(roll * 10) / 10;
-  return (
-    <div className="livecam-level" data-level={level || undefined} aria-hidden>
-      <span className="livecam-level-ref" />
-      <span className="livecam-level-line" style={{ transform: `rotate(${-roll}deg)` }} />
-      <span className="livecam-level-dot" />
-      <b className="livecam-level-val">{`${shown.toFixed(1)}°`.replace('-', '−')}</b>
     </div>
   );
 }

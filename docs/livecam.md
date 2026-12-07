@@ -67,7 +67,7 @@ flowchart LR
 Windows 桌面版内置基于 MIT 开源项目 [tshino/softcam](https://github.com/tshino/softcam) 改造的 64 位 DirectShow 虚拟摄像头（设备名 **`VRCPA Virtual Camera`**，独立 CLSID `{9E4B7C2A-6D31-4F8E-B5A2-3C8F1D9E4A70}` 与隔离共享内存命名空间 `VRCPA_VCam_Shm_v1`）。
 
 - **按需注册驱动**：应用安装包保持每用户静默安装（`perMachine: false`），首次使用虚拟摄像头时在右栏「相机 → 推流与输出」或「设置 → 额外功能」点击「安装驱动」，仅在点击时请求一次 Windows UAC 调用 64 位 `regsvr32` 注册 `vrcpa-vcam.dll`；应用内与 NSIS 卸载程序均支持自动清理驱动注册表项。
-- **纯净调色画面**：GPU 端从 WebGL2 `viewTex` 经双 PBO 异步回读 RGBA8 帧（直接输出未叠加构图线、水平仪、峰值对焦、对焦框、倒计时与 HUD 的纯净调色画面），固定等比适配到 `1920×1080` 或 `1280×720`（`30` / `60 fps`），不随窗口缩放改变分辨率。
+- **纯净调色画面**：GPU 端从 WebGL2 `viewTex` 经双 PBO 异步回读 RGBA8 帧（直接输出未叠加构图线、峰值对焦、对焦框、倒计时与 HUD 的纯净调色画面），固定等比适配到 `1920×1080` 或 `1280×720`（`30` / `60 fps`），不随窗口缩放改变分辨率。
 - **跨进程传输与保活**：由于 Electron 主进程 `MessagePortMain` 不支持 `ArrayBuffer` transfer list，渲染端以结构化克隆配合单帧在途 `ackSeq` 确认发送帧数据，由 `vrcpa-vcam-bridge.node`（Node-API v8，静态 CRT）转为 BGR24 写入共享内存。切换到图库/修图页、关闭本地预览或窗口被其他应用遮挡时，自动切到后台定时器维持输出；关闭相机、游戏内关闭相机、OSC 持续断连或关闭 VirtualLens2 模式时自动停流并释放资源。
 - **OBS 接入提示**：DirectShow 滤镜在打开时读取当前共享内存格式，建议先在 VRCPA 中开启虚拟摄像头，再在 OBS Studio 添加或激活「视频采集设备 → `VRCPA Virtual Camera`」；在 VRCPA 中切换 `1080P / 720P` 分辨率后，若 OBS 未自动刷新画幅，在 OBS 中停用再重新激活该视频采集源即可。
 
@@ -89,7 +89,7 @@ Windows 桌面版内置基于 MIT 开源项目 [tshino/softcam](https://github.c
 
 构图线只在预览画布上绘制，不进入 Spout 画面，也不进入成片。样式有三分法、黄金分割、黄金螺旋、黄金三角、对角线、中心、6×4 网格与安全框，可旋转方向、翻转、改颜色和不透明度；`O` 切换样式，`Shift+O` 旋转。画幅遮罩（1:1、4:5、9:16、16:9 等）可配合「拍后按画幅裁切」，在打开修图时从中间裁切。
 
-水平仪比较版块提供的 `_Roll` 回读值；峰值对焦在预览的降采样帧上做边缘检测，两者都由渲染端计算，不经过主进程。
+峰值对焦在预览的降采样帧上做边缘检测，由渲染端计算，不经过主进程。
 
 ### 分辨率
 

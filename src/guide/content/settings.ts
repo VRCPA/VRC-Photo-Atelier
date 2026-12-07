@@ -127,7 +127,7 @@ export const guideSettings: GuideCategory = {
           summary: '配合 VirtualLens2 与 VRCPA 插件，在软件里实时预览游戏画面、调色、移动机位并拍照，照片可带着调色直接进入修图。',
           howTo: [
             '设置里开 VirtualLens2 模式，推流页按清单点开启。',
-            '画面右上角可开构图线、水平仪、峰值与虚拟摄像头，O 切构图线。',
+            '画面右上角可开构图线、峰值与虚拟摄像头，O 切构图线。',
             '下方调机位、镜头与拍摄；右栏相机页可设 Print 与虚拟摄像头。',
             '按快门、空格或右键操控中点左键拍照；AI 操控需在设置里允许。',
             '曲线窗口横轴为秒，拖点改时间；框选多点套预设作用于整段，可还原。',
@@ -135,7 +135,7 @@ export const guideSettings: GuideCategory = {
           tips: [
             '需模型装有 VirtualLens2 与 VRCPA 插件，并开启 OSC。',
             '自动切换 Print 需 VRChat+ 会员；虚拟摄像头驱动按需一键安装。',
-            '构图线、水平仪与峰值只在预览显示，不进照片也不进虚拟摄像头。',
+            '构图线与峰值只在预览显示，不进照片也不进虚拟摄像头。',
           ],
           steps: {},
         },
@@ -144,7 +144,7 @@ export const guideSettings: GuideCategory = {
           summary: 'VirtualLens2 と VRCPA プラグインで映像をプレビューし、色調整・カメラ操作・撮影ができます。色調整を引き継いで画像編集を開けます。',
           howTo: [
             'VirtualLens2 モードをオンにし、カメラ配信画面の案内に沿って接続します。',
-            '画面右上で構図ガイド・水準器・ピーキング・仮想カメラを切り替えます。',
+            '画面右上で構図ガイド・ピーキング・仮想カメラを切り替えます。',
             '下部で移動・レンズ調整・撮影、右側の「カメラ」タブで Print や仮想カメラを設定します。',
             'シャッターボタン、Space キー、右クリック操作中の左クリックで撮影します。',
             'カーブの時間軸は秒単位です。複数選択時のプリセットは、最初から最後のキーまでに適用されます。',
@@ -152,7 +152,7 @@ export const guideSettings: GuideCategory = {
           tips: [
             'アバターに VirtualLens2 と VRCPA プラグイン、OSC が必要です。',
             'Print 自動切替には VRChat+ が必要です。仮想カメラのドライバーは右側のパネルから導入できます。',
-            'ガイド・水準器・ピーキングはプレビュー専用で、写真や仮想カメラには写りません。',
+            'ガイド・ピーキングはプレビュー専用で、写真や仮想カメラには写りません。',
           ],
           steps: {},
         },
@@ -161,7 +161,7 @@ export const guideSettings: GuideCategory = {
           summary: 'Use VirtualLens2 and the VRCPA plug-in to preview, grade, move the camera, and take photos in VRChat. Open each shot in Develop with the live grade applied.',
           howTo: [
             'Turn on VirtualLens2 Mode in Settings, then follow the checklist on Live Cam to start.',
-            'Guides, level, peaking and the virtual camera toggle sit on the picture toolbar (O cycles guides).',
+            'Guides, peaking and the virtual camera toggle sit on the picture toolbar (O cycles guides).',
             'Use the deck for pose, lens and shutter; use the right Camera tab for Print mode and virtual camera.',
             'Shoot with the shutter, Space, or left-click while right-click moving. AI control is opt-in in Settings.',
             'In the Curve window, drag key dots in seconds; presets shape the whole selected span and can be reset.',
@@ -169,7 +169,7 @@ export const guideSettings: GuideCategory = {
           tips: [
             'The avatar needs VirtualLens2, the VRCPA plug-in and OSC.',
             'Auto Print mode requires VRChat+; install the virtual camera driver once from the Camera tab.',
-            'Guides, level and peaking never appear in photos or the virtual camera feed.',
+            'Guides and peaking never appear in photos or the virtual camera feed.',
           ],
           steps: {},
         },

@@ -48,7 +48,7 @@ VRC Photo Atelier（VRCPA）是为 VRChat 摄影玩家打造的开源桌面修�
   - 支持将你的调色一键导出为通用 `.cube` LUT（可直接用于 OBS 等软件），或导出为 **Unity 2D 查找贴图（PNG）** 用于 VRChat 世界（Built-in + Post Processing Stack v2 LDR）。详见 [LUT 导入与导出指南](./docs/lut.md)。这意味着你可以在 VRCPA 中调好想要的颜色，再快速应用到 VRChat 的世界中！
 - 相机推流与 VirtualLens2 远程操控（仅支持Windows，可选开启）
   - 在 `设置 -> 额外功能 -> VirtualLens2 模式` 开启后，通过标准 OSC / OSCQuery 与 Spout 共享纹理在桌面端实时接收游戏相机画面并叠加 WebGL 实时调色预览。
-  - 支持六轴机位操控、世界锁定、点击画面对焦、9 个机位书签、构图辅助线（三分法/黄金分割/黄金螺旋等）/ 水平仪 / 峰值对焦，以及可视化关键帧与贝塞尔速度曲线运镜播放器。
+  - 支持六轴机位操控、世界锁定、点击画面对焦、9 个机位书签、构图辅助线（三分法/黄金分割/黄金螺旋等）/ 峰值对焦，以及可视化关键帧与贝塞尔速度曲线运镜播放器。
   - 触发快门后自动追踪成片导入图库并保留拍摄时的调色，可选拍后直接进入修图。
   - 详见 [相机推流指南](./docs/livecam.md) 与配套 Unity 插件 [VRCPA_For_Unity](https://github.com/sukiromu52/VRCPA_For_Unity)。
 - 纪念边框、个人名片与分格漫画

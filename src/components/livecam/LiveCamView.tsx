@@ -261,7 +261,6 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const canGrade = preview && hasFrame;
   const restriction = useMemo(() => createLiveDockRestriction(t('livecam.locked')), [t]);
   const canvasBox = useCanvasBox(canvasRef, stageRef, `${previewActive}:${hasFrame}`);
-  const rollSupported = status.rig === 'ok' && status.pose?.roll !== undefined;
 
   const showTakeoverHint = useCallback(() => {
     const now = performance.now();
@@ -805,7 +804,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
           >
             <canvas key={engineActive ? 'engine' : 'idle'} ref={canvasRef} className="livecam-canvas" hidden={!preview || !engineHasFrame} />
             {hasFrame && canvasBox && (
-              <LiveCamGuides box={canvasBox} guide={guide} canvasRef={canvasRef} levelEnabled={guide.level && rollSupported} af={af} />
+              <LiveCamGuides box={canvasBox} guide={guide} canvasRef={canvasRef} af={af} />
             )}
             <LiveCamStageOverlay
               status={status}
@@ -821,7 +820,6 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
               onOpenHelp={() => setOnboardingOpen(true)}
               guide={guide}
               onGuideChange={updateGuide}
-              rollSupported={rollSupported}
               touchFocus={status.vl2Info?.touch === true}
               countdown={countdown}
               aiBanner={aiBanner}

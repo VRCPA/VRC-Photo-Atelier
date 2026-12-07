@@ -38,7 +38,7 @@
 .livecam-hud-warn { color: var(--warning-text); pointer-events: auto; }
 .livecam-hud-warn:focus { outline: none; }
 
-/* 画面工具栏：构图线 / 水平仪 / 峰值 / 按住看原图 */
+/* 画面工具栏：构图线 / 峰值 / 按住看原图 */
 .livecam-hud-tools {
   position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 2px; padding: 3px;
   border-radius: 12px; background: var(--glass-hud); border: 1px solid var(--hairline); pointer-events: auto;
@@ -110,7 +110,7 @@
 .livecam-ck-inline-link { grid-column: 2 / -1; display: inline-flex; align-items: center; gap: 3px; margin: -4px 0 4px; font-size: 11px; color: var(--accent); text-decoration: none; }
 .livecam-ck-inline-link:hover { text-decoration: underline; }
 
-/* 构图线、水平仪、峰值、对焦框（只画在预览上） */
+/* 构图线、峰值、对焦框（只画在预览上） */
 .livecam-guides { position: absolute; z-index: 1; pointer-events: none; }
 .livecam-guides-svg { position: absolute; inset: 0; overflow: visible; }
 .livecam-guides-mask { fill: rgba(0, 0, 0, .5); }
@@ -118,20 +118,6 @@
 .livecam-guide-under { fill: none; stroke: rgba(0, 0, 0, .45); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 .livecam-guides[data-color="black"] .livecam-guide-line { stroke: #000; }
 .livecam-peaking { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-.livecam-level { position: absolute; left: 50%; top: 50%; width: 180px; height: 0; transform: translate(-50%, -50%); }
-.livecam-level-ref::before,
-.livecam-level-ref::after { content: ""; position: absolute; top: -1px; width: 22px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .55); }
-.livecam-level-ref::before { left: -30px; }
-.livecam-level-ref::after { right: -30px; }
-.livecam-level-line {
-  position: absolute; left: 0; right: 0; top: -1px; height: 2px; border-radius: 1px;
-  background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); transform-origin: 50% 50%;
-}
-.livecam-level-dot { position: absolute; left: 50%; top: -5px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; border: 1.5px solid #fff; }
-.livecam-level-val { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); font-size: 11px; font-weight: 650; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); font-variant-numeric: tabular-nums; }
-.livecam-level[data-level] .livecam-level-line { background: #30d158; }
-.livecam-level[data-level] .livecam-level-dot { border-color: #30d158; }
-.livecam-level[data-level] .livecam-level-val { color: #30d158; }
 .livecam-af {
   position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; --c: var(--accent);
   background:

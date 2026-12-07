@@ -52,7 +52,7 @@ export type LiveGuideStyle = typeof LIVE_GUIDE_STYLES[number];
 export const LIVE_GUIDE_ASPECTS = ['original', '1:1', '4:5', '9:16', '2.39:1'] as const;
 export type LiveGuideAspect = typeof LIVE_GUIDE_ASPECTS[number];
 export type LiveGuideColor = 'auto' | 'white' | 'black';
-/** 推流画面上的构图线、水平仪与峰值（只画在预览上，不进照片） */
+/** 推流画面上的构图线与峰值（只画在预览上，不进照片） */
 export interface LiveGuideSettings {
   style: LiveGuideStyle;
   /** 黄金螺旋 / 黄金三角的方向：旋转 0..3 × 翻转 */
@@ -64,12 +64,11 @@ export interface LiveGuideSettings {
   safe: boolean;
   color: LiveGuideColor;
   opacity: number; // 10..100
-  level: boolean;
   peaking: boolean;
 }
 export const DEFAULT_LIVE_GUIDE: LiveGuideSettings = {
   style: 'thirds', orientation: 0, flip: false, aspect: 'original', cropOnEdit: false,
-  safe: false, color: 'auto', opacity: 60, level: false, peaking: false,
+  safe: false, color: 'auto', opacity: 60, peaking: false,
 };
 /** 位姿发送策略：自动（操控走老节奏、运镜走高频率）、始终操控优先、始终运动优先 */
 export const LIVECAM_MOTION_MODES = ['auto', 'control', 'motion'] as const;
@@ -263,7 +262,6 @@ function sanitizeLiveGuide(input: any): LiveGuideSettings {
     safe: bool(g.safe, d.safe),
     color: pick(g.color, ['auto', 'white', 'black'] as const, d.color),
     opacity: Math.round(num(g.opacity, 10, 100, d.opacity)),
-    level: bool(g.level, d.level),
     peaking: bool(g.peaking, d.peaking),
   };
 }

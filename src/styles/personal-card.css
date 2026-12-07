@@ -124,8 +124,27 @@
 }
 .card-crop:active { cursor: grabbing; }
 .card-crop.avatar { width: min(100%, 320px); border-radius: 50%; }
-.card-crop-controls { display: flex; flex-direction: column; gap: 14px; flex: 1; min-width: 160px; }
+.card-crop-controls { display: flex; flex-direction: column; gap: 14px; flex: 1; min-width: 220px; }
 .card-crop-controls label { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--fg-2); }
+.card-crop-rotate { display: flex; flex-direction: column; gap: 8px; }
+.card-crop-rotate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fg-2);
+}
+.card-crop-rotate-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.card-crop-rotate-reset { min-width: 0; height: 22px; padding: 0 6px; font-size: 11px; }
+.card-crop-rotate-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.card-crop-rotate-actions > button { flex: 1 1 96px; }
 .personal-card-error {
   flex: none;
   padding: 10px 14px;

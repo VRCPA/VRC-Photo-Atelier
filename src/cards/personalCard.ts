@@ -26,22 +26,139 @@ export const DEFAULT_CARD: PersonalCard = {
   heading: 'My profile', action: 'Say hello', accent: '#77d6eb', banner: '', avatar: '',
 };
 
-/** Source-pixel crop; x/y are positions across the available overflow, not screen pixels. */
-export function cardCropRect(width: number, height: number, ratio: number, zoom: number, x: number, y: number) {
-  const z = Math.max(1, Math.min(4, zoom));
-  const w = Math.min(width, height * ratio) / z;
-  const h = w / ratio;
-  return { x: (width - w) * Math.max(0, Math.min(1, x)), y: (height - h) * Math.max(0, Math.min(1, y)), w, h };
+export interface CardCropTransform {
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+  maxX: number;
+  maxY: number;
+  mu: number;
+  mv: number;
+  rotation: number;
+  rad: number;
+  cos: number;
+  sin: number;
 }
 
-export function cropCardImage(img: HTMLImageElement, ratio: number, zoom: number, x: number, y: number) {
-  const rect = cardCropRect(img.naturalWidth, img.naturalHeight, ratio, zoom, x, y);
+function clamp(v: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function rotationTrig(rotation: number) {
+  const deg = ((rotation % 360) + 360) % 360;
+  const snapped = Math.round(deg / 90) * 90;
+  if (Math.abs(deg - snapped) < 1e-7) {
+    const right = snapped % 360;
+    if (right === 0) return { deg: 0, rad: 0, cos: 1, sin: 0, rightAngle: true };
+    if (right === 90) return { deg: 90, rad: Math.PI / 2, cos: 0, sin: 1, rightAngle: true };
+    if (right === 180) return { deg: 180, rad: Math.PI, cos: -1, sin: 0, rightAngle: true };
+    return { deg: 270, rad: (Math.PI * 3) / 2, cos: 0, sin: -1, rightAngle: true };
+  }
+  const rad = (deg * Math.PI) / 180;
+  return { deg, rad, cos: Math.cos(rad), sin: Math.sin(rad), rightAngle: false };
+}
+
+/**
+ * Computes an inscribed crop transform inside the rotated source image so all four crop corners
+ * remain inside the image bounds (no blank/transparent corners at any angle).
+ */
+export function cardCropTransform(
+  width: number,
+  height: number,
+  ratio: number,
+  zoom: number,
+  x: number,
+  y: number,
+  rotation = 0,
+): CardCropTransform {
+  const z = clamp(zoom, 1, 4);
+  const { deg, rad, cos, sin, rightAngle } = rotationTrig(rotation);
+  const ac = Math.abs(cos), as = Math.abs(sin);
+  // Inset non-right-angle bounds by 1 source pixel per edge so rotated canvas AA cannot sample outside.
+  const effW = rightAngle || width <= 4 ? width : width - 2;
+  const effH = rightAngle || height <= 4 ? height : height - 2;
+  const wMax = Math.min(effW / (ac + as / ratio), effH / (as + ac / ratio));
+  const w = wMax / z;
+  const h = w / ratio;
+  const eu = (w * ac + h * as) / 2;
+  const ev = (w * as + h * ac) / 2;
+  const mu = Math.max(0, effW / 2 - eu);
+  const mv = Math.max(0, effH / 2 - ev);
+  const maxX = mu * ac + mv * as;
+  const maxY = mu * as + mv * ac;
+  const dx = (2 * clamp(x, 0, 1) - 1) * maxX;
+  const dy = (2 * clamp(y, 0, 1) - 1) * maxY;
+  const cu = clamp(dx * cos + dy * sin, -mu, mu);
+  const cv = clamp(-dx * sin + dy * cos, -mv, mv);
+  const cx = cu * cos - cv * sin;
+  const cy = cu * sin + cv * cos;
+  return { w, h, cx, cy, maxX, maxY, mu, mv, rotation: deg, rad, cos, sin };
+}
+
+/** Maps a view-space pan delta onto normalized [0, 1] slider positions clamped to the valid rotated bounds. */
+export function panCardCropPosition(
+  width: number,
+  height: number,
+  ratio: number,
+  zoom: number,
+  rotation: number,
+  startCx: number,
+  startCy: number,
+  deltaX: number,
+  deltaY: number,
+) {
+  const t = cardCropTransform(width, height, ratio, zoom, 0.5, 0.5, rotation);
+  const nextCx = startCx + deltaX;
+  const nextCy = startCy + deltaY;
+  const cu = clamp(nextCx * t.cos + nextCy * t.sin, -t.mu, t.mu);
+  const cv = clamp(-nextCx * t.sin + nextCy * t.cos, -t.mv, t.mv);
+  const cx = cu * t.cos - cv * t.sin;
+  const cy = cu * t.sin + cv * t.cos;
+  return {
+    x: t.maxX > 1e-6 ? clamp(0.5 + cx / (2 * t.maxX), 0, 1) : 0.5,
+    y: t.maxY > 1e-6 ? clamp(0.5 + cy / (2 * t.maxY), 0, 1) : 0.5,
+  };
+}
+
+/** Source-pixel crop; x/y are positions across the available overflow, not screen pixels. */
+export function cardCropRect(width: number, height: number, ratio: number, zoom: number, x: number, y: number) {
+  const z = clamp(zoom, 1, 4);
+  const w = Math.min(width, height * ratio) / z;
+  const h = w / ratio;
+  return { x: (width - w) * clamp(x, 0, 1), y: (height - h) * clamp(y, 0, 1), w, h };
+}
+
+/** Shared crop renderer for both live preview canvas and exported slot PNG. */
+export function drawCardCrop(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  outW: number,
+  outH: number,
+  ratio: number,
+  zoom: number,
+  x: number,
+  y: number,
+  rotation = 0,
+) {
+  const t = cardCropTransform(img.naturalWidth, img.naturalHeight, ratio, zoom, x, y, rotation);
+  ctx.clearRect(0, 0, outW, outH);
+  ctx.save();
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(outW / 2, outH / 2);
+  ctx.scale(outW / t.w, outH / t.h);
+  ctx.translate(-t.cx, -t.cy);
+  if (t.rad !== 0) ctx.rotate(t.rad);
+  ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+  ctx.restore();
+}
+
+export function cropCardImage(img: HTMLImageElement, ratio: number, zoom: number, x: number, y: number, rotation = 0) {
   const canvas = document.createElement('canvas');
   canvas.width = ratio === 3 ? 1500 : 600;
   canvas.height = canvas.width / ratio;
   const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, rect.x, rect.y, rect.w, rect.h, 0, 0, canvas.width, canvas.height);
+  drawCardCrop(ctx, img, canvas.width, canvas.height, ratio, zoom, x, y, rotation);
   return canvas.toDataURL('image/png');
 }
 
