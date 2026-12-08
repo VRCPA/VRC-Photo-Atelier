@@ -232,6 +232,7 @@ export interface LiveCamBridge {
   setCamera(on: boolean, opts?: { printMode?: boolean }): Promise<LiveCamResult>;
   setTakeover(on: boolean): Promise<LiveCamResult>;
   setWorldLock(on: boolean): Promise<LiveCamResult>;
+  setMarkerVisible(on: boolean): Promise<LiveCamResult>;
   /** 结束会话并复原（关闭 VirtualLens2 模式时调用） */
   endSession(): Promise<void>;
   sendPose(pose: LivePose): void;            // fire-and-forget

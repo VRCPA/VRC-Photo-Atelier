@@ -119,6 +119,12 @@ function registerLiveCamIpc(ipcMain, ctx, importPaths) {
     return livecam.setWorldLock(on);
   });
 
+  ipcMain.handle('livecam:setMarkerVisible', (event, on) => {
+    checkCaller(event);
+    if (typeof on !== 'boolean') return { ok: false, error: 'noMarker' };
+    return livecam.setMarkerVisible(on);
+  });
+
   ipcMain.handle('livecam:endSession', async (event) => {
     checkCaller(event);
     await livecam.endSession();

@@ -146,6 +146,7 @@ function createLiveCam(opts = {}) {
       printMode: s.printMode,
       takeover: s.takeover,
       worldLocked: s.worldLocked,
+      markerVisible: s.markerVisible,
       pose: checks.pose ? { ...checks.pose } : null,
       lens: checks.lens ? { ...checks.lens } : null,
       lensRanges: checks.lensRanges ? { ...checks.lensRanges } : null,
@@ -285,6 +286,7 @@ function createLiveCam(opts = {}) {
     session.applyPollSnapshot({
       osc: 'fail',
       worldLocked: null,
+      markerVisible: null,
       vl2: 'unknown',
       rig: 'unknown',
       avatarId: checks.avatarId,
@@ -377,6 +379,13 @@ function createLiveCam(opts = {}) {
     return res;
   }
 
+  async function setMarkerVisible(on) {
+    if (!supported || disposed) return { ok: false, error: 'unsupported' };
+    const res = await session.setMarkerVisible(on);
+    emitIfChanged();
+    return res;
+  }
+
   async function endSession() {
     if (!supported || disposed) return;
     outputShutdown++;
@@ -452,6 +461,7 @@ function createLiveCam(opts = {}) {
     },
     setTakeover,
     setWorldLock,
+    setMarkerVisible,
     endSession,
     sendPose,
     sendLens,

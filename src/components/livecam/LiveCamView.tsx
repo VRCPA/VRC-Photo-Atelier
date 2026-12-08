@@ -154,6 +154,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   const printBusyRef = useRef(false);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [worldLockBusy, setWorldLockBusy] = useState(false);
+  const [markerBusy, setMarkerBusy] = useState(false);
   const [shutterState, setShutterState] = useState<'ready' | 'sending' | 'cooldown' | 'captured'>('ready');
   const [countdown, setCountdown] = useState<number | null>(null);
   const [flashKey, setFlashKey] = useState(0);
@@ -330,6 +331,20 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
       return false;
     } finally {
       setWorldLockBusy(false);
+    }
+  }, [showToast, t]);
+
+  const handleMarkerChange = useCallback(async (on: boolean) => {
+    setMarkerBusy(true);
+    try {
+      const result = await liveCamActions.setMarkerVisible(on);
+      if (!result.ok && result.error) showToast(t(`livecam.err.${result.error}` as DictKey));
+      return result.ok;
+    } catch {
+      showToast(t('livecam.err.oscUnavailable'));
+      return false;
+    } finally {
+      setMarkerBusy(false);
     }
   }, [showToast, t]);
 
@@ -900,6 +915,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
           onPreviewChange={setPreview}
           takeoverBusy={takeoverBusy}
           onTakeoverChange={(v) => void handleTakeoverChange(v, false)}
+          markerBusy={markerBusy}
+          onMarkerChange={(on) => void handleMarkerChange(on)}
           onOpenHelp={() => setOnboardingOpen(true)}
           moveEnabled={status.rig === 'ok'}
           onJoystick={controls.setJoystick}

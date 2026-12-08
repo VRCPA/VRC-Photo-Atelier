@@ -4,7 +4,7 @@
 const { VL2_SETTINGS } = require('./session.cjs');
 
 const CONFIRM_KEYS = new Set([
-  'cameraMode', 'cameraStreaming', 'vl2Enable', 'vl2ExternalPose', 'anchorWorldLock',
+  'cameraMode', 'cameraStreaming', 'vl2Enable', 'vl2ExternalPose', 'anchorWorldLock', 'marker',
   ...Object.values(VL2_SETTINGS).map((setting) => setting.key),
 ]);
 

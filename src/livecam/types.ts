@@ -14,6 +14,8 @@ export type LiveCamErrorCode =
   | 'noRig'              // 当前模型没有 VRCPA_Cam* 参数
   | 'noWorldLock'
   | 'worldLockNoResponse'
+  | 'noMarker'
+  | 'markerNoResponse'
   | 'vrcCameraClosed'    // VRChat 内置相机未打开（未手动打开相机时 /usercamera/* 指令会挂起不生效）
   | 'cameraNoResponse'   // 发出相机指令后读回的状态不一致
   | 'spoutUnavailable'   // 原生模块加载失败
@@ -95,6 +97,7 @@ export interface LiveCamStatus {
   camera: LiveCameraState;
   takeover: boolean;          // 本软件已让 VL2 跟随 CameraPOS（Enable=1 且 ExternalPose=1）
   worldLocked: boolean | null; // null 表示当前 Avatar 未提供世界锁定参数
+  markerVisible: boolean | null; // null 表示当前 Avatar 未提供远程指示标参数
   pose: LivePose | null;      // 最近一次从 VRChat 读到的位姿参数；连接 / 换模型时用于同步
   lens: LiveLens | null;      // 最近一次读到的镜头参数
   lensRanges: LiveLensRanges | null;
@@ -124,7 +127,7 @@ export const EMPTY_LIVECAM_STATUS: LiveCamStatus = {
   supported: false, vrchat: 'unknown', osc: 'unknown', vrcCamera: 'unknown', vl2: 'unknown', rig: 'unknown',
   vcam: { driver: 'unknown', state: 'off', deviceName: 'VRCPA Virtual Camera', width: 0, height: 0, fps: 0, connected: false, error: null },
   vrcCameraMode: null, printMode: false,
-  avatarId: null, controlReadVersion: 0, camera: 'off', takeover: false, worldLocked: null, pose: null, lens: null, lensRanges: null,
+  avatarId: null, controlReadVersion: 0, camera: 'off', takeover: false, worldLocked: null, markerVisible: null, pose: null, lens: null, lensRanges: null,
   vl2Settings: null, vl2Info: null, spoutAvailable: false,
   spout: { state: 'off', sender: null, width: 0, height: 0, fps: 0, error: null }, error: null,
 };

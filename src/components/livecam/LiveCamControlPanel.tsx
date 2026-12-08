@@ -28,6 +28,8 @@ export interface LiveCamControlPanelProps {
   onPreviewChange: (on: boolean) => void;
   takeoverBusy: boolean;
   onTakeoverChange: (on: boolean) => void;
+  markerBusy: boolean;
+  onMarkerChange: (on: boolean) => void;
   onOpenHelp: () => void;
   // B · 机位
   moveEnabled: boolean;
@@ -134,6 +136,16 @@ function SessionBlock(p: LiveCamControlPanelProps) {
       <Row label={t('livecam.takeover')} tip={t(takeoverReady ? 'livecam.takeoverTip' : s.vl2 !== 'ok' ? 'livecam.err.noVl2' : 'livecam.err.noRig')}>
         <Toggle ariaLabel={t('livecam.takeover')} isSelected={s.takeover} isDisabled={p.takeoverBusy || !takeoverReady} onChange={p.onTakeoverChange} />
       </Row>
+      {s.markerVisible !== null && (
+        <Row label={t('livecam.marker')} tip={t(s.osc !== 'ok' ? 'livecam.err.oscUnavailable' : 'livecam.markerTip')}>
+          <Toggle
+            ariaLabel={t('livecam.marker')}
+            isSelected={s.markerVisible === true}
+            isDisabled={s.osc !== 'ok' || p.markerBusy}
+            onChange={p.onMarkerChange}
+          />
+        </Row>
+      )}
     </section>
   );
 }

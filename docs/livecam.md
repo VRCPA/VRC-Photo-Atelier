@@ -45,7 +45,7 @@ flowchart LR
 | 通道 | 方向与参数 |
 |---|---|
 | `livecam:getStatus`、`livecam:status` | 拉取状态快照、主进程推送变更（含 `vrcCameraMode` 与 `vcam` 状态） |
-| `livecam:setActive`、`livecam:setCamera`、`livecam:setPrintMode`、`livecam:setTakeover`、`livecam:setWorldLock` | 渲染端请求；`setCamera` 支持 `{ printMode }` 选项，其余为布尔值 |
+| `livecam:setActive`、`livecam:setCamera`、`livecam:setPrintMode`、`livecam:setTakeover`、`livecam:setWorldLock`、`livecam:setMarkerVisible` | 渲染端请求；`setCamera` 支持 `{ printMode }` 选项，其余为布尔值 |
 | `livecam:endSession` | 停止虚拟摄像头与预览、取消成片追踪并复原会话 |
 | `livecam:pose`、`livecam:lens` | 渲染端单向发送有限数值 |
 | `livecam:previewStart`、`livecam:previewStop` | 开始或停止桌面端收帧 |
@@ -74,6 +74,8 @@ Windows 桌面版内置基于 MIT 开源项目 [tshino/softcam](https://github.c
 当 Avatar 的 OSCQuery 树提供本地 Float `VRCPA_CamRoll` 时，机位区显示横滚滑块。滑块的 −180° 到 +180° 对应 OSC 的 −1 到 +1，双击归零。旧 Avatar 可继续使用五轴控制。
 
 提供本地 Float `VRCPA_AnchorWorldLock` 的 Avatar 会显示「世界锁定」。发送 1 时固定当前 Anchor 的世界位置和旋转，机位与镜头子节点仍可调整。发送 0 后，Anchor 重新跟随 Hips。按钮根据 OSCQuery 回读显示状态。
+
+使用 `VRCPA_Marker.prefab`（提供同步 Bool `VRCPA_Marker` 与 7-bit 近景加密分段位置 `VRCPA_MarkerX/Y/Z`）的 Avatar 会在会话区显示「镜头指示标」开关。开启推流/接管时自动发送 `true` 并同步近景加密坐标（±2m 内步进约 5.3 cm），为远程玩家显示位于 `ExternalPose` 的极简取景框与 `PA · VL2` 角标，结束会话或关闭接管时自动发送 `false` 隐藏；本地 `VRCPA_Cam*` 保持纯本地全精度，且指示标在本地视野、镜子（`_VRChatMirrorMode`）与 VRChat 内置相机（`_VRChatCameraMode`）中均不可见。使用无同步 `VRCPA.prefab` 时该开关自动隐藏。
 
 主进程限制快门每秒最多触发一次，冷却期间忽略拍照按钮和空格键的输入。快门前读取相册的有限目录作为基线。成片连续 750 ms 大小稳定后进入 300 ms 候选收集窗口。已启用 VRChat 同步的来源通过 SQLite 账本查询目标路径，其他来源使用现有工作区导入。连拍各自保留快门时的调色，最后一次快门可以自动打开修图。关闭自动修图后仅发送快门。
 

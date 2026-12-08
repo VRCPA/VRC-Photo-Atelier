@@ -30,6 +30,7 @@ const EXPECTED_HANDLED = [
   'livecam:setCamera',
   'livecam:setDebugReadback',
   'livecam:setDebugRecording',
+  'livecam:setMarkerVisible',
   'livecam:setPrintMode',
   'livecam:setTakeover',
   'livecam:setVl2',

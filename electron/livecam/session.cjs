@@ -32,6 +32,10 @@ const OSC_ADDR = Object.freeze({
   camPitch: '/avatar/parameters/VRCPA_CamPitch',
   camRoll: '/avatar/parameters/VRCPA_CamRoll',
   anchorWorldLock: '/avatar/parameters/VRCPA_AnchorWorldLock',
+  marker: '/avatar/parameters/VRCPA_Marker',
+  markerX: '/avatar/parameters/VRCPA_MarkerX',
+  markerY: '/avatar/parameters/VRCPA_MarkerY',
+  markerZ: '/avatar/parameters/VRCPA_MarkerZ',
   avatarChange: '/avatar/change',
   // VL2 对焦、遮罩、输出（官方开发者文档 · OSC 参数一览）
   vl2AfMode: '/avatar/parameters/VirtualLens2_AFMode',
@@ -97,6 +101,11 @@ const POSE_KEYS = [
   ['pitch', 'camPitch'],
 ];
 const POSE_KEYS_WITH_ROLL = [...POSE_KEYS, ['roll', 'camRoll']];
+const MARKER_POSE_KEYS = [
+  ['x', 'markerX'],
+  ['y', 'markerY'],
+  ['z', 'markerZ'],
+];
 
 const LENS_KEYS = [
   ['zoom', 'vl2Zoom'],
@@ -107,7 +116,25 @@ const LENS_KEYS = [
 const EPS = 1e-4;
 /** 位姿用更细的阈值：60 Hz 直发时，缓动尾段每 tick 的变化会低于 1e-4，被合并回台阶 */
 const POSE_EPS = 2e-5;
+/** 远程指示标为 7-bit 同步（单级约 0.01587），2e-3 去重既省包又不丢级 */
+const MARKER_POSE_EPS = 2e-3;
 const ZERO_POSE = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0 };
+
+/**
+ * 将线性归一化位移 p（[-1, 1] 对应 ±10m）映射为远程指示标 7-bit 分段近景加密值 u（[-1, 1]）。
+ * 与 VRCPA_CAMPOS_Marker.controller 的 1D BlendTree 阈值精确互逆：
+ *   |p| ∈ [0, 0.2] (0~2m)    → |u| ∈ [0, 0.60]
+ *   |p| ∈ [0.2, 0.5] (2~5m)  → |u| ∈ [0.60, 0.85]
+ *   |p| ∈ [0.5, 1.0] (5~10m) → |u| ∈ [0.85, 1.00]
+ */
+function encodeMarkerAxis(p) {
+  if (typeof p !== 'number' || !Number.isFinite(p)) return 0;
+  const s = p < 0 ? -1 : 1;
+  const a = Math.min(1, Math.abs(p));
+  if (a <= 0.2) return s * (a / 0.2) * 0.6;
+  if (a <= 0.5) return s * (0.6 + ((a - 0.2) / 0.3) * 0.25);
+  return s * (0.85 + ((a - 0.5) / 0.5) * 0.15);
+}
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -194,6 +221,7 @@ function createSession(deps = {}) {
     vl2: 'unknown',
     rig: 'unknown',
     worldLocked: null,
+    markerVisible: null,
     avatarId: null,
     camera: null,
     vl2Values: { enable: null, externalPose: null },
@@ -209,11 +237,14 @@ function createSession(deps = {}) {
   const vl2Originals = new Map();
   /** @type {ReturnType<typeof setTimeout> | null} */
   let touchTimer = null;
+  let markerDisabledByUser = false;
 
   let lastPose = { ...ZERO_POSE };
   let userMovedPose = false;
   /** @type {Record<string, number> | null} */
   let sentPose = null;
+  /** @type {Record<string, number> | null} */
+  let sentMarkerPose = null;
   /** @type {Record<string, number>} */
   let sentLens = {};
 
@@ -249,6 +280,24 @@ function createSession(deps = {}) {
     return pollState.addresses.camRoll ? POSE_KEYS_WITH_ROLL : POSE_KEYS;
   }
 
+  function hasMarkerPose() {
+    const a = pollState.addresses;
+    return Boolean(a?.markerX && a?.markerY && a?.markerZ);
+  }
+
+  async function sendAllMarkerPose(pose) {
+    if (!hasMarkerPose()) return true;
+    const nextSent = sentMarkerPose ? { ...sentMarkerPose } : {};
+    for (const [axis, key] of MARKER_POSE_KEYS) {
+      const u = encodeMarkerAxis(clamp(pose[axis], -1, 1));
+      const ok = await sendOne(key, [float(u)]);
+      if (!ok) return false;
+      nextSent[axis] = u;
+    }
+    sentMarkerPose = nextSent;
+    return true;
+  }
+
   async function sendAllPose(pose) {
     const nextSent = sentPose ? { ...sentPose } : {};
     for (const [axis, key] of supportedPoseKeys()) {
@@ -258,7 +307,15 @@ function createSession(deps = {}) {
       nextSent[axis] = v;
     }
     sentPose = nextSent;
+    if (!(await sendAllMarkerPose(pose))) return false;
     return true;
+  }
+
+  async function sendMarkerIfSupported(on) {
+    if (!pollState.addresses?.marker) return true;
+    const ok = await sendOne('marker', [typedArg('marker', on, 'bool')]);
+    if (ok) pollState.markerVisible = on;
+    return ok;
   }
 
   function mergePollState(next, addresses) {
@@ -287,6 +344,7 @@ function createSession(deps = {}) {
       takeover = false;
       vl2Originals.clear();
       sentPose = null;
+      sentMarkerPose = null;
       sentLens = {};
       if (next.pose) {
         lastPose = { ...ZERO_POSE, ...next.pose };
@@ -310,6 +368,7 @@ function createSession(deps = {}) {
         if (!(await sendAllPose(lastPose))) return;
         if (!(await sendOne('vl2Enable', [int(1)]))) return;
         if (!(await sendOne('vl2ExternalPose', [int(1)]))) return;
+        if (!markerDisabledByUser) await sendMarkerIfSupported(true);
         takeover = true;
         onChange();
       } finally {
@@ -347,6 +406,7 @@ function createSession(deps = {}) {
       printMode,
       takeover,
       worldLocked: pollState.worldLocked,
+      markerVisible: pollState.markerVisible,
       error,
       busy,
       lastPose: { ...lastPose },
@@ -360,7 +420,9 @@ function createSession(deps = {}) {
     touchTimer = null;
     camera = 'off';
     takeover = false;
+    markerDisabledByUser = false;
     sentPose = null;
+    sentMarkerPose = null;
     sentLens = {};
     onChange();
   }
@@ -468,6 +530,7 @@ function createSession(deps = {}) {
             onChange();
             return { ok: false, error: 'oscUnavailable' };
           }
+          if (!markerDisabledByUser) await sendMarkerIfSupported(true);
           takeover = true;
         }
 
@@ -543,6 +606,7 @@ function createSession(deps = {}) {
           if (streamOffToModeDelayMs > 0) await sleep(streamOffToModeDelayMs);
           await sendOne('cameraMode', [int(snap.mode)]);
         }
+        await sendMarkerIfSupported(false);
         await sendOne('vl2ExternalPose', [int(0)]);
         await sendOne('vl2Enable', [int(snap.vl2Enable)]);
       }
@@ -550,6 +614,7 @@ function createSession(deps = {}) {
 
       snapshot = null;
       takeover = false;
+      markerDisabledByUser = false;
       camera = 'off';
       onChange();
       return { ok: true };
@@ -622,6 +687,7 @@ function createSession(deps = {}) {
         if (!(await sendOne('vl2ExternalPose', [int(1)]))) {
           return { ok: false, error: 'oscUnavailable' };
         }
+        if (!markerDisabledByUser) await sendMarkerIfSupported(true);
         takeover = true;
         onChange();
         return { ok: true };
@@ -632,6 +698,7 @@ function createSession(deps = {}) {
     return runSerial(async () => {
       if (!takeover) return { ok: true };
       error = null;
+      await sendMarkerIfSupported(false);
       await sendOne('vl2ExternalPose', [int(0)]);
       if (camera === 'off') {
         const snap = snapshot;
@@ -658,7 +725,44 @@ function createSession(deps = {}) {
       snapshot = null;
     }
     sentPose = null;
+    sentMarkerPose = null;
     sentLens = {};
+    markerDisabledByUser = false;
+  }
+
+  async function setMarkerVisible(on) {
+    return runSerial(async () => {
+      if (pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+      const { avatarId, addresses: { marker } } = pollState;
+      if (!marker) return { ok: false, error: 'noMarker' };
+      const matchesAvatar = (state) => state.avatarId === avatarId && state.addresses?.marker === marker;
+      const state = await readCurrentState();
+      if (state?.osc !== 'ok' || pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+      if (!matchesAvatar(state) || !matchesAvatar(pollState)) return { ok: false, error: 'noMarker' };
+      markerDisabledByUser = !on;
+      if (state.markerVisible === on) {
+        pollState.markerVisible = on;
+        onChange();
+        return { ok: true };
+      }
+      if (on && !(await sendAllMarkerPose(lastPose))) return { ok: false, error: 'oscUnavailable' };
+      if (!(await sendOne('marker', [typedArg('marker', on, 'bool')]))) return { ok: false, error: 'oscUnavailable' };
+
+      const deadline = now() + verifyTimeoutMs;
+      while (true) {
+        const observed = await readCurrentState();
+        if (observed?.osc !== 'ok' || pollState.osc !== 'ok') return { ok: false, error: 'oscUnavailable' };
+        if (!matchesAvatar(observed) || !matchesAvatar(pollState)) return { ok: false, error: 'noMarker' };
+        if (observed.markerVisible === on) {
+          pollState.markerVisible = on;
+          onChange();
+          return { ok: true };
+        }
+        const remaining = deadline - now();
+        if (remaining <= 0) return { ok: false, error: 'markerNoResponse' };
+        await sleep(Math.min(verifyPollMs, remaining));
+      }
+    });
   }
 
   async function setWorldLock(on) {
@@ -712,6 +816,17 @@ function createSession(deps = {}) {
       void sendOne(key, [float(v)]);
     }
     sentPose = nextSent;
+    if (hasMarkerPose()) {
+      const prevM = sentMarkerPose;
+      const nextM = prevM ? { ...prevM } : {};
+      for (const [axis, key] of MARKER_POSE_KEYS) {
+        const u = encodeMarkerAxis(next[axis]);
+        if (prevM?.[axis] !== undefined && Math.abs(u - prevM[axis]) < MARKER_POSE_EPS) continue;
+        nextM[axis] = u;
+        void sendOne(key, [float(u)]);
+      }
+      sentMarkerPose = nextM;
+    }
     return true;
   }
 
@@ -818,6 +933,7 @@ function createSession(deps = {}) {
     setPrintMode,
     setTakeover,
     setWorldLock,
+    setMarkerVisible,
     endSession,
     setPose,
     setLens,
@@ -834,5 +950,6 @@ module.exports = {
   OSC_ADDR,
   VL2_SETTINGS,
   normalizeVl2Value,
+  encodeMarkerAxis,
   createSession,
 };

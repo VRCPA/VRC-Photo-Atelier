@@ -15,7 +15,7 @@ const {
   extractVrchatServices,
 } = require('../electron/livecam/mdns.cjs');
 const { discover, flattenTree, interpret, readTree } = require('../electron/livecam/oscquery.cjs');
-const { OSC_ADDR, createSession } = require('../electron/livecam/session.cjs');
+const { OSC_ADDR, createSession, encodeMarkerAxis } = require('../electron/livecam/session.cjs');
 const { createLiveCam } = require('../electron/livecam/index.cjs');
 const { startFakeServer } = require('./fake-vrchat-osc.cjs');
 
@@ -400,6 +400,7 @@ function makeHarness(initial = {}, deps = {}) {
         if (address === OSC_ADDR.vl2Enable) state.vl2Values.enable = args[0].value;
         if (address === OSC_ADDR.vl2ExternalPose) state.vl2Values.externalPose = args[0].value;
         if (address === state.addresses.anchorWorldLock) state.worldLocked = args[0].value > 0.5;
+        if (address === state.addresses.marker) state.markerVisible = args[0].type === 'T' ? true : args[0].type === 'F' ? false : Boolean(args[0].value);
       },
       close: () => {},
     },
@@ -499,6 +500,73 @@ test('world lock is optional and verified against the advertised Avatar paramete
   session.applyPollSnapshot(state);
   assert.deepEqual(await session.setWorldLock(true), { ok: false, error: 'noWorldLock' });
   assert.equal(sent.length, 2);
+});
+
+test('remote marker is optional, auto-toggles with takeover/camera, and supports manual toggle', async () => {
+  assert.equal(interpret(buildFullMap()).markerVisible, null);
+  const address = '/avatar/parameters/VRCPA_Marker';
+  const withMarker = interpret(buildFullMap({ [address]: { type: 'F', value: [false] } }));
+  assert.equal(withMarker.markerVisible, false);
+  assert.equal(withMarker.addresses.marker, address);
+
+  const { session, state, sent } = makeHarness(withMarker);
+  // Opening camera enables takeover and turns on marker
+  assert.deepEqual(await session.setCamera(true), { ok: true });
+  assert.equal(session.getState().markerVisible, true);
+  assert.ok(sent.some((p) => p.address === address && p.args[0].type === 'T'));
+
+  // Manual toggle off & back on
+  sent.length = 0;
+  assert.deepEqual(await session.setMarkerVisible(false), { ok: true });
+  assert.equal(session.getState().markerVisible, false);
+  assert.deepEqual(await session.setMarkerVisible(true), { ok: true });
+  assert.equal(session.getState().markerVisible, true);
+  assert.deepEqual(sent.map((p) => [p.address, p.args[0].type]), [[address, 'F'], [address, 'T']]);
+
+  // Closing camera automatically hides marker
+  sent.length = 0;
+  assert.deepEqual(await session.setCamera(false), { ok: true });
+  assert.equal(session.getState().markerVisible, false);
+  assert.ok(sent.some((p) => p.address === address && p.args[0].type === 'F'));
+
+  // Avatar without marker returns noMarker gracefully
+  state.addresses = {};
+  state.markerVisible = null;
+  session.applyPollSnapshot(state);
+  assert.deepEqual(await session.setMarkerVisible(true), { ok: false, error: 'noMarker' });
+});
+
+test('remote marker pose uses exact piecewise near-field encoding when VRCPA_MarkerX/Y/Z are present', async () => {
+  // Verify exact breakpoints matching VRCPA_CAMPOS_Marker.controller BlendTree
+  assert.equal(encodeMarkerAxis(0), 0);
+  assert.ok(Math.abs(encodeMarkerAxis(0.1) - 0.3) < 1e-6);
+  assert.ok(Math.abs(encodeMarkerAxis(0.2) - 0.6) < 1e-6);
+  assert.ok(Math.abs(encodeMarkerAxis(-0.2) + 0.6) < 1e-6);
+  assert.ok(Math.abs(encodeMarkerAxis(0.35) - 0.725) < 1e-6);
+  assert.ok(Math.abs(encodeMarkerAxis(0.5) - 0.85) < 1e-6);
+  assert.ok(Math.abs(encodeMarkerAxis(0.75) - 0.925) < 1e-6);
+  assert.ok(Math.abs(encodeMarkerAxis(1.0) - 1.0) < 1e-6);
+  assert.ok(Math.abs(encodeMarkerAxis(-1.0) + 1.0) < 1e-6);
+
+  const full = interpret(buildFullMap({
+    '/avatar/parameters/VRCPA_Marker': { type: 'F', value: [false] },
+    '/avatar/parameters/VRCPA_MarkerX': { type: 'f', value: [0] },
+    '/avatar/parameters/VRCPA_MarkerY': { type: 'f', value: [0] },
+    '/avatar/parameters/VRCPA_MarkerZ': { type: 'f', value: [0] },
+  }));
+  assert.equal(full.addresses.markerX, '/avatar/parameters/VRCPA_MarkerX');
+  assert.equal(full.addresses.markerY, '/avatar/parameters/VRCPA_MarkerY');
+  assert.equal(full.addresses.markerZ, '/avatar/parameters/VRCPA_MarkerZ');
+
+  const { session, sent } = makeHarness(full);
+  sent.length = 0;
+  assert.ok(session.setPose({ x: 0.2, y: -0.5, z: 0.1, yaw: 0, pitch: 0 }));
+  const mx = sent.find((p) => p.address === '/avatar/parameters/VRCPA_MarkerX');
+  const my = sent.find((p) => p.address === '/avatar/parameters/VRCPA_MarkerY');
+  const mz = sent.find((p) => p.address === '/avatar/parameters/VRCPA_MarkerZ');
+  assert.ok(mx && Math.abs(mx.args[0].value - 0.6) < 1e-5);
+  assert.ok(my && Math.abs(my.args[0].value + 0.85) < 1e-5);
+  assert.ok(mz && Math.abs(mz.args[0].value - 0.3) < 1e-5);
 });
 
 test('camera guard: never sends /usercamera/* when VRChat camera is closed (open=false)', async () => {

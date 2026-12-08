@@ -245,6 +245,11 @@ function interpret(map) {
   const worldLockHit = getParam(OSC_ADDR.anchorWorldLock);
   const rawWorldLock = worldLockHit?.entry.type === 'f' ? toFiniteNumber(unwrapValue(worldLockHit.entry)) : null;
   const worldLocked = rawWorldLock === null ? null : rawWorldLock > 0.5;
+  const markerHit = getParam(OSC_ADDR.marker);
+  const markerVisible = markerHit ? toBoolOrNull(unwrapValue(markerHit.entry)) : null;
+  const markerXHit = getParam(OSC_ADDR.markerX)?.entry.type === 'f' ? getParam(OSC_ADDR.markerX) : null;
+  const markerYHit = getParam(OSC_ADDR.markerY)?.entry.type === 'f' ? getParam(OSC_ADDR.markerY) : null;
+  const markerZHit = getParam(OSC_ADDR.markerZ)?.entry.type === 'f' ? getParam(OSC_ADDR.markerZ) : null;
 
   // VL2 对焦 / 遮罩 / 输出（读写）与版本、输出尺寸（只读）
   const settingHits = {};
@@ -271,6 +276,7 @@ function interpret(map) {
   /** @type {Record<string, boolean | number | null> | null} */
   let vl2Settings = null;
   const paramTypes = {};
+  if (markerHit && markerVisible !== null) paramTypes.marker = markerHit.entry.type;
   if (enableHit) {
     vl2Settings = {};
     for (const [name, hit] of Object.entries(settingHits)) {
@@ -397,6 +403,10 @@ function interpret(map) {
     ...(camPitchHit ? { camPitch: camPitchHit.address } : {}),
     ...(camRollHit ? { camRoll: camRollHit.address } : {}),
     ...(worldLocked !== null ? { anchorWorldLock: worldLockHit.address } : {}),
+    ...(markerVisible !== null ? { marker: markerHit.address } : {}),
+    ...(markerXHit ? { markerX: markerXHit.address } : {}),
+    ...(markerYHit ? { markerY: markerYHit.address } : {}),
+    ...(markerZHit ? { markerZ: markerZHit.address } : {}),
     ...(modeEntry ? { cameraMode: OSC_ADDR.cameraMode } : {}),
     ...(streamingEntry ? { cameraStreaming: OSC_ADDR.cameraStreaming } : {}),
     ...(captureEntry ? { cameraCapture: OSC_ADDR.cameraCapture } : {}),
@@ -412,6 +422,7 @@ function interpret(map) {
   return {
     oscEnabled,
     worldLocked,
+    markerVisible,
     vl2,
     rig,
     avatarId,

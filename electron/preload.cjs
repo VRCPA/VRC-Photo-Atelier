@@ -169,6 +169,7 @@ contextBridge.exposeInMainWorld('vrcpa', {
           setPrintMode: (on) => ipcRenderer.invoke('livecam:setPrintMode', on),
           setTakeover: (on) => ipcRenderer.invoke('livecam:setTakeover', on),
           setWorldLock: (on) => ipcRenderer.invoke('livecam:setWorldLock', on),
+          setMarkerVisible: (on) => ipcRenderer.invoke('livecam:setMarkerVisible', on),
           endSession: () => ipcRenderer.invoke('livecam:endSession'),
           sendPose: (pose) => ipcRenderer.send('livecam:pose', pose),
           sendLens: (patch) => ipcRenderer.send('livecam:lens', patch),
