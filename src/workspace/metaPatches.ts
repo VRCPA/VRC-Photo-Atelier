@@ -1,7 +1,8 @@
 import type { PhotoItem, PhotoMetaPatch } from '../types/editor';
 import { wsFileUrl, wsThumbUrl } from './workspace';
 
-const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) =>
+  a === b || (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
 // Metadata replaces objects without changing their order. Reuse its index next batch.
 const indicesByArray = new WeakMap<readonly PhotoItem[], ReadonlyMap<string, number>>();
 
