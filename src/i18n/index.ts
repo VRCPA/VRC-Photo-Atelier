@@ -63,6 +63,21 @@ export function hasKey(key: string): key is DictKey {
 /** 本地化的时间字符串（历史记录、快照） */
 export const timeString = (d = new Date()) => d.toLocaleTimeString(LOCALE_TAG[getLocale()], { hour12: false });
 
+const monthNameFormatters: Partial<Record<Locale, Intl.DateTimeFormat>> = {};
+
+/** 本地化的月份名称（英文返回 January–December，中/日文返回 1月–12月） */
+export function monthLabel(month: number | string, locale: Locale = getLocale()): string {
+  const num = typeof month === 'number' ? month : Number(month);
+  if (!Number.isInteger(num) || num < 1 || num > 12) return String(month);
+  let fmt = monthNameFormatters[locale];
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(LOCALE_TAG[locale], { month: 'long', timeZone: 'UTC' });
+    monthNameFormatters[locale] = fmt;
+  }
+  const monthName = fmt.format(new Date(Date.UTC(2000, num - 1, 1)));
+  return tIn(locale, 'lib.monthLabel', { month: num, monthName });
+}
+
 /** 订阅语言变化并返回 t（组件内使用，语言切换时重新渲染） */
 export function useT() {
   useSyncExternalStore(subscribeLocale, getLocale);

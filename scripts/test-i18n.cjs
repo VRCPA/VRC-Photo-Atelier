@@ -1,11 +1,14 @@
 'use strict';
 require('./test-ts-loader.cjs');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { test } = require('node:test');
 
 const { en } = require('../src/i18n/en.ts');
 const { zh } = require('../src/i18n/zh.ts');
 const { ja } = require('../src/i18n/ja.ts');
+const { monthLabel } = require('../src/i18n/index.ts');
 
 const LOCALES = { en, zh, ja };
 
@@ -47,4 +50,47 @@ test('translation placeholders match across en, zh, and ja', () => {
     }
   }
   assert.deepEqual(mismatches, [], 'placeholder mismatch across locales');
+});
+
+test('monthLabel formats all 12 months cleanly across en, zh, and ja without raw placeholders', () => {
+  const expectedEn = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+  for (let m = 1; m <= 12; m++) {
+    const padded = String(m).padStart(2, '0');
+    assert.equal(monthLabel(m, 'en'), expectedEn[m - 1]);
+    assert.equal(monthLabel(padded, 'en'), expectedEn[m - 1]);
+    assert.equal(monthLabel(m, 'zh'), `${m}月`);
+    assert.equal(monthLabel(padded, 'zh'), `${m}月`);
+    assert.equal(monthLabel(m, 'ja'), `${m}月`);
+    assert.equal(monthLabel(padded, 'ja'), `${m}月`);
+    for (const code of ['en', 'zh', 'ja']) {
+      assert.doesNotMatch(monthLabel(padded, code), /\{\w+\}/);
+    }
+  }
+  assert.equal(monthLabel(0, 'en'), '0');
+  assert.equal(monthLabel(13, 'en'), '13');
+  assert.equal(monthLabel('invalid', 'en'), 'invalid');
+});
+
+test('lib.monthLabel is only formatted through src/i18n helper', () => {
+  const srcRoot = path.resolve(__dirname, '../src');
+  const i18nDir = path.join(srcRoot, 'i18n') + path.sep;
+  const directUsages = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (/\.(ts|tsx)$/.test(entry.name) && !full.startsWith(i18nDir)) {
+        const content = fs.readFileSync(full, 'utf8');
+        if (content.includes('lib.monthLabel')) {
+          directUsages.push(path.relative(srcRoot, full));
+        }
+      }
+    }
+  };
+  walk(srcRoot);
+  assert.deepEqual(directUsages, [], 'use monthLabel() instead of calling t("lib.monthLabel", ...) directly');
 });
