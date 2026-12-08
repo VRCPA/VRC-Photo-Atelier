@@ -1985,6 +1985,8 @@ export const ja: Dict = {
   'about.updatePrivateHint': 'リポジトリは現在非公開です。公開後、GitHub Releases から自動で新バージョンを確認できます。',
   'about.checkUpdate': '更新を確認',
   'about.checking': '確認中…',
+  'about.autoCheckUpdate': '起動時に自動で更新を確認',
+  'about.autoCheckUpdateDesc': '起動時に GitHub Releases をバックグラウンドで確認し、新しいバージョンがあるときのみ通知します。',
   'about.updateUpToDate': '最新バージョンです（v{version}）。',
   'about.updateAvailable': '新しいバージョン v{version} が利用可能です。',
   'about.viewRelease': 'リリースを見る',

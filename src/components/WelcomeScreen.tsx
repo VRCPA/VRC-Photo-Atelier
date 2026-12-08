@@ -15,10 +15,11 @@ interface WelcomeScreenProps {
   onOpen: (dir: string) => void;
   onForget: (dir: string) => void;
   onOpenSettings: () => void;
+  hasUpdate?: boolean;
 }
 
 /** 启动页：选择工作目录（照片与 .vrcpa 保存文件都放在这里） */
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, error, onChoose, onOpen, onForget, onOpenSettings }) => {
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, error, onChoose, onOpen, onForget, onOpenSettings, hasUpdate = false }) => {
   const t = useT();
   const [before, after] = t('welcome.desc2', { ext: '\u0000', keys: '\u0001' }).split('\u0001');
   const renderExt = (s: string) =>
@@ -28,7 +29,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, erro
     <div className="welcome-screen">
       <div className="window-drag-strip" />
       <div className="welcome-corner">
-        <IconButton icon={<Settings2 size={16} />} label={t('settings.title')} onPress={onOpenSettings} />
+        <IconButton
+          icon={<Settings2 size={16} />}
+          label={t('settings.title')}
+          tip={hasUpdate ? `${t('settings.title')} · ${t('about.badgeNew')}` : t('settings.title')}
+          className={hasUpdate ? 'settings-btn has-update' : 'settings-btn'}
+          onPress={onOpenSettings}
+        />
       </div>
       <Card className="welcome-card">
         <Card.Header className="welcome-brand">

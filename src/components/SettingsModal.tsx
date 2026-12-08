@@ -38,6 +38,7 @@ interface SettingsModalProps {
   onDeleteTag: (id: string) => void;
   /** 打开时直接显示的分页 */
   initialTab?: SettingsTabKey;
+  hasUpdate?: boolean;
   onReplayOnboarding?: () => void;
 }
 
@@ -108,7 +109,7 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
 );
 
 /** 软件偏好设置：修改即时生效并保存 */
-export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, vrcImportState = null, onBrowseDir, onResetDone, onDeleteTag, initialTab, onReplayOnboarding }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isDesktop, workspace, vrcImportState = null, onBrowseDir, onResetDone, onDeleteTag, initialTab, hasUpdate = false, onReplayOnboarding }) => {
   const t = useT();
   const s = useSettings();
   const [tab, setTab] = useState<SettingsTabKey>('general');
@@ -182,6 +183,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                   </Tabs.Tab>
                   <Tabs.Tab id="about">
                     <Info size={14} /> {t('settings.about')}
+                    {hasUpdate && <span className="settings-tab-dot" aria-hidden="true" />}
                     <Tabs.Indicator />
                   </Tabs.Tab>
                 </Tabs.List>

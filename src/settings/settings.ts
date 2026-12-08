@@ -145,6 +145,8 @@ export interface AppSettings {
   /** 用当前照片的模糊色彩作为窗口背景（画布区域始终保持中性灰） */
   ambientBackground: boolean;
   openLastWorkspace: boolean;
+  /** 启动时自动检查 GitHub Releases 新版本 */
+  autoCheckUpdate: boolean;
   /** 工作区初次分流引导是否已完成 */
   workspaceOnboardingSeen: boolean;
   autoSaveEnabled: boolean;
@@ -203,6 +205,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   ambientBackground: true,
   openLastWorkspace: true,
+  autoCheckUpdate: true,
   workspaceOnboardingSeen: false,
   autoSaveEnabled: true,
   autoSaveInterval: 60,
@@ -298,6 +301,7 @@ export function sanitizeSettings(input: any): AppSettings {
     theme: pick(s.theme, ['dark', 'light', 'system'] as const, DEFAULT_SETTINGS.theme),
     ambientBackground: bool(s.ambientBackground, true),
     openLastWorkspace: bool(s.openLastWorkspace, true),
+    autoCheckUpdate: bool(s.autoCheckUpdate, DEFAULT_SETTINGS.autoCheckUpdate),
     workspaceOnboardingSeen: bool(s.workspaceOnboardingSeen, DEFAULT_SETTINGS.workspaceOnboardingSeen),
     autoSaveEnabled: bool(s.autoSaveEnabled, DEFAULT_SETTINGS.autoSaveEnabled),
     autoSaveInterval: num(s.autoSaveInterval, 5, 3600, DEFAULT_SETTINGS.autoSaveInterval),

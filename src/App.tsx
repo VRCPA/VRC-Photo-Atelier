@@ -63,6 +63,7 @@ import { ManualDialog } from './components/guide/ManualDialog';
 import { WorkspaceOnboardingModal } from './components/guide/WorkspaceOnboardingModal';
 import { TopBar } from './app/TopBar';
 import { useAutoSave } from './app/hooks/useAutoSave';
+import { useAutoUpdateCheck } from './app/hooks/useAutoUpdateCheck';
 import { useCanvasInteraction } from './app/hooks/useCanvasInteraction';
 import { useStableCallback } from './app/hooks/useStableCallback';
 import { publishStudioDiagnostics, useDevelopEngine } from './app/hooks/useDevelopEngine';
@@ -195,6 +196,7 @@ export const App: React.FC = () => {
   }, []);
 
   const liveCamEnabled = settings.livecam.enabled && !!vrcpa?.livecam;
+  const { hasUpdate } = useAutoUpdateCheck({ enabled: settings.autoCheckUpdate, showToast });
   const { liveCamOn, vcamRunning } = useLiveCamFeatureGuard({ enabled: liveCamEnabled, moduleMode, setModuleMode, showToast });
 
   const { metadataEdits, hydrationError, ensureHydrated } = useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, showToast });
@@ -714,6 +716,7 @@ export const App: React.FC = () => {
       onBrowseDir={browseDir}
       onDeleteTag={deleteTag}
       initialTab={settingsTab}
+      hasUpdate={hasUpdate}
       onResetDone={() => showToast(t('settings.resetDone'))}
       onReplayOnboarding={replayOnboarding}
     />
@@ -730,6 +733,7 @@ export const App: React.FC = () => {
           onOpen={(dir) => loadWorkspace(() => vrcpa!.openWorkspace(dir))}
           onForget={async (dir) => setRecentWs(await vrcpa!.forgetWorkspace(dir))}
           onOpenSettings={() => setSettingsOpen(true)}
+          hasUpdate={hasUpdate}
         />
         {settingsModal}
         <VrcWorkspaceDialog ask={vrcAsk} onConfirm={() => answerVrcFolder(true)} onCancel={() => answerVrcFolder(false)} />
@@ -786,6 +790,7 @@ export const App: React.FC = () => {
         openExport={openExport}
         aiBusy={aiBusy}
         aiActivity={aiActivity}
+        hasUpdate={hasUpdate}
         setSettingsTab={setSettingsTab}
         setSettingsOpen={setSettingsOpen}
       />

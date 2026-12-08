@@ -1985,6 +1985,8 @@ export const zh: Dict = {
   'about.updatePrivateHint': '仓库当前为非公开状态，公开后将自动通过 GitHub Releases 检查新版本。',
   'about.checkUpdate': '检查更新',
   'about.checking': '正在检查…',
+  'about.autoCheckUpdate': '启动时自动检查更新',
+  'about.autoCheckUpdateDesc': '启动软件时静默检查 GitHub Releases，发现新版本时提醒。',
   'about.updateUpToDate': '已是最新版本（v{version}）。',
   'about.updateAvailable': '发现新版本 v{version}。',
   'about.viewRelease': '查看发布页',

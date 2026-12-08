@@ -530,6 +530,28 @@
   background: var(--selected);
   box-shadow: none;
 }
+.settings-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-left: auto;
+  flex: none;
+}
+.settings-btn {
+  position: relative;
+}
+.settings-btn.has-update::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+}
 .settings-panel {
   flex: 1;
   min-width: 0;
@@ -1114,6 +1136,9 @@
 }
 .about-update-status.is-empty {
   display: none;
+}
+.about-update-status + .setting-row {
+  border-top: 1px solid var(--hairline);
 }
 .about-update-available {
   display: flex;

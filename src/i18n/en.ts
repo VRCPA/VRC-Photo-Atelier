@@ -1986,6 +1986,8 @@ export const en = {
   'about.updatePrivateHint': 'Repository is currently private. GitHub release checks will activate automatically once public.',
   'about.checkUpdate': 'Check for updates',
   'about.checking': 'Checking…',
+  'about.autoCheckUpdate': 'Check for updates automatically',
+  'about.autoCheckUpdateDesc': 'Quietly check GitHub Releases on startup and notify when a new version is available.',
   'about.updateUpToDate': 'You are up to date (v{version}).',
   'about.updateAvailable': 'New version v{version} is available.',
   'about.viewRelease': 'View release',

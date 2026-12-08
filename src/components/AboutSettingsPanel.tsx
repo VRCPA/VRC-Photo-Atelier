@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Button, Card, Chip, Disclosure, Link, Spinner } from '@heroui/react';
 import { ArrowUpRight, Check, Copy, ExternalLink, Lock, RefreshCw, Scale } from 'lucide-react';
 import MIT_PACKAGES from 'virtual:mit-packages';
-import { ABOUT_META, APP_INFO, checkForUpdates } from '../about/aboutMeta';
-import type { UpdateCheckResult } from '../platform/bridge';
+import { ABOUT_META, APP_INFO, runUpdateCheck, useUpdateCheckState } from '../about/aboutMeta';
+import { vrcpa } from '../platform/bridge';
+import { updateSettings, useSettings } from '../settings/settings';
 import { useT } from '../i18n';
 import { AppLogo } from './AppLogo';
-import { IconButton, SettingRow, Tip } from './ui';
+import { IconButton, SettingRow, Tip, Toggle } from './ui';
 
 const GitHubMark: React.FC<{ size?: number }> = ({ size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -34,8 +35,8 @@ function displayUrl(url: string): string {
 /** 设置 → 关于：应用信息、GitHub 检查更新（预留）、仓库与 Discord 群组、贡献者 */
 export const AboutSettingsPanel: React.FC = () => {
   const t = useT();
-  const [checking, setChecking] = useState(false);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const s = useSettings();
+  const { checking, result: updateResult } = useUpdateCheckState();
   const [copiedId, setCopiedId] = useState<'repo' | 'discord' | null>(null);
   const mounted = useRef(true);
   const copyTimer = useRef<number | null>(null);
@@ -48,26 +49,11 @@ export const AboutSettingsPanel: React.FC = () => {
     };
   }, []);
 
+  const isDesktop = !!vrcpa;
   const isPrivateRepo = ABOUT_META.repository.visibility !== 'public';
 
-  const handleCheckUpdate = async () => {
-    if (checking) return;
-    setChecking(true);
-    try {
-      const result = await checkForUpdates();
-      if (mounted.current) setUpdateResult(result);
-    } catch (err) {
-      if (mounted.current) {
-        setUpdateResult({
-          status: 'error',
-          currentVersion: APP_INFO.version,
-          releasesUrl: ABOUT_META.repository.releasesUrl,
-          message: String((err as Error)?.message ?? err),
-        });
-      }
-    } finally {
-      if (mounted.current) setChecking(false);
-    }
+  const handleCheckUpdate = () => {
+    void runUpdateCheck();
   };
 
   const handleCopy = (id: 'repo' | 'discord', value: string) => {
@@ -176,7 +162,7 @@ export const AboutSettingsPanel: React.FC = () => {
             size="sm"
             variant="secondary"
             isDisabled={checking}
-            onPress={() => void handleCheckUpdate()}
+            onPress={handleCheckUpdate}
           >
             {checking ? <Spinner size="sm" /> : <RefreshCw size={13} aria-hidden="true" />}
             {checking ? t('about.checking') : t('about.checkUpdate')}
@@ -185,6 +171,18 @@ export const AboutSettingsPanel: React.FC = () => {
         <div role="status" aria-live="polite" className={updateFeedback ? 'about-update-status' : 'about-update-status is-empty'}>
           {updateFeedback}
         </div>
+        <SettingRow
+          label={t('about.autoCheckUpdate')}
+          description={isDesktop ? t('about.autoCheckUpdateDesc') : t('settings.desktopOnly')}
+          disabled={!isDesktop}
+        >
+          <Toggle
+            ariaLabel={t('about.autoCheckUpdate')}
+            isSelected={s.autoCheckUpdate}
+            isDisabled={!isDesktop}
+            onChange={(autoCheckUpdate) => updateSettings({ autoCheckUpdate })}
+          />
+        </SettingRow>
       </div>
 
       <h4 className="settings-group-title">{t('about.groupLinks')}</h4>

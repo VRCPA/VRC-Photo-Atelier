@@ -4,8 +4,16 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
+require('./test-ts-loader.cjs');
 const meta = require('../electron/about-meta.json');
 const { compareSemver, createUpdateChecker } = require('../electron/updater.cjs');
+const { DEFAULT_SETTINGS, sanitizeSettings } = require('../src/settings/settings.ts');
+const {
+  getUpdateCheckState,
+  resetUpdateCheckStateForTests,
+  runUpdateCheck,
+  shouldAutoCheckUpdate,
+} = require('../src/about/aboutMeta.ts');
 
 const syncModuleUrl = pathToFileURL(path.resolve(__dirname, 'sync-contributors.mjs')).href;
 
@@ -218,4 +226,68 @@ test('public repository reports up-to-date, no-release, rate-limited, and error 
   }).check();
   assert.equal(networkError.status, 'error');
   assert.match(networkError.message, /ECONNREFUSED/);
+});
+
+test('autoCheckUpdate setting defaults to true and sanitizes invalid values', () => {
+  assert.equal(DEFAULT_SETTINGS.autoCheckUpdate, true);
+  assert.equal(sanitizeSettings({}).autoCheckUpdate, true);
+  assert.equal(sanitizeSettings({ autoCheckUpdate: false }).autoCheckUpdate, false);
+  assert.equal(sanitizeSettings({ autoCheckUpdate: 'no' }).autoCheckUpdate, true);
+});
+
+test('shouldAutoCheckUpdate only enables automatic checks on desktop public builds when toggled on', () => {
+  assert.equal(shouldAutoCheckUpdate({ isDesktop: true, enabled: true, visibility: 'public' }), true);
+  assert.equal(shouldAutoCheckUpdate({ isDesktop: false, enabled: true, visibility: 'public' }), false);
+  assert.equal(shouldAutoCheckUpdate({ isDesktop: true, enabled: false, visibility: 'public' }), false);
+  assert.equal(shouldAutoCheckUpdate({ isDesktop: true, enabled: true, visibility: 'private' }), false);
+});
+
+test('runUpdateCheck deduplicates requests and keeps silent startup failures out of UI state', async () => {
+  resetUpdateCheckStateForTests();
+
+  // Silent failure does not pollute About panel state.
+  const silentErr = await runUpdateCheck({
+    silent: true,
+    checker: async () => ({ status: 'rate-limited', currentVersion: '1.0.2', releasesUrl: meta.repository.releasesUrl }),
+  });
+  assert.equal(silentErr.status, 'rate-limited');
+  assert.equal(getUpdateCheckState().checking, false);
+  assert.equal(getUpdateCheckState().result, null);
+
+  // Silent update-available updates shared state for badge + About panel.
+  const silentAvail = await runUpdateCheck({
+    silent: true,
+    checker: async () => ({
+      status: 'update-available',
+      currentVersion: '1.0.2',
+      latestVersion: '1.1.0',
+      releaseUrl: 'https://github.com/VRCPA/VRC-Photo-Atelier/releases/tag/v1.1.0',
+      publishedAt: '2026-12-09T00:00:00Z',
+      releaseName: 'v1.1.0',
+    }),
+  });
+  assert.equal(silentAvail.status, 'update-available');
+  assert.equal(getUpdateCheckState().result?.status, 'update-available');
+
+  // Deduplicates concurrent silent + manual check, and upgrades to persist error.
+  resetUpdateCheckStateForTests();
+  let calls = 0;
+  let releaseCheck;
+  const pendingChecker = () => {
+    calls += 1;
+    return new Promise((resolve) => {
+      releaseCheck = resolve;
+    });
+  };
+  const p1 = runUpdateCheck({ silent: true, checker: pendingChecker });
+  const p2 = runUpdateCheck({ silent: false, checker: pendingChecker });
+  assert.equal(calls, 1);
+  assert.equal(getUpdateCheckState().checking, true);
+  releaseCheck({ status: 'error', currentVersion: '1.0.2', releasesUrl: meta.repository.releasesUrl, message: 'offline' });
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1.status, 'error');
+  assert.equal(r2.status, 'error');
+  assert.equal(getUpdateCheckState().checking, false);
+  assert.equal(getUpdateCheckState().result?.status, 'error');
+  resetUpdateCheckStateForTests();
 });

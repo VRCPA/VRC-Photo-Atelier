@@ -47,6 +47,7 @@ export interface TopBarProps {
   openExport: () => void;
   aiBusy: boolean;
   aiActivity: { tool: string; at: number } | null;
+  hasUpdate?: boolean;
   setSettingsTab: Dispatch<SetStateAction<SettingsTabKey | undefined>>;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
 }
@@ -72,6 +73,7 @@ export const TopBar: FC<TopBarProps> = ({
   openExport,
   aiBusy,
   aiActivity,
+  hasUpdate = false,
   setSettingsTab,
   setSettingsOpen,
 }) => {
@@ -225,6 +227,8 @@ export const TopBar: FC<TopBarProps> = ({
         <IconButton
           icon={<Settings2 size={16} />}
           label={t('top.settings')}
+          tip={hasUpdate ? `${t('top.settings')} · ${t('about.badgeNew')}` : t('top.settings')}
+          className={hasUpdate ? 'settings-btn has-update' : 'settings-btn'}
           onPress={() => {
             setSettingsTab(undefined);
             setSettingsOpen(true);
