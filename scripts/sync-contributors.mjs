@@ -1,6 +1,8 @@
 /**
  * Sync repository contributors from GitHub API into electron/about-meta.json
  * in GitHub's default contribution-count order (excluding bot accounts).
+ * Supplements /contributors with recent /commits authors so newly merged PRs
+ * appear immediately even while GitHub's /contributors cache is still rebuilding.
  *
  * Usage:
  *   node scripts/sync-contributors.mjs [--dry-run] [--strict]
@@ -76,6 +78,33 @@ function nextLink(linkHeader) {
   return null;
 }
 
+export function extractCommitAuthors(commits) {
+  if (!Array.isArray(commits)) return [];
+  const counts = new Map();
+  for (const item of commits) {
+    const author = item?.author;
+    if (!author || typeof author !== 'object') continue;
+    if (author.type && author.type !== 'User') continue;
+    const login = typeof author.login === 'string' ? author.login.trim() : '';
+    const id = Number(author.id);
+    if (!login || login.toLowerCase().endsWith('[bot]') || !Number.isInteger(id) || id <= 0) continue;
+    const key = login.toLowerCase();
+    const existing = counts.get(key);
+    if (existing) {
+      existing.contributions += 1;
+    } else {
+      counts.set(key, {
+        login,
+        id,
+        type: 'User',
+        html_url: author.html_url,
+        contributions: 1,
+      });
+    }
+  }
+  return [...counts.values()];
+}
+
 export async function fetchGitHubContributors({ owner, name, token = '', fetcher = fetch }) {
   const headers = {
     Accept: 'application/vnd.github+json',
@@ -92,10 +121,34 @@ export async function fetchGitHubContributors({ owner, name, token = '', fetcher
     if (!response.ok) {
       throw new Error(`GitHub API HTTP ${response.status}`);
     }
+    if (response.status === 204) break;
     const batch = await response.json();
     if (!Array.isArray(batch)) throw new Error('Unexpected GitHub contributors payload');
     collected.push(...batch);
     url = nextLink(response.headers?.get?.('link'));
+  }
+
+  // Supplement with recent /commits authors (real-time) so newly merged PRs are not missed
+  // while GitHub's asynchronous /contributors cache is still catching up.
+  try {
+    const commitsUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?per_page=100`;
+    const commitsRes = await fetcher(commitsUrl, { headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (commitsRes.ok && commitsRes.status !== 204) {
+      const commits = await commitsRes.json();
+      const seen = new Set(
+        collected
+          .map((item) => (typeof item?.login === 'string' ? item.login.trim().toLowerCase() : ''))
+          .filter(Boolean),
+      );
+      for (const author of extractCommitAuthors(commits)) {
+        if (!seen.has(author.login.toLowerCase())) {
+          seen.add(author.login.toLowerCase());
+          collected.push(author);
+        }
+      }
+    }
+  } catch {
+    // Best-effort supplement; keep /contributors results if /commits is unavailable.
   }
 
   return normalizeContributors(collected);

@@ -95,31 +95,51 @@ test('sync-contributors filters bots, ranks by contributions, and writes normali
     assert.equal(skipped.status, 'skipped');
     assert.equal(fetched, false);
 
-    // Private repo with token (e.g. GitHub Actions release workflow) fetches and updates.
+    // Private repo with token (e.g. GitHub Actions release workflow) fetches and updates,
+    // and supplements stale /contributors cache with real-time /commits authors.
     let authHeader = '';
+    const requestedUrls = [];
     const updated = await syncContributors({
       metaPath: tmpMeta,
       token: 'ghs_test_token',
       log: () => {},
       warn: () => {},
       fetcher: async (url, opts) => {
-        assert.equal(url, 'https://api.github.com/repos/VRCPA/VRC-Photo-Atelier/contributors?per_page=100');
+        requestedUrls.push(url);
         authHeader = opts.headers.Authorization;
+        if (url === 'https://api.github.com/repos/VRCPA/VRC-Photo-Atelier/contributors?per_page=100') {
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers(),
+            json: async () => [
+              { login: 'sukiromu52', id: 155564655, type: 'User', contributions: 60, html_url: 'https://github.com/sukiromu52' },
+              { login: 'helper', id: 42, type: 'User', contributions: 5, html_url: 'https://github.com/helper' },
+            ],
+          };
+        }
+        assert.equal(url, 'https://api.github.com/repos/VRCPA/VRC-Photo-Atelier/commits?per_page=100');
         return {
           ok: true,
           status: 200,
           headers: new Headers(),
           json: async () => [
-            { login: 'sukiromu52', id: 155564655, type: 'User', contributions: 60, html_url: 'https://github.com/sukiromu52' },
-            { login: 'helper', id: 42, type: 'User', contributions: 5, html_url: 'https://github.com/helper' },
+            { author: { login: 'sukiromu52', id: 155564655, type: 'User', html_url: 'https://github.com/sukiromu52' } },
+            { author: { login: 'blufish1234', id: 97332474, type: 'User', html_url: 'https://github.com/blufish1234' } },
+            { author: { login: 'dependabot[bot]', id: 99, type: 'Bot', html_url: 'https://github.com/apps/dependabot' } },
+            { author: null },
           ],
         };
       },
     });
     assert.equal(authHeader, 'Bearer ghs_test_token');
     assert.equal(updated.status, 'updated');
+    assert.deepEqual(requestedUrls, [
+      'https://api.github.com/repos/VRCPA/VRC-Photo-Atelier/contributors?per_page=100',
+      'https://api.github.com/repos/VRCPA/VRC-Photo-Atelier/commits?per_page=100',
+    ]);
     const saved = JSON.parse(fs.readFileSync(tmpMeta, 'utf8'));
-    assert.deepEqual(saved.contributors.map((c) => c.login), ['sukiromu52', 'helper']);
+    assert.deepEqual(saved.contributors.map((c) => c.login), ['sukiromu52', 'helper', 'blufish1234']);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
