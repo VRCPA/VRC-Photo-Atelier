@@ -193,7 +193,7 @@ function mcpBridgePath() {
 
 function tr(key, vars) {
   const lang = config.settings && L10N[config.settings.language] ? config.settings.language : 'en';
-  let s = L10N[lang][key] ?? L10N.en[key] ?? key;
+  let s = L10N[lang][key] || L10N.en[key] || key;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return s;
 }

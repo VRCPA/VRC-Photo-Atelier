@@ -107,6 +107,7 @@
 :root {
   --font-ui: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Yu Gothic UI", "Microsoft YaHei UI", sans-serif;
   --font-ui-zh: "Inter Variable", "Noto Sans SC Variable", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --font-ui-zh-hant: "Inter Variable", "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
   --font-ui-ja: "Inter Variable", "Noto Sans JP Variable", "Hiragino Sans", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif;
   --font-mono: "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --font-sans: var(--font-ui);
@@ -118,6 +119,11 @@
 :root:lang(zh) {
   --font-ui: var(--font-ui-zh);
   --font-mono: var(--font-ui-zh);
+}
+:root:lang(zh-Hant),
+:root:lang(zh-TW) {
+  --font-ui: var(--font-ui-zh-hant);
+  --font-mono: var(--font-ui-zh-hant);
 }
 
 html,

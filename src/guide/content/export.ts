@@ -4,7 +4,7 @@ import type { GuideCategory } from '../types';
 export const guideExport: GuideCategory = {
   id: 'export',
   icon: Share2,
-  title: { zh: '导出与分享', ja: '書き出しと共有', en: 'Export & share' },
+  title: { zh: '导出与分享', 'zh-Hant': '匯出與分享', ja: '書き出しと共有', en: 'Export & share' },
   topics: [
     {
       // 依据：ExportModal.tsx、ExportSettingsForm.tsx、export.*
@@ -37,6 +37,29 @@ export const guideExport: GuideCategory = {
             save: {
               title: '导出与保存的区别',
               body: '「导出」生成包含所有修改的成品图片；「保存」（`Ctrl+S`）只保存 .vrcpa 修改记录。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '匯出照片',
+          summary: '將修好的照片算圖為新的 JPEG、PNG 或 WebP 檔案，並支援尺寸、命名與浮水印設定。',
+          howTo: [
+            '點擊「匯出」或按 `Ctrl+Shift+E` 開啟匯出對話框。',
+            '設定「圖片格式」、「畫質」、「影像尺寸」、「浮水印」、「匯出位置」與命名。',
+            '可視需要勾選「儲存為預設匯出設定」，再點擊「匯出」。',
+          ],
+          tips: [
+            '「匯出」會產生新的圖片檔；「儲存」只會更新原圖旁的 .vrcpa 編輯紀錄。',
+            '隨時可在「設定 → 匯出預設值」修改預設匯出參數。',
+          ],
+          steps: {
+            export: {
+              title: '匯出按鈕',
+              body: '點擊「匯出」或按 `Ctrl+Shift+E` 設定格式、畫質、尺寸、浮水印與輸出位置。',
+            },
+            save: {
+              title: '匯出與儲存的差別',
+              body: '「匯出」會算圖輸出成品圖片；「儲存」（`Ctrl+S`）僅寫入 .vrcpa 編輯紀錄檔。',
             },
           },
         },
@@ -130,6 +153,39 @@ export const guideExport: GuideCategory = {
             export: {
               title: '按顺序导出多图',
               body: '点击「导出」（`Ctrl+Shift+E`）会自动切分并按从左到右编号输出；可在导出窗口选择「X (Twitter)」预设。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: 'X 貼文分割',
+          summary: '將寬幅照片水平等分為可滑動瀏覽的多圖輪播，並依由左至右的順序自動編號匯出。',
+          howTo: [
+            '在「修圖」右側開啟「裁切」（`R`）並打開「X 貼文分割」。',
+            '設定「張數」（2–20），選擇「保持高度」或固定「每張圖片長寬比」。',
+            '在照片上拖曳裁切框調整垂直分隔線位置，完成後按 `Enter`。',
+            '點擊「匯出」（`Ctrl+Shift+E`）依序輸出所有分割圖片。',
+          ],
+          tips: [
+            '「保持高度」僅等分寬度並可自由裁切；固定比例（3:4 至 20:17）在 X 皆可完整顯示。',
+            '9:16 在 X App 中完整顯示，網頁版可能裁切上下邊緣；離開裁切後仍會保留參考分隔線。',
+            '匯出檔會自動加上 _01of03 等序號後綴；關閉「X 貼文分割」即可恢復單圖匯出。',
+          ],
+          steps: {
+            tool: {
+              title: '開啟裁切工具',
+              body: '點擊右側工具列的「裁切」或按 `R` 開啟「裁切與幾何」。',
+            },
+            split: {
+              title: '設定張數與長寬比',
+              body: '開啟「X 貼文分割」設定「張數」（2–20）與「每張圖片長寬比」，下方會顯示單張尺寸。',
+            },
+            frame: {
+              title: '調整構圖與分隔線',
+              body: '拖曳裁切框讓主體避開垂直分隔線；按 `Enter` 完成後仍會保留淡淡的分隔線參考。',
+            },
+            export: {
+              title: '依序匯出多圖',
+              body: '點擊「匯出」（`Ctrl+Shift+E`）依由左至右編號輸出；也可選用「X（Twitter）」預設集。',
             },
           },
         },
@@ -239,6 +295,33 @@ export const guideExport: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '匯入與匯出 LUT',
+          summary: '匯入 .cube LUT 作為預設集使用，或將目前調色匯出為 .cube 與 Unity LDR 查找貼圖。',
+          howTo: [
+            '在左側「預設集」面板開啟「LUT」分類，點擊「匯入 .cube LUT」。',
+            '在「LUT」分類點擊套用，並用「預設集強度」滑桿調整濃淡。',
+            '開啟「匯出」點擊「匯出 LUT」，選 `.cube` 或 Unity 貼圖。',
+          ],
+          tips: [
+            '包含白平衡、曝光、對比、黑白場、曲線、HSL、飽和度與色彩分級（亮部／陰影為近似）。',
+            '不含去朦朧、清晰度、細節、人像、柔光、遮色片與暗角；Unity 適用 LDR 與 URP。',
+          ],
+          steps: {
+            import: {
+              title: '匯入 .cube LUT',
+              body: '點擊高亮度標示的「匯入 .cube LUT」按鈕並選取檔案，匯入後將顯示於下方清單。',
+            },
+            presets: {
+              title: '從 LUT 分類套用',
+              body: '依「LUT」分類篩選預設集，點擊即可套用，並可透過強度滑桿微調比例。',
+            },
+            export: {
+              title: '匯出 LUT',
+              body: '開啟「匯出」點擊「匯出 LUT」，即可匯出 `.cube` 或 Unity LDR / URP 用的 PNG 貼圖。',
+            },
+          },
+        },
         ja: {
           title: 'LUT の読み込みと書き出し',
           summary: '.cube LUT をプリセットとして読み込み、現在の色補正を .cube または Unity 用 PNG として書き出せます。',
@@ -321,6 +404,25 @@ export const guideExport: GuideCategory = {
             result: {
               title: '查看检测结果',
               body: '开启功能后，当前照片的估计几率会显示在右上角「图片信息」卡片中，可悬停查看原因或点「重新检测」。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: 'Shadowban 檢測',
+          summary: '交由您指定的 AI 依據修圖後的預覽圖推估在 X 遭限制觸及的機率，供發文前參考。',
+          howTo: [
+            '在「設定 → AI 存取」同意條款後開啟 Shadowban 檢測。',
+            '選擇 AI 供應商並填入模型名稱與 API 金鑰。',
+            '在「修圖」中開啟照片，推估結果會顯示在右上角「照片資訊」卡片中。',
+          ],
+          tips: [
+            '隱私說明：僅傳送修圖後的預覽圖（JPEG，長邊 1024 px），絕不傳送檔名或玩家名稱。',
+            '這僅為 AI 依據影像所做的推估，不代表 X 實際對貼文的處理方式。',
+          ],
+          steps: {
+            result: {
+              title: '結果顯示位置',
+              body: '啟用後，推估結果會顯示在右上角「照片資訊」卡片中，可查看原因說明與「重新檢測」。',
             },
           },
         },
