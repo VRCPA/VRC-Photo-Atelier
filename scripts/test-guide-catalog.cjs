@@ -7,7 +7,7 @@ const { buildSync } = require('esbuild');
 const ts = require('typescript');
 
 const root = path.resolve(__dirname, '..');
-const locales = ['zh', 'ja', 'en'];
+const locales = ['zh', 'zh-Hant', 'ja', 'en'];
 
 // Ordered topics, requirements, and settings tabs for the built-in manual.
 const expectedCatalog = {
@@ -62,6 +62,7 @@ const expectedCatalog = {
 
 const lengths = {
   zh: { title: 14, summary: 70, howTo: 40, stepTitle: 14, body: 80 },
+  'zh-Hant': { title: 14, summary: 70, howTo: 40, stepTitle: 14, body: 80 },
   ja: { title: 18, summary: 90, howTo: 50, stepTitle: 18, body: 100 },
   en: { title: 32, summary: 220, howTo: 120, stepTitle: 36, body: 220 },
 };
@@ -87,7 +88,11 @@ function loadGuide() {
         contents: [
           "export { GUIDE_CATALOG } from './src/guide/catalog';",
           "export { GUIDE_ANCHORS } from './src/guide/anchors';",
-          ...locales.map((locale) => "export { " + locale + " } from './src/i18n/" + locale + "';"),
+          "import { zh } from './src/i18n/zh';",
+          "import { zh_Hant } from './src/i18n/zh-Hant';",
+          "import { ja } from './src/i18n/ja';",
+          "import { en } from './src/i18n/en';",
+          "export const i18n = { zh, 'zh-Hant': zh_Hant, ja, en };",
         ].join('\n'),
         resolveDir: root,
         loader: 'ts',
@@ -143,7 +148,10 @@ function checkCopy(errors, value, label, locale, limit) {
   if (limit !== undefined && length > limit) errors.push(name + ' / length ' + length + ' / limit ' + limit);
   if (/\p{Extended_Pictographic}/u.test(value)) errors.push(name + ' / emoji');
   if (locale !== 'en' && /[!！]/u.test(value)) errors.push(name + ' / exclamation mark');
-  const banned = locale === 'zh' ? /新手|小白|高级用户/u : locale === 'en' ? /beginner|newbie|simply|easily/i : null;
+  const banned = locale === 'zh' ? /新手|小白|高级用户/u
+    : locale === 'zh-Hant' ? /新手|小白|高級用戶/u
+    : locale === 'en' ? /beginner|newbie|simply|easily/i
+    : null;
   const match = banned?.exec(value);
   if (match) errors.push(name + ' / banned wording: ' + match[0]);
 }
@@ -252,7 +260,7 @@ test('comic guides point to the template starter when editor controls require a 
   }
 });
 
-test('content is complete and follows the copy rules in all three languages', () => {
+test('content is complete and follows the copy rules in all four languages', () => {
   const errors = [];
   for (const category of GUIDE_CATALOG) {
     for (const locale of locales) checkCopy(errors, category.title?.[locale], category.id + ' / category title', locale);
@@ -311,20 +319,20 @@ test('guide interface strings exist in all locale dictionaries', () => {
     }
   }
   for (const locale of locales) {
-    Object.keys(guide[locale]).filter(key => key.startsWith('guide.')).forEach(key => keys.add(key));
-    for (const key of keys) checkCopy(errors, guide[locale][key], key, locale);
+    Object.keys(guide.i18n[locale]).filter(key => key.startsWith('guide.')).forEach(key => keys.add(key));
+    for (const key of keys) checkCopy(errors, guide.i18n[locale][key], key, locale);
   }
   assert.equal(errors.length, 0, errors.join('\n'));
 });
 
-test('onboarding copy has exactly the agreed keys in all three locales', () => {
+test('onboarding copy has exactly the agreed keys in all four locales', () => {
   const errors = [];
   const keys = ['title', 'subtitle', 'stepIndicator', 'enhance.title', 'enhance.desc', 'vl2.title', 'vl2.desc', 'vl2.unavailable',
     'self.title', 'self.desc', 'autoCopy.title', 'autoCopy.desc', 'autoCopy.overlapHint', 'autoCopy.readyHint',
     'autoCopy.skip', 'autoCopy.continue', 'autoCopy.back', 'replay', 'replayDesc', 'replayBtn'].map(key => 'onboarding.' + key).sort();
   for (const locale of locales) {
-    assert.deepEqual(Object.keys(guide[locale]).filter(key => key.startsWith('onboarding.')).sort(), keys);
-    for (const key of keys) checkCopy(errors, guide[locale][key], key, locale);
+    assert.deepEqual(Object.keys(guide.i18n[locale]).filter(key => key.startsWith('onboarding.')).sort(), keys);
+    for (const key of keys) checkCopy(errors, guide.i18n[locale][key], key, locale);
   }
   assert.deepEqual(errors, []);
 });

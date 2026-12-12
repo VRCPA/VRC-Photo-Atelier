@@ -5,21 +5,23 @@
 import { useSyncExternalStore } from 'react';
 import { en, DictKey, Dict } from './en';
 import { zh } from './zh';
+import { zh_Hant } from './zh-Hant';
 import { ja } from './ja';
 import { getSettings, subscribeSettings, Locale } from '../settings/settings';
 
 export type { DictKey } from './en';
 
-const DICTS: Record<Locale, Dict> = { en, zh, ja };
+const DICTS: Record<Locale, Dict> = { en, zh, 'zh-Hant': zh_Hant, ja };
 
 export const LOCALES: Array<{ code: Locale; native: string; english: string }> = [
   { code: 'ja', native: '日本語', english: 'Japanese' },
   { code: 'en', native: 'English', english: 'English' },
   { code: 'zh', native: '简体中文', english: 'Simplified Chinese' },
+  { code: 'zh-Hant', native: '繁體中文', english: 'Traditional Chinese' },
 ];
 
 /** BCP-47 标签（日期/数字格式、<html lang>） */
-export const LOCALE_TAG: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN', ja: 'ja-JP' };
+export const LOCALE_TAG: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN', 'zh-Hant': 'zh-TW', ja: 'ja-JP' };
 
 let previewLocale: Locale = 'en';
 const previewListeners = new Set<() => void>();
@@ -46,7 +48,7 @@ export type TVars = Record<string, string | number>;
 
 export function tIn(locale: Locale, key: DictKey, vars?: TVars): string {
   const dict = DICTS[locale];
-  let s = dict[key] ?? en[key] ?? key;
+  let s = dict[key] || en[key] || key;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return s;
 }

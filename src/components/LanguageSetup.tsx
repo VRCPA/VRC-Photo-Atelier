@@ -2,23 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Button, Card, Radio, RadioGroup } from '@heroui/react';
 import { ArrowLeft, ArrowRight, Languages, Plus } from 'lucide-react';
 import { Locale, updateSettings } from '../settings/settings';
-import { LOCALES, LOCALE_TAG, setPreviewLocale } from '../i18n';
-import { en } from '../i18n/en';
-import { zh } from '../i18n/zh';
-import { ja } from '../i18n/ja';
+import { DictKey, LOCALES, LOCALE_TAG, setPreviewLocale, tIn } from '../i18n';
 import { AppLogo } from './AppLogo';
 import { ExtraFeaturesPanel } from './ExtraFeaturesPanel';
 import { useModels } from '../ai/optionalModels';
 import { APP_NAME } from '../constants/brand';
-
-const DICT = { en, zh, ja };
 
 /** 首次启动向导：第 1 步选择界面语言 → 第 2 步可选 AI 模型（可随时跳过暂不开启） */
 export const LanguageSetup: React.FC = () => {
   const [lang, setLang] = useState<Locale>('en');
   const [step, setStep] = useState<'lang' | 'extra'>('lang');
   const models = useModels();
-  const d = DICT[lang];
+  const tr = (key: DictKey) => tIn(lang, key);
 
   useEffect(() => {
     setPreviewLocale(lang);
@@ -44,11 +39,11 @@ export const LanguageSetup: React.FC = () => {
             <Card.Description>
               {step === 'lang' ? (
                 <>
-                  <Languages size={13} className="inline-icon" /> {d['lang.title']}
+                  <Languages size={13} className="inline-icon" /> {tr('lang.title')}
                 </>
               ) : (
                 <>
-                  <Plus size={13} className="inline-icon" /> {d['extra.title']}
+                  <Plus size={13} className="inline-icon" /> {tr('extra.title')}
                 </>
               )}
             </Card.Description>
@@ -63,7 +58,7 @@ export const LanguageSetup: React.FC = () => {
         {step === 'lang' ? (
           <Card.Content className="welcome-content">
             <RadioGroup
-              aria-label={d['lang.title']}
+              aria-label={tr('lang.title')}
               value={lang}
               onChange={(v) => selectLang(v as Locale)}
               className="lang-options"
@@ -82,9 +77,9 @@ export const LanguageSetup: React.FC = () => {
                 </Radio>
               ))}
             </RadioGroup>
-            <p className="welcome-desc">{d['lang.subtitle']}</p>
+            <p className="welcome-desc">{tr('lang.subtitle')}</p>
             <Button variant="primary" size="lg" fullWidth onPress={() => setStep('extra')}>
-              {d['common.continue']} <ArrowRight size={16} />
+              {tr('common.continue')} <ArrowRight size={16} />
             </Button>
           </Card.Content>
         ) : (
@@ -94,9 +89,9 @@ export const LanguageSetup: React.FC = () => {
             </div>
             <div className="extra-onboarding-footer">
               <Button variant="ghost" size="sm" isDisabled={anyDownloading} onPress={() => setStep('lang')}>
-                <ArrowLeft size={14} /> {d['common.back']}
+                <ArrowLeft size={14} /> {tr('common.back')}
               </Button>
-              <span className="extra-onboarding-hint">{d['extra.laterHint']}</span>
+              <span className="extra-onboarding-hint">{tr('extra.laterHint')}</span>
               <Button
                 variant={anyInstalled ? 'primary' : 'secondary'}
                 size="sm"
@@ -104,7 +99,7 @@ export const LanguageSetup: React.FC = () => {
                 isDisabled={anyDownloading}
                 onPress={() => updateSettings({ language: lang })}
               >
-                {anyInstalled ? d['common.continue'] : d['extra.skip']} <ArrowRight size={14} />
+                {anyInstalled ? tr('common.continue') : tr('extra.skip')} <ArrowRight size={14} />
               </Button>
             </div>
           </Card.Content>

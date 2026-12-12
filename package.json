@@ -53,7 +53,8 @@
     "electronLanguages": [
       "en-US",
       "ja",
-      "zh-CN"
+      "zh-CN",
+      "zh-TW"
     ],
     "directories": {
       "output": "release",
