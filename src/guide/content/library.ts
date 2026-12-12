@@ -4,7 +4,7 @@ import type { GuideCategory } from '../types';
 export const guideLibrary: GuideCategory = {
   id: 'library',
   icon: Images,
-  title: { zh: '图库', ja: 'ライブラリ', en: 'Library' },
+  title: { zh: '图库', 'zh-Hant': '', ja: 'ライブラリ', en: 'Library' },
   topics: [
     {
       // 依据：LibraryView.tsx、settings.libraryMode*、lib.*
@@ -53,6 +53,42 @@ export const guideLibrary: GuideCategory = {
             open: {
               title: '打开照片修图',
               body: '双击照片卡片即可进入「修改照片」模块；单击则选中照片并在底部胶片栏同步。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            tab: {
+              title: '',
+              body: '',
+            },
+            group: {
+              title: '',
+              body: '',
+            },
+            breadcrumbs: {
+              title: '',
+              body: '',
+            },
+            sort: {
+              title: '',
+              body: '',
+            },
+            open: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -161,6 +197,27 @@ export const guideLibrary: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            filter: {
+              title: '',
+              body: '',
+            },
+            strip: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: '写真の絞り込み',
           summary: '標準モードのライブラリではワールドやフレンドで絞り込め、フィルムストリップではフラグ・星・タグで絞り込めます。',
@@ -240,6 +297,32 @@ export const guideLibrary: GuideCategory = {
             filter: {
               title: '按标记筛选',
               body: '标记完成后，在胶片栏的筛选区即可快速筛选出留用照片或指定星级与标签。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            menu: {
+              title: '',
+              body: '',
+            },
+            keys: {
+              title: '',
+              body: '',
+            },
+            filter: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -329,6 +412,28 @@ export const guideLibrary: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            card: {
+              title: '',
+              body: '',
+            },
+            copy: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: 'VRChat の写真情報',
           summary: 'VRChat スクリーンショットに埋め込まれたワールド名、撮影者、撮影日時、リージョン、プレイヤーを確認できます。',
@@ -394,6 +499,20 @@ export const guideLibrary: GuideCategory = {
           ],
           tips: [
             '复制方向为单向从 VRChat 相册复制到工作目录的 VRC_Photos，不会改动或删除 VRChat 原文件。',
+          ],
+          steps: {},
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
           ],
           steps: {},
         },

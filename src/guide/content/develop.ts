@@ -15,7 +15,7 @@ import type { GuideCategory } from '../types';
 export const guideDevelop: GuideCategory = {
   id: 'develop',
   icon: SlidersHorizontal,
-  title: { zh: '修改照片', ja: '画像編集', en: 'Develop' },
+  title: { zh: '修改照片', 'zh-Hant': '', ja: '画像編集', en: 'Develop' },
   topics: [
     {
       // 依据：App.tsx 快捷键、Histogram.tsx、top.*
@@ -64,6 +64,42 @@ export const guideDevelop: GuideCategory = {
             histogram: {
               title: '直方图与剪切警告',
               body: '查看画面亮度与 RGB 分布；按 `J` 或点右上角按钮开启高光过曝与暗部死黑警告。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          steps: {
+            tab: {
+              title: '',
+              body: '',
+            },
+            stage: {
+              title: '',
+              body: '',
+            },
+            compare: {
+              title: '',
+              body: '',
+            },
+            original: {
+              title: '',
+              body: '',
+            },
+            history: {
+              title: '',
+              body: '',
+            },
+            histogram: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -190,6 +226,42 @@ export const guideDevelop: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            list: {
+              title: '',
+              body: '',
+            },
+            cats: {
+              title: '',
+              body: '',
+            },
+            intensity: {
+              title: '',
+              body: '',
+            },
+            new: {
+              title: '',
+              body: '',
+            },
+            import: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: 'プリセットと適用量',
           summary: '内蔵・読み込み済みのプリセットをワンクリックで適用し、適用量スライダーで強さを調整できます。',
@@ -305,6 +377,38 @@ export const guideDevelop: GuideCategory = {
             wb: {
               title: '白平衡选择器',
               body: '点击吸管或按 `W`，再点击画面中本应为中性灰或白色的位置即可校准色温与色调。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            auto: {
+              title: '',
+              body: '',
+            },
+            portrait: {
+              title: '',
+              body: '',
+            },
+            'portrait-panel': {
+              title: '',
+              body: '',
+            },
+            wb: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -424,6 +528,45 @@ export const guideDevelop: GuideCategory = {
             more: {
               title: '更多调色面板',
               body: '下方还有「色调曲线」「混色器」「颜色分级」「虚化与光晕」「光影特效」「细节」「效果与镜头校正」，点标题展开、右侧可复位。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            tool: {
+              title: '',
+              body: '',
+            },
+            wb: {
+              title: '',
+              body: '',
+            },
+            exposure: {
+              title: '',
+              body: '',
+            },
+            tone: {
+              title: '',
+              body: '',
+            },
+            color: {
+              title: '',
+              body: '',
+            },
+            more: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -556,6 +699,41 @@ export const guideDevelop: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          steps: {
+            tool: {
+              title: '',
+              body: '',
+            },
+            frame: {
+              title: '',
+              body: '',
+            },
+            aspect: {
+              title: '',
+              body: '',
+            },
+            rotate: {
+              title: '',
+              body: '',
+            },
+            straighten: {
+              title: '',
+              body: '',
+            },
+            xsplit: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: '切り抜き',
           summary: '構図の切り抜き、回転・反転、角度補正、さらに X 用の複数枚分割を行えます。',
@@ -684,6 +862,50 @@ export const guideDevelop: GuideCategory = {
             overlay: {
               title: '显示蒙版叠加',
               body: '新建蒙版后，可在此开关红色半透明叠加预览（快捷键 `O`），看清选区范围。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            tool: {
+              title: '',
+              body: '',
+            },
+            create: {
+              title: '',
+              body: '',
+            },
+            draw: {
+              title: '',
+              body: '',
+            },
+            list: {
+              title: '',
+              body: '',
+            },
+            combine: {
+              title: '',
+              body: '',
+            },
+            adjust: {
+              title: '',
+              body: '',
+            },
+            overlay: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -825,6 +1047,41 @@ export const guideDevelop: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            tool: {
+              title: '',
+              body: '',
+            },
+            add: {
+              title: '',
+              body: '',
+            },
+            move: {
+              title: '',
+              body: '',
+            },
+            frames: {
+              title: '',
+              body: '',
+            },
+            list: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: 'レイヤー',
           summary: '写真の上に PNG 画像、テキスト、吹き出し、集中線などの効果やフレームを重ねられます。',
@@ -929,6 +1186,28 @@ export const guideDevelop: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            snapshots: {
+              title: '',
+              body: '',
+            },
+            history: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: 'スナップショットと履歴',
           summary: '「スナップショット」で途中の状態を保存して比較し、「履歴」で任意の操作へ戻れます。',
@@ -1009,6 +1288,27 @@ export const guideDevelop: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            section: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: '光のエフェクトと画質補正',
           summary: '虹色のフレア、人物の後ろを通る光芒、夜景の光条、逆光の輪郭光をワンタッチで追加し、ギザギザやバンディングも補正できます。',
@@ -1083,6 +1383,29 @@ export const guideDevelop: GuideCategory = {
             photos: {
               title: '在胶片栏切换照片',
               body: '在胶片栏选中目标照片后执行粘贴；粘贴会保留目标照片原本的裁剪。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            copy: {
+              title: '',
+              body: '',
+            },
+            photos: {
+              title: '',
+              body: '',
             },
           },
         },

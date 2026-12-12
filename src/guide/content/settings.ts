@@ -4,7 +4,7 @@ import type { GuideCategory } from '../types';
 export const guideSettings: GuideCategory = {
   id: 'settings',
   icon: Settings,
-  title: { zh: '设置与扩展', ja: '設定と拡張', en: 'Settings & extensions' },
+  title: { zh: '设置与扩展', 'zh-Hant': '', ja: '設定と拡張', en: 'Settings & extensions' },
   topics: [
     {
       // 依据：SettingsModal.tsx general 页
@@ -24,6 +24,20 @@ export const guideSettings: GuideCategory = {
           ],
           tips: [
             '判断照片色彩时，建议使用深色外观以减少周围界面亮度干扰。',
+          ],
+          steps: {},
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
           ],
           steps: {},
         },
@@ -78,6 +92,22 @@ export const guideSettings: GuideCategory = {
             '基础五官蒙版、亮眼与美白牙齿无需下载。',
             '轻量版约 23 MB，CPU 约 123 ms；高清版边缘更精细，独显约 83 ms，但约 226 MB，纯 CPU 约 3.6 秒。',
             '下载前请自行阅读并确认模型上游许可条款。',
+          ],
+          steps: {},
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+            '',
           ],
           steps: {},
         },
@@ -139,6 +169,23 @@ export const guideSettings: GuideCategory = {
           ],
           steps: {},
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+            '',
+          ],
+          steps: {},
+        },
         ja: {
           title: 'カメラ配信とリモート撮影',
           summary: 'VirtualLens2 と VRCPA プラグインで映像をプレビューし、色調整・カメラ操作・撮影ができます。色調整を引き継いで画像編集を開けます。',
@@ -197,6 +244,20 @@ export const guideSettings: GuideCategory = {
           ],
           steps: {},
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {},
+        },
         ja: {
           title: 'AI 連携（MCP）',
           summary: '外部の MCP 対応 AI クライアントからプレビュー確認や補正・マスク・マンガ編集を実行でき、変更は取り消せます。',
@@ -248,6 +309,19 @@ export const guideSettings: GuideCategory = {
           ],
           steps: {},
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {},
+        },
         ja: {
           title: 'ストレージ',
           summary: 'サムネイルやメタデータのキャッシュと、端末内のマンガデータの容量を確認・整理できます。',
@@ -292,6 +366,18 @@ export const guideSettings: GuideCategory = {
             '`Ctrl+Z` 撤销，`Ctrl+Y` 重做。',
             '`R` 裁剪、`M` 蒙版、`O` 叠加、`W` 吸管、`Y` 对比。',
             '`P` 留用、`X` 排除、`U` 取消、`1`–`5` 星级、`0` 清除。',
+          ],
+          steps: {},
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+            '',
           ],
           steps: {},
         },

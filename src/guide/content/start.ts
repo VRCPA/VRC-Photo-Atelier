@@ -4,7 +4,7 @@ import type { GuideCategory } from '../types';
 export const guideStart: GuideCategory = {
   id: 'start',
   icon: Compass,
-  title: { zh: '入门', ja: 'はじめに', en: 'Getting started' },
+  title: { zh: '入门', 'zh-Hant': '', ja: 'はじめに', en: 'Getting started' },
   topics: [
     {
       id: 'start-quickstart',
@@ -26,6 +26,18 @@ export const guideStart: GuideCategory = {
             presets: { title: '使用预设', body: '这里已展开预设区。选择一种风格作为起点，之后还可以在右侧微调。' },
             mcp: { title: 'AI 接入（MCP）', body: '连接支持 MCP 的 AI 助手，让它协助调整照片。可先打开设置了解接入方式，关掉设置后继续本步骤。' },
             manual: { title: '随时打开手册', body: '手册提供各项功能的说明与交互引导。点击「打开手册」继续探索，或点「完成」开始使用。' },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: ['', ''],
+          tips: [''],
+          steps: {
+            'open-photo': { title: '', body: '' },
+            presets: { title: '', body: '' },
+            mcp: { title: '', body: '' },
+            manual: { title: '', body: '' },
           },
         },
         ja: {
@@ -100,6 +112,42 @@ export const guideStart: GuideCategory = {
             manual: {
               title: '手册入口',
               body: '随时点击「手册」或按 `F1` 打开引导手册，查看各功能说明与引导。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          steps: {
+            modules: {
+              title: '',
+              body: '',
+            },
+            left: {
+              title: '',
+              body: '',
+            },
+            stage: {
+              title: '',
+              body: '',
+            },
+            dock: {
+              title: '',
+              body: '',
+            },
+            strip: {
+              title: '',
+              body: '',
+            },
+            manual: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -221,6 +269,38 @@ export const guideStart: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            workspace: {
+              title: '',
+              body: '',
+            },
+            import: {
+              title: '',
+              body: '',
+            },
+            drop: {
+              title: '',
+              body: '',
+            },
+            refresh: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: 'ワークスペースと読み込み',
           summary: 'デスクトップ版ではフォルダーをワークスペースとして使い、中の写真を自動でライブラリに表示します。',
@@ -322,6 +402,32 @@ export const guideStart: GuideCategory = {
             settings: {
               title: '自动保存设置',
               body: '在「设置 → 保存」中可设置定时自动保存、切换照片时自动保存，以及保留的历史步数。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            save: {
+              title: '',
+              body: '',
+            },
+            unsaved: {
+              title: '',
+              body: '',
+            },
+            settings: {
+              title: '',
+              body: '',
             },
           },
         },

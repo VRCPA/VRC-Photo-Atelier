@@ -102,7 +102,7 @@ export const DEFAULT_LIVECAM: LiveCamSettings = {
 };
 export const MCP_DEFAULT_PORT = mcpProtocol.defaultPort;
 
-export type Locale = 'en' | 'zh' | 'ja';
+export type Locale = 'en' | 'zh' | 'zh-Hant' | 'ja';
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type LibraryMode = 'standard' | 'vrchat';
 export type ExportFormat = 'jpeg' | 'png' | 'webp';
@@ -297,7 +297,7 @@ export function sanitizeSettings(input: any): AppSettings {
   const d = DEFAULT_EXPORT;
   return {
     lowMemoryMode: bool(s.lowMemoryMode, DEFAULT_SETTINGS.lowMemoryMode),
-    language: s.language === null || s.language === undefined ? null : pick(s.language, ['en', 'zh', 'ja'] as const, 'en'),
+    language: s.language === null || s.language === undefined ? null : pick(s.language, ['en', 'zh', 'zh-Hant', 'ja'] as const, 'en'),
     theme: pick(s.theme, ['dark', 'light', 'system'] as const, DEFAULT_SETTINGS.theme),
     ambientBackground: bool(s.ambientBackground, true),
     openLastWorkspace: bool(s.openLastWorkspace, true),

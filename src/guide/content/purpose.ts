@@ -4,6 +4,7 @@ export const guidePurpose: GuideCategory = {
   "id": "purpose",
   "title": {
     "zh": "从目标出发",
+    "zh-Hant": "",
     "ja": "やりたいことから始める",
     "en": "Start with a goal"
   },
@@ -124,6 +125,47 @@ export const guidePurpose: GuideCategory = {
             "export": {
               "title": "保存方案，导出成片去分享",
               "body": "点保存会记下你的调色方案，原图完好无损，以后随时还能回来改。修满意了就点导出，选好格式和画质，发给好友或发帖晒图吧。"
+            }
+          }
+        },
+        "zh-Hant": {
+          "title": "",
+          "summary": "",
+          "howTo": [
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "steps": {
+            "copy": {
+              "title": "",
+              "body": ""
+            },
+            "photo": {
+              "title": "",
+              "body": ""
+            },
+            "basic": {
+              "title": "",
+              "body": ""
+            },
+            "tools": {
+              "title": "",
+              "body": ""
+            },
+            "color": {
+              "title": "",
+              "body": ""
+            },
+            "mcp": {
+              "title": "",
+              "body": ""
+            },
+            "export": {
+              "title": "",
+              "body": ""
             }
           }
         },
@@ -273,6 +315,29 @@ export const guidePurpose: GuideCategory = {
             "enter": {
               "title": "进入 VL2 界面准备开拍",
               "body": "进游戏打开 OSC，核对一下连接清单，状态亮起来就能开始玩了。第一次连上还会弹出功能导览，不想看随时跳过就行。"
+            }
+          }
+        },
+        "zh-Hant": {
+          "title": "",
+          "summary": "",
+          "howTo": [
+            "",
+            "",
+            ""
+          ],
+          "steps": {
+            "install": {
+              "title": "",
+              "body": ""
+            },
+            "require": {
+              "title": "",
+              "body": ""
+            },
+            "enter": {
+              "title": "",
+              "body": ""
             }
           }
         },
@@ -595,6 +660,91 @@ export const guidePurpose: GuideCategory = {
             "play": {
               "title": "预览运镜并随时叫停",
               "body": "参数满意就点播放，相机真的会按路线动起来并在设定秒数自动拍照，随时可点停止。放心，本导览不会替你自动点播放。"
+            }
+          }
+        },
+        "zh-Hant": {
+          "title": "",
+          "summary": "",
+          "howTo": [
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "steps": {
+            "preview": {
+              "title": "",
+              "body": ""
+            },
+            "move": {
+              "title": "",
+              "body": ""
+            },
+            "lens": {
+              "title": "",
+              "body": ""
+            },
+            "panel": {
+              "title": "",
+              "body": ""
+            },
+            "shot": {
+              "title": "",
+              "body": ""
+            },
+            "print": {
+              "title": "",
+              "body": ""
+            },
+            "vcam": {
+              "title": "",
+              "body": ""
+            },
+            "camera-focus": {
+              "title": "",
+              "body": ""
+            },
+            "visible": {
+              "title": "",
+              "body": ""
+            },
+            "resolution": {
+              "title": "",
+              "body": ""
+            },
+            "fixes": {
+              "title": "",
+              "body": ""
+            },
+            "bookmarks": {
+              "title": "",
+              "body": ""
+            },
+            "path": {
+              "title": "",
+              "body": ""
+            },
+            "curve": {
+              "title": "",
+              "body": ""
+            },
+            "motion": {
+              "title": "",
+              "body": ""
+            },
+            "lock": {
+              "title": "",
+              "body": ""
+            },
+            "shots": {
+              "title": "",
+              "body": ""
+            },
+            "play": {
+              "title": "",
+              "body": ""
             }
           }
         },

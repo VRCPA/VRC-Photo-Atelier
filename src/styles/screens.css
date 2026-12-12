@@ -301,6 +301,10 @@
 .lang-native:lang(zh) {
   font-family: var(--font-ui-zh);
 }
+.lang-native:lang(zh-Hant),
+.lang-native:lang(zh-TW) {
+  font-family: var(--font-ui-zh-hant);
+}
 .lang-english {
   margin-left: auto;
   font-size: 12.5px;

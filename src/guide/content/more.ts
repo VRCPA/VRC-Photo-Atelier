@@ -6,7 +6,7 @@ const comicGalleryFallback = { target: 'comic-template-start', hintKey: 'guide.c
 export const guideMore: GuideCategory = {
   id: 'more',
   icon: LayoutGrid,
-  title: { zh: '更多功能', ja: 'その他の機能', en: 'More' },
+  title: { zh: '更多功能', 'zh-Hant': '', ja: 'その他の機能', en: 'More' },
   topics: [
     {
       // 依据：MoreFeaturesView.tsx、ComicToolbar.tsx、ComicEditor.tsx、ComicInspector.tsx
@@ -49,6 +49,38 @@ export const guideMore: GuideCategory = {
             inspector: {
               title: '分格与页面检查器',
               body: '选中分格时可向四周「添加分格」或「与相邻格合并」，下方可调页面边距、间距与边框。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          steps: {
+            nav: {
+              title: '',
+              body: '',
+            },
+            template: {
+              title: '',
+              body: '',
+            },
+            stage: {
+              title: '',
+              body: '',
+            },
+            layout: {
+              title: '',
+              body: '',
+            },
+            inspector: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -162,6 +194,38 @@ export const guideMore: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          steps: {
+            photo: {
+              title: '',
+              body: '',
+            },
+            edit: {
+              title: '',
+              body: '',
+            },
+            bubble: {
+              title: '',
+              body: '',
+            },
+            sfx: {
+              title: '',
+              body: '',
+            },
+            text: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: 'マンガ：写真と文字',
           summary: 'コマにライブラリやローカルの写真を入れてそのまま編集し、セリフや効果音を追加できます。',
@@ -267,6 +331,37 @@ export const guideMore: GuideCategory = {
             export: {
               title: '导出图片',
               body: '点击「导出图片」设置输出格式、尺寸倍率与文件名，将漫画渲染导出。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            history: {
+              title: '',
+              body: '',
+            },
+            project: {
+              title: '',
+              body: '',
+            },
+            new: {
+              title: '',
+              body: '',
+            },
+            export: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -383,6 +478,45 @@ export const guideMore: GuideCategory = {
             export: {
               title: '导出 PNG',
               body: '点击「导出 PNG」保存宽 1500 像素的成品卡片图片，当前草稿会自动保存在本机。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            nav: {
+              title: '',
+              body: '',
+            },
+            template: {
+              title: '',
+              body: '',
+            },
+            images: {
+              title: '',
+              body: '',
+            },
+            fields: {
+              title: '',
+              body: '',
+            },
+            preview: {
+              title: '',
+              body: '',
+            },
+            export: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -520,6 +654,49 @@ export const guideMore: GuideCategory = {
             export: {
               title: '复制与导出',
               body: '导出图片，或者直接复制到剪贴板去发帖。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+          ],
+          steps: {
+            nav: {
+              title: '',
+              body: '',
+            },
+            gallery: {
+              title: '',
+              body: '',
+            },
+            photo: {
+              title: '',
+              body: '',
+            },
+            text: {
+              title: '',
+              body: '',
+            },
+            autofill: {
+              title: '',
+              body: '',
+            },
+            stamp: {
+              title: '',
+              body: '',
+            },
+            export: {
+              title: '',
+              body: '',
             },
           },
         },

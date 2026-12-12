@@ -4,7 +4,7 @@ import type { GuideCategory } from '../types';
 export const guideExport: GuideCategory = {
   id: 'export',
   icon: Share2,
-  title: { zh: '导出与分享', ja: '書き出しと共有', en: 'Export & share' },
+  title: { zh: '导出与分享', 'zh-Hant': '', ja: '書き出しと共有', en: 'Export & share' },
   topics: [
     {
       // 依据：ExportModal.tsx、ExportSettingsForm.tsx、export.*
@@ -37,6 +37,29 @@ export const guideExport: GuideCategory = {
             save: {
               title: '导出与保存的区别',
               body: '「导出」生成包含所有修改的成品图片；「保存」（`Ctrl+S`）只保存 .vrcpa 修改记录。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            export: {
+              title: '',
+              body: '',
+            },
+            save: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -130,6 +153,39 @@ export const guideExport: GuideCategory = {
             export: {
               title: '按顺序导出多图',
               body: '点击「导出」（`Ctrl+Shift+E`）会自动切分并按从左到右编号输出；可在导出窗口选择「X (Twitter)」预设。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+            '',
+          ],
+          steps: {
+            tool: {
+              title: '',
+              body: '',
+            },
+            split: {
+              title: '',
+              body: '',
+            },
+            frame: {
+              title: '',
+              body: '',
+            },
+            export: {
+              title: '',
+              body: '',
             },
           },
         },
@@ -239,6 +295,33 @@ export const guideExport: GuideCategory = {
             },
           },
         },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            import: {
+              title: '',
+              body: '',
+            },
+            presets: {
+              title: '',
+              body: '',
+            },
+            export: {
+              title: '',
+              body: '',
+            },
+          },
+        },
         ja: {
           title: 'LUT の読み込みと書き出し',
           summary: '.cube LUT をプリセットとして読み込み、現在の色補正を .cube または Unity 用 PNG として書き出せます。',
@@ -321,6 +404,25 @@ export const guideExport: GuideCategory = {
             result: {
               title: '查看检测结果',
               body: '开启功能后，当前照片的估计几率会显示在右上角「图片信息」卡片中，可悬停查看原因或点「重新检测」。',
+            },
+          },
+        },
+        'zh-Hant': {
+          title: '',
+          summary: '',
+          howTo: [
+            '',
+            '',
+            '',
+          ],
+          tips: [
+            '',
+            '',
+          ],
+          steps: {
+            result: {
+              title: '',
+              body: '',
             },
           },
         },
