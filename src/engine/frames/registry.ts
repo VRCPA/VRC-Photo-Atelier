@@ -6,7 +6,7 @@
  * customizable fields/focus/glass schemas, and renderer dispatch.
  */
 import type { FrameCategory, FrameStyle, OverlayLayer } from '../../types/editor';
-import type { DictKey } from '../../i18n/en';
+import type { DictKey } from '../../i18n';
 import { computeFrameMetrics, type FrameRenderer } from './primitives';
 import type { FrameFieldSchema, FrameFocusSchema, FrameGlassSchema } from './config';
 import {

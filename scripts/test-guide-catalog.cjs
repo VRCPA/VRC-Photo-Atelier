@@ -7,7 +7,8 @@ const { buildSync } = require('esbuild');
 const ts = require('typescript');
 
 const root = path.resolve(__dirname, '..');
-const locales = ['zh', 'zh-Hant', 'ja', 'en'];
+const localeMeta = require('../locales/meta.json');
+const locales = localeMeta.locales.map((l) => l.code);
 
 // Ordered topics, requirements, and settings tabs for the built-in manual.
 const expectedCatalog = {
@@ -88,11 +89,6 @@ function loadGuide() {
         contents: [
           "export { GUIDE_CATALOG } from './src/guide/catalog';",
           "export { GUIDE_ANCHORS } from './src/guide/anchors';",
-          "import { zh } from './src/i18n/zh';",
-          "import { zh_Hant } from './src/i18n/zh-Hant';",
-          "import { ja } from './src/i18n/ja';",
-          "import { en } from './src/i18n/en';",
-          "export const i18n = { zh, 'zh-Hant': zh_Hant, ja, en };",
         ].join('\n'),
         resolveDir: root,
         loader: 'ts',
@@ -103,7 +99,11 @@ function loadGuide() {
       outfile: bundle,
       logLevel: 'silent',
     });
-    return require(bundle);
+    const loaded = require(bundle);
+    const i18n = Object.fromEntries(
+      locales.map((locale) => [locale, require(path.join(root, 'locales', `${locale}.json`)).ui]),
+    );
+    return { ...loaded, i18n };
   } finally {
     if (fs.existsSync(bundle)) fs.unlinkSync(bundle);
     fs.rmdirSync(directory);
@@ -274,7 +274,7 @@ test('content is complete and follows the copy rules in all four languages', () 
         errors.push(label + ' / missing translation');
         continue;
       }
-      const limits = lengths[locale];
+      const limits = lengths[locale] ?? lengths.en;
       for (const field of ['title', 'summary']) checkCopy(errors, copy[field], topic.id + ' / ' + field, locale, limits[field]);
       for (const [field, min, max] of [['howTo', 2, 5], ['tips', 0, 3]]) {
         const entries = field === 'tips' && copy.tips === undefined ? [] : copy[field];

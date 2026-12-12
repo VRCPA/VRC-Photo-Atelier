@@ -346,13 +346,14 @@ test('low memory overrides automatic scene advice, preserves explicit HQ, and de
   assert.equal(api.selectedScene(), 'scene-hq');
 });
 
-test('all three locales provide quiet performance copy and App mounts the canvas with the hook policy', () => {
-  for (const locale of ['zh', 'en', 'ja']) {
-    const dict = require(`../src/i18n/${locale}.ts`)[locale];
+test('all locales provide quiet performance copy and App mounts the canvas with the hook policy', () => {
+  const localeMeta = JSON.parse(readFileSync(path.join(root, 'locales/meta.json'), 'utf8'));
+  for (const { code: locale } of localeMeta.locales) {
+    const dict = JSON.parse(readFileSync(path.join(root, `locales/${locale}.json`), 'utf8')).ui;
     for (const key of ['groupPerformance', 'lowMemoryMode', 'lowMemoryModeDesc', 'lowMemoryModeHint']) {
       const text = dict[`settings.${key}`];
       assert.ok(text?.trim());
-      assert.doesNotMatch(text, /[!！]|\p{Extended_Pictographic}|新手|小白|高级用户|beginner|newbie|simply|easily/iu);
+      assert.doesNotMatch(text, /[!！]|\p{Extended_Pictographic}|新手|小白|高级用户|高級用戶|beginner|newbie|simply|easily/iu);
     }
   }
   const app = readFileSync(path.join(root, 'src/App.tsx'), 'utf8');

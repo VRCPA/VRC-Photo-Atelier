@@ -2,7 +2,7 @@
  * Schema types, configuration resolution, sanitization, and photo metadata
  * binding for customizable procedural frames.
  */
-import type { DictKey } from '../../i18n/en';
+import type { DictKey } from '../../i18n';
 import type {
   FrameConfig,
   FrameFieldState,

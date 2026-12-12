@@ -14,7 +14,10 @@ const DEFAULT_MODELS = {
 };
 const DEFAULT_COMPAT_URL = 'http://127.0.0.1:11434/v1';
 const TIMEOUT_MS = 90_000;
-const LANG_NAME = { zh: 'Simplified Chinese', 'zh-Hant': 'Traditional Chinese', ja: 'Japanese', en: 'English' };
+const LOCALE_META = require('../locales/meta.json');
+const LANG_NAME = Object.fromEntries(
+  LOCALE_META.locales.map(({ code, shadowbanLanguage }) => [code, shadowbanLanguage]),
+);
 
 /**
  * 写法尽量直白、并给出 JSON 示例：能力较弱的本地模型也能照做。

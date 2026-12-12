@@ -81,7 +81,7 @@ test('settings migrate, persist and sanitize permissions; queued renderer calls 
   const dir = path.resolve('tmp/mcp-permissions-' + process.pid);
   await fs.mkdir(dir, { recursive: true });
   const bundle = path.join(dir, 'settings.cjs');
-  await require('esbuild').build({ stdin: { contents: "export * from './src/settings/settings'; export { createAgent } from './src/mcp/agent'; export { en } from './src/i18n/en'; export { zh } from './src/i18n/zh'; export { ja } from './src/i18n/ja';",
+  await require('esbuild').build({ stdin: { contents: "export * from './src/settings/settings'; export { createAgent } from './src/mcp/agent';",
     resolveDir: path.resolve(__dirname, '..'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent' });
   global.window = { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } };
   let saved = null;
@@ -94,8 +94,12 @@ test('settings migrate, persist and sanitize permissions; queued renderer calls 
   api.updateSettings({ mcp: { ...api.getSettings().mcp, disabledTools: ['undo', 'comic_save'] } });
   await api.loadSettings();
   assert.deepEqual(api.getSettings().mcp.disabledTools, ['undo', 'comic_save']);
-  for (const language of ['en', 'zh', 'ja']) for (const name of TOOL_NAMES) {
-    assert.ok(api[language]['mcp.tool.' + name], `${language} label for ${name}`);
+  const localeMeta = require('../locales/meta.json');
+  for (const { code: language } of localeMeta.locales) {
+    const dict = require(`../locales/${language}.json`).ui;
+    for (const name of TOOL_NAMES) {
+      assert.ok(dict['mcp.tool.' + name], `${language} label for ${name}`);
+    }
   }
   let activity = 0;
   const agent = api.createAgent(() => { throw new Error('disabled tool must not read editor state'); }, () => { activity++; });

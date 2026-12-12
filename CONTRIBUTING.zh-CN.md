@@ -13,7 +13,7 @@
 - **反馈问题与建议**：前往 [GitHub Issues](https://github.com/VRCPA/VRC-Photo-Atelier/issues) 或加入 [Discord 社区](https://discord.gg/zJNsnX5q7Q)。提交前请先搜索是否已有类似讨论。
   - **Bug 反馈**请尽量附带：操作系统与版本（Windows / macOS 及芯片架构）、VRCPA 版本、复现步骤、预期行为与实际结果，以及相关截图或报错信息。
   - **较大改动或新功能**：建议先开 Issue 或在 Discord 讨论方案，确认方向一致后再动手写代码，避免白费精力。
-- **翻译与本地化**：界面文案位于 [src/i18n/en.ts](./src/i18n/en.ts)、[src/i18n/ja.ts](./src/i18n/ja.ts) 和 [src/i18n/zh.ts](./src/i18n/zh.ts)，文档位于 `docs/`。非常欢迎母语者润色表达或补全缺失词条。
+- **翻译与本地化**：软件内的全部多语言文案（界面文本、Electron 原生对话框、内置使用手册）统一存放在 [locales/](./locales/) 目录下的 JSON 文件（`en.json`、`ja.json`、`zh.json`、`zh-Hant.json`）中，并在 [locales/meta.json](./locales/meta.json) 注册元信息；文档位于 `docs/`。非常欢迎母语者润色表达、补全词条或新增语种。
 - **代码修复、新功能与测试**：修复 Bug、优化性能、补充单元测试或桌面端测试。
 
 ---
@@ -69,7 +69,9 @@ electron/          Electron 主进程、IPC、相册索引、MCP 服务、LiveCa
 src/engine/        WebGL 线性光渲染管线、着色器、几何变换与图像解码
 src/ai/            本地 AI 分割模型、ONNX Worker 与可选模型管理
 src/components/    界面组件、弹窗与各功能面板
-src/i18n/          en / ja / zh 三语词典
+locales/           统一多语言 JSON 资源（含界面文案、Electron 对话框、内置指南）与 meta.json
+src/i18n/          前端 i18n 加载器与日期/时间格式化辅助
+src/guide/         内置手册的结构、锚点与交互引导定义（文案统一存放在 locales/）
 src/settings/      应用设置管理
 scripts/           资源清单拉取、自动化测试与构建辅助脚本
 docs/              功能说明与开发文档
@@ -93,7 +95,12 @@ npx vite build
 
 另外请确认：
 - **一次 PR 只做一件事**：避免将无关的格式化或大范围重构混入功能改动中。
-- **同步多语言文案**：新增或修改了 UI 文本时，请同步更新 `src/i18n/en.ts`、`src/i18n/ja.ts`、`src/i18n/zh.ts`（不确定的语种可在 PR 中注明）。
+- **同步多语言文案**：新增或修改 UI、Electron 对话框或内置指南文本时，请同步更新 `locales/` 下的全部语言文件（`en.json`、`ja.json`、`zh.json`、`zh-Hant.json`，不确定的语种可在 PR 中注明）。
+  - **新增一门新语言的完整清单**：
+    1. 复制 `locales/en.json` 为 `locales/<locale>.json`，翻译其中的 `ui`、`electron`、`guide` 三个部分。
+    2. 在 `locales/meta.json` 注册语言元信息（`code`、`native`、`english`、`tag`、`shadowbanLanguage`）——Electron 原生对话框（`electron/l10n.cjs`）与 AI Shadowban 提示词语言（`electron/shadowban.cjs`）会自动读取，无需手动修改。
+    3. 在 `src/i18n/bundles.ts` 引入新语言 JSON 并将其代码加入 `Locale` 联合类型（`src/i18n/index.ts`、`src/settings/settings.ts` 和 `src/guide/catalog.ts` 都会自动复用）。
+    4. 按需补充无法合并进 JSON 的平台与样式配置：`package.json` 中的 `build.electronLanguages`（Electron 打包语言）、`src/styles/theme.css` 与 `src/styles/screens.css`（该语种的字体栈规则），以及可选的字数/月份测试断言（`scripts/test-guide-catalog.cjs`、`scripts/test-i18n.cjs`）。（内置指南的交互与结构仍在 `src/guide/content/*.ts`，新增语言无需改动。）
 - **清晰描述改动**：在 PR 说明中写明改了什么、为什么改、如何验证；涉及界面变化请附上截图或录屏。
 - **AI 辅助编码说明**：允许使用 AI 工具辅助编写代码，但请确保你已亲自审查并在本地实测通过后再提交。请勿提交未经验证的批量生成代码。
 

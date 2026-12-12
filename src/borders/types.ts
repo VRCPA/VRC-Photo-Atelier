@@ -2,7 +2,7 @@
  * 纪念边框。照片外扩展画布的边框，与 src/engine/frames（画内叠加）无关。
  * 所有布局坐标单位 = 照片像素；导出时由 render.ts 统一缩放。
  */
-import type { DictKey } from '../i18n/en';
+import type { DictKey } from '../i18n';
 
 export type BorderStyleId =
   | 'minimal' | 'cameraBar' | 'vrcPrint' | 'classic' | 'glass' | 'vrcCard'

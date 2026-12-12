@@ -13,7 +13,7 @@
 - **バグ報告・機能提案**：[GitHub Issues](https://github.com/VRCPA/VRC-Photo-Atelier/issues) または [Discord コミュニティ](https://discord.gg/zJNsnX5q7Q) までお寄せください。投稿前に同じ内容の Issue がないか検索をお願いします。
   - **バグ報告**では、OS とバージョン（Windows / macOS・チップ種別）、VRCPA のバージョン、再現手順、本来の挙動と実際の結果、スクリーンショットやエラー内容を添えていただけると助かります。
   - **大きめの変更や新機能**：手戻りを防ぐため、実装を始める前に Issue か Discord で方針を相談しておくとスムーズです。
-- **翻訳・ローカライズ**：UI の文言は [src/i18n/en.ts](./src/i18n/en.ts)・[src/i18n/ja.ts](./src/i18n/ja.ts)・[src/i18n/zh.ts](./src/i18n/zh.ts)、ドキュメントは `docs/` にあります。自然な言い回しへのブラッシュアップや未翻訳箇所の補完も歓迎しています。
+- **翻訳・ローカライズ**：アプリ内の多言語テキスト（UI 文言・Electron ネイティブダイアログ・内蔵マニュアル）はすべて [locales/](./locales/) 配下の統合 JSON ファイル（`en.json`・`ja.json`・`zh.json`・`zh-Hant.json`）に集約されており、[locales/meta.json](./locales/meta.json) で言語メタ情報を管理しています（ドキュメントは `docs/`）。自然な言い回しへのブラッシュアップ、未翻訳箇所の補完、新言語の追加も歓迎しています。
 - **コード修正・新機能・テスト**：バグ修正、パフォーマンス改善、単体テストやデスクトップテストの追加。
 
 ---
@@ -69,7 +69,9 @@ electron/          Electron メインプロセス、IPC、写真インデック�
 src/engine/        WebGL リニアライト描画パイプライン、シェーダー、幾何変換、画像デコード
 src/ai/            ローカル AI マスクモデル、ONNX Worker、オプションモデル管理
 src/components/    UI コンポーネント、モーダル、各機能パネル
-src/i18n/          en / ja / zh の 3 言語辞書
+locales/           統合多言語 JSON（UI・Electron ダイアログ・内蔵ガイド）と meta.json
+src/i18n/          フロントエンド向け i18n ローダー・フォーマット補助
+src/guide/         内蔵ガイドの構造・アンカー・インタラクティブツアー定義（文言は locales/ に集約）
 src/settings/      アプリ環境設定の管理
 scripts/           アセット取得、自動テスト、ビルド補助スクリプト
 docs/              機能ガイド・開発ドキュメント
@@ -93,7 +95,12 @@ npx vite build
 
 あわせて以下も確認をお願いします。
 - **1 PR につき 1 テーマ**：機能修正に関係ない一括フォーマットや大規模リファクタリングは混ぜないでください。
-- **3 言語の文言同期**：UI テキストを追加・変更したら、`src/i18n/en.ts`・`src/i18n/ja.ts`・`src/i18n/zh.ts` を合わせて更新してください（自信がない言語があれば PR に一言添えてください）。
+- **多言語文言の同期**：UI・Electron ダイアログ・内蔵ガイドのテキストを追加・変更したら、`locales/` 配下の全言語ファイル（`en.json`・`ja.json`・`zh.json`・`zh-Hant.json`）を合わせて更新してください（自信がない言語があれば PR に一言添えてください）。
+  - **新しい言語を追加する手順**：
+    1. `locales/en.json` を `locales/<locale>.json` としてコピーし、`ui`・`electron`・`guide` セクションを翻訳します。
+    2. `locales/meta.json` に言語メタ情報（`code`・`native`・`english`・`tag`・`shadowbanLanguage`）を登録します。Electron ダイアログ（`electron/l10n.cjs`）および AI Shadowban プロンプト言語（`electron/shadowban.cjs`）は自動で反映されます。
+    3. `src/i18n/bundles.ts` で新しい JSON を読み込み、`Locale` ユニオン型に言語コードを追加します（`src/i18n/index.ts`・`src/settings/settings.ts`・`src/guide/catalog.ts` へ自動反映されます）。
+    4. 必要に応じて JSON に統合できない設定を更新します：`package.json` の `build.electronLanguages`（Electron パッケージ言語）、`src/styles/theme.css`・`src/styles/screens.css`（言語別フォント指定）、および必要に応じてテストの検証ルール（`scripts/test-guide-catalog.cjs`・`scripts/test-i18n.cjs`）。（ガイドの構造・挙動は `src/guide/content/*.ts` にあり、言語追加のみであれば変更不要です。）
 - **変更内容の共有**：PR の本文に「何を変えたか・なぜ変えたか・どう確認したか」を書き、UI に変化があればスクリーンショットや動画を添付してください。
 - **AI 支援コーディングについて**：AI ツールを使った実装は問題ありませんが、提出前に必ずご自身でコードを確認し、ローカルで実機テストを通してください。未確認のまま大量生成したコードの提出はご遠慮ください。
 

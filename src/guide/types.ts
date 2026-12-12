@@ -53,12 +53,21 @@ export interface GuideTopicText {
   steps: Record<string, GuideStepText>;   // key = GuideStep.id，必须一一对应
 }
 
-export interface GuideTopic {
+export interface GuideTopicDef {
   id: string;                         // 全局唯一，kebab-case，以分类名开头，如 'library-browse'
   icon: LucideIcon;
   requires?: GuideRequirement[];
   settingsTab?: SettingsTabKey;
   steps: GuideStep[];                 // 0–8 步
+}
+
+export interface GuideCategoryDef {
+  id: GuideCategoryId;
+  icon: LucideIcon;
+  topics: GuideTopicDef[];
+}
+
+export interface GuideTopic extends GuideTopicDef {
   text: Record<Locale, GuideTopicText>;
 }
 

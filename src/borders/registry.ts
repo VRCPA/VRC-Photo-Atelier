@@ -1,7 +1,7 @@
 /**
  * 纪念边框样式注册表。未实现的样式不进入列表（界面里不显示）。
  */
-import type { DictKey } from '../i18n/en';
+import type { DictKey } from '../i18n';
 import type { BorderCategory, BorderStyleDef, BorderStyleId } from './types';
 
 /** 全部样式 id，顺序 = 界面顺序 */

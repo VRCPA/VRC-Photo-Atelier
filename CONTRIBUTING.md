@@ -13,7 +13,7 @@ Before getting started, please take two minutes to read through the guidelines b
 - **Bug Reports & Suggestions**: Open an issue on [GitHub Issues](https://github.com/VRCPA/VRC-Photo-Atelier/issues) or join our [Discord community](https://discord.gg/zJNsnX5q7Q). Please search existing discussions before posting.
   - For **bug reports**, please include: your OS and version (Windows / macOS and chip architecture), VRCPA version, steps to reproduce, expected vs. actual behavior, and any relevant screenshots or error messages.
   - For **larger changes or new features**: please open an issue or discuss your plan on Discord first to align on direction before writing code.
-- **Translations & Localization**: UI strings live in [src/i18n/en.ts](./src/i18n/en.ts), [src/i18n/ja.ts](./src/i18n/ja.ts), and [src/i18n/zh.ts](./src/i18n/zh.ts), and documentation lives in `docs/`. Native-speaker polish and missing-key fixes are always appreciated.
+- **Translations & Localization**: All app translations (UI copy, Electron native dialogs, and built-in guide content) live in unified JSON bundles under [locales/](./locales/) (`en.json`, `ja.json`, `zh.json`, `zh-Hant.json`), registered in [locales/meta.json](./locales/meta.json); documentation lives in `docs/`. Native-speaker polish, missing-key fixes, and new languages are always appreciated.
 - **Code Fixes, Features & Tests**: Fix bugs, improve performance, or add unit and desktop tests.
 
 ---
@@ -69,7 +69,9 @@ electron/          Electron main process, IPC, library indexer, MCP server, Live
 src/engine/        WebGL linear-light rendering pipeline, shaders, geometry transforms, image decoding
 src/ai/            Local AI segmentation models, ONNX Worker, optional model management
 src/components/    UI components, modals, and feature panels
-src/i18n/          en / ja / zh localization dictionaries
+locales/           Unified JSON localization bundles (ui, electron dialogs, built-in guide) and meta.json
+src/i18n/          Frontend i18n loader and formatting helpers
+src/guide/         Built-in manual structure, anchors, and interactive tour definitions (copy lives in locales/)
 src/settings/      Application settings management
 scripts/           Asset manifest fetching, automated tests, and build helper scripts
 docs/              Feature guides and development documentation
@@ -93,7 +95,12 @@ If your changes affect desktop interactions, WebGL rendering, Live Cam, masking,
 
 Please also make sure:
 - **Keep each PR focused**: avoid mixing unrelated formatting changes or broad refactors into feature/fix PRs.
-- **Keep translations in sync**: when adding or changing UI copy, update `src/i18n/en.ts`, `src/i18n/ja.ts`, and `src/i18n/zh.ts` together (note any languages you are unsure about in the PR).
+- **Keep translations in sync**: when adding or changing UI, Electron dialog, or built-in guide copy, update all locale JSON files under `locales/` (`en.json`, `ja.json`, `zh.json`, `zh-Hant.json`) together (note any languages you are unsure about in the PR).
+  - **Adding a new language**:
+    1. Copy `locales/en.json` to `locales/<locale>.json` and translate the `ui`, `electron`, and `guide` sections.
+    2. Register the locale metadata (`code`, `native`, `english`, `tag`, `shadowbanLanguage`) in `locales/meta.json` — Electron native dialogs (`electron/l10n.cjs`) and AI shadowban prompts (`electron/shadowban.cjs`) pick it up automatically.
+    3. Register the new JSON import and add its code to the `Locale` union type in `src/i18n/bundles.ts` (which feeds `src/i18n/index.ts`, `src/settings/settings.ts`, and `src/guide/catalog.ts`).
+    4. Update non-translatable platform/UI config if needed: Electron packaging locales (`build.electronLanguages` in `package.json`), language-specific font stacks (`src/styles/theme.css` and `src/styles/screens.css`), and optional copy-length/month assertions (`scripts/test-guide-catalog.cjs` and `scripts/test-i18n.cjs`). (Guide structure/behavior remains in `src/guide/content/*.ts` and does not need edits for a new language.)
 - **Describe your changes clearly**: explain what changed, why, and how you verified it; attach screenshots or recordings for UI changes.
 - **AI-assisted coding**: using AI tools to assist with coding is allowed, but please make sure you have personally reviewed and tested your changes locally before submitting. Do not submit unverified bulk-generated code.
 

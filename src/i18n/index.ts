@@ -3,25 +3,21 @@
  * 语言保存在软件设置中（首次启动选择，默认英语）。
  */
 import { useSyncExternalStore } from 'react';
-import { en, DictKey, Dict } from './en';
-import { zh } from './zh';
-import { zh_Hant } from './zh-Hant';
-import { ja } from './ja';
+import {
+  UI_DICTS as DICTS,
+  GUIDE_LOCALES,
+  LOCALES,
+  LOCALE_TAG,
+  type DictKey,
+  type Dict,
+  type GuideLocaleBundle,
+} from './bundles';
 import { getSettings, subscribeSettings, Locale } from '../settings/settings';
 
-export type { DictKey } from './en';
+export type { DictKey, Dict, GuideLocaleBundle };
+export { GUIDE_LOCALES, LOCALES, LOCALE_TAG };
 
-const DICTS: Record<Locale, Dict> = { en, zh, 'zh-Hant': zh_Hant, ja };
-
-export const LOCALES: Array<{ code: Locale; native: string; english: string }> = [
-  { code: 'ja', native: '日本語', english: 'Japanese' },
-  { code: 'en', native: 'English', english: 'English' },
-  { code: 'zh', native: '简体中文', english: 'Simplified Chinese' },
-  { code: 'zh-Hant', native: '繁體中文', english: 'Traditional Chinese' },
-];
-
-/** BCP-47 标签（日期/数字格式、<html lang>） */
-export const LOCALE_TAG: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN', 'zh-Hant': 'zh-TW', ja: 'ja-JP' };
+const en: Dict = DICTS.en;
 
 let previewLocale: Locale = 'en';
 const previewListeners = new Set<() => void>();
