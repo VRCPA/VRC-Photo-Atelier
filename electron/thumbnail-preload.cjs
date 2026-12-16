@@ -24,10 +24,50 @@ function extractLargestJpeg(buf) {
 }
 
 
+async function decodeWithBitmap(abs, size) {
+  let buf = await fs.promises.readFile(abs);
+  if (RAW_EXTS.has(path.extname(abs).toLowerCase())) {
+    buf = extractLargestJpeg(buf);
+    if (!buf) return null;
+  }
+  const bitmap = await createImageBitmap(new Blob([buf]));
+  try {
+    const { width, height } = bitmap;
+    if (!width || !height) return null;
+    const scale = Math.min(1, size / Math.max(width, height));
+    const tw = Math.max(1, Math.round(width * scale));
+    const th = Math.max(1, Math.round(height * scale));
+    const canvas = new OffscreenCanvas(tw, th);
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, tw, th);
+    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+    canvas.width = 0;
+    canvas.height = 0;
+    return Buffer.from(await blob.arrayBuffer());
+  } finally {
+    bitmap.close();
+  }
+}
+
 ipcRenderer.on('thumbnail:run', async (_event, { id, abs, size }) => {
   try {
+    // macOS nativeImage.createThumbnailFromPath({ width: size, height: size }) stretches
+    // non-square images to a square box; decode via createImageBitmap to preserve aspect ratio.
+    if (process.platform === 'darwin') {
+      try {
+        const data = await decodeWithBitmap(abs, size);
+        if (data) {
+          ipcRenderer.send('thumbnail:done', { id, data });
+          return;
+        }
+      } catch { /* Fall back to nativeImage decoder below. */ }
+    }
     let img;
-    try { img = await nativeImage.createThumbnailFromPath(abs, { width: size, height: size }); } catch { /* Use decoder below. */ }
+    if (process.platform !== 'darwin') {
+      try { img = await nativeImage.createThumbnailFromPath(abs, { width: size, height: size }); } catch { /* Use decoder below. */ }
+    }
     if ((!img || img.isEmpty()) && RAW_EXTS.has(path.extname(abs).toLowerCase())) {
       const jpeg = extractLargestJpeg(await fs.promises.readFile(abs));
       if (jpeg) img = nativeImage.createFromBuffer(jpeg);

@@ -25,10 +25,15 @@ app.whenReady().then(async () => {
     timer = setInterval(() => { const now = performance.now(); gaps.push(now - previous); previous = now; }, 10);
     const start = performance.now();
     const results = await Promise.all(files.map(file => service.get(file, 360)));
-    for (const data of results) {
-      const image = nativeImage.createFromBuffer(data);
+    for (let i = 0; i < results.length; i++) {
+      const image = nativeImage.createFromBuffer(results[i]);
       const { width, height } = image.getSize();
       assert.ok(width > 0 && height > 0 && Math.max(width, height) <= 360);
+      const src = nativeImage.createFromPath(files[i]).getSize();
+      if (src.width > 0 && src.height > 0) {
+        const ratioErr = Math.abs((width / height) - (src.width / src.height)) / (src.width / src.height);
+        assert.ok(ratioErr < 0.03, `thumbnail aspect ratio mismatch for ${files[i]}: got ${width}x${height} for ${src.width}x${src.height}`);
+      }
     }
     const coldMs = performance.now() - start;
     const warmStart = performance.now();

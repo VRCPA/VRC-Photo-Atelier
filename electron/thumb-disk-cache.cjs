@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 /** Bump when the thumbnail bytes or dimensions change, then delete older trees. */
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = process.platform === 'darwin' ? 'v2' : 'v1';
 const DISK_CACHE_LIMIT_BYTES = 1024 * 1024 * 1024;
 const MIN_JPEG_BYTES = 100;
 const SWEEP_BATCH = 200;

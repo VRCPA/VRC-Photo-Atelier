@@ -18,6 +18,7 @@
     "sandbox": "node scripts/sandbox.mjs",
     "sandbox:fresh": "node scripts/sandbox.mjs --fresh",
     "pack": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && node scripts/prepare-pack.mjs && vite build && electron-builder --win dir",
+    "pack:mac": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && vite build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dir",
     "dist": "node scripts/sync-contributors.mjs && node scripts/fetch-assets.mjs --quiet && node scripts/prepare-pack.mjs && vite build && electron-builder --win nsis",
     "build:vcam": "node scripts/build-vcam.mjs"
   },
