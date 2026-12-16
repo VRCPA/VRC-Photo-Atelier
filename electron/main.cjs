@@ -671,7 +671,25 @@ if (!app.requestSingleInstanceLock()) {
     indexer.warmup();
     loadConfig();
     syncMemoryMode();
-    Menu.setApplicationMenu(null);
+    if (process.platform === 'darwin') {
+      Menu.setApplicationMenu(Menu.buildFromTemplate([
+        { role: 'appMenu' },
+        {
+          label: 'Edit',
+          submenu: [
+            { role: 'cut' },
+            { role: 'copy' },
+            { role: 'paste' },
+            { role: 'pasteAndMatchStyle' },
+            { role: 'delete' },
+            { role: 'selectAll' },
+          ],
+        },
+        { role: 'windowMenu' },
+      ]));
+    } else {
+      Menu.setApplicationMenu(null);
+    }
     registerProtocols();
     registerIpc();
     createWindow();
@@ -683,6 +701,9 @@ if (!app.requestSingleInstanceLock()) {
   let quitting = false;
   app.on('before-quit', event => {
     if (cacheFlushed) return;
+    // macOS Cmd+Q / Dock Quit fires before-quit before win.on('close').
+    // Defer disposal until all windows confirm closing so unsaved-changes save/cancel still works.
+    if (process.platform === 'darwin' && BrowserWindow.getAllWindows().some(w => !w.isDestroyed())) return;
     event.preventDefault();
     if (quitting) return;
     quitting = true;

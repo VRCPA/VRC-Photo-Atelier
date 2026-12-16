@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefCallback, type RefObject, type SetStateAction } from 'react';
 import type { BrushSettings } from '../../components/MaskingPanel';
 import { outputSize } from '../../engine/geometry';
+import { vrcpa } from '../../platform/bridge';
 import type { DevelopParams, ModuleMode } from '../../types/editor';
 
 interface Point {
@@ -130,9 +131,35 @@ export function useViewport({ moduleMode, photoId, params, cropMode, workSize, b
   useEffect(() => {
     const el = viewportElement;
     if (!el) return;
+    const isMac = vrcpa?.platform === 'darwin';
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const st = wheelStateRef.current;
+      if (isMac) {
+        const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+        if (dy === 0) return;
+        // macOS 触控板双指捏合由 Chromium 附带 ctrlKey（不按物理 Cmd）；画笔大小改用 Cmd+滚轮以免劫持捏合缩放
+        if (st.brushOn && e.metaKey) {
+          const factor = Math.exp(-dy * 0.0015);
+          setBrush((b) => ({ ...b, radius: Math.max(0.003, Math.min(0.3, b.radius * factor)) }));
+          return;
+        }
+        if (st.brushOn && e.shiftKey) {
+          setBrush((b) => ({ ...b, feather: Math.max(0, Math.min(100, b.feather - dy * 0.12)) }));
+          return;
+        }
+        const rect = el.getBoundingClientRect();
+        const px = e.clientX - rect.left - rect.width / 2;
+        const py = e.clientY - rect.top - rect.height / 2;
+        const z0 = st.zoom;
+        const factor = Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0014));
+        const z1 = Math.max(0.5, Math.min(st.maxZoom, z0 * factor));
+        const nextPan = zoomAroundPoint({ x: px, y: py }, z0, z1, st.pan, st.cssW, st.cssH, st.viewportSize);
+        wheelStateRef.current = { ...st, zoom: z1, pan: nextPan };
+        setZoom(z1);
+        setPan(nextPan);
+        return;
+      }
       const dir = e.deltaY < 0 ? 1 : -1;
       if (st.brushOn && (e.ctrlKey || e.metaKey)) {
         // Ctrl + 滚轮：画笔大小

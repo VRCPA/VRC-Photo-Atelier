@@ -84,11 +84,8 @@ vec3 flareGhostEval(vec2 p, vec2 center, float radius, bool isHex, float rainbow
     smoothstep(1.04, 0.55, dB)
   ) * 0.22;
 
-  vec3 rim = vec3(
-    exp(-pow((dR - 0.90) / 0.145, 2.0)),
-    exp(-pow((dG - 0.90) / 0.145, 2.0)),
-    exp(-pow((dB - 0.90) / 0.145, 2.0))
-  ) * 0.78;
+  vec3 rimD = (vec3(dR, dG, dB) - 0.90) / 0.145;
+  vec3 rim = exp(-(rimD * rimD)) * 0.78;
 
   // 彩虹色散增强边缘的柔和光谱偏移（rainbow = 0 时完全单色）
   vec3 spectral = vec3(
@@ -160,11 +157,8 @@ vec3 lightFlare(vec2 ouv) {
     float ringR = mix(0.34, 0.58, size);
     float ringW = mix(0.036, 0.068, size);
     float ringDisp = mix(0.003, 0.042, rainbow);
-    vec3 ringProf = vec3(
-      exp(-pow((r - (ringR + ringDisp)) / ringW, 2.0)),
-      exp(-pow((r - ringR) / ringW, 2.0)),
-      exp(-pow((r - (ringR - ringDisp)) / ringW, 2.0))
-    );
+    vec3 ringD = (vec3(r) - vec3(ringR + ringDisp, ringR, ringR - ringDisp)) / ringW;
+    vec3 ringProf = exp(-(ringD * ringD));
     float ang = atan(p.y - L.y, p.x - L.x);
     float ringMod = 0.76 + 0.24 * cos(ang * 2.0 + 0.65);
     vec3 ringTint = mix(tint, vec3(1.05, 0.96, 1.08), rainbow * 0.75);
@@ -244,9 +238,12 @@ vec3 lightLeak(vec2 ouv) {
   float blobs = 0.55 + 0.45 * (0.65 * n1 + 0.35 * n2);
 
   // 2~3 个大尺度团块包络，集中在光源入口附近并沿该边柔缓展开
-  float lobeA = exp(-pow((along - entryAlong) / 0.46, 2.0));
-  float lobeB = 0.65 * exp(-pow((along - clamp(entryAlong + 0.32, 0.05, 0.95)) / 0.38, 2.0));
-  float lobeC = 0.55 * exp(-pow((along - clamp(entryAlong - 0.30, 0.05, 0.95)) / 0.36, 2.0));
+  float lobeDA = (along - entryAlong) / 0.46;
+  float lobeDB = (along - clamp(entryAlong + 0.32, 0.05, 0.95)) / 0.38;
+  float lobeDC = (along - clamp(entryAlong - 0.30, 0.05, 0.95)) / 0.36;
+  float lobeA = exp(-(lobeDA * lobeDA));
+  float lobeB = 0.65 * exp(-(lobeDB * lobeDB));
+  float lobeC = 0.55 * exp(-(lobeDC * lobeDC));
   float edgeMask = clamp(lobeA + lobeB + lobeC, 0.0, 1.25) * blobs;
 
   // 向画面内指数衰减，并在 45% 处平滑归零

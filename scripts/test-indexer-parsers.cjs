@@ -267,6 +267,21 @@ test('4. VRCX Description：中文、日文、emoji 玩家名正确', () => {
   assert.equal(summarizeVrc(manyText, FILE).players.length, 100);
   const long = vrcxDescription({ author: 'A'.repeat(260), players: [] });
   assert.equal(summarizeVrc({ Description: long }, FILE).author.length, 200);
+
+  // VRCX-0 等兼容变体的 application 同样应解析玩家与 region；无关应用应跳过。
+  const vrcx0 = JSON.stringify({
+    application: 'VRCX-0',
+    version: 1,
+    author: { displayName: '撮影者', id: AUTHOR_ID },
+    world: { name: 'VRCX0 World', id: WORLD_ID, instanceId: `${WORLD_ID}:123~region(jp)` },
+    players: [{ displayName: '玩家A', id: 'usr_1' }, { displayName: '玩家B', id: 'usr_2' }],
+  });
+  const s0 = summarizeVrc({ Description: vrcx0 }, FILE);
+  assert.deepEqual(s0.players, ['玩家A', '玩家B']);
+  assert.equal(s0.region, 'jp');
+  assert.ok(s0.sources.includes('vrcx'));
+  const unrelated = JSON.stringify({ application: 'OtherTool', players: [{ displayName: 'Ignored' }] });
+  assert.equal(summarizeVrc({ Description: unrelated }, FILE).players, undefined);
 });
 
 test('5. 文本块跨越 16KB 边界：先返回 needMore，补读后结果正确', () => {

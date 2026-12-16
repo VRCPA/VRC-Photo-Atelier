@@ -1,10 +1,10 @@
 import type { ComicFont, TextStyle } from '../types';
 
 export const COMIC_FONTS: Record<ComicFont, string> = {
-  gothic: '"Yu Gothic UI", "Yu Gothic", Meiryo, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK JP", sans-serif',
-  mincho: '"Yu Mincho", "MS Mincho", SimSun, "Noto Serif CJK JP", serif',
-  rounded: '"BIZ UDPGothic", "Yu Gothic UI", Meiryo, sans-serif',
-  heavy: '"Yu Gothic UI", "Yu Gothic", Meiryo, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK JP", sans-serif',
+  gothic: '"Yu Gothic UI", "Yu Gothic", Meiryo, "Microsoft YaHei", "Hiragino Sans", "YuGothic", "PingFang SC", "Noto Sans CJK JP", sans-serif',
+  mincho: '"Yu Mincho", "MS Mincho", SimSun, "Hiragino Mincho ProN", "YuMincho", "Songti SC", "Noto Serif CJK JP", serif',
+  rounded: '"BIZ UDPGothic", "Yu Gothic UI", Meiryo, "Hiragino Maru Gothic ProN", "YuGothic", sans-serif',
+  heavy: '"Yu Gothic UI", "Yu Gothic", Meiryo, "Microsoft YaHei", "Hiragino Sans", "YuGothic", "PingFang SC", "Noto Sans CJK JP", sans-serif',
 };
 export interface TextBox { x: number; y: number; width: number; height: number }
 export interface ComicGlyph { text: string; x: number; y: number; rotation: number; scaleX: number; centered: boolean; column?: number }

@@ -15,6 +15,7 @@ import { bubbleTextBox, hitTestTextItem, textItemLocalBounds } from '../../comic
 import { moveTextItem } from '../../comic/text/transform';
 import { comicFontFamily } from '../../comic/text/layout';
 import { useT } from '../../i18n';
+import { vrcpa } from '../../platform/bridge';
 import { IconButton } from '../ui';
 import { PanelPicker, COMIC_PHOTO_DRAG, panelImageFromFile, panelImageFromPhoto } from './PanelPicker';
 import { TextTransformLayer } from './TextTransformLayer';
@@ -101,10 +102,16 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
   useEffect(() => { if (editingText) { editorRef.current?.focus(); editorRef.current?.select(); } }, [editingText?.id]);
   useEffect(() => {
     const el = view.containerRef.current; if (!el || !active) return;
+    const isMac = vrcpa?.platform === 'darwin';
     const wheel = (event: WheelEvent) => {
       if ((event.target as HTMLElement).closest('textarea')) return;
       event.preventDefault();
       const current = latest.current, client = { x: event.clientX, y: event.clientY };
+      if (isMac && event.ctrlKey && !controlHeld.current) {
+        if (event.deltaY === 0) return;
+        current.view.zoomAt(client, Math.exp(-event.deltaY * 0.01));
+        return;
+      }
       const factor = Math.exp(-event.deltaY * .002);
       // Chromium encodes trackpad pinch as ctrl-wheel without a physical Control key.
       if ((event.ctrlKey || event.metaKey) && controlHeld.current) current.view.zoomAt(client, factor);

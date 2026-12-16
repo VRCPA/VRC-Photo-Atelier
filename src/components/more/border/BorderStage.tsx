@@ -3,6 +3,7 @@ import { Button } from '@heroui/react';
 import { Frame, ImagePlus, Loader2, Minus, Plus, Scaling } from 'lucide-react';
 import { guideAnchor } from '../../../guide/anchors';
 import { useT } from '../../../i18n';
+import { vrcpa } from '../../../platform/bridge';
 import { IconButton, Tip } from '../../ui';
 
 const MIN_ZOOM = 0.25;
@@ -81,12 +82,15 @@ export function BorderStage({
   useEffect(() => {
     const el = stageRef.current;
     if (!el || !active || !hasPhoto) return;
+    const isMac = vrcpa?.platform === 'darwin';
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      const dy = isMac ? (e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY) : e.deltaY;
+      if (isMac && dy === 0) return;
       const rect = el.getBoundingClientRect();
       const px = e.clientX - (rect.left + rect.width / 2);
       const py = e.clientY - (rect.top + rect.height / 2);
-      const factor = Math.exp(-e.deltaY * 0.0018);
+      const factor = Math.exp(-dy * (isMac && e.ctrlKey ? 0.01 : 0.0018));
       setView(prev => {
         const nextZoom = clampZoom(prev.zoom * factor);
         const k = nextZoom / prev.zoom;

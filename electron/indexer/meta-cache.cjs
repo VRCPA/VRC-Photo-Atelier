@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { sidecarExt: SIDECAR_EXT } = require('../brand.json');
 // Bump PARSER_VERSION when PNG/VRC parsing or sidecar-summary semantics change.
-const FORMAT_VERSION = 1, PARSER_VERSION = 1;
+const FORMAT_VERSION = 1, PARSER_VERSION = 2;
 const MAX_CACHED_STORES = 2;
 const MAX_DISK_CACHE_BYTES = 256 * 1024 * 1024;
 const MAX_RETIRED_REVISIONS = 4096;

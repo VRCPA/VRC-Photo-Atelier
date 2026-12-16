@@ -2240,9 +2240,10 @@ export class WebGLPhotoEngine {
     const ch = Math.max(1, Math.round(view.canvasH));
     // 每个屏幕像素对应多少原图像素 → 超采样倍数（最多 4×），剩余部分才交给 mip
     const ratio = (out.w * view.w) / cw;
-    // 超采样像素总量上限约 4000 万，避免低端 GPU 卡顿
+    // 超采样像素总量上限约 4000 万，避免低端 GPU 卡顿，同时不超过单边纹理尺寸上限
     const ssCap = Math.max(1, Math.floor(Math.sqrt(40e6 / Math.max(1, cw * ch))));
-    const ss = this.liveMode ? 1 : Math.max(1, Math.min(6, ssCap, Math.ceil(ratio - 0.05)));
+    const ssTexCap = Math.max(1, Math.floor(this.maxTex / Math.max(1, cw, ch)));
+    const ss = this.liveMode ? 1 : Math.max(1, Math.min(6, ssCap, ssTexCap, Math.ceil(ratio - 0.05)));
     const vw = cw * ss;
     const vh = ch * ss;
     const rawLod = Math.log2(ratio / ss) - 0.5;

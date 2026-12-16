@@ -40,7 +40,7 @@ function parseVrcx(json: string, out: VrcMeta) {
   } catch {
     return;
   }
-  if (!d || typeof d !== 'object' || d.application !== 'VRCX') return;
+  if (!d || typeof d !== 'object' || typeof d.application !== 'string' || !/^VRCX(?:$|[-_\s/])/i.test(d.application.trim())) return;
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : undefined);
   out.author = out.author ?? str(d.author?.displayName);
   out.authorId = out.authorId ?? str(d.author?.id);

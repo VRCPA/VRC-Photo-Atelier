@@ -1,7 +1,7 @@
 const { app, nativeImage } = require('electron');
 const fs = require('node:fs/promises'), path = require('node:path'), assert = require('node:assert/strict');
 const { createIndexer } = require('../electron/indexer/index.cjs');
-const { createMetaCache } = require('../electron/indexer/meta-cache.cjs');
+const { createMetaCache, PARSER_VERSION } = require('../electron/indexer/meta-cache.cjs');
 const { scanPhotos } = require('../electron/workspace-scan.cjs');
 app.setPath('userData', path.resolve('tmp/meta-cache-test-bootstrap'));
 app.on('window-all-closed', () => {});
@@ -66,7 +66,7 @@ app.whenReady().then(async () => {
     assert.equal((await createMetaCache(directory).entries(root)).length, 0);
     const rebuilt = await index('rebuild', await discover()); assert.equal(rebuilt.stats.reads, 10006);
   }
-  assert.equal((await createMetaCache(directory, { parserVersion: 2 }).entries(root)).length, 0);
+  assert.equal((await createMetaCache(directory, { parserVersion: PARSER_VERSION + 1 }).entries(root)).length, 0);
   const rebuilt = await index('parser-rebuild', await discover()); assert.equal(rebuilt.stats.reads, 10006);
   // Cleanup uses last-open mtime, and does not remove unrelated or recent files.
   const stale = path.join(directory, 'a'.repeat(40) + '.bin'), recent = path.join(directory, 'b'.repeat(40) + '.bin');

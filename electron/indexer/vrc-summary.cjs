@@ -142,7 +142,7 @@ function parseVrcx(json, out) {
   } catch {
     return;
   }
-  if (!d || typeof d !== 'object' || d.application !== 'VRCX') return;
+  if (!d || typeof d !== 'object' || typeof d.application !== 'string' || !/^VRCX(?:$|[-_\s/])/i.test(d.application.trim())) return;
   /** @param {unknown} v @returns {string | undefined} */
   const str = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : undefined);
   out.author = out.author ?? str(d.author?.displayName);

@@ -27,14 +27,17 @@ vec3 toLin(vec3 c) {
 }
 vec3 toSrgb(vec3 c) {
   c = max(c, vec3(0.0));
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+  return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-7)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 float lumaW(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 /** 色调引导图：偏移后的 log2 亮度（中灰 ≈ 0） */
 float guideLog(vec3 lin) {
   return clamp(log2(lumaW(lin) + 0.0025) + 2.5, -10.0, 5.0);
 }
-float cbrtS(float x) { return sign(x) * pow(abs(x), 1.0 / 3.0); }
+float cbrtS(float x) {
+  float ax = abs(x);
+  return ax <= 0.0 ? 0.0 : sign(x) * pow(ax, 1.0 / 3.0);
+}
 vec3 lin2oklab(vec3 c) {
   float l = cbrtS(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b);
   float m = cbrtS(0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b);
@@ -875,7 +878,8 @@ void main() {
     if (abs(clarAmt) > 0.001) {
       float dC = I - bs.g;
       dC = dC / (1.0 + abs(dC) * 0.9);
-      float midW = exp(-pow((base + 0.2) / 2.6, 2.0));
+      float clarBase = (base + 0.2) / 2.6;
+      float midW = exp(-(clarBase * clarBase));
       delta += dC * clarAmt * (clarAmt > 0.0 ? 1.05 : 0.95) * (0.35 + 0.65 * midW);
     }
     if (abs(texAmt) > 0.001) {
@@ -1076,7 +1080,9 @@ void main() {
       d /= mix(1.0, max(aspect, 1.0), rnd);
     }
     float pw = rnd < 0.0 ? mix(2.0, 7.0, -rnd) : 2.0;
-    float r = pow(pow(abs(d.x), pw) + pow(abs(d.y), pw), 1.0 / pw);
+    vec2 ad = abs(d);
+    float rSum = (ad.x > 0.0 ? pow(ad.x, pw) : 0.0) + (ad.y > 0.0 ? pow(ad.y, pw) : 0.0);
+    float r = rSum > 0.0 ? pow(rSum, 1.0 / pw) : 0.0;
     float mid = mix(0.25, 1.35, u_vig.y);
     float fth = mix(0.04, 1.1, u_vig.w);
     float v = smoothstep(mid - fth * 0.5, mid + fth * 0.5, r);

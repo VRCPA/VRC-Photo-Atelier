@@ -63,9 +63,11 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
   const loadFonts = async () => {
     setError('');
     try {
-      let families: string[];
-      if (vrcpa?.listFonts) families = await vrcpa.listFonts();
-      else {
+      let families: string[] = [];
+      if (vrcpa?.listFonts) {
+        try { families = await vrcpa.listFonts(); } catch { families = []; }
+      }
+      if (!families.length) {
         const query = (window as unknown as { queryLocalFonts?: () => Promise<{ family: string }[]> }).queryLocalFonts;
         if (!query) throw new Error(t('layers.fontUnavailable'));
         families = (await query()).map(f => f.family);

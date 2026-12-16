@@ -10,7 +10,7 @@ out vec4 o;
 
 vec3 toSrgb(vec3 c) {
   c = max(c, vec3(0.0));
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+  return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-7)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
 float fxaaLuma(vec3 srgb) {
@@ -142,7 +142,7 @@ out vec4 o;
 
 vec3 toSrgb(vec3 c) {
   c = max(c, vec3(0.0));
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+  return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-7)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
 float dbHash(vec2 p) {
