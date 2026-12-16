@@ -2946,6 +2946,34 @@ input[type="range"].pro-range-input:focus-visible {
   -webkit-app-region: no-drag;
 }
 
+/* macOS：红黄绿按钮在左上且系统菜单栏已显示应用名，顶栏隐藏重复 Logo/标题，
+   将工作区切换提升为与手册按钮同高的单行按钮；Windows / 网页端不受影响。 */
+[data-platform="darwin"] .topbar {
+  padding-left: max(4px, calc(var(--caption-left) - 4px));
+}
+[data-platform="darwin"] .topbar-left {
+  gap: 4px;
+}
+[data-platform="darwin"] .topbar-brand {
+  padding-left: 0;
+}
+[data-platform="darwin"] .topbar-brand .brand-logo,
+[data-platform="darwin"] .topbar-brand .brand-main {
+  display: none;
+}
+[data-platform="darwin"] .topbar-brand .ws-switch-btn.button--sm {
+  height: 30px;
+  padding: 0 10px;
+  margin-left: 0;
+  font-size: 12.5px;
+  gap: 6px;
+  color: var(--fg-2);
+}
+[data-platform="darwin"] .topbar-brand .ws-switch-btn.button--sm svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* ------------------------- 顶栏：窄窗口逐级收起文字 ------------------------- */
 .topbar-brand {
   flex: 0 1 auto;

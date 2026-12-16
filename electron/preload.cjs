@@ -58,6 +58,7 @@ if (process.platform === 'win32') {
 
 contextBridge.exposeInMainWorld('vrcpa', {
   isDesktop: true,
+  platform: process.platform,
   storageUsage: () => ipcRenderer.invoke('storage:usage'),
   clearStorageCaches: (targets, workspace) => ipcRenderer.invoke('storage:clear', targets, workspace),
   vrcImport: {

@@ -263,6 +263,7 @@ export interface VrcpaBridge {
   modelLicense?: (id: string) => Promise<void>;
   modelVerify?: (id?: string) => Promise<{ checked: number; failed: string[] }>;
   isDesktop: true;
+  platform?: string;
   storageUsage?: () => Promise<DiskStorageUsage>;
   clearStorageCaches?: (targets: DiskCacheKind[], workspace: string | null) => Promise<DiskCacheCleanup>;
   listFonts?: () => Promise<string[]>;

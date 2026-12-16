@@ -10,6 +10,11 @@ import '@fontsource-variable/noto-sans-sc';
 import '@fontsource-variable/noto-sans-jp';
 import './styles/app.css';
 
+const desktopPlatform = (window as any).vrcpa?.platform;
+if (typeof desktopPlatform === 'string') {
+  document.documentElement.dataset.platform = desktopPlatform;
+}
+
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const subscribeDark = (cb: () => void) => {
   darkQuery.addEventListener('change', cb);
