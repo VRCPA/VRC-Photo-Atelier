@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Accordion, Button, Checkbox } from '@heroui/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Accordion, Button, Checkbox, toast } from '@heroui/react';
 import { Bot, Check, Copy, Download, Eye, EyeOff, KeyRound, Plug, RefreshCw, ScanEye, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from 'lucide-react';
 import { AI_PRIVACY_LEVELS, AI_PROVIDERS, AiProvider, type AiPrivacyStrictness, MCP_DEFAULT_PORT, MCP_TERMS_VERSION, updateSettings, useSettings } from '../settings/settings';
 import { vrcpa, type AiKeyStatus, type McpInfo } from '../platform/bridge';
-import { Segmented, SelectField, SettingRow, Toggle } from './ui';
+import { ConfirmButton, ConfirmIconButton, Segmented, SelectField, SettingRow, Toggle } from './ui';
 import { useModels } from '../ai/optionalModels';
 import { DictKey, useT } from '../i18n';
 import { MCP_TOOL_NAMES } from '../mcp/toolCatalog';
@@ -68,11 +68,20 @@ const ShadowbanSettingsGroup: React.FC = () => {
   const set = (patch: Partial<typeof sb>) => updateSettings({ shadowban: { ...sb, ...patch } });
   const hasKey = !!status?.keys[sb.provider];
   const needsKey = sb.provider !== 'compat';
-  const saveKey = (value: string | null) =>
-    vrcpa?.aiSetKey?.(sb.provider, value).then(() => {
+  const [keyBusy, setKeyBusy] = useState(false);
+  const saveKey = async (value: string | null) => {
+    if (!vrcpa?.aiSetKey || keyBusy) return;
+    setKeyBusy(true);
+    try {
+      await vrcpa.aiSetKey(sb.provider, value);
       setKeyText('');
       refresh();
-    });
+    } catch (err) {
+      toast(t('toast.actionFailed', { err: (err as Error)?.message ?? String(err) }));
+    } finally {
+      setKeyBusy(false);
+    }
+  };
 
   return (
     <>
@@ -142,13 +151,20 @@ const ShadowbanSettingsGroup: React.FC = () => {
               aria-label={t('sb.apiKey')}
               onChange={(e) => setKeyText(e.target.value)}
             />
-            <Button size="sm" variant="secondary" type="submit" isDisabled={!keyText.trim()}>
+            <Button size="sm" variant="secondary" type="submit" isDisabled={!keyText.trim() || keyBusy}>
               <KeyRound size={12} /> {t('common.save')}
             </Button>
             {hasKey && (
-              <Button size="sm" variant="ghost" className="danger-hover" onPress={() => saveKey(null)}>
+              <ConfirmButton
+                size="sm"
+                variant="ghost"
+                className="danger-hover"
+                isDisabled={keyBusy}
+                confirmLabel={t('common.confirmAgain')}
+                onConfirm={() => void saveKey(null)}
+              >
                 {t('sb.keyClear')}
-              </Button>
+              </ConfirmButton>
             )}
           </form>
         </SettingRow>
@@ -223,6 +239,8 @@ const CopyBlock: React.FC<{ title: string; hint?: string; code: string; secret?:
 }) => {
   const t = useT();
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimerRef.current), []);
   return (
     <div className="mcp-code">
       <div className="mcp-code-head">
@@ -233,7 +251,10 @@ const CopyBlock: React.FC<{ title: string; hint?: string; code: string; secret?:
           onPress={() => {
             navigator.clipboard.writeText(code).then(() => {
               setCopied(true);
-              window.setTimeout(() => setCopied(false), 1500);
+              window.clearTimeout(copyTimerRef.current);
+              copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
+            }).catch((err) => {
+              toast(t('toast.actionFailed', { err: (err as Error)?.message ?? String(err) }));
             });
           }}
         >
@@ -389,15 +410,20 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
                 <Button size="sm" variant="ghost" isIconOnly aria-label={showToken ? t('mcp.hide') : t('mcp.show')} onPress={() => setShowToken((v) => !v)}>
                   {showToken ? <EyeOff size={13} /> : <Eye size={13} />}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  isIconOnly
-                  aria-label={t('mcp.regen')}
-                  onPress={() => vrcpa?.mcpRegenToken?.().then(refresh)}
-                >
-                  <RefreshCw size={13} />
-                </Button>
+                <ConfirmIconButton
+                  icon={<RefreshCw size={13} />}
+                  label={t('mcp.regen')}
+                  confirmLabel={t('common.confirmAgain')}
+                  className="danger-hover"
+                  onPress={() => {
+                    void vrcpa?.mcpRegenToken?.().then(() => {
+                      refresh();
+                      toast(t('toast.tokenRegenerated'));
+                    }).catch((err) => {
+                      toast(t('toast.actionFailed', { err: (err as Error)?.message ?? String(err) }));
+                    });
+                  }}
+                />
               </div>
             </SettingRow>
           </div>
@@ -430,14 +456,15 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
         <McpSection id="agreement" title={t('mcp.agreement')} description={t('mcp.agreementSummary')} icon={<ShieldCheck size={16} />}>
           <div className="settings-group mcp-consented">
             <span>{t('mcp.consentedAt', { date: s.mcp.consentAt ? new Date(s.mcp.consentAt).toLocaleString() : '—' })}</span>
-            <Button
+            <ConfirmButton
               size="sm"
               variant="ghost"
               className="danger-hover"
-              onPress={() => updateSettings({ mcp: { ...s.mcp, enabled: false, consentVersion: 0, consentAt: null } })}
+              confirmLabel={t('common.confirmAgain')}
+              onConfirm={() => updateSettings({ mcp: { ...s.mcp, enabled: false, consentVersion: 0, consentAt: null } })}
             >
               {t('mcp.revoke')}
-            </Button>
+            </ConfirmButton>
           </div>
         </McpSection>
       </Accordion>

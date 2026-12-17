@@ -222,9 +222,9 @@
 }
 
 .lc-key-del:hover:not(:disabled) {
-  color: var(--destructive);
-  border-color: color-mix(in srgb, var(--destructive) 50%, transparent);
-  background: color-mix(in srgb, var(--destructive) 10%, transparent);
+  color: var(--danger-text);
+  border-color: color-mix(in srgb, var(--danger-text) 50%, transparent);
+  background: color-mix(in srgb, var(--danger-text) 10%, transparent);
 }
 
 /* ---------- 镜头关键帧 HeroUI 数值编辑条 ---------- */

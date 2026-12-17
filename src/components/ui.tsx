@@ -98,6 +98,161 @@ export const IconButton: React.FC<IconButtonProps> = ({
   </Tip>
 );
 
+/** 内联二次确认状态（点击一次武装，4 秒超时/按 Esc/点击外部自动取消，再点一次执行） */
+export function useInlineConfirm(onConfirm?: () => void, timeoutMs = 4000) {
+  const [armed, setArmed] = React.useState(false);
+  const wrapRef = React.useRef<HTMLSpanElement>(null);
+  const timerRef = React.useRef<number | undefined>(undefined);
+
+  const disarm = React.useCallback(() => {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = undefined;
+    setArmed(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (!armed) return;
+    timerRef.current = window.setTimeout(disarm, timeoutMs);
+    const onPointerDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) disarm();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        disarm();
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [armed, timeoutMs, disarm]);
+
+  const handlePress = React.useCallback(() => {
+    if (!armed) {
+      setArmed(true);
+      return;
+    }
+    disarm();
+    onConfirm?.();
+  }, [armed, disarm, onConfirm]);
+
+  return { armed, wrapRef, disarm, handlePress };
+}
+
+/** 按钮内紧凑圆环倒计时（纯 CSS 线性过渡，贴合 HeroUI 按钮视觉） */
+const ConfirmCountdownRing: React.FC<{ timeoutMs: number }> = ({ timeoutMs }) => (
+  <svg
+    className="vrcpa-confirm-ring"
+    width="13"
+    height="13"
+    viewBox="0 0 16 16"
+    aria-hidden="true"
+    style={{ '--confirm-ms': `${timeoutMs}ms` } as React.CSSProperties}
+  >
+    <circle className="vrcpa-confirm-ring-track" cx="8" cy="8" r="5.5" />
+    <circle className="vrcpa-confirm-ring-arc" cx="8" cy="8" r="5.5" />
+  </svg>
+);
+
+/** 带内联二次确认的图标按钮（用于删除标签、LUT、快照、书签、关键帧等高危操作） */
+export const ConfirmIconButton: React.FC<IconButtonProps & { confirmLabel: string; timeoutMs?: number }> = ({
+  confirmLabel,
+  timeoutMs = 4000,
+  onPress,
+  isDisabled,
+  className = '',
+  ...rest
+}) => {
+  const { armed, wrapRef, disarm, handlePress } = useInlineConfirm(onPress, timeoutMs);
+  React.useEffect(() => {
+    if (isDisabled && armed) disarm();
+  }, [isDisabled, armed, disarm]);
+
+  const tokens = className.split(/\s+/).filter(Boolean);
+  const wrapClass = tokens.filter((c) => c === 'preset-row-del').join(' ');
+  const idleClass = tokens.filter((c) => c !== 'preset-row-del').join(' ');
+  const armedClass = tokens.filter((c) => c !== 'preset-row-del' && c !== 'danger-hover' && c !== 'livecam-out-btn-danger').join(' ');
+
+  return (
+    <span ref={wrapRef} className={`vrcpa-confirm-wrap ${armed ? 'is-armed' : ''} ${wrapClass}`.trim()}>
+      {armed ? (
+        <Button
+          size="sm"
+          variant="danger"
+          isDisabled={isDisabled}
+          onPress={handlePress}
+          aria-live="polite"
+          className={`vrcpa-confirm-pill is-confirm-armed ${armedClass}`.trim()}
+        >
+          <ConfirmCountdownRing timeoutMs={timeoutMs} />
+          <span>{confirmLabel}</span>
+        </Button>
+      ) : (
+        <IconButton {...rest} isDisabled={isDisabled} onPress={handlePress} className={idleClass} />
+      )}
+    </span>
+  );
+};
+
+/** 带内联二次确认的文字按钮（用于恢复默认、撤回协议、移除模型、卸载驱动等不可逆操作） */
+export const ConfirmButton: React.FC<{
+  children: React.ReactNode;
+  confirmLabel: React.ReactNode;
+  onConfirm: () => void;
+  variant?: ButtonVariant;
+  size?: 'sm' | 'md' | 'lg';
+  isDisabled?: boolean;
+  fullWidth?: boolean;
+  className?: string;
+  timeoutMs?: number;
+}> = ({
+  children,
+  confirmLabel,
+  onConfirm,
+  variant = 'ghost',
+  size = 'sm',
+  isDisabled,
+  fullWidth,
+  className = '',
+  timeoutMs = 4000,
+}) => {
+  const { armed, wrapRef, disarm, handlePress } = useInlineConfirm(onConfirm, timeoutMs);
+  React.useEffect(() => {
+    if (isDisabled && armed) disarm();
+  }, [isDisabled, armed, disarm]);
+
+  const tokens = className.split(/\s+/).filter(Boolean);
+  const btnClass = armed
+    ? tokens.filter((c) => c !== 'danger-hover' && c !== 'livecam-out-btn-danger').join(' ')
+    : className;
+
+  return (
+    <span ref={wrapRef} className={`vrcpa-confirm-wrap ${armed ? 'is-armed' : ''}`}>
+      <Button
+        size={size}
+        variant={armed ? 'danger' : variant}
+        isDisabled={isDisabled}
+        fullWidth={fullWidth}
+        onPress={handlePress}
+        aria-live="polite"
+        className={`${btnClass} ${armed ? 'is-confirm-armed' : ''}`.trim()}
+      >
+        {armed ? (
+          <>
+            <ConfirmCountdownRing timeoutMs={timeoutMs} />
+            <span>{confirmLabel}</span>
+          </>
+        ) : children}
+      </Button>
+    </span>
+  );
+};
+
 export interface SegmentOption<T extends string> {
   id: T;
   label: React.ReactNode;

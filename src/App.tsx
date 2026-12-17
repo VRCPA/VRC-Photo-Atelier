@@ -107,6 +107,30 @@ const EMPTY_PHOTO: PhotoItem = {
   snapshots: [],
 };
 
+const CUSTOM_PRESETS_STORAGE_KEY = 'vrcpa.customPresets.v1';
+
+function loadSavedCustomPresets(): PresetItem[] {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is PresetItem =>
+      !!item && typeof item === 'object' && typeof item.id === 'string' && typeof item.name === 'string' && item.category === 'custom' && typeof item.params === 'object');
+  } catch {
+    return [];
+  }
+}
+
+function persistCustomPresets(items: PresetItem[]) {
+  try {
+    const custom = items.filter((p) => p.category === 'custom');
+    window.localStorage.setItem(CUSTOM_PRESETS_STORAGE_KEY, JSON.stringify(custom));
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
 function lutPreset(ref: LutRef): PresetItem {
   return { id: ref.id, name: ref.name, category: 'lut', categoryLabel: 'LUT', description: '', params: { lut: ref } };
 }
@@ -126,7 +150,7 @@ export const App: React.FC = () => {
   const [leftSections, setLeftSections] = useState(DEFAULT_LEFT_SECTIONS);
   const [presetCategory, setPresetCategory] = useState('all');
   const [rightSections, setRightSections] = useState(DEFAULT_RIGHT_SECTIONS);
-  const [regularPresets, setPresets] = useState<PresetItem[]>(BUILTIN_PRESETS);
+  const [regularPresets, setPresets] = useState<PresetItem[]>(() => [...loadSavedCustomPresets(), ...BUILTIN_PRESETS]);
   const [lutPresets, setLutPresets] = useState<PresetItem[]>([]);
   const presets = useMemo(() => [...lutPresets, ...regularPresets], [lutPresets, regularPresets]);
   const refreshLutPresets = useCallback(async () => {
@@ -351,6 +375,7 @@ export const App: React.FC = () => {
   };
 
   const handleSaveCustomPreset = (name: string, fromParams?: DevelopParams) => {
+    if (!fromParams && (!hasPhoto || currentPhoto.sidecarState === 'summary')) return;
     const p = cloneParams(fromParams ?? params);
     const custom: PresetItem = {
       id: `custom-${Date.now()}`,
@@ -361,23 +386,39 @@ export const App: React.FC = () => {
       description: t('preset.userDesc'),
       params: { ...p, masks: [], overlays: [], crop: createDefaultParams().crop },
     };
-    setPresets((prev) => [custom, ...prev]);
+    setPresets((prev) => {
+      const next = [custom, ...prev];
+      persistCustomPresets(next);
+      return next;
+    });
     showToast(t('toast.presetSaved', { name }));
   };
 
+  const handleDeleteCustomPreset = (id: string) => {
+    const target = regularPresets.find((p) => p.id === id && p.category === 'custom');
+    if (!target) return;
+    setPresets((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      persistCustomPresets(next);
+      return next;
+    });
+    showToast(t('toast.presetDeleted', { name: target.name }));
+  };
 
-  const handleCopySettings = useCallback(() => {
+
+  const handleCopySettings = useStableCallback(() => {
+    if (!hasPhoto || currentPhoto.sidecarState === 'summary') return;
     setCopiedParams(cloneParams(params));
     showToast(t('toast.copied'));
-  }, [params, showToast]);
+  });
 
-  const handlePasteSettings = useCallback(() => {
-    if (!copiedParams) return;
+  const handlePasteSettings = useStableCallback(() => {
+    if (!copiedParams || !hasPhoto || currentPhoto.sidecarState === 'summary') return;
     const next = { ...cloneParams(copiedParams), crop: cloneParams(params.crop) };
     handleUpdateParams(next);
     handleCommitHistory(t('hist.paste'), next);
     showToast(t('toast.pasted'));
-  }, [copiedParams, params.crop, handleUpdateParams, handleCommitHistory, showToast]);
+  });
 
   const openAiVisibility = useCallback(
     async (id: string) => {
@@ -431,7 +472,9 @@ export const App: React.FC = () => {
   const left = {
     applyPreset: useStableCallback(handleApplyPreset),
     changePresetIntensity: useStableCallback((presetIntensity: number) => handleUpdateParams({ presetIntensity })),
+    commitPresetIntensity: useStableCallback((label: string) => handleCommitHistory(label)),
     saveCustomPreset: useStableCallback(handleSaveCustomPreset),
+    deleteCustomPreset: useStableCallback(handleDeleteCustomPreset),
     createSnapshot,
     applySnapshot,
     deleteSnapshot,
@@ -558,17 +601,41 @@ export const App: React.FC = () => {
     savePhotos([currentPhoto.id]);
   };
   const handleSaveAll = () => {
+    if (!vrcpa) {
+      showToast(t('toast.webNoSave'));
+      return;
+    }
     const ids = photoStore.get().filter(isPhotoDirty).map(p => p.id);
     if (!ids.length) showToast(t('toast.nothingToSave'));
     else savePhotos(ids);
   };
+
+  // Web 预览版无持久化：有未保存修改时关闭/刷新页面前提示
+  useEffect(() => {
+    if (vrcpa) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      const hasWebEdits = photoStore.get().some((p) => p.historyIndex > 0 || p.pendingEdit || p.metaDirty);
+      if (!hasWebEdits) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [photoStore]);
+
+  // 删除正在筛选的标签时自动重置胶片带标签筛选
+  useEffect(() => {
+    if (tagFilter !== 'all' && !settings.tags.some((x) => x.id === tagFilter)) {
+      setTagFilter('all');
+    }
+  }, [tagFilter, settings.tags]);
 
   const { lastAutoSave } = useAutoSave({ photoStore, currentPhotoId, workspace, settings, savePhotos });
 
   const cursorUvRef = useRef<{ u: number; v: number } | null>(null);
   const { altDown, setAltDown, spaceDown, setSpaceDown, spaceDownRef } = useKeyboardShortcuts({
     actions: { save: handleSaveCurrent, saveAll: handleSaveAll, importPhotos: handleImportClick },
-    currentPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, viewportSize, cssW, cssH, dpr,
+    currentPhoto, hasPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, viewportSize, cssW, cssH, dpr,
     zoom, pan, cursorUvRef, maxZoom, zoom100,
     setZoom, setPan, setBrush, setActiveTool, setModuleMode, setSettingsOpen, setBypassPreview, setSplitCompare,
     setShowClipping, setWbPickerActive, setSamplingColor, openExport, toggleMaskOverlay,
@@ -648,6 +715,11 @@ export const App: React.FC = () => {
 
   const handleImportPresetFile = (file: File | undefined) => {
     if (!file) return;
+    if (!hasPhoto || currentPhoto.sidecarState === 'summary') {
+      showToast(t('lib.noPhoto'));
+      if (presetInputRef.current) presetInputRef.current.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => {
       try {
@@ -705,6 +777,19 @@ export const App: React.FC = () => {
       showToast(t('toast.importFailed', { err: (err as Error).message }));
     }
   };
+
+  const stableOpenExport = useStableCallback(openExport);
+  const stableOpenManual = useStableCallback(openManual);
+  const stableImportClick = useStableCallback(handleImportClick);
+  const stableSaveCurrent = useStableCallback(handleSaveCurrent);
+  const stableSaveAll = useStableCallback(handleSaveAll);
+  const stableCopyVrcText = useStableCallback((text: string) => {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => showToast(t('vrc.copied', { text })))
+      .catch(() => showToast(t('toast.actionFailed', { err: 'clipboard' })));
+  });
+  const stableToggleVrcInfo = useStableCallback(() => updateSettings({ vrcInfoCollapsed: !settings.vrcInfoCollapsed }));
 
   const settingsModal = (
     <SettingsModal
@@ -774,20 +859,21 @@ export const App: React.FC = () => {
         wsBusy={wsBusy}
         loadWorkspace={loadWorkspace}
         manualTrigger={manualTrigger}
-        openManual={openManual}
+        openManual={stableOpenManual}
         moduleMode={moduleMode}
         setModuleMode={setModuleMode}
         liveCamEnabled={liveCamEnabled}
         liveCamOn={liveCamOn}
         lastAutoSave={lastAutoSave}
         settings={settings}
-        handleImportClick={handleImportClick}
+        handleImportClick={stableImportClick}
         dirtyCount={dirtyCount}
         currentDirty={currentDirty}
-        handleSaveCurrent={handleSaveCurrent}
+        handleSaveCurrent={stableSaveCurrent}
+        handleSaveAll={stableSaveAll}
         hasPhoto={hasPhoto}
         presetInputRef={presetInputRef}
-        openExport={openExport}
+        openExport={stableOpenExport}
         aiBusy={aiBusy}
         aiActivity={aiActivity}
         hasUpdate={hasUpdate}
@@ -819,7 +905,9 @@ export const App: React.FC = () => {
 
       <div className="studio-workspace-host" hidden={moduleMode === 'more' || moduleMode === 'livecam'}>
       <div className="studio-main-workspace">
+        {moduleMode !== 'library' && (
         <LeftSidebar
+          hasPhoto={hasPhoto && currentPhoto.sidecarState !== 'summary'}
           openSections={leftSections}
           onChangeOpenSections={setLeftSections}
           activeCategory={presetCategory}
@@ -829,7 +917,9 @@ export const App: React.FC = () => {
           presetIntensity={params.presetIntensity}
           onApplyPreset={left.applyPreset}
           onChangePresetIntensity={left.changePresetIntensity}
+          onCommitPresetIntensity={left.commitPresetIntensity}
           onSaveCustomPreset={left.saveCustomPreset}
+          onDeleteCustomPreset={left.deleteCustomPreset}
           snapshots={currentPhoto.snapshots}
           onCreateSnapshot={left.createSnapshot}
           onApplySnapshot={left.applySnapshot}
@@ -842,6 +932,7 @@ export const App: React.FC = () => {
           onDeleteLutPreset={left.deleteLutPreset}
           missingLut={missingLut}
         />
+        )}
 
         <main className="center-stage" {...guideAnchor('stage')}>
           {moduleMode === 'develop' && hasPhoto && currentPhoto.sidecarState !== 'summary' && (
@@ -881,13 +972,8 @@ export const App: React.FC = () => {
                   : undefined
               }
               collapsed={settings.vrcInfoCollapsed}
-              onToggle={() => updateSettings({ vrcInfoCollapsed: !settings.vrcInfoCollapsed })}
-              onCopy={(text) => {
-                navigator.clipboard
-                  .writeText(text)
-                  .then(() => showToast(t('vrc.copied', { text })))
-                  .catch(() => {});
-              }}
+              onToggle={stableToggleVrcInfo}
+              onCopy={stableCopyVrcText}
             />
           )}
           {moduleMode === 'library' && (
@@ -977,6 +1063,7 @@ export const App: React.FC = () => {
                     style={{ left: `${splitPos * 100}%` }}
                     title={t('export.compare.centerTip')}
                     onPointerDown={(e) => {
+                      if (e.button !== 0 || spaceDownRef.current) return;
                       e.stopPropagation();
                       e.currentTarget.setPointerCapture(e.pointerId);
                       setDraggingSplit(true);
@@ -1111,8 +1198,9 @@ export const App: React.FC = () => {
           )}
         </main>
 
+        {moduleMode !== 'library' && (
         <RightDevelopDock
-          disabled={hasPhoto && currentPhoto.sidecarState === 'summary'}
+          disabled={!hasPhoto || currentPhoto.sidecarState === 'summary'}
           openSections={rightSections}
           onChangeOpenSections={setRightSections}
           photo={currentPhoto}
@@ -1166,9 +1254,11 @@ export const App: React.FC = () => {
           }}
           portraitAiStatus={PORTRAIT_KINDS.map((k) => photoAiStatus[k]).includes('loading') ? 'loading' : photoAiStatus.faceSkin === 'ready' ? 'ready' : photoAiStatus.faceSkin === 'empty' ? 'empty' : 'idle'}
         />
+        )}
       </div>
 
       <Filmstrip
+        hasPhoto={hasPhoto && currentPhoto.sidecarState !== 'summary'}
         photoStore={photoStore}
         catalogVersion={catalogVersion}
         currentPhotoId={currentPhoto.id}
@@ -1256,12 +1346,13 @@ export const App: React.FC = () => {
         onToggleTag={togglePhotoTag}
         onCreateTag={createPhotoTag}
         onOpenSettings={() => {
+          setSettingsTab('general');
           setSettingsOpen(true);
           setCtxMenu(null);
         }}
         onOpenAiVisibility={vrcpa ? openAiVisibility : undefined}
         onMakeBorder={(id) => { setModuleMode('more'); openBorderEditor(id); }}
-        onDelete={deletePhoto}
+        onDelete={vrcpa ? deletePhoto : undefined}
       />
       {(() => {
         const aiVisibilityPhoto = aiVisibilityId ? photos.find((p) => p.id === aiVisibilityId) ?? null : null;

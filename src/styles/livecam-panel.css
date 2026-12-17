@@ -38,7 +38,8 @@
 
 /* 通用行（开关） */
 .livecam-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
-.livecam-row:focus { outline: none; }
+.livecam-row:focus:not(:focus-visible) { outline: none; }
+.livecam-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .livecam-row-label {
   min-width: 0;
   font-size: 12px;
@@ -266,5 +267,8 @@
 @media (prefers-reduced-motion: reduce) {
   .livecam-shutter[data-capturing],
   .livecam-cam-dot { animation: none !important; }
-  .livecam-joystick-knob { transition: none; }
+  .livecam-joystick-knob,
+  .livecam-shutter-disc { transition: none; }
+  .livecam-shutter:not(:disabled):hover .livecam-shutter-disc,
+  .livecam-shutter:not(:disabled):active .livecam-shutter-disc { transform: none; }
 }

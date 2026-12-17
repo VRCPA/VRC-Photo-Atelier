@@ -36,7 +36,8 @@
 .livecam-hud-left { position: absolute; left: 12px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(50% - 24px); }
 .livecam-hud-left .livecam-hud-pill { position: static; max-width: 100%; }
 .livecam-hud-warn { color: var(--warning-text); pointer-events: auto; }
-.livecam-hud-warn:focus { outline: none; }
+.livecam-hud-warn:focus:not(:focus-visible) { outline: none; }
+.livecam-hud-warn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* 画面工具栏：构图线 / 峰值 / 按住看原图 */
 .livecam-hud-tools {

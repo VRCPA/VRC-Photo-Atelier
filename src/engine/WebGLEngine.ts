@@ -77,6 +77,8 @@ export interface RenderOptions {
   activeMaskId?: string | null;
   /** 裁剪工具激活时显示完整画面 */
   ignoreCrop?: boolean;
+  /** 仅 macOS 交互拖动中跳过超采样以保跟手，松手后立即补绘完整超采样帧 */
+  interactive?: boolean;
   view?: ViewInfo;
 }
 
@@ -2243,7 +2245,7 @@ export class WebGLPhotoEngine {
     // 超采样像素总量上限约 4000 万，避免低端 GPU 卡顿，同时不超过单边纹理尺寸上限
     const ssCap = Math.max(1, Math.floor(Math.sqrt(40e6 / Math.max(1, cw * ch))));
     const ssTexCap = Math.max(1, Math.floor(this.maxTex / Math.max(1, cw, ch)));
-    const ss = this.liveMode ? 1 : Math.max(1, Math.min(6, ssCap, ssTexCap, Math.ceil(ratio - 0.05)));
+    const ss = this.liveMode || options.interactive ? 1 : Math.max(1, Math.min(6, ssCap, ssTexCap, Math.ceil(ratio - 0.05)));
     const vw = cw * ss;
     const vh = ch * ss;
     const rawLod = Math.log2(ratio / ss) - 0.5;

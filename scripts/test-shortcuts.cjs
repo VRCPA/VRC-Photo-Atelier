@@ -100,6 +100,13 @@ const cases = [
   ['X', 'x', {}, {}, action('flag', false, { flag: 'rejected' })],
   ['U', 'u', {}, {}, action('flag', false, { flag: 'none' })],
   ['unassigned key', 'F12', {}, {}, null],
+  ['Space on interactive control', ' ', {}, { targetIsInteractiveControl: true }, null],
+  ['Space in Library', ' ', {}, { moduleMode: 'library' }, null],
+  ['R in Library', 'r', {}, { moduleMode: 'library' }, null],
+  ['Ctrl+Z in Library', 'z', ctrl, { moduleMode: 'library' }, null],
+  ['rating when no photo', '5', {}, { hasPhoto: false }, null],
+  ['flag when no photo', 'p', {}, { hasPhoto: false }, null],
+  ['single key while menu open', 'p', {}, { menuOpen: true }, null],
 ];
 
 for (const [name, key, modifiers, context, expected] of cases) {

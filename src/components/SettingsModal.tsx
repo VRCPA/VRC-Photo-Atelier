@@ -21,7 +21,7 @@ import {
 } from '../settings/settings';
 import { SIDECAR_EXT } from '../workspace/workspace';
 import { ExportSettingsForm } from './ExportSettingsForm';
-import { IconButton, Segmented, SelectField, SettingRow, Toggle } from './ui';
+import { ConfirmButton, ConfirmIconButton, Segmented, SelectField, SettingRow, Toggle } from './ui';
 import { DictKey, LOCALES, useT } from '../i18n';
 import type { SettingsTabKey } from '../guide/types';
 import { getHardwareInfo } from '../ai/gpuSupport';
@@ -299,9 +299,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                             />
                           ))}
                         </div>
-                        <IconButton
+                        <ConfirmIconButton
                           icon={<Trash2 size={13} />}
                           label={t('settings.deleteTag')}
+                          confirmLabel={t('common.confirmAgain')}
                           className="danger-hover"
                           onPress={() => onDeleteTag(tag.id)}
                         />
@@ -438,16 +439,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
             </Tabs>
           </Modal.Body>
           <Modal.Footer>
-            <Button
+            <ConfirmButton
               variant="ghost"
               size="sm"
-              onPress={() => {
+              className="settings-reset-btn danger-hover"
+              confirmLabel={t('common.confirmResetAll')}
+              onConfirm={() => {
                 resetSettings();
                 onResetDone();
               }}
             >
               {t('settings.reset')}
-            </Button>
+            </ConfirmButton>
             <Button slot="close" variant="primary">
               {t('common.done')}
             </Button>

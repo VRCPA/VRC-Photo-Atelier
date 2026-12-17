@@ -22,6 +22,7 @@ interface ProSliderProps {
   accentColor?: string;
   formatValue?: (val: number) => string;
   stepControl?: ProSliderStepControl;
+  disabled?: boolean;
   onChange: (val: number) => void;
   onCommit?: (label: string) => void;
 }
@@ -38,6 +39,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
   accentColor,
   formatValue,
   stepControl,
+  disabled = false,
   onChange,
   onCommit,
 }) => {
@@ -61,6 +63,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
   const zero = min < 0 && max > 0 ? ((0 - min) / (max - min)) * 100 : 0;
 
   const handleReset = () => {
+    if (disabled) return;
     if (valueRef.current !== defaultValue) {
       valueRef.current = defaultValue;
       dirtyRef.current = false;
@@ -84,7 +87,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
   const isModified = Math.abs(value - defaultValue) > (step < 1 ? 0.005 : 0.1);
 
   const handleStep = (dir: -1 | 1) => {
-    if (!stepControl) return;
+    if (disabled || !stepControl) return;
     if (dir < 0 && stepControl.canDecrement === false) return;
     if (dir > 0 && stepControl.canIncrement === false) return;
     stepControl.onStep(dir);
@@ -104,7 +107,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
                 className="pro-slider-step-btn"
                 data-step="-1"
                 aria-label={stepControl.decrementLabel ?? `${label} −`}
-                disabled={stepControl.canDecrement === false}
+                disabled={disabled || stepControl.canDecrement === false}
                 onClick={() => handleStep(-1)}
                 onDoubleClick={(e) => e.stopPropagation()}
               >
@@ -123,7 +126,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
                 className="pro-slider-step-btn"
                 data-step="1"
                 aria-label={stepControl.incrementLabel ?? `${label} +`}
-                disabled={stepControl.canIncrement === false}
+                disabled={disabled || stepControl.canIncrement === false}
                 onClick={() => handleStep(1)}
                 onDoubleClick={(e) => e.stopPropagation()}
               >
@@ -151,6 +154,7 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
             max={max}
             step={step}
             value={value}
+            disabled={disabled}
             aria-valuetext={`${label} ${formatted}`}
             style={
               {
@@ -171,6 +175,12 @@ const ProSliderImpl: React.FC<ProSliderProps> = ({
               onChange(v);
             }}
             onPointerUp={(e) => {
+              commitChange(parseFloat(e.currentTarget.value));
+            }}
+            onPointerCancel={(e) => {
+              commitChange(parseFloat(e.currentTarget.value));
+            }}
+            onBlur={(e) => {
               commitChange(parseFloat(e.currentTarget.value));
             }}
             onKeyDown={stepControl ? (e) => {

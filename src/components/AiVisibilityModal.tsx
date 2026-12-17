@@ -15,7 +15,7 @@ import { useModels } from '../ai/optionalModels';
 import { outputToSource, sourceToOutput } from '../engine/geometry';
 import { useSettings } from '../settings/settings';
 import { sameAiPrivacy, sanitizeAiPrivacy } from '../workspace/workspace';
-import { Segmented, SettingRow } from './ui';
+import { ConfirmButton, Segmented, SettingRow } from './ui';
 import { type DictKey, useT } from '../i18n';
 
 export interface AiVisibilityModalProps {
@@ -194,6 +194,11 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
     setPreviewUrl(null);
   }, []);
 
+  const [renderError, setRenderError] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
   // 打开对话框或切换照片时：初始化草稿状态并渲染一次当前编辑效果（1280px）
   useEffect(() => {
     previewSeqRef.current++;
@@ -204,6 +209,9 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
     setReport(null);
     setPreviewLoading(false);
     setSaving(false);
+    setRenderError(false);
+    setPreviewError(false);
+    setConfirmDiscard(false);
     revokePreviewUrl();
     revokeMarkUrl();
     setRendered(null);
@@ -239,7 +247,10 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
           srcH: photo.height > 0 ? photo.height : res.image.height,
         });
       } catch (err) {
-        if (!cancelled) console.warn('[AiVisibilityModal] render failed:', err);
+        if (!cancelled) {
+          console.warn('[AiVisibilityModal] render failed:', err);
+          setRenderError(true);
+        }
       }
     })();
 
@@ -248,9 +259,9 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
       revokeMarkUrl();
       revokePreviewUrl();
     };
-    // 仅在打开目标照片变化时重渲染，避免照片元信息更新触发重复渲染
+    // 仅在打开目标照片变化或手动重试时重渲染，避免照片元信息更新触发重复渲染
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo?.id]);
+  }, [photo?.id, retryTick]);
 
   // 拖动中按 Esc 仅取消当前绘制框，不关闭对话框
   useEffect(() => {
@@ -286,6 +297,7 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
 
     const seq = ++previewSeqRef.current;
     setPreviewLoading(true);
+    setPreviewError(false);
     setReport(null);
     const delay = justEntered ? 0 : 300;
     const timer = window.setTimeout(async () => {
@@ -317,6 +329,7 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
       } catch {
         if (seq !== previewSeqRef.current) return;
         revokePreviewUrl();
+        setPreviewError(true);
         setPreviewLoading(false);
       }
     }, delay);
@@ -325,7 +338,7 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
       window.clearTimeout(timer);
       previewSeqRef.current++;
     };
-  }, [open, view, rendered, draftPrivacy, privacy.auto, privacy.strictness, modelReady, revokePreviewUrl]);
+  }, [open, view, rendered, draftPrivacy, privacy.auto, privacy.strictness, modelReady, revokePreviewUrl, retryTick]);
 
   // 卸载兜底清理 object URL
   useEffect(() => () => {
@@ -419,13 +432,29 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
   };
 
   const dirty = !sameAiPrivacy(initial, draftPrivacy);
+  useEffect(() => {
+    if (!dirty) setConfirmDiscard(false);
+  }, [dirty]);
+
+  const requestClose = () => {
+    if (saving) return;
+    if (dirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    onClose();
+  };
 
   const save = async () => {
     if (!dirty || saving) return;
     setSaving(true);
     try {
       const ok = await onSave(draftPrivacy);
-      if (ok) onClose();
+      if (ok) {
+        setConfirmDiscard(false);
+        onClose();
+      }
     } finally {
       setSaving(false);
     }
@@ -434,10 +463,16 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
   const img = rendered?.image ?? null;
 
   return (
-    <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && onClose()}>
+    <Modal.Backdrop
+      variant="blur"
+      isOpen={open}
+      isDismissable={!saving}
+      isKeyboardDismissDisabled={saving}
+      onOpenChange={(v) => !v && requestClose()}
+    >
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog className="vrcpa-modal aiv-modal">
-          <Modal.CloseTrigger />
+          <Modal.CloseTrigger isDisabled={saving} />
           <Modal.Header>
             <Modal.Icon className="modal-icon">
               <ScanEye size={18} />
@@ -487,9 +522,25 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
                     ))}
                     {draft && <div className="aiv-box is-draft" style={pct(draft)} />}
                   </div>
+                ) : renderError ? (
+                  <div className="aiv-withheld" role="alert">
+                    <ShieldOff size={22} />
+                    <p>{t('aiv.loadFailed')}</p>
+                    <Button size="sm" variant="secondary" onPress={() => setRetryTick((n) => n + 1)}>
+                      {t('common.retry')}
+                    </Button>
+                  </div>
                 ) : (
                   <div className="aiv-loading">{t('aiv.loading')}</div>
                 )
+              ) : renderError || previewError ? (
+                <div className="aiv-withheld" role="alert">
+                  <ShieldOff size={22} />
+                  <p>{t('aiv.loadFailed')}</p>
+                  <Button size="sm" variant="secondary" onPress={() => setRetryTick((n) => n + 1)}>
+                    {t('common.retry')}
+                  </Button>
+                </div>
               ) : previewLoading || !img || !report ? (
                 <div className="aiv-loading">{t('aiv.loading')}</div>
               ) : report.withheld ? (
@@ -533,17 +584,40 @@ export const AiVisibilityModal: React.FC<AiVisibilityModalProps> = ({ photo, onC
             </div>
           </Modal.Body>
           <Modal.Footer className="aiv-footer">
-            <Button variant="ghost" size="sm" className="danger-hover" isDisabled={!rects.length} onPress={clearAll}>
-              <Trash2 size={13} /> {t('aiv.clear')}
-            </Button>
-            <div className="footer-right">
-              <Button slot="close" variant="secondary">
-                {t('common.cancel')}
-              </Button>
-              <Button variant="primary" isDisabled={!dirty || saving} onPress={save}>
-                {t('common.save')}
-              </Button>
-            </div>
+            {confirmDiscard ? (
+              <>
+                <span className="aiv-discard-prompt" role="alert">{t('common.unsavedDiscard')}</span>
+                <div className="footer-right">
+                  <Button variant="secondary" size="sm" onPress={() => setConfirmDiscard(false)}>
+                    {t('common.keepEditing')}
+                  </Button>
+                  <Button variant="danger" size="sm" onPress={() => { setConfirmDiscard(false); onClose(); }}>
+                    {t('common.discard')}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <ConfirmButton
+                  variant="ghost"
+                  size="sm"
+                  className="danger-hover"
+                  confirmLabel={t('common.confirmAgain')}
+                  isDisabled={!rects.length || saving}
+                  onConfirm={clearAll}
+                >
+                  <Trash2 size={13} /> {t('aiv.clear')}
+                </ConfirmButton>
+                <div className="footer-right">
+                  <Button variant="secondary" isDisabled={saving} onPress={requestClose}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button variant="primary" isDisabled={!dirty || saving} onPress={save}>
+                    {t('common.save')}
+                  </Button>
+                </div>
+              </>
+            )}
           </Modal.Footer>
         </Modal.Dialog>
       </Modal.Container>

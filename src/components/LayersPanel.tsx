@@ -1,5 +1,5 @@
 import { DEFAULT_FRAME_STYLE, FRAME_PALETTES } from '../engine/frames';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Input, TextArea } from '@heroui/react';
 import { ArrowUp, ArrowDown, Copy, Eye, EyeOff, Lock, Unlock, Trash2, ImagePlus, Type, MessageCircle, Sparkles, Frame, Zap } from 'lucide-react';
 import { createOverlay, loadOverlayAssets, cssFontFamily } from '../engine/overlays';
@@ -20,6 +20,11 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
   const t = useT();
   const file = useRef<HTMLInputElement>(null);
   const latest = useRef(layers); latest.current = layers;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fonts, setFonts] = useState(['sans-serif', 'serif', 'monospace']);
@@ -36,7 +41,7 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
     const layer = createOverlay(kind, t(`layers.${kind}`));
     if (kind === 'frame') Object.assign(layer, { frameStyle: DEFAULT_FRAME_STYLE, ...FRAME_PALETTES[DEFAULT_FRAME_STYLE] });
     if (['bubble', 'burst', 'text'].includes(kind)) layer.text = t('layers.sample');
-    if (['anger', 'surprise'].includes(kind)) { layer.w = .14; layer.h = .14 * outSize.w / outSize.h; }
+    if (['anger', 'surprise'].includes(kind)) { layer.w = .14; layer.h = .14 * Math.max(1, outSize.w) / Math.max(1, outSize.h); }
     apply([...layers, layer], t('layers.add')); onSelect(layer.id);
   };
   const importPng = async (f?: File) => {
@@ -45,20 +50,24 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
     try {
       if (f.size > 20 * 1024 * 1024) throw new Error(t('layers.fileSize'));
       const signature = new Uint8Array(await f.slice(0, 8).arrayBuffer());
+      if (!mountedRef.current) return;
       if (signature.join(',') !== '137,80,78,71,13,10,26,10') throw new Error(t('layers.pngOnly'));
       const src = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader(); reader.onload = () => resolve('data:image/png;base64,' + String(reader.result).split(',')[1]); reader.onerror = reject; reader.readAsDataURL(f);
       });
+      if (!mountedRef.current) return;
       const png = new Image(); png.src = src; await png.decode();
+      if (!mountedRef.current) return;
       if (png.naturalWidth * png.naturalHeight > 64e6) throw new Error(t('layers.fileSize'));
       const layer = createOverlay('image', f.name.replace(/\.png$/i, ''));
-      layer.src = src; layer.h = layer.w * outSize.w / outSize.h * png.naturalHeight / png.naturalWidth;
+      layer.src = src; layer.h = layer.w * Math.max(1, outSize.w) / Math.max(1, outSize.h) * png.naturalHeight / Math.max(1, png.naturalWidth);
       if (layer.h > .8) { layer.w *= .8 / layer.h; layer.h = .8; }
       await loadOverlayAssets([layer]);
+      if (!mountedRef.current) return;
       if (latest.current.length >= 64) throw new Error(t('layers.limit'));
       apply([...latest.current, layer], t('layers.add')); onSelect(layer.id);
-    } catch (e) { setError(e instanceof Error ? e.message : t('layers.importError')); }
-    finally { setBusy(false); }
+    } catch (e) { if (mountedRef.current) setError(e instanceof Error ? e.message : t('layers.importError')); }
+    finally { if (mountedRef.current) setBusy(false); }
   };
   const loadFonts = async () => {
     setError('');
@@ -140,17 +149,18 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
           <label className="layer-field">{t('layers.content')}<TextArea aria-label={t('layers.content')} value={selected.text} maxLength={4000} rows={3} onChange={e => patch({ text: e.target.value })} onBlur={() => onCommit(t('layers.edit'))} /></label>
           <div className="layer-font-heading"><span>{t('layers.font')}</span><Button size="sm" variant="ghost" onPress={() => void loadFonts()}>{t('layers.loadFonts')}</Button></div>
           <Input aria-label={t('layers.searchFonts')} placeholder={t('layers.searchFonts')} value={fontQuery} onChange={e => setFontQuery(e.target.value)} />
-          <SelectField ariaLabel={t('layers.font')} value={selected.fontFamily} options={fontOptions} onChange={async v => {
+          <SelectField ariaLabel={t('layers.font')} value={selected.fontFamily} options={fontOptions} isDisabled={selected.locked} onChange={async v => {
             const id = selected.id;
             try {
               await document.fonts.load(`16px ${cssFontFamily(v)}`);
+              if (!mountedRef.current) return;
               apply(latest.current.map(l => l.id === id && !l.locked ? { ...l, fontFamily: v } : l));
-            } catch { setError(t('layers.fontUnavailable')); }
+            } catch { if (mountedRef.current) setError(t('layers.fontUnavailable')); }
           }} />
           {slider('fontSize', t('layers.fontSize'), .2, 30, 1, .1)}
-          <Segmented ariaLabel={t('layers.direction')} value={selected.vertical ? 'vertical' : 'horizontal'} options={[{ id: 'horizontal', label: t('layers.horizontal') }, { id: 'vertical', label: t('layers.vertical') }]} onChange={v => patch({ vertical: v === 'vertical' }, true)} />
-          {!selected.vertical && <Segmented ariaLabel={t('layers.align')} value={selected.align} options={(['left', 'center', 'right'] as const).map(id => ({ id, label: t(`layers.${id}`) }))} onChange={align => patch({ align }, true)} />}
-          <Button size="sm" variant={selected.bold ? 'secondary' : 'ghost'} aria-pressed={selected.bold} onPress={() => patch({ bold: !selected.bold }, true)}>{t('layers.bold')}</Button>
+          <Segmented ariaLabel={t('layers.direction')} value={selected.vertical ? 'vertical' : 'horizontal'} isDisabled={selected.locked} options={[{ id: 'horizontal', label: t('layers.horizontal') }, { id: 'vertical', label: t('layers.vertical') }]} onChange={v => patch({ vertical: v === 'vertical' }, true)} />
+          {!selected.vertical && <Segmented ariaLabel={t('layers.align')} value={selected.align} isDisabled={selected.locked} options={(['left', 'center', 'right'] as const).map(id => ({ id, label: t(`layers.${id}`) }))} onChange={align => patch({ align }, true)} />}
+          <Button size="sm" variant={selected.bold ? 'secondary' : 'ghost'} isDisabled={selected.locked} aria-pressed={selected.bold} onPress={() => patch({ bold: !selected.bold }, true)}>{t('layers.bold')}</Button>
           <p className="layer-caption">{t('layers.textHint')}</p>
         </>}
         <div className="layer-colors">

@@ -473,7 +473,7 @@
     transition: none;
     animation: none;
   }
-  .frame-preset.toggle-button:active {
+  .frame-preset.toggle-button:active:not([data-disabled]) {
     transform: none;
   }
 }

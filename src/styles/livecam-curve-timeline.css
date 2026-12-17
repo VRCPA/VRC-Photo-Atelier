@@ -242,4 +242,7 @@
   .lc-tl-shot {
     transition: none;
   }
+  .lc-tl-key:not(.is-readonly):hover .lc-tl-key-shape {
+    transform: none;
+  }
 }

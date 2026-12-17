@@ -117,19 +117,49 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
     if (p.open) setView(fitView(duration));
   }, [p.open, duration]);
 
-  // 窗口级键盘：Esc 关闭（未被时间轴截停时）、Ctrl+Z / Ctrl+Y 撤销重做
+  const [durationText, setDurationText] = useState(() => String(Number(d.customDuration.toFixed(1))));
+  useEffect(() => {
+    setDurationText(String(Number(d.customDuration.toFixed(1))));
+  }, [d.customDuration]);
+
+  const commitDurationText = () => {
+    const raw = durationText.trim();
+    const value = Number(raw);
+    if (!raw || !Number.isFinite(value)) {
+      setDurationText(String(Number(d.customDuration.toFixed(1))));
+      return;
+    }
+    const customDuration = clamp(Math.round(value * 10) / 10, 1, 120);
+    setDurationText(String(Number(customDuration.toFixed(1))));
+    if (Math.abs(customDuration - d.customDuration) < 1e-6) return;
+    const current = getPathDraft();
+    commitPathDraft({
+      customDuration,
+      keys: current.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
+      lensTracks: clampLensTracksDuration(current.lensTracks, customDuration),
+      shots: current.shots.filter((s) => s <= customDuration),
+    });
+  };
+
+  // 窗口级键盘：Esc 关闭（未被时间轴/输入框/弹窗截停时）、Ctrl+Z / Ctrl+Y 撤销重做
   useEffect(() => {
     if (!p.open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+      if (document.querySelector('.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])')) return;
+      const target = e.target as HTMLElement | null;
+      const inField = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
       if (e.key === 'Escape') {
+        if (inField) {
+          target?.blur();
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         p.onClose();
         return;
       }
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (inField) return;
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const lower = e.key.toLowerCase();
         if (lower === 'z' && !e.shiftKey) {
@@ -449,18 +479,20 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
                   step={0.5}
                   min={1}
                   max={120}
-                  value={Number(d.customDuration.toFixed(1))}
-                  onChange={(e) => {
-                    const value = Number(e.currentTarget.value);
-                    if (!Number.isFinite(value)) return;
-                    const customDuration = clamp(value, 1, 120);
-                    const current = getPathDraft();
-                    commitPathDraft({
-                      customDuration,
-                      keys: current.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
-                      lensTracks: clampLensTracksDuration(current.lensTracks, customDuration),
-                      shots: current.shots.filter((s) => s <= customDuration),
-                    });
+                  value={durationText}
+                  onChange={(e) => setDurationText(e.currentTarget.value)}
+                  onBlur={commitDurationText}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitDurationText();
+                      e.currentTarget.blur();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDurationText(String(Number(d.customDuration.toFixed(1))));
+                      e.currentTarget.blur();
+                    }
                   }}
                 />
               </label>

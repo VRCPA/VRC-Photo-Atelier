@@ -111,19 +111,25 @@ const fmtDate = (iso?: string) => {
   });
 };
 
+const Copyable: React.FC<{ text: string; title: string; className?: string; onCopy: (text: string) => void }> = ({
+  text,
+  title,
+  className = '',
+  onCopy,
+}) => (
+  <button type="button" className={`vrc-copy ${className}`} title={title} onClick={() => onCopy(text)}>
+    {text}
+  </button>
+);
+
 /** 画布右上角的可折叠图片信息卡 */
-export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, onOpenAiVisibility, collapsed, onToggle, onCopy }) => {
+const VrcInfoCardImpl: React.FC<Props> = ({ meta, shadowban, onOpenAiVisibility, collapsed, onToggle, onCopy }) => {
   const t = useT();
   const [showPlayers, setShowPlayers] = useState(false);
   const worldUrl = meta?.worldId ? vrchatWorldUrl(meta.worldId) : null;
   const taken = fmtDate(meta?.takenAt);
   const players = meta?.players ?? [];
-
-  const Copyable: React.FC<{ text: string; className?: string }> = ({ text, className = '' }) => (
-    <button type="button" className={`vrc-copy ${className}`} title={t('vrc.copy')} onClick={() => onCopy(text)}>
-      {text}
-    </button>
-  );
+  const copyTitle = t('vrc.copy');
 
   return (
     <div
@@ -156,7 +162,7 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, onOpenAiVisibili
               <dd>
                 {meta.world ? (
                   <>
-                    <Copyable text={meta.world} className="is-strong" />
+                    <Copyable text={meta.world} title={copyTitle} onCopy={onCopy} className="is-strong" />
                     {worldUrl && (
                       <IconButton
                         icon={<ExternalLink size={12} />}
@@ -177,7 +183,7 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, onOpenAiVisibili
                   <User size={12} /> {t('vrc.author')}
                 </dt>
                 <dd>
-                  <Copyable text={meta.author} />
+                  <Copyable text={meta.author} title={copyTitle} onCopy={onCopy} />
                 </dd>
               </div>
             )}
@@ -210,7 +216,7 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, onOpenAiVisibili
               {showPlayers && (
                 <div className="vrc-player-list">
                   {players.map((name, i) => (
-                    <Copyable key={`${name}-${i}`} text={name} className="vrc-player" />
+                    <Copyable key={`${name}-${i}`} text={name} title={copyTitle} onCopy={onCopy} className="vrc-player" />
                   ))}
                 </div>
               )}
@@ -231,3 +237,5 @@ export const VrcInfoCard: React.FC<Props> = ({ meta, shadowban, onOpenAiVisibili
     </div>
   );
 };
+
+export const VrcInfoCard = React.memo(VrcInfoCardImpl);

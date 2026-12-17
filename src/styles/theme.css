@@ -441,8 +441,90 @@ body,
 }
 @media (prefers-reduced-motion: reduce) {
   .spin {
-    animation-duration: 3s;
+    animation: none;
+    opacity: 0.72;
   }
+}
+
+/* 内联二次确认按钮 */
+.vrcpa-confirm-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.vrcpa-confirm-pill {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 9px 0 7px;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.button.is-confirm-armed {
+  gap: 6px;
+}
+.vrcpa-confirm-ring {
+  flex: none;
+  display: block;
+  transform: rotate(-90deg);
+}
+.vrcpa-confirm-ring-track {
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: 0.28;
+  stroke-width: 2;
+}
+.vrcpa-confirm-ring-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 34.56;
+  stroke-dashoffset: 0;
+  animation: vrcpa-confirm-ring var(--confirm-ms, 4000ms) linear forwards;
+}
+@keyframes vrcpa-confirm-ring {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 34.56; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vrcpa-confirm-ring-arc {
+    animation: none;
+    stroke-dashoffset: 0;
+    stroke-opacity: 0.85;
+  }
+}
+.vrcpa-confirm-pill,
+.vrcpa-confirm-pill:hover,
+.vrcpa-confirm-pill:focus-visible,
+.vrcpa-confirm-pill[data-hovered="true"],
+.button.is-confirm-armed,
+.button.is-confirm-armed:hover,
+.button.is-confirm-armed:focus-visible,
+.button.is-confirm-armed[data-hovered="true"] {
+  color: #ffffff;
+}
+.settings-modal .modal__footer {
+  justify-content: space-between;
+}
+.settings-modal .modal__footer > .vrcpa-confirm-wrap {
+  margin-right: auto;
+}
+.aiv-discard-prompt {
+  font-size: 12.5px;
+  color: var(--warning-text);
+  font-weight: 500;
+}
+.filmstrip-empty-filter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 110px;
+  font-size: 12.5px;
+  color: var(--fg-2);
 }
 
 /* 系统要求减少透明度时，玻璃改为不透明 */

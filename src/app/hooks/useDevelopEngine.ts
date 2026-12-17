@@ -378,8 +378,38 @@ export function useDevelopEngine({
     [bypassPreview, splitCompare, splitPos, showClipping, showMaskOverlay, activeTool, activeMaskId, cropMode]
   );
 
+  const isMacDesktop = vrcpa?.platform === 'darwin';
+  const renderRaf = useRef(0);
+  const pointerDownRef = useRef(false);
+  const lastWasInteractiveRef = useRef(false);
+  const latestRenderRef = useRef<(() => void) | null>(null);
   const histRaf = useRef(0);
   const histTimer = useRef(0);
+
+  // 仅 macOS：记录指针按住状态，拖动滑块/控件时降超采样（ss=1），松手瞬间立即补绘完整超采样高清帧
+  useEffect(() => {
+    if (!isMacDesktop) return;
+    const onDown = () => { pointerDownRef.current = true; };
+    const onUp = () => {
+      if (!pointerDownRef.current) return;
+      pointerDownRef.current = false;
+      if (lastWasInteractiveRef.current || renderRaf.current !== 0) {
+        cancelAnimationFrame(renderRaf.current);
+        renderRaf.current = 0;
+        latestRenderRef.current?.();
+      }
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    window.addEventListener('blur', onUp);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      window.removeEventListener('blur', onUp);
+    };
+  }, [isMacDesktop]);
   const lastRenderRef = useRef<{
     engine: WebGLPhotoEngine;
     params: DevelopParams;
@@ -407,19 +437,18 @@ export function useDevelopEngine({
     return computeViewportView(canvas.getBoundingClientRect(), stage.getBoundingClientRect(), window.devicePixelRatio || 1);
   }, []);
 
-  // 视口渲染：参数、缩放、平移、窗口尺寸任一变化都重新渲染可见区域
+  // 视口渲染：参数拖动按每帧 rAF 合并避免阻塞滑块跟手；首次载入/缩放/平移/切选项则立即同步绘制避免闪白
   useLayoutEffect(() => {
     const engine = engineRef.current;
     if (!engine || loadedPhotoId !== currentPhoto.id || moduleMode !== 'develop') return;
     const prev = lastRenderRef.current;
     const canvas = glCanvasRef.current;
-    if (
-      prev &&
-      canvas &&
+    const sameContext =
+      !!prev &&
+      !!canvas &&
       canvas.width > 0 &&
       canvas.height > 0 &&
       prev.engine === engine &&
-      prev.params === params &&
       prev.renderOpts === renderOpts &&
       prev.loadedPhotoId === loadedPhotoId &&
       prev.aiTick === aiTick &&
@@ -428,21 +457,38 @@ export function useDevelopEngine({
       prev.cssW === cssW &&
       prev.cssH === cssH &&
       prev.viewportSize === viewportSize &&
-      prev.lutPresets === lutPresets
-    ) {
-      return;
+      prev.lutPresets === lutPresets;
+    if (sameContext && prev.params === params) return;
+
+    const runRender = (interactive: boolean) => {
+      renderRaf.current = 0;
+      if (engineRef.current !== engine || loadedPhotoIdRef.current !== currentPhoto.id) return;
+      try {
+        ensureLutAssets(params, engine);
+        engine.render(params, { ...renderOpts, ...(interactive ? { interactive: true } : {}), view: computeView() });
+        lastWasInteractiveRef.current = interactive;
+        lastRenderRef.current = { engine, params, renderOpts, loadedPhotoId, aiTick, zoom, pan, cssW, cssH, viewportSize, lutPresets };
+      } catch (e) {
+        console.error(e);
+      }
+    };
+    latestRenderRef.current = () => runRender(false);
+
+    cancelAnimationFrame(renderRaf.current);
+    renderRaf.current = 0;
+    if (isMacDesktop && sameContext) {
+      renderRaf.current = requestAnimationFrame(() => runRender(pointerDownRef.current));
+    } else {
+      runRender(false);
     }
-    try {
-      ensureLutAssets(params, engine);
-      engine.render(params, { ...renderOpts, view: computeView() });
-      lastRenderRef.current = { engine, params, renderOpts, loadedPhotoId, aiTick, zoom, pan, cssW, cssH, viewportSize, lutPresets };
-    } catch (e) {
-      console.error(e);
-    }
+    return () => {
+      cancelAnimationFrame(renderRaf.current);
+      renderRaf.current = 0;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, renderOpts, loadedPhotoId, aiTick, moduleMode, zoom, pan, cssW, cssH, viewportSize, lutPresets]);
 
-  // 直方图：节流（拖动滑块时不必每帧计算）
+  // 直方图：节流（拖动滑块中途不触发同步 gl.readPixels 阻塞 GPU 管线）
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine || loadedPhotoId !== currentPhoto.id || moduleMode !== 'develop') return;
@@ -466,7 +512,7 @@ export function useDevelopEngine({
           lastHistRef.current = { engine, params, renderOpts, loadedPhotoId, aiTick };
         }
       });
-    }, 60);
+    }, isMacDesktop ? 180 : 60);
     return () => {
       window.clearTimeout(histTimer.current);
       cancelAnimationFrame(histRaf.current);

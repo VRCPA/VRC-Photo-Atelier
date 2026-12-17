@@ -30,6 +30,7 @@ interface FilmstripProps {
   onPasteSettings: () => void;
   hasCopiedSettings: boolean;
   onImportClick: () => void;
+  hasPhoto?: boolean;
 }
 
 export const COLOR_LABELS: Array<{ key: Exclude<ColorLabel, 'none'>; hex: string; label: DictKey }> = [
@@ -46,7 +47,7 @@ const FilmstripEditBadge: React.FC<{ photoStore: PhotoStore; id: string }> = ({ 
   const t = useT();
   if (!photo) return null;
   if (isPhotoDirty(photo)) return <span className="film-badge is-unsaved" role="img" aria-label={t('strip.unsavedTip')}>●</span>;
-  return photo.historyIndex > 0 ? <span className="film-badge" role="img" aria-label={t('strip.editedTip')}>±</span> : null;
+  return photo.historyIndex > 0 || photo.savedEdits === true ? <span className="film-badge" role="img" aria-label={t('strip.editedTip')}>±</span> : null;
 };
 
 export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
@@ -69,6 +70,7 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
   onPasteSettings,
   hasCopiedSettings,
   onImportClick,
+  hasPhoto = true,
 }) => {
   const t = useT();
   const filteredPhotos = React.useMemo(() => photoStore.get().filter((p) => {
@@ -120,19 +122,61 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
   const [tagMenuOpen, setTagMenuOpen] = React.useState(false);
   const [tagMenuAt, setTagMenuAt] = React.useState<{ left: number; bottom: number } | null>(null);
   const tagBtnRef = React.useRef<HTMLButtonElement>(null);
-  const openTagMenu = () => {
+  const tagPopRef = React.useRef<HTMLDivElement>(null);
+  const updateTagMenuPos = React.useCallback(() => {
     const r = tagBtnRef.current?.getBoundingClientRect();
-    if (r) setTagMenuAt({ left: Math.min(r.left, window.innerWidth - 170), bottom: window.innerHeight - r.top + 6 });
-    setTagMenuOpen((v) => !v);
+    if (!r) return;
+    setTagMenuAt({
+      left: Math.max(8, Math.min(r.left, window.innerWidth - 176)),
+      bottom: Math.max(8, window.innerHeight - r.top + 6),
+    });
+  }, []);
+  const closeTagMenu = React.useCallback((restoreFocus = false) => {
+    setTagMenuOpen(false);
+    if (restoreFocus) tagBtnRef.current?.focus();
+  }, []);
+  const openTagMenu = () => {
+    if (tagMenuOpen) {
+      closeTagMenu(false);
+      return;
+    }
+    updateTagMenuPos();
+    setTagMenuOpen(true);
   };
   React.useEffect(() => {
     if (!tagMenuOpen) return;
+    const first = tagPopRef.current?.querySelector<HTMLButtonElement>('button');
+    first?.focus();
     const close = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('.tag-filter-pop')) setTagMenuOpen(false);
+      const target = e.target as Node | null;
+      if (target && (tagPopRef.current?.contains(target) || tagBtnRef.current?.contains(target))) return;
+      closeTagMenu(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTagMenu(true);
+      }
+    };
+    const onResize = () => updateTagMenuPos();
     window.addEventListener('pointerdown', close, true);
-    return () => window.removeEventListener('pointerdown', close, true);
-  }, [tagMenuOpen]);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [tagMenuOpen, closeTagMenu, updateTagMenuPos]);
+
+  const hasActiveFilter = flagFilter !== 'all' || minRatingFilter > 0 || tagFilter !== 'all' || colorFilter !== 'all';
+  const clearStripFilters = () => {
+    onChangeFlagFilter('all');
+    onChangeRatingFilter(0);
+    onChangeTagFilter('all');
+    onChangeColorFilter('all');
+  };
 
   return (
     <footer className="filmstrip" {...guideAnchor('strip')}>
@@ -146,13 +190,13 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
           </Tip>
           <span className="toolbar-sep" />
           <Tip tip={t('strip.copyTip')} placement="top">
-            <Button size="sm" variant="ghost" onPress={onCopySettings}>
+            <Button size="sm" variant="ghost" isDisabled={!hasPhoto} onPress={onCopySettings}>
               <Copy size={13} />
               {t('strip.copy')}
             </Button>
           </Tip>
           <Tip tip={t('strip.pasteTip')} placement="top">
-            <Button size="sm" variant="ghost" isDisabled={!hasCopiedSettings} onPress={onPasteSettings}>
+            <Button size="sm" variant="ghost" isDisabled={!hasPhoto || !hasCopiedSettings} onPress={onPasteSettings}>
               <ClipboardPaste size={13} />
               {t('strip.paste')}
             </Button>
@@ -223,6 +267,7 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
               tagMenuAt &&
               createPortal(
               <div
+                ref={tagPopRef}
                 className="tag-filter-pop"
                 role="listbox"
                 aria-label={t('strip.tagFilter')}
@@ -235,7 +280,7 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
                   className={`tag-filter-option ${tagFilter === 'all' ? 'is-active' : ''}`}
                   onClick={() => {
                     onChangeTagFilter('all');
-                    setTagMenuOpen(false);
+                    closeTagMenu(true);
                   }}
                 >
                   {t('strip.anyTag')}
@@ -249,7 +294,7 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
                     className={`tag-filter-option ${tagFilter === tag.id ? 'is-active' : ''}`}
                     onClick={() => {
                       onChangeTagFilter(tag.id);
-                      setTagMenuOpen(false);
+                      closeTagMenu(true);
                     }}
                   >
                     <span className="ctx-tag-dot" style={{ backgroundColor: `color-mix(in srgb, ${tag.color} 70%, transparent)` }} />
@@ -280,6 +325,14 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
       </div>
 
       <div className="filmstrip-scroll" ref={stripRef} {...guideAnchor('strip-photos')}>
+        {photoStore.get().length > 0 && filteredPhotos.length === 0 && hasActiveFilter ? (
+          <div className="filmstrip-empty-filter" role="status">
+            <span>{t('strip.noMatches')}</span>
+            <Button size="sm" variant="secondary" onPress={clearStripFilters}>
+              {t('strip.clearFilters')}
+            </Button>
+          </div>
+        ) : (
         <div style={{ position: 'relative', flexShrink: 0, width: Math.max(0, filteredPhotos.length * 122 - 10), height: 110 }}>
         {filteredPhotos.slice(start, end).map((photo, offset) => {
           const idx = start + offset;
@@ -288,9 +341,26 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
           return (
             <div
               key={photo.id}
+              tabIndex={0}
+              role="button"
+              aria-pressed={isCurrent}
+              aria-label={photo.name}
               style={{ position: 'absolute', left: idx * 122, top: 0 }}
               className={`film-card ${isCurrent ? 'is-current' : ''} ${photo.flag === 'rejected' ? 'is-rejected' : ''}`}
               onClick={() => onSelectPhoto(photo.id)}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectPhoto(photo.id);
+                } else if (e.key === 'ArrowRight' && idx + 1 < filteredPhotos.length) {
+                  e.preventDefault();
+                  onSelectPhoto(filteredPhotos[idx + 1].id);
+                } else if (e.key === 'ArrowLeft' && idx > 0) {
+                  e.preventDefault();
+                  onSelectPhoto(filteredPhotos[idx - 1].id);
+                }
+              }}
               onContextMenu={(e) => onContextMenu(e, photo.id)}
             >
               <div className="film-thumb">
@@ -346,6 +416,7 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
           );
         })}
         </div>
+        )}
       </div>
     </footer>
   );

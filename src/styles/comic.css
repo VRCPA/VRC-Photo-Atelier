@@ -204,4 +204,4 @@
 .comic-export-long-edge { margin-top: 12px; }
 .comic-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @container (max-width: 1040px) { .comic-btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
-@media (prefers-reduced-motion: reduce) { .comic-editor *, .comic-template-card, .comic-swatch { transition: none; animation: none; } .comic-swatch:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .comic-editor *, .comic-template-card, .comic-swatch { transition-property: opacity, color, background-color, border-color; animation: none; } .comic-swatch:active, .comic-swatch:active .comic-swatch-dot { transform: none; } }

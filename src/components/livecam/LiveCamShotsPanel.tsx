@@ -1,5 +1,5 @@
 import { guideAnchor } from '../../guide/anchors';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@heroui/react';
 import { Bookmark, LineChart, Play, Plus, Route, Square, Trash2, X } from 'lucide-react';
 import { useT, type DictKey } from '../../i18n';
@@ -9,13 +9,13 @@ import {
   DEFAULT_PATH_OPTIONS, PATH_LIMITS, PATH_PRESETS, type PathOptions, type PathPreset,
 } from '../../livecam/path';
 import {
-  clampLensTracksDuration, draftDuration, hasAnyLensKeys, setPathDraft, usePathDraft,
+  clampLensTracksDuration, commitPathDraft, draftDuration, getPathDraft, hasAnyLensKeys, setPathDraft, usePathDraft,
 } from '../../livecam/pathDraft';
 import { usePathPlayer } from '../../livecam/pathPlayer';
 import { LIVECAM_MOTION_MODES, type LiveCamMotion } from '../../settings/settings';
 import type { LiveCamStatus } from '../../livecam/types';
 import { ProSlider } from '../ProSlider';
-import { IconButton, Segmented, Tip, Toggle } from '../ui';
+import { ConfirmIconButton, IconButton, Segmented, Tip, Toggle } from '../ui';
 
 export interface LiveCamShotsPanelProps {
   status: LiveCamStatus;
@@ -42,21 +42,25 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
   const d = usePathDraft();
   const player = usePathPlayer();
   const [editing, setEditing] = useState<number | null>(null);
+  const renameCanceledRef = useRef(false);
   const duration = draftDuration(d);
   const opts = d.preset === 'custom' ? null : d.options[d.preset];
-  const setOpt = (patch: Partial<PathOptions>) => {
+  const setOpt = (patch: Partial<PathOptions>, commit = false) => {
     if (d.preset === 'custom') return;
-    const nextOptions = { ...d.options, [d.preset]: { ...d.options[d.preset], ...patch } };
+    const current = getPathDraft();
+    const nextOptions = { ...current.options, [d.preset]: { ...current.options[d.preset], ...patch } };
     const nextDuration = nextOptions[d.preset].duration;
-    setPathDraft({
+    const nextPatch = {
       options: nextOptions,
-      ...(patch.duration !== undefined
+      ...(commit && patch.duration !== undefined
         ? {
-            lensTracks: clampLensTracksDuration(d.lensTracks, nextDuration),
-            shots: d.shots.filter((s) => s <= nextDuration),
+            lensTracks: clampLensTracksDuration(current.lensTracks, nextDuration),
+            shots: current.shots.filter((s) => s <= nextDuration),
           }
         : {}),
-    });
+    };
+    if (commit) commitPathDraft(nextPatch);
+    else setPathDraft(nextPatch);
   };
   const slot = freeSlot();
   const lockSupported = p.status.worldLocked !== null;
@@ -105,17 +109,24 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
                     defaultValue={b.name}
                     maxLength={40}
                     aria-label={t('livecam.bm.rename')}
-                    onBlur={(e) => { renameBookmark(b.slot, e.currentTarget.value.trim()); setEditing(null); }}
+                    onBlur={(e) => {
+                      if (!renameCanceledRef.current) renameBookmark(b.slot, e.currentTarget.value.trim());
+                      renameCanceledRef.current = false;
+                      setEditing(null);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') e.currentTarget.blur();
-                      if (e.key === 'Escape') setEditing(null);
+                      if (e.key === 'Escape') {
+                        renameCanceledRef.current = true;
+                        setEditing(null);
+                      }
                       e.stopPropagation();
                     }}
                   />
                 )}
                 <div className="livecam-bm-actions">
-                  <IconButton icon={<span className="livecam-bm-rename" aria-hidden>Aa</span>} label={t('livecam.bm.rename')} onPress={() => setEditing(b.slot)} />
-                  <IconButton icon={<Trash2 size={12} />} label={t('livecam.bm.delete')} className="danger-hover" onPress={() => deleteBookmark(b.slot)} />
+                  <IconButton icon={<span className="livecam-bm-rename" aria-hidden>Aa</span>} label={t('livecam.bm.rename')} onPress={() => { renameCanceledRef.current = false; setEditing(b.slot); }} />
+                  <ConfirmIconButton icon={<Trash2 size={12} />} label={t('livecam.bm.delete')} confirmLabel={t('common.confirmAgain')} className="danger-hover" onPress={() => deleteBookmark(b.slot)} />
                 </div>
               </li>
             ))}
@@ -132,11 +143,12 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
             ariaLabel={t('livecam.path.title')}
             value={d.preset}
             onChange={(preset) => {
-              const nextDur = draftDuration({ ...d, preset });
-              setPathDraft({
+              const current = getPathDraft();
+              const nextDur = draftDuration({ ...current, preset });
+              commitPathDraft({
                 preset,
-                lensTracks: clampLensTracksDuration(d.lensTracks, nextDur),
-                shots: d.shots.filter((s) => s <= nextDur),
+                lensTracks: clampLensTracksDuration(current.lensTracks, nextDur),
+                shots: current.shots.filter((s) => s <= nextDur),
               });
             }}
             options={PATH_PRESETS.map((id) => ({ id, label: t(`livecam.path.${id}` as DictKey), tip: t(`livecam.path.${id}Tip` as DictKey) }))}
@@ -146,7 +158,7 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
             <>
               <ProSlider label={t('livecam.path.duration')} value={opts.duration} min={1} max={60} step={0.5}
                 defaultValue={DEFAULT_PATH_OPTIONS[d.preset as Exclude<PathPreset, 'custom'>].duration}
-                formatValue={fmtSec} onChange={(duration) => setOpt({ duration })} />
+                formatValue={fmtSec} onChange={(duration) => setOpt({ duration }, false)} onCommit={() => setOpt({ duration: getPathDraft().options[d.preset as Exclude<PathPreset, 'custom'>].duration }, true)} />
               {d.preset === 'orbit' && (
                 <ProSlider label={t('livecam.path.radius')} value={opts.radius} min={0.5} max={10} step={0.1} defaultValue={2.5}
                   formatValue={(v) => `${v.toFixed(1)} m`} onChange={(radius) => setOpt({ radius })} />
@@ -168,12 +180,18 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
           {d.preset === 'custom' && (
             <>
               <ProSlider label={t('livecam.path.duration')} value={d.customDuration} min={1} max={120} step={0.5} defaultValue={6}
-                formatValue={fmtSec} onChange={(customDuration) => setPathDraft({
-                  customDuration,
-                  keys: d.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
-                  lensTracks: clampLensTracksDuration(d.lensTracks, customDuration),
-                  shots: d.shots.filter((s) => s <= customDuration),
-                })} />
+                formatValue={fmtSec}
+                onChange={(customDuration) => setPathDraft({ customDuration })}
+                onCommit={() => {
+                  const current = getPathDraft();
+                  const customDuration = current.customDuration;
+                  commitPathDraft({
+                    customDuration,
+                    keys: current.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
+                    lensTracks: clampLensTracksDuration(current.lensTracks, customDuration),
+                    shots: current.shots.filter((s) => s <= customDuration),
+                  });
+                }} />
               <div className="livecam-cp-col livecam-path-keys">
                 <div className="livecam-cp-row">
                   <span>{t('livecam.path.keys', { n: d.keys.length })}</span>
@@ -183,8 +201,8 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
                     isDisabled={!p.canSave || d.keys.length >= PATH_LIMITS.maxKeys} onPress={p.onAddKey}>
                     <Plus size={12} />{t('livecam.path.addKey')}
                   </Button>
-                  <IconButton icon={<Trash2 size={12} />} label={t('livecam.path.clearKeys')} isDisabled={d.keys.length === 0}
-                    className="danger-hover" onPress={() => setPathDraft({ keys: [], spans: [] })} />
+                  <ConfirmIconButton icon={<Trash2 size={12} />} label={t('livecam.path.clearKeys')} confirmLabel={t('common.confirmAgain')} isDisabled={d.keys.length === 0}
+                    className="danger-hover" onPress={() => commitPathDraft({ keys: [], spans: [] })} />
                 </div>
               </div>
               <p className="livecam-cp-hint">{t('livecam.path.customHint')}</p>

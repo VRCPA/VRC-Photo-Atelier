@@ -4,7 +4,7 @@ import { BookmarkPlus, Clock, FileDown, History, Plus, Sparkles, Trash2 } from '
 import { HistoryEntry, PresetItem, SnapshotItem } from '../types/editor';
 import { presetDesc, presetName } from '../constants/defaults';
 import { ProSlider } from './ProSlider';
-import { IconButton, PanelSection } from './ui';
+import { ConfirmIconButton, IconButton, PanelSection } from './ui';
 import { DictKey, useT } from '../i18n';
 import { guideAnchor } from '../guide/anchors';
 
@@ -21,7 +21,10 @@ interface LeftSidebarProps {
   presetIntensity: number;
   onApplyPreset: (preset: PresetItem) => void;
   onChangePresetIntensity: (val: number) => void;
+  onCommitPresetIntensity?: (label: string) => void;
   onSaveCustomPreset: (name: string) => void;
+  onDeleteCustomPreset?: (id: string) => void;
+  hasPhoto?: boolean;
   snapshots?: SnapshotItem[];
   onCreateSnapshot?: () => void;
   onApplySnapshot?: (snap: SnapshotItem) => void;
@@ -61,7 +64,10 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
   presetIntensity,
   onApplyPreset,
   onChangePresetIntensity,
+  onCommitPresetIntensity,
   onSaveCustomPreset,
+  onDeleteCustomPreset,
+  hasPhoto = true,
   snapshots = [],
   onCreateSnapshot,
   onApplySnapshot,
@@ -149,6 +155,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
               icon={<Plus size={14} />}
               label={t('left.savePresetTip')}
               isActive={showPresetInput}
+              isDisabled={!hasPhoto}
               onPress={() => setShowPresetInput((v) => !v)}
             />
           </span>
@@ -184,7 +191,9 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
             max={150}
             defaultValue={100}
             unit="%"
+            disabled={!hasPhoto}
             onChange={onChangePresetIntensity}
+            onCommit={onCommitPresetIntensity}
           />
         </div>
         {missingLut && <p className="form-hint is-wrap" role="status">{t('lut.missing', { name: missingLut.name })}</p>}
@@ -228,17 +237,39 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
                   type="button"
                   className={`preset-card ${preset.id === activePresetId ? 'is-selected' : ''}`}
                   aria-pressed={preset.id === activePresetId}
+                  disabled={!hasPhoto}
                   onClick={() => onApplyPreset(preset)}
                   title={presetName(preset)}
                 >
                   <span className="preset-name">{presetName(preset)}</span>
                   <span className="preset-desc">{presetDesc(preset)}</span>
                 </button>
-                <IconButton
+                <ConfirmIconButton
                   icon={<Trash2 size={13} />}
                   label={t('lut.deleteTip')}
+                  confirmLabel={t('common.confirmAgain')}
                   className="preset-row-del danger-hover"
                   onPress={() => handleDeleteLut(preset.id, idx)}
+                />
+              </div>
+            ) : preset.category === 'custom' && onDeleteCustomPreset ? (
+              <div key={preset.id} className="preset-row">
+                <button
+                  type="button"
+                  className={`preset-card ${preset.id === activePresetId ? 'is-selected' : ''}`}
+                  aria-pressed={preset.id === activePresetId}
+                  disabled={!hasPhoto}
+                  onClick={() => onApplyPreset(preset)}
+                >
+                  <span className="preset-name">{presetName(preset)}</span>
+                  <span className="preset-desc">{t('preset.userDesc')}</span>
+                </button>
+                <ConfirmIconButton
+                  icon={<Trash2 size={13} />}
+                  label={t('preset.delete')}
+                  confirmLabel={t('common.confirmAgain')}
+                  className="preset-row-del danger-hover"
+                  onPress={() => onDeleteCustomPreset(preset.id)}
                 />
               </div>
             ) : (
@@ -247,6 +278,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
                 type="button"
                 className={`preset-card ${preset.id === activePresetId ? 'is-selected' : ''}`}
                 aria-pressed={preset.id === activePresetId}
+                disabled={!hasPhoto}
                 onClick={() => onApplyPreset(preset)}
                 title={preset.category === 'custom' ? undefined : presetDesc(preset)}
               >
@@ -267,7 +299,7 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
         onToggle={() => toggle('snapshots')}
         className="left-sec-snapshots"
         bodyClassName="left-sec-body"
-        action={<IconButton icon={<Plus size={14} />} label={t('left.newSnapshotTip')} onPress={() => onCreateSnapshot?.()} />}
+        action={<IconButton icon={<Plus size={14} />} label={t('left.newSnapshotTip')} isDisabled={!hasPhoto} onPress={() => onCreateSnapshot?.()} />}
       >
         {snapshots.length === 0 ? (
           <div className="empty-hint">{t('left.noSnapshots')}</div>
@@ -275,12 +307,13 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
           <ScrollShadow size={24} className="snapshot-list">
             {snapshots.map((snap) => (
               <div key={snap.id} className="list-row snapshot-row">
-                <button type="button" className="list-row-main" onClick={() => onApplySnapshot?.(snap)}>
+                <button type="button" className="list-row-main" disabled={!hasPhoto} onClick={() => onApplySnapshot?.(snap)}>
                   {snap.name}
                 </button>
-                <IconButton
+                <ConfirmIconButton
                   icon={<Trash2 size={13} />}
                   label={t('left.deleteSnapshot')}
+                  confirmLabel={t('common.confirmAgain')}
                   className="danger-hover"
                   onPress={() => onDeleteSnapshot?.(snap.id)}
                 />
@@ -290,21 +323,23 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
         )}
       </PanelSection>}
 
-      {showSection('history') && <PanelSection
+      {showSection('history') && (() => {
+        const visibleHistory = hasPhoto ? history : [];
+        return <PanelSection
         guideId="left-history"
         title={t('left.history')}
         icon={<History size={14} />}
-        badge={<span className="count-pill">{history.length}</span>}
+        badge={visibleHistory.length > 0 ? <span className="count-pill">{visibleHistory.length}</span> : undefined}
         open={open.history}
         onToggle={() => toggle('history')}
-        onReset={onResetAll}
+        onReset={hasPhoto ? onResetAll : undefined}
         resetLabel={t('left.resetTip')}
         className="left-sec-history"
         bodyClassName="left-sec-body left-sec-history-body"
       >
         <ScrollShadow size={28} className="history-scroll">
-          {[...history].reverse().map((entry, revIdx) => {
-            const realIdx = history.length - 1 - revIdx;
+          {[...visibleHistory].reverse().map((entry, revIdx) => {
+            const realIdx = visibleHistory.length - 1 - revIdx;
             const isCurrent = realIdx === historyIndex;
             return (
               <button
@@ -324,7 +359,8 @@ const LeftSidebarImpl: React.FC<LeftSidebarProps> = ({
             );
           })}
         </ScrollShadow>
-      </PanelSection>}
+      </PanelSection>;
+      })()}
     </aside>
   );
 };

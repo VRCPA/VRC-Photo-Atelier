@@ -14,7 +14,8 @@ const EDGE = 12;
 const GAP = 12;
 const DIRECTIONS = ['right', 'left', 'bottom', 'top'] as const;
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
-const MODAL = '.modal__backdrop [role="dialog"]:not([data-exiting="true"])';
+const MODAL = '.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])';
+const FLOATING_MENU = '.ctx-menu, .tag-filter-pop, [role="menu"]:not([data-exiting="true"]), [role="listbox"]:not([data-exiting="true"])';
 
 type Direction = typeof DIRECTIONS[number];
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -360,7 +361,7 @@ function ActiveGuide({ topic, state, step }: { topic: GuideTopic; state: ReturnT
     const onKeyDown = (event: KeyboardEvent) => {
       const focused = document.activeElement;
       if (event.defaultPrevented || event.isComposing || document.querySelector(MODAL)) return;
-      if (event.key === 'Escape' && !focused?.closest('input, textarea, [contenteditable]')) {
+      if (event.key === 'Escape' && !focused?.closest('input, textarea, [contenteditable]') && !document.querySelector(FLOATING_MENU)) {
         event.preventDefault();
         event.stopPropagation();
         stopGuide();

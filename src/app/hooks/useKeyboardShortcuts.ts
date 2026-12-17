@@ -16,6 +16,7 @@ interface KeyboardActions {
 interface KeyboardShortcutsOptions {
   actions: KeyboardActions;
   currentPhoto: Pick<PhotoItem, 'id'>;
+  hasPhoto: boolean;
   studioVisible: boolean;
   moduleMode: ModuleMode;
   activeTool: ShortcutContext['activeTool'];
@@ -60,7 +61,7 @@ interface KeyboardShortcuts {
 }
 
 export function useKeyboardShortcuts({
-  actions, currentPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, viewportSize, cssW, cssH, dpr,
+  actions, currentPhoto, hasPhoto, studioVisible, moduleMode, activeTool, guideHost, outDims, viewportSize, cssW, cssH, dpr,
   zoom, pan, cursorUvRef, maxZoom, zoom100,
   setZoom, setPan, setBrush, setActiveTool, setModuleMode, setSettingsOpen, setBypassPreview, setSplitCompare,
   setShowClipping, setWbPickerActive, setSamplingColor, openExport, toggleMaskOverlay,
@@ -85,12 +86,23 @@ export function useKeyboardShortcuts({
       return !['range', 'checkbox', 'radio', 'button', 'submit', 'color', 'file'].includes(type);
     };
 
+    const isInteractiveControl = (t: EventTarget | null) => {
+      if (!(t instanceof Element)) return false;
+      return !!t.closest('button, a[href], input, select, textarea, [role="button"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="option"], [role="slider"]');
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       const shortcut = resolveShortcut(e, {
-        studioVisible, moduleMode, activeTool,
+        studioVisible, moduleMode, activeTool, hasPhoto,
         get guideActive() { return isGuideActive(); },
-        get dialogOpen() { return !!document.querySelector('.modal__backdrop [role="dialog"]'); },
+        get dialogOpen() {
+          return !!document.querySelector('.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])');
+        },
+        get menuOpen() {
+          return !!document.querySelector('.ctx-menu, .tag-filter-pop, [role="menu"]:not([data-exiting="true"]), [role="listbox"]:not([data-exiting="true"])');
+        },
         get targetIsTextField() { return isTextField(e.target); },
+        get targetIsInteractiveControl() { return isInteractiveControl(e.target); },
         get targetInGuideCardButton() {
           return e.target instanceof Element && !!e.target.closest('.guide-card button');
         },
@@ -194,6 +206,7 @@ export function useKeyboardShortcuts({
       setAltDown(false);
       spaceDownRef.current = false;
       setSpaceDown(false);
+      setBypassPreview(false);
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -203,7 +216,7 @@ export function useKeyboardShortcuts({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [currentPhoto.id, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom, moduleMode, studioVisible, toggleMaskOverlay]);
+  }, [currentPhoto.id, hasPhoto, handleUndo, handleRedo, handleCopySettings, handlePasteSettings, updatePhotoMeta, showToast, activeTool, outDims.w, cssW, dpr, maxZoom, moduleMode, studioVisible, toggleMaskOverlay]);
 
 
   return { altDown, setAltDown, spaceDown, setSpaceDown, spaceDownRef };

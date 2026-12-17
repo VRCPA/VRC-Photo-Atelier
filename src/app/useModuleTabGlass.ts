@@ -292,23 +292,24 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
       const left = x - box.left - session.offset;
       const max = Math.max(3, box.width - session.width - 3);
       const clamped = clamp(left, 3, max);
-      const rubber = clamp((left - clamped) * 0.22, -14, 14);
+      const reduced = prefersReducedMotion();
+      const rubber = reduced ? 0 : clamp((left - clamped) * 0.22, -14, 14);
       spring.tx = clamped + rubber;
       spring.y = origin.top - box.top;
       spring.tw = session.width;
       spring.h = origin.height;
       spring.rubber = rubber;
-      if (immediate || prefersReducedMotion()) {
+      if (immediate || reduced) {
         spring.x = spring.tx;
         spring.w = spring.tw;
-        if (prefersReducedMotion()) {
+        if (reduced) {
           spring.lift = 1;
           spring.vx = 0;
           spring.vlift = 0;
         }
         applyVisuals();
       }
-      if (!prefersReducedMotion()) ensureLoop();
+      if (!reduced) ensureLoop();
       clearPreview();
       const target = nearest(box.left + clamped + session.width / 2);
       if (target) target.dataset.glassTarget = 'true';

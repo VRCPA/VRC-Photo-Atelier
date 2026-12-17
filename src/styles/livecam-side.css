@@ -93,9 +93,13 @@
 .livecam-bm-text b { font-size: 12px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .livecam-bm-text small { font-size: 10.5px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .livecam-bm-input { position: absolute; left: 69px; right: 36px; top: 6px; height: 22px; font-size: 12px; }
-.livecam-bm-actions { position: absolute; right: 30px; top: 50%; display: none; gap: 0; transform: translateY(-50%); }
+.livecam-bm-actions { position: absolute; right: 30px; top: 50%; display: flex; gap: 0; transform: translateY(-50%); opacity: 0.28; transition: opacity 0.14s ease; }
 .livecam-bm:hover .livecam-bm-actions,
-.livecam-bm:focus-within .livecam-bm-actions { display: flex; }
+.livecam-bm:focus-within .livecam-bm-actions,
+.livecam-bm-actions:has(.is-armed) { opacity: 1; }
+@media (hover: none), (pointer: coarse) {
+  .livecam-bm-actions { opacity: 0.9; }
+}
 .livecam-bm-actions .vrcpa-icon-btn { width: 24px; height: 24px; min-width: 24px; background: var(--surface); }
 .livecam-bm-rename { font-size: 10px; font-weight: 700; }
 

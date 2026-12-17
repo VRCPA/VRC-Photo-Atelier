@@ -278,7 +278,7 @@ export function useCanvasInteraction({
       return;
     }
 
-    if (zoom > 1) {
+    if (zoom > 1 && e.button === 0) {
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsPanning(true);
       panStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
@@ -286,8 +286,8 @@ export function useCanvasInteraction({
   };
 
   const startHandleDrag = (mode: DragMode) => (e: PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0 || spaceDownRef.current) return;
     e.stopPropagation();
-    if (!e.isPrimary) return;
     didMutateRef.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const canvas = stageRef.current;

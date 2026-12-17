@@ -22,8 +22,8 @@ interface PhotoContextMenuProps {
   onOpenSettings: () => void;
   onOpenAiVisibility?: (id: string) => void;
   onMakeBorder?: (photoId: string) => void;
-  /** 删除照片（移到回收站）；返回是否成功 */
-  onDelete: (id: string) => Promise<boolean> | boolean;
+  /** 删除照片（移到回收站）；返回是否成功；Web 模式下省略 */
+  onDelete?: (id: string) => Promise<boolean> | boolean;
 }
 
 /** 图片右键菜单：旗标、星级、颜色标签、自定义标签（图库与胶片栏共用） */
@@ -49,6 +49,7 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
   const [deleting, setDeleting] = useState(false);
   const subRef = useRef<HTMLDivElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
   const [subPos, setSubPos] = useState<{ left?: number; right?: number; top: number }>({ top: 0 });
 
   // 先按点击位置摆好，再按实际尺寸收回窗口内；换了照片或标签数量变化时重新测量
@@ -84,26 +85,53 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
     const min = pad - m.top;
     const max = window.innerHeight - pad - s.height - m.top;
     const top = Math.max(min, Math.min(wanted, max));
-    setSubPos(m.right + gap + s.width + pad <= window.innerWidth ? { left: m.width + gap, top } : { right: m.width + gap, top });
+    const canRight = m.right + gap + s.width + pad <= window.innerWidth;
+    const canLeft = m.left - gap - s.width >= pad;
+    if (canRight) setSubPos({ left: m.width + gap, top });
+    else if (canLeft) setSubPos({ right: m.width + gap, top });
+    else setSubPos({ left: Math.max(pad - m.left, window.innerWidth - pad - s.width - m.left), top });
   }, [confirmDelete]);
 
   useEffect(() => {
     if (!target) return;
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    const raf = window.requestAnimationFrame(() => {
+      ref.current?.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"], button')?.focus();
+    });
     const down = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      // 先关上二级确认
-      if (confirmDelete) setConfirmDelete(false);
-      else onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        // 先关上二级确认
+        if (confirmDelete) setConfirmDelete(false);
+        else onClose();
+        return;
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ref.current?.contains(document.activeElement)) {
+        const items = Array.from(ref.current.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)'));
+        if (!items.length) return;
+        e.preventDefault();
+        const cur = items.indexOf(document.activeElement as HTMLElement);
+        const next = cur < 0 ? 0 : (cur + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items[next]?.focus();
+      }
     };
+    const closeOnViewportChange = () => onClose();
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);
+    window.addEventListener('resize', closeOnViewportChange);
+    window.addEventListener('scroll', closeOnViewportChange, true);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('keydown', key, true);
+      window.removeEventListener('resize', closeOnViewportChange);
+      window.removeEventListener('scroll', closeOnViewportChange, true);
+      const prev = lastFocusedRef.current;
+      if (prev && prev.isConnected && document.activeElement === document.body) prev.focus();
     };
   }, [target, onClose, confirmDelete]);
 
@@ -277,6 +305,8 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
         </>
       )}
 
+      {onDelete && photo.relPath && (
+      <>
       <div className="ctx-sep" />
       <button
         type="button"
@@ -319,16 +349,21 @@ export const PhotoContextMenu: React.FC<PhotoContextMenuProps> = ({
               disabled={deleting}
               onClick={async () => {
                 setDeleting(true);
-                const ok = await onDelete(photo.id);
-                setDeleting(false);
-                if (ok) onClose();
-                else setConfirmDelete(false);
+                try {
+                  const ok = await onDelete(photo.id);
+                  if (ok) onClose();
+                  else setConfirmDelete(false);
+                } finally {
+                  setDeleting(false);
+                }
               }}
             >
               <Trash2 size={12} /> {t('ctx.deleteConfirm')}
             </button>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>,
     document.body

@@ -4,7 +4,7 @@ import { Check, Download, Loader2, RefreshCw, Trash2, TriangleAlert, Video } fro
 import { useT, type DictKey } from '../../i18n';
 import type { LiveCamStatus } from '../../livecam/types';
 import { LIVECAM_VCAM_FPS, LIVECAM_VCAM_RES, type LiveVcamFps, type LiveVcamResolution } from '../../settings/settings';
-import { Segmented, Tip, TipTrigger, Toggle } from '../ui';
+import { ConfirmButton, Segmented, Tip, TipTrigger, Toggle } from '../ui';
 import '../../styles/livecam-output.css';
 
 export interface LiveCamOutputGroupProps {
@@ -101,16 +101,17 @@ export function LiveCamOutputGroup(p: LiveCamOutputGroupProps) {
           )}
 
           {driverInstalled && (
-            <Button
+            <ConfirmButton
               size="sm"
               variant="ghost"
               className="livecam-out-btn livecam-out-btn-danger"
+              confirmLabel={t('common.confirmAgain')}
               isDisabled={p.vcamBusy}
-              onPress={p.onVcamUninstallDriver}
+              onConfirm={p.onVcamUninstallDriver}
             >
               {p.vcamBusy ? <Loader2 size={12} className="spin" /> : <Trash2 size={12} />}
               {t('livecam.vcam.uninstall')}
-            </Button>
+            </ConfirmButton>
           )}
         </div>
 

@@ -1,4 +1,4 @@
-import type { Dispatch, FC, RefObject, SetStateAction } from 'react';
+import React, { type Dispatch, type FC, type RefObject, type SetStateAction } from 'react';
 import {
   BookOpen,
   Download,
@@ -42,6 +42,7 @@ export interface TopBarProps {
   dirtyCount: number;
   currentDirty: boolean;
   handleSaveCurrent: () => void;
+  handleSaveAll: () => void;
   hasPhoto: boolean;
   presetInputRef: RefObject<HTMLInputElement | null>;
   openExport: () => void;
@@ -52,7 +53,7 @@ export interface TopBarProps {
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
 }
 
-export const TopBar: FC<TopBarProps> = ({
+const TopBarImpl: FC<TopBarProps> = ({
   workspace,
   wsBusy,
   loadWorkspace,
@@ -68,6 +69,7 @@ export const TopBar: FC<TopBarProps> = ({
   dirtyCount,
   currentDirty,
   handleSaveCurrent,
+  handleSaveAll,
   hasPhoto,
   presetInputRef,
   openExport,
@@ -178,19 +180,23 @@ export const TopBar: FC<TopBarProps> = ({
           <span className="tb-label">{t('top.import')}</span>
         </Button>
       </Tip>
-      <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}${lastAutoSave && vrcpa && settings.autoSaveEnabled ? `\n${t('top.autoSaved', { time: lastAutoSave })}` : ''}`}>
-        <Button
-          {...guideAnchor('top-save')}
-          size="sm"
-          variant="secondary"
-          className={`save-btn ${currentDirty ? 'is-unsaved' : ''}`}
-          onPress={handleSaveCurrent}
-          isDisabled={!hasPhoto}
-        >
-          <Save size={14} />
-          <span className="tb-label">{currentDirty ? t('top.save') : t('top.saved')}</span>
-        </Button>
-      </Tip>
+      {vrcpa && (
+        <Tip tip={`${t('top.saveTip')}${dirtyCount ? `\n${t('top.unsavedCount', { count: dirtyCount })}` : ''}${lastAutoSave && settings.autoSaveEnabled ? `\n${t('top.autoSaved', { time: lastAutoSave })}` : ''}`}>
+          <Button
+            {...guideAnchor('top-save')}
+            size="sm"
+            variant="secondary"
+            className={`save-btn ${currentDirty || dirtyCount > 0 ? 'is-unsaved' : ''}`}
+            onPress={currentDirty || dirtyCount === 0 ? handleSaveCurrent : handleSaveAll}
+            isDisabled={!hasPhoto && dirtyCount === 0}
+          >
+            <Save size={14} />
+            <span className="tb-label">
+              {currentDirty ? t('top.save') : dirtyCount > 0 ? t('top.saveAll', { count: dirtyCount }) : t('top.saved')}
+            </span>
+          </Button>
+        </Tip>
+      )}
       <span style={{ display: 'contents' }} {...guideAnchor('top-import-preset')}>
         <IconButton
           icon={<Download size={15} />}
@@ -239,3 +245,5 @@ export const TopBar: FC<TopBarProps> = ({
   </header>
 );
 };
+
+export const TopBar = React.memo(TopBarImpl);

@@ -107,8 +107,8 @@
   font-size: 12px;
   border-radius: var(--field-radius);
   padding: 3px 8px;
-  background: color-mix(in srgb, var(--fg) 78%, transparent);
-  color: var(--accent-foreground);
+  background: color-mix(in srgb, var(--well) 82%, transparent);
+  color: #ffffff;
 }
 .card-picker { display: flex; flex-direction: column; gap: 8px; }
 .card-picker h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--fg); }

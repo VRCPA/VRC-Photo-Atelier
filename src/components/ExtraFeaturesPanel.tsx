@@ -6,7 +6,7 @@ import { activeSceneModel, refreshModels, slotOfModel, useModels } from '../ai/o
 import { useHardwareAdvice, useWebGpuAvailable } from '../ai/gpuSupport';
 import type { HardwareAdvice, SceneRecommendationReason } from '../ai/hardwareAdvisor';
 import { hasKey, useT, type DictKey } from '../i18n';
-import { SettingRow, Toggle } from './ui';
+import { ConfirmButton, SettingRow, Toggle } from './ui';
 import { getSettings, updateSettings, useSettings, type SceneModelPreference } from '../settings/settings';
 import { guideAnchor } from '../guide/anchors';
 import { liveCamActions, useLiveCamStatus } from '../livecam/session';
@@ -514,15 +514,16 @@ function ModelActionFooter({
               {t('extra.useThis')}
             </Button>
           )}
-          <Button
+          <ConfirmButton
             size="sm"
             variant="ghost"
             className="danger-hover extra-model-remove-btn"
+            confirmLabel={t('common.confirmAgain')}
             isDisabled={!vrcpa?.modelRemove || busy || model.downloading}
-            onPress={() => void remove()}
+            onConfirm={() => void remove()}
           >
             <Trash2 size={13} /> {action === 'removing' ? t('extra.removing') : t('extra.remove')}
-          </Button>
+          </ConfirmButton>
         </div>
       ) : isDownloading ? (
         <ProgressBar

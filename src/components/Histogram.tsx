@@ -139,9 +139,9 @@ export const Histogram: React.FC<HistogramProps> = ({
                 ({cursorRgb.r}, {cursorRgb.g}, {cursorRgb.b})
               </span>
             </div>
-          ) : photo ? (
+          ) : photo && photo.id !== '__none__' ? (
             <div className="exif-items">
-              <span>ISO {photo.meta.iso}</span>
+              <span>{photo.meta.iso > 0 ? `ISO ${photo.meta.iso}` : '—'}</span>
               <span>{photo.meta.focalLength}</span>
               <span>{photo.meta.aperture}</span>
               <span>{photo.meta.shutter}</span>

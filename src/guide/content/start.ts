@@ -21,9 +21,9 @@ export const guideStart: GuideCategoryDef = {
       icon: LayoutDashboard,
       steps: [
         { id: 'modules', target: 'top-modules', prepare: [{ type: 'module', mode: 'library' }] },
-        { id: 'left', target: 'left-panel', prepare: [{ type: 'module', mode: 'library' }] },
+        { id: 'left', target: 'left-panel', prepare: [{ type: 'module', mode: 'develop' }] },
         { id: 'stage', target: 'stage', prepare: [{ type: 'module', mode: 'library' }] },
-        { id: 'dock', target: 'dock', prepare: [{ type: 'module', mode: 'library' }] },
+        { id: 'dock', target: 'dock', prepare: [{ type: 'module', mode: 'develop' }] },
         { id: 'strip', target: 'strip', prepare: [{ type: 'module', mode: 'library' }] },
         { id: 'manual', target: 'top-manual' },
       ],

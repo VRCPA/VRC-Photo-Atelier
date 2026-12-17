@@ -64,10 +64,14 @@ export function useStudioController(options: StudioControllerOptions) {
     if (label !== undefined) showToast(t('toast.redo', { label }));
   });
   const handleResetAll = useStableCallback(() => {
+    const photo = photoStore.find(currentPhoto.id);
+    if (!photo || photo.sidecarState === 'summary') return;
     actions.resetPhotoParams(currentPhoto.id, t('hist.resetAll'), stamp());
     showToast(t('toast.resetAll'));
   });
   const handleApplyPreset = useStableCallback((preset: PresetItem, notify: boolean = true) => {
+    const before = photoStore.find(currentPhoto.id);
+    if (!before || before.sidecarState === 'summary') return;
     actions.applyPhotoPreset(currentPhoto.id, preset, t('hist.preset', { name: presetName(preset) }), stamp());
     const photo = photoStore.find(currentPhoto.id);
     if (photo && photo.sidecarState !== 'summary') {

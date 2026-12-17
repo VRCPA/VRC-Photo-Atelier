@@ -196,8 +196,27 @@ const PhotoCard = React.memo(function PhotoCard({ photo: p, selected, isFirst, t
     <div
       key={p.id}
       {...(isFirst ? guideAnchor('lib-first-card') : {})}
+      tabIndex={0}
+      role="button"
+      aria-pressed={selected}
+      aria-label={p.relPath ?? p.name}
       className={`library-grid-card ${selected ? 'is-selected' : ''}`}
       onClick={() => onSelectPhoto(p.id)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          onOpenPhoto(p.id);
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          onSelectPhoto(p.id);
+        } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          onSelectPhoto(p.id);
+          onContextMenuPhoto(p.id, rect.left + rect.width / 2, rect.top + rect.height / 2);
+        }
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         onSelectPhoto(p.id);
