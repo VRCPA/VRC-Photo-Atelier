@@ -64,7 +64,7 @@
 .layer-font-heading { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
 .layer-colors { display: flex; gap: 18px; }
 .layer-color-item { display: grid; justify-items: center; gap: 5px; }
-.layer-color-label { font-size: 10px; color: var(--fg-2); }
+.layer-color-label { font-size: 11px; color: var(--fg-2); }
 .layer-color-trigger.color-picker__trigger {
   padding: 3px;
   border-radius: 10px;

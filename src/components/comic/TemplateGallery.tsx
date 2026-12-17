@@ -20,7 +20,7 @@ function TemplateCard({ item, selected, onSelect }: { item: ComicTemplate; selec
     target.getContext('2d')?.drawImage(src, 0, 0);
   }, [item]);
   return <button type="button" className={`comic-template-card ${selected ? 'is-selected' : ''}`} aria-pressed={selected} aria-label={name} onClick={() => onSelect(item)}>
-    <canvas ref={canvas} aria-hidden />
+    <span className="comic-template-preview"><canvas ref={canvas} aria-hidden /></span>
     <span className="comic-template-meta"><span title={name}>{name}</span><Chip size="sm" variant="soft">{t('comic.panelCount', { n: leafIds(item.layout).length })}</Chip></span>
   </button>;
 }

@@ -63,13 +63,13 @@
   height: 3px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--fg-3) 36%, transparent);
-  transition: width 140ms ease, background-color 140ms ease;
+  transition: transform 140ms ease, background-color 140ms ease;
 }
 
 .livecam-curve-resizer:hover .livecam-curve-resizer-pill,
 .livecam-curve-resizer:focus-visible .livecam-curve-resizer-pill,
 .livecam-curve-win.is-resizing .livecam-curve-resizer-pill {
-  width: 54px;
+  transform: scaleX(1.5);
   background: var(--accent);
 }
 

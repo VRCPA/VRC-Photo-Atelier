@@ -158,7 +158,6 @@
 /* 语言选择与首次启动向导 */
 .lang-card.card {
   width: min(420px, 100%);
-  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .extra-onboarding-card.card {
   width: min(620px, 100%);
@@ -167,7 +166,6 @@
   max-height: calc(100dvh - 48px);
   overflow: hidden;
   min-height: 0;
-  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .welcome-brand-text {
   min-width: 0;
@@ -195,7 +193,7 @@
   border-radius: 999px;
   background: var(--fg-3);
   opacity: 0.45;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s ease, opacity 0.2s ease;
 }
 .onboarding-dot.is-active {
   width: 16px;
@@ -317,7 +315,6 @@
 .settings-modal.modal__dialog {
   width: min(780px, 94vw);
   max-width: none;
-  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .export-modal.modal__dialog.is-visual {
   width: min(1100px, 95vw);
@@ -567,9 +564,11 @@
   outline: none;
 }
 .settings-group-title {
-  margin: 18px 0 6px 14px;
-  font-size: 12px;
-  font-weight: 500;
+  margin: 20px 0 6px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--fg-3);
 }
 .settings-panel > .settings-group-title:first-child {
@@ -580,6 +579,14 @@
   background: var(--group);
   box-shadow: 0 0 0 0.5px var(--hairline);
   padding: 0 14px;
+}
+.settings-panel .settings-group,
+.extra-onboarding-scroll .settings-group {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-top: 1px solid var(--hairline);
+  padding: 0 2px;
 }
 .setting-row {
   display: flex;
@@ -602,6 +609,7 @@
 .setting-row-label {
   font-size: 13px;
   font-weight: 500;
+  color: var(--fg);
 }
 .setting-row-desc {
   margin-top: 2px;

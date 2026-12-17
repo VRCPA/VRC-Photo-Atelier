@@ -21,7 +21,7 @@
   --default-foreground: #1d1d1f;
   --field-background: rgba(120, 120, 128, 0.1);
   --field-foreground: #1d1d1f;
-  --muted: rgba(29, 29, 31, 0.5);
+  --muted: rgba(29, 29, 31, 0.68);
   --border: rgba(0, 0, 0, 0.1);
   --separator: rgba(0, 0, 0, 0.07);
   --segment: #ffffff;
@@ -35,8 +35,8 @@
   --glass-hud: rgba(255, 255, 255, 0.72);
   --hairline: rgba(0, 0, 0, 0.07);
   --fg: #1d1d1f;
-  --fg-2: rgba(29, 29, 31, 0.7);
-  --fg-3: rgba(29, 29, 31, 0.46);
+  --fg-2: rgba(29, 29, 31, 0.78);
+  --fg-3: rgba(29, 29, 31, 0.68);
   --fill: rgba(120, 120, 128, 0.12);
   --fill-2: rgba(120, 120, 128, 0.2);
   --selected: rgba(120, 120, 128, 0.16);
@@ -70,7 +70,7 @@
   --default-foreground: #f5f5f7;
   --field-background: rgba(120, 120, 128, 0.2);
   --field-foreground: #f5f5f7;
-  --muted: rgba(245, 245, 247, 0.5);
+  --muted: rgba(245, 245, 247, 0.68);
   --border: rgba(255, 255, 255, 0.1);
   --separator: rgba(255, 255, 255, 0.07);
   --segment: #636366;
@@ -82,8 +82,8 @@
   --glass-hud: rgba(28, 28, 30, 0.7);
   --hairline: rgba(255, 255, 255, 0.07);
   --fg: #f5f5f7;
-  --fg-2: rgba(245, 245, 247, 0.72);
-  --fg-3: rgba(245, 245, 247, 0.45);
+  --fg-2: rgba(245, 245, 247, 0.78);
+  --fg-3: rgba(245, 245, 247, 0.64);
   --fill: rgba(120, 120, 128, 0.24);
   --fill-2: rgba(120, 120, 128, 0.34);
   --selected: rgba(120, 120, 128, 0.28);
@@ -300,7 +300,8 @@ body,
   font-size: 13px;
   box-shadow: none;
 }
-.search-field__input:focus-visible {
+.search-field__input:focus-visible,
+.guide-search .input:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
   border-radius: inherit;
@@ -355,6 +356,10 @@ body,
   border-radius: 22px;
   box-shadow: var(--shadow-float);
   font-size: 13px;
+  color: var(--fg);
+}
+.modal__dialog.vrcpa-modal .modal__body {
+  color: var(--fg);
 }
 .vrcpa-modal .modal__heading {
   font-size: 16px;
