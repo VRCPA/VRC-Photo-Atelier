@@ -66,8 +66,8 @@ export function SlotField({
   }, []);
 
   useEffect(() => () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-  }, []);
+    commitNow();
+  }, [commitNow]);
 
   useEffect(() => {
     const localeChanged = prevLocaleRef.current !== locale;

@@ -64,14 +64,17 @@ function read(): LiveBookmark[] {
   return cache;
 }
 
-function write(next: LiveBookmark[]) {
+function write(next: LiveBookmark[]): boolean {
   cache = sanitize(next);
+  let persisted = true;
   try {
     localStorage.setItem(KEY, JSON.stringify(cache));
   } catch {
     // 存储满或不可用：仍保留在内存中，本次运行可用
+    persisted = false;
   }
   for (const l of listeners) l();
+  return persisted;
 }
 
 export function getBookmarks(): LiveBookmark[] {
@@ -89,8 +92,8 @@ export function freeSlot(): number | null {
   return null;
 }
 
-export function saveBookmark(b: Omit<LiveBookmark, 'savedAt'>): void {
-  write([...read().filter((x) => x.slot !== b.slot), { ...b, savedAt: Date.now() }]);
+export function saveBookmark(b: Omit<LiveBookmark, 'savedAt'>): boolean {
+  return write([...read().filter((x) => x.slot !== b.slot), { ...b, savedAt: Date.now() }]);
 }
 
 export function renameBookmark(slot: number, name: string): void {

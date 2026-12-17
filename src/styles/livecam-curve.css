@@ -122,6 +122,15 @@
   flex: none;
 }
 
+.livecam-curve-problem {
+  font-size: 11.5px;
+  color: var(--warning-text);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .livecam-curve-deck-btn.button {
   color: var(--fg-2);
 }

@@ -110,7 +110,12 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
         <Button size="sm" variant="ghost" isDisabled={!panel.image} onPress={() => panel.image && commit(withPanelImage(project, panel.id, { ...panel.image, scale: 1, offset: { x: 0, y: 0 }, rotation: 0, flipX: false }))}>{t('comic.resetCrop')}</Button>
       </PanelSection>}
       <PanelSection {...panelGroup}>
-        <ColorSwatches label={t('comic.fill')} value={panel.fill} onChange={value => commit({ ...project, panels: { ...project.panels, [panel.id]: { ...panel, fill: value } }, updatedAt: Date.now() })} />
+        <ColorSwatches
+          label={t('comic.fill')}
+          value={panel.fill}
+          onChange={value => onChange({ ...project, panels: { ...project.panels, [panel.id]: { ...panel, fill: value } }, updatedAt: Date.now() })}
+          onCommit={() => onCommit()}
+        />
         {allowedAdditions && <ComicPanelAddControls allowed={allowedAdditions} onAdd={addPanel} />}
         <p className="settings-group-hint">{t(allowedAdditions && Object.values(allowedAdditions).some(Boolean) ? 'comic.addPanel.hint' : 'comic.addPanel.unavailable')}</p>
         <div className="comic-action-row">
@@ -149,9 +154,9 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
             { id: 'center', icon: <AlignCenter size={14} />, label: '', ariaLabel: t('comic.align.center') },
             { id: 'end', icon: <AlignRight size={14} />, label: '', ariaLabel: t('comic.align.end') },
           ]} />
-          <ColorSwatches label={t('comic.textColor')} value={item.style.color} onChange={value => setStyle({ color: value }, true)} />
-          <ColorSwatches label={t('comic.fillColor')} value={bubble.fill} onChange={value => commit(mapText(project, bubble.id, current => current.kind === 'bubble' ? { ...current, fill: value } : current))} />
-          <ColorSwatches label={t('comic.strokeColor')} value={bubble.stroke} onChange={value => commit(mapText(project, bubble.id, current => current.kind === 'bubble' ? { ...current, stroke: value } : current))} />
+          <ColorSwatches label={t('comic.textColor')} value={item.style.color} onChange={value => setStyle({ color: value })} onCommit={() => onCommit()} />
+          <ColorSwatches label={t('comic.fillColor')} value={bubble.fill} onChange={value => onChange(mapText(project, bubble.id, current => current.kind === 'bubble' ? { ...current, fill: value } : current))} onCommit={() => onCommit()} />
+          <ColorSwatches label={t('comic.strokeColor')} value={bubble.stroke} onChange={value => onChange(mapText(project, bubble.id, current => current.kind === 'bubble' ? { ...current, stroke: value } : current))} onCommit={() => onCommit()} />
           <ProSlider label={t('comic.strokeWidth')} value={bubble.strokeWidth} min={0} max={20} defaultValue={4} onChange={value => onChange(mapText(project, bubble.id, current => current.kind === 'bubble' ? { ...current, strokeWidth: value } : current))} onCommit={() => onCommit()} />
         </>}
         {sfx && <SfxStyle item={sfx} onChange={recipe => onChange(mapText(project, sfx.id, current => current.kind === 'sfx' ? recipe(current) : current))} onCommit={recipe => commit(mapText(project, sfx.id, current => current.kind === 'sfx' ? recipe(current) : current))} onSliderCommit={onCommit} />}
@@ -169,11 +174,11 @@ export function ComicInspector({ project, selection, onChange, onCommit, onPickI
     </>}
     <PanelSection {...page}>
       <p className="settings-group-hint">{t('comic.layout.pageHint')}</p>
-      <ColorSwatches label={t('comic.paper')} value={project.page.background} onChange={value => setPage({ background: value }, true)} />
+      <ColorSwatches label={t('comic.paper')} value={project.page.background} onChange={value => setPage({ background: value })} onCommit={() => onCommit()} />
       <ComicNumberSlider label={t('comic.margin')} value={project.page.margin} min={0} max={240} onChange={value => setPage({ margin: value })} onCommit={onCommit} />
       <ComicNumberSlider label={t('comic.gutter')} value={project.page.gutter} min={0} max={120} onChange={value => setPage({ gutter: value })} onCommit={onCommit} />
       <ComicNumberSlider label={t('comic.borderWidth')} value={project.page.border.width} min={0} max={24} onChange={value => setPage({ border: { ...project.page.border, width: value } })} onCommit={onCommit} />
-      <ColorSwatches label={t('comic.borderColor')} value={project.page.border.color} onChange={value => setPage({ border: { ...project.page.border, color: value } }, true)} />
+      <ColorSwatches label={t('comic.borderColor')} value={project.page.border.color} onChange={value => setPage({ border: { ...project.page.border, color: value } })} onCommit={() => onCommit()} />
     </PanelSection>
     {!selection && !layoutEditing && <p className="settings-group-hint">{t('comic.hint')}</p>}
   </aside>;
@@ -184,12 +189,12 @@ function SfxStyle({ item, onChange, onCommit, onSliderCommit }: { item: ComicSfx
   return <>
     <ProSlider label={t('comic.skew')} value={deg(item.skewX)} min={-45} max={45} defaultValue={-11} unit="°" onChange={value => onChange(current => ({ ...current, skewX: rad(value) }))} onCommit={onSliderCommit} />
     <ProSlider label={t('comic.jitter')} value={item.jitter ?? 0} min={0} max={40} defaultValue={0} onChange={value => onChange(current => ({ ...current, jitter: value }))} onCommit={onSliderCommit} />
-    <ColorSwatches label={t('comic.fillColor')} value={item.fill} onChange={value => onCommit(current => ({ ...current, fill: value }))} />
-    <ColorSwatches label={t('comic.innerStroke')} value={item.stroke.color} onChange={value => onCommit(current => ({ ...current, stroke: { ...current.stroke, color: value } }))} />
+    <ColorSwatches label={t('comic.fillColor')} value={item.fill} onChange={value => onChange(current => ({ ...current, fill: value }))} onCommit={onSliderCommit} />
+    <ColorSwatches label={t('comic.innerStroke')} value={item.stroke.color} onChange={value => onChange(current => ({ ...current, stroke: { ...current.stroke, color: value } }))} onCommit={onSliderCommit} />
     <ProSlider label={t('comic.strokeWidth')} value={item.stroke.width} min={0} max={24} defaultValue={3} onChange={value => onChange(current => ({ ...current, stroke: { ...current.stroke, width: value } }))} onCommit={onSliderCommit} />
     <SettingRow label={t('comic.outerStroke')}><Toggle ariaLabel={t('comic.outerStroke')} isSelected={!!item.outerStroke} onChange={value => onCommit(current => ({ ...current, outerStroke: value ? current.outerStroke ?? { color: '#ffffff', width: 14 } : null }))} /></SettingRow>
     {item.outerStroke && <>
-      <ColorSwatches label={t('comic.strokeColor')} value={item.outerStroke.color} onChange={value => onCommit(current => ({ ...current, outerStroke: current.outerStroke ? { ...current.outerStroke, color: value } : null }))} />
+      <ColorSwatches label={t('comic.strokeColor')} value={item.outerStroke.color} onChange={value => onChange(current => ({ ...current, outerStroke: current.outerStroke ? { ...current.outerStroke, color: value } : null }))} onCommit={onSliderCommit} />
       <ProSlider label={t('comic.strokeWidth')} value={item.outerStroke.width} min={0} max={40} defaultValue={14} onChange={value => onChange(current => ({ ...current, outerStroke: current.outerStroke ? { ...current.outerStroke, width: value } : null }))} onCommit={onSliderCommit} />
     </>}
     <SettingRow label={t('comic.shadow')}><Toggle ariaLabel={t('comic.shadow')} isSelected={!!item.shadow} onChange={value => onCommit(current => ({ ...current, shadow: value ? current.shadow ?? { color: '#111111', dx: 8, dy: 8 } : null }))} /></SettingRow>

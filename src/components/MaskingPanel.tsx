@@ -1,5 +1,5 @@
 import { useModels, maskAvailable, hasCapability } from '../ai/optionalModels';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Brush,
   CircleDot,
@@ -59,7 +59,7 @@ import { HslMixer } from './HslMixer';
 import { ToneCurveEditor } from './ToneCurveEditor';
 import { ColorWheels } from './ColorWheels';
 import { createDefaultHSL, createDefaultParams } from '../constants/defaults';
-import { Button, Checkbox, Chip } from '@heroui/react';
+import { Button, Checkbox, Chip, toast } from '@heroui/react';
 import { IconButton, Segmented, SubTitle, Tip, TipTrigger, Toggle } from './ui';
 import { DictKey, t as tr, useT } from '../i18n';
 import { guideAnchor } from '../guide/anchors';
@@ -196,6 +196,12 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   /** 形状组合面板（与其他蒙版求并集 / 交集 / 差集） */
   const [combineOpen, setCombineOpen] = useState(false);
   const [combineOp, setCombineOp] = useState<MaskShapeOp>('union');
+  const tintDirtyRef = useRef<'hue' | 'sat' | null>(null);
+
+  useEffect(() => {
+    setMenu(null);
+    setCombineOpen(false);
+  }, [activeMaskId]);
 
   const makeComponents = (spec: ToolSpec, mode: MaskCombineMode, kinds?: AiMaskKind[]): MaskComponent[] => {
     if (spec.kind === 'ai') {
@@ -219,7 +225,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
     if (spec.kind === 'aiMulti' && kinds?.some(k => !maskAvailable(k))) return;
     if (menu.target === 'new') {
       if (masks.length >= 12) {
-        alert(t('toast.maxMasks'));
+        toast(t('toast.maxMasks'));
         return;
       }
       const comps = makeComponents(spec, 'add', kinds);
@@ -278,7 +284,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
 
   const handleDuplicate = (m: MaskLayer) => {
     if (masks.length >= 12) {
-      alert(t('toast.maxMasks'));
+      toast(t('toast.maxMasks'));
       return;
     }
     const taken = new Set(masks.map((m) => m.name));
@@ -293,7 +299,7 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
 
   const handleCombine = (a: MaskLayer, b: MaskLayer, op: MaskShapeOp) => {
     if (masks.length >= 12) {
-      alert(t('toast.maxMasks'));
+      toast(t('toast.maxMasks'));
       return;
     }
     const sym = op === 'union' ? '∪' : op === 'intersect' ? '∩' : '−';
@@ -455,11 +461,32 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
   const statusText = (c: MaskComponent) => {
     if (c.type === 'group') {
       const kinds = aiKindsOf(c);
-      return kinds.some((k) => aiStatus[k] === 'loading') ? (
-        <Chip size="sm" variant="soft" color="accent" className="comp-status">
-          <Loader2 size={10} className="spin" /> {t('mask.detecting')}
-        </Chip>
-      ) : null;
+      if (kinds.some((k) => aiStatus[k] === 'loading')) {
+        return (
+          <Chip size="sm" variant="soft" color="accent" className="comp-status">
+            <Loader2 size={10} className="spin" /> {t('mask.detecting')}
+          </Chip>
+        );
+      }
+      const failedKinds = kinds.filter((k) => aiStatus[k] === 'error');
+      if (failedKinds.length) {
+        return (
+          <Tip tip={t('mask.retryTip')}>
+            <TipTrigger
+              as="button"
+              type="button"
+              className="comp-retry"
+              onClick={(e) => {
+                e.stopPropagation();
+                failedKinds.forEach((k) => onRequestAi(k));
+              }}
+            >
+              {t('mask.retry')}
+            </TipTrigger>
+          </Tip>
+        );
+      }
+      return null;
     }
     if (c.type !== 'ai' || !c.aiKind) return null;
     if (!maskAvailable(c.aiKind)) return <span className="hint-text" title={t('extra.unavailable')}>{t('extra.unavailable')}</span>;
@@ -517,10 +544,21 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
               return (
                 <div key={m.id} className={`mask-layer-block ${isSel ? 'is-selected' : ''}`}>
                   <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSel}
                     className={`mask-layer-item ${isSel ? 'is-selected' : ''}`}
                     onClick={() => {
                       if (m.id !== activeMaskId) setCombineOpen(false);
                       onSelect(m.id, m.components[m.components.length - 1]?.id ?? null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (m.id !== activeMaskId) setCombineOpen(false);
+                        onSelect(m.id, m.components[m.components.length - 1]?.id ?? null);
+                      }
                     }}
                   >
                     <div className="mask-layer-left">
@@ -563,8 +601,18 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                       {m.components.map((c, ci) => (
                         <div
                           key={c.id}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={c.id === activeComponentId}
                           className={`mask-comp-item ${c.id === activeComponentId ? 'is-selected' : ''}`}
                           onClick={() => onSelect(m.id, c.id)}
+                          onKeyDown={(e) => {
+                            if (e.target !== e.currentTarget) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelect(m.id, c.id);
+                            }
+                          }}
                         >
                           <div className="mask-layer-left">
                             <span className={`comp-mode-tag mode-${c.mode}`}>
@@ -870,17 +918,31 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
               max={360}
               value={activeMask.adjustments.colorHue ?? 30}
               className="hue-strip-input"
-              onChange={(e) => updateAdj('colorHue', Number(e.target.value))}
+              onChange={(e) => {
+                tintDirtyRef.current = 'hue';
+                updateAdj('colorHue', Number(e.target.value));
+              }}
               aria-label={t('mask.hist.tintHue')}
-              onPointerUp={() => onCommit(t('mask.hist.tintHue'))}
+              onPointerUp={() => { tintDirtyRef.current = null; onCommit(t('mask.hist.tintHue')); }}
+              onPointerCancel={() => { tintDirtyRef.current = null; onCommit(t('mask.hist.tintHue')); }}
+              onKeyUp={() => { if (tintDirtyRef.current === 'hue') { tintDirtyRef.current = null; onCommit(t('mask.hist.tintHue')); } }}
+              onBlur={() => { if (tintDirtyRef.current === 'hue') { tintDirtyRef.current = null; onCommit(t('mask.hist.tintHue')); } }}
+              onDoubleClick={() => { updateAdj('colorHue', 30); tintDirtyRef.current = null; onCommit(t('mask.hist.tintHue')); }}
             />
             <input
               type="range"
               min={0}
               max={100}
               value={activeMask.adjustments.colorSat ?? 0}
-              onChange={(e) => updateAdj('colorSat', Number(e.target.value))}
-              onPointerUp={() => onCommit(t('mask.hist.tintSat'))}
+              onChange={(e) => {
+                tintDirtyRef.current = 'sat';
+                updateAdj('colorSat', Number(e.target.value));
+              }}
+              onPointerUp={() => { tintDirtyRef.current = null; onCommit(t('mask.hist.tintSat')); }}
+              onPointerCancel={() => { tintDirtyRef.current = null; onCommit(t('mask.hist.tintSat')); }}
+              onKeyUp={() => { if (tintDirtyRef.current === 'sat') { tintDirtyRef.current = null; onCommit(t('mask.hist.tintSat')); } }}
+              onBlur={() => { if (tintDirtyRef.current === 'sat') { tintDirtyRef.current = null; onCommit(t('mask.hist.tintSat')); } }}
+              onDoubleClick={() => { updateAdj('colorSat', 0); tintDirtyRef.current = null; onCommit(t('mask.hist.tintSat')); }}
               aria-label={t('mask.tintStrength')}
               title={t('mask.tintStrength')}
             />

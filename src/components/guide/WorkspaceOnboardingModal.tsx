@@ -34,6 +34,10 @@ export function WorkspaceOnboardingModal({ open, workspace, vrcImportState, live
     setConfiguredInWizard(false);
   }, [open]);
 
+  useEffect(() => {
+    if (vrcImportState && !vrcImportState.enabled) setConfiguredInWizard(false);
+  }, [vrcImportState?.enabled]);
+
   const choose = (intent: OnboardingIntent) => {
     const result = resolveIntentSelection({ intent, liveCamSupported, liveCamEnabled, hasVrcImportBridge: !!vrcpa?.vrcImport, vrcImportState });
     if (result.nextStep === 'done') onComplete(result.outcome);
@@ -46,6 +50,7 @@ export function WorkspaceOnboardingModal({ open, workspace, vrcImportState, live
     if (chosenIntent) onComplete(resolveAutoCopyFinish({ intent: chosenIntent, liveCamEnabled }));
   };
   const autoCopyReady = configuredInWizard || vrcImportState?.enabled === true;
+  const showStepIndicator = step === 'autoCopy' || (Boolean(vrcpa?.vrcImport) && !vrcImportState?.enabled);
 
   return (
     <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={value => { if (!value) onClose(); }}>
@@ -56,7 +61,9 @@ export function WorkspaceOnboardingModal({ open, workspace, vrcImportState, live
             <Modal.Icon className="modal-icon"><Compass size={18} /></Modal.Icon>
             <Modal.Heading>{t('onboarding.title')}</Modal.Heading>
             <p className="ws-onboarding-subtitle">{t('onboarding.subtitle')}</p>
-            <span className="ws-onboarding-step mono">{t('onboarding.stepIndicator', { step: step === 'intent' ? 1 : 2, total: 2 })}</span>
+            {showStepIndicator && (
+              <span className="ws-onboarding-step mono">{t('onboarding.stepIndicator', { step: step === 'intent' ? 1 : 2, total: 2 })}</span>
+            )}
           </Modal.Header>
           <Modal.Body className="ws-onboarding-body">
             {step === 'intent' ? (

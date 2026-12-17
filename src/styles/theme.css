@@ -271,6 +271,13 @@ body,
 .vrcpa-segmented .toggle-button:hover:not([data-selected]) {
   color: var(--fg);
 }
+.vrcpa-segmented .toggle-button:focus-visible,
+.vrcpa-segmented .toggle-button[data-focus-visible="true"] {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  position: relative;
+  z-index: 1;
+}
 .vrcpa-segmented .toggle-button[data-selected] {
   background: var(--segment);
   color: var(--fg);
@@ -292,6 +299,11 @@ body,
   height: 32px;
   font-size: 13px;
   box-shadow: none;
+}
+.search-field__input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: inherit;
 }
 .vrcpa-select .label,
 .vrcpa-field .label {

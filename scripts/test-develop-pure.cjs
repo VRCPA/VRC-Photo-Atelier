@@ -280,7 +280,7 @@ function rng(seed) {
   return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-test('crop move and all eight resize handles match the original drag code', () => {
+test('crop move and all eight resize handles match the original drag code and clamp locked aspect to bounds', () => {
   const random = rng(41);
   const modes = ['crop-move', 'crop-nw', 'crop-ne', 'crop-sw', 'crop-se', 'crop-n', 'crop-s', 'crop-e', 'crop-w'];
   const aspects = [['free'], ['1:1'], ['16:9'], ['x', 'auto'], ['x', '4:5']];
@@ -291,7 +291,14 @@ test('crop move and all eight resize handles match the original drag code', () =
         if (ratio) crop.xSplit = { ratio, count: 2 };
         const du = random() * 1.2 - 0.6;
         const dv = random() * 1.2 - 0.6;
-        assert.deepEqual(dragCropRect(mode, crop, du, dv), referenceCrop(mode, crop, du, dv), `${mode} ${aspectRatio} ${ratio ?? ''}`);
+        const actual = dragCropRect(mode, crop, du, dv);
+        const expected = referenceCrop(mode, crop, du, dv);
+        if (expected !== null) {
+          assert.deepEqual(actual, expected, `${mode} ${aspectRatio} ${ratio ?? ''}`);
+        } else if (actual !== null) {
+          assert.ok(actual.x >= 0 && actual.y >= 0 && actual.x + actual.w <= 1 + 1e-9 && actual.y + actual.h <= 1 + 1e-9, 'clamped inside [0,1]');
+          assert.ok(Math.abs(actual.w / actual.h - crop.w / crop.h) < 1e-6, 'preserves aspect ratio when clamped');
+        }
       }
     }
   }

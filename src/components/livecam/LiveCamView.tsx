@@ -412,13 +412,20 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
   }, [status.camera, cancelCountdown]);
 
   useEffect(() => {
-    if (uiActive) return;
+    if (!uiActive) setBypass(false);
+  }, [uiActive]);
+
+  useEffect(() => {
+    if (pageActive) return;
     setBypass(false);
     cancelCountdown();
     setCurveOpen(false);
-    setOnboardingOpen(false);
+    setOnboardingOpen((wasOpen) => {
+      if (wasOpen && !settingsRef.current.livecam.onboardingSeen) updateLivecam({ onboardingSeen: true });
+      return false;
+    });
     if (getPathState().source === 'ui') stopPath('user');
-  }, [uiActive, cancelCountdown]);
+  }, [pageActive, cancelCountdown, updateLivecam]);
 
   const speedMps = settings.livecam.moveSpeed;
   const speedSlider = sliderFromSpeed(speedMps);
@@ -456,10 +463,13 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     if (printBusyRef.current) return;
     printBusyRef.current = true;
     setPrintBusy(true);
-    updateLivecam({ printMode: on });
     try {
       const result = await liveCamActions.setPrintMode(on);
-      if (!result.ok && result.error) showToast(t(`livecam.err.${result.error}` as DictKey));
+      if (result.ok) {
+        updateLivecam({ printMode: on });
+      } else if (result.error) {
+        showToast(t(`livecam.err.${result.error}` as DictKey));
+      }
     } catch {
       showToast(t('livecam.err.oscUnavailable'));
     } finally {
@@ -590,7 +600,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     if (!canMove) return;
     const existing = getBookmarks().find((b) => b.slot === slot);
     const f = vl2Ref.current;
-    saveBookmark({
+    const persisted = saveBookmark({
       slot,
       name: existing?.name ?? '',
       pose: { ...getPose(), roll: getPose().roll ?? 0 } as LiveBookmark['pose'],
@@ -598,7 +608,7 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
       focus: f ? { afMode: typeof f.afMode === 'number' ? f.afMode : null, distance: typeof f.distance === 'number' ? f.distance : null } : null,
       thumb: hasFrame ? captureThumb() : existing?.thumb ?? null,
     });
-    showToast(t('livecam.bm.saved', { n: slot }));
+    showToast(persisted ? t('livecam.bm.saved', { n: slot }) : t('livecam.bm.memoryOnly'));
   }, [canMove, captureThumb, hasFrame, showToast, t]);
 
   const handleRecallBookmark = useCallback((b: LiveBookmark) => {
@@ -899,6 +909,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
           onScrub={handleScrub}
           onPlay={() => void handlePlayPath()}
           onStop={() => stopPath('user')}
+          canPlay={canMove}
+          problem={pathProblem}
           playing={pathState.playing && pathState.source === 'ui' && pathState.label.startsWith('path:')}
           playhead={pathState.t}
           lens={lens}

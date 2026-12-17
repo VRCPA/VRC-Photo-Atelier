@@ -381,7 +381,9 @@ export function useWorkspaceSession({
         void runWorkspaceScan(dir);
       } catch (err) {
         console.error(err);
-        setWsError((err as Error).message);
+        const message = (err as Error).message;
+        setWsError(message);
+        if (workspaceRef.current) showToast(t('toast.actionFailed', { err: message }));
       } finally {
         openingWorkspace.current = false;
         setWsBusy(false);

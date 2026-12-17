@@ -581,6 +581,7 @@ export function LiveCamCurveTimeline<K extends TimelineKey = TimelineKey>(p: Liv
       onPointerMove={onPointerMove}
       onPointerUp={(e) => finishDrag(e, false)}
       onPointerCancel={(e) => finishDrag(e, true)}
+      onLostPointerCapture={(e) => finishDrag(e, true)}
       onDoubleClick={onDoubleClick}
       onKeyDown={onKeyDown}
     >

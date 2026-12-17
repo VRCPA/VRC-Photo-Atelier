@@ -106,11 +106,26 @@ export const CanvasToolbar: FC<CanvasToolbarProps> = ({
               {...guideAnchor('top-original')}
               type="button"
               aria-label={t('top.original')}
+              aria-pressed={bypassPreview}
               className={`button button--sm button--ghost button--icon-only vrcpa-icon-btn vrcpa-toggle-btn ${bypassPreview ? 'is-active' : ''}`}
               onPointerDown={() => setBypassPreview(true)}
               onPointerUp={() => setBypassPreview(false)}
               onPointerLeave={() => setBypassPreview(false)}
               onPointerCancel={() => setBypassPreview(false)}
+              onLostPointerCapture={() => setBypassPreview(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setBypassPreview(true);
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setBypassPreview(false);
+                }
+              }}
+              onBlur={() => setBypassPreview(false)}
               title={t('top.originalTip')}
             >
               <Eye size={15} />
@@ -124,6 +139,7 @@ export const CanvasToolbar: FC<CanvasToolbarProps> = ({
               icon={<ZoomIn size={15} />}
               label={t('top.zoomIn')}
               placement="right"
+              isDisabled={zoom >= maxZoom - 1e-4}
               onPress={() => setZoom((z) => Math.min(maxZoom, Number((z * 1.25).toFixed(3))))}
             />
             <Tip tip={t('top.zoomFit')} placement="right">
@@ -143,6 +159,7 @@ export const CanvasToolbar: FC<CanvasToolbarProps> = ({
               icon={<ZoomOut size={15} />}
               label={t('top.zoomOut')}
               placement="right"
+              isDisabled={zoom <= 0.5 + 1e-4}
               onPress={() => {
                 const next = Math.max(0.5, Number((zoom / 1.25).toFixed(2)));
                 setZoom(next);

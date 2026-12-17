@@ -122,7 +122,9 @@ export function useCanvasInteraction({
   const handleApplyAspect = (ratio: CropSettings['aspectRatio']) => {
     const c = params.crop;
     if (ratio === 'free') {
-      handleUpdateParams({ crop: { ...c, aspectRatio: 'free' } });
+      const next = { ...c, aspectRatio: 'free' as const };
+      handleUpdateParams({ crop: next });
+      handleCommitHistory(t('hist.aspect', { ratio: t('crop.free') }), { ...params, crop: next });
       return;
     }
     let target = ratio === 'original' ? orientedAspect : ASPECTS[ratio];

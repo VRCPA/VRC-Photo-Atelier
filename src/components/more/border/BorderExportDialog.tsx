@@ -37,6 +37,7 @@ export interface BorderExportDialogProps {
   batchCount?: number;
   progress?: BorderExportProgress | null;
   failedNames?: readonly string[];
+  onRetryFailed?: (opts: BorderExportOptions) => Promise<'done' | 'canceled'>;
   onCancelBatch?: () => void;
 }
 
@@ -51,6 +52,7 @@ export function BorderExportDialog({
   batchCount,
   progress,
   failedNames,
+  onRetryFailed,
   onCancelBatch,
 }: BorderExportDialogProps) {
   const t = useT();
@@ -96,11 +98,13 @@ export function BorderExportDialog({
   const cleanName = cleanFilePart(name).slice(0, 80);
   const canSubmit = isBatch ? true : Boolean(cleanName);
 
-  const run = async () => {
+  const hasRetryFailed = Boolean(isBatch && !busy && failedNames && failedNames.length > 0 && onRetryFailed);
+
+  const run = async (handler: (opts: BorderExportOptions) => Promise<'done' | 'canceled'> = onExport) => {
     if (busy || !canSubmit) return;
     setBusy(true);
     try {
-      const result = await onExport({ size, format, quality, name: cleanName });
+      const result = await handler({ size, format, quality, name: cleanName });
       if (result === 'done') {
         if (!isBatch) toast(t('border.exportDone'), { timeout: 2800 });
         onClose();
@@ -232,9 +236,17 @@ export function BorderExportDialog({
             >
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" isDisabled={busy || !canSubmit} onPress={() => { void run(); }}>
+            <Button
+              variant="primary"
+              isDisabled={busy || !canSubmit}
+              onPress={() => { void run(hasRetryFailed ? onRetryFailed : onExport); }}
+            >
               {busy ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}
-              {busy ? t('border.exporting') : t('border.export')}
+              {busy
+                ? t('border.exporting')
+                : hasRetryFailed
+                  ? t('border.retryFailed', { count: failedNames!.length })
+                  : t('border.export')}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>

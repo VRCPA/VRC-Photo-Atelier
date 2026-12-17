@@ -71,12 +71,12 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
     const next = { ...live.current, texts: live.current.texts.map(text => text.id === item.id ? item : text), updatedAt: Date.now() };
     change(next); if (done) commit(next);
   };
-  const finishText = (cancel = false) => {
+  const finishText = (cancel = false, refocus = false) => {
     const draft = editingRef.current; if (!draft) return;
     editingRef.current = null; setEditingText(null);
     const item = live.current.texts.find(text => text.id === draft.id);
     if (item && !cancel && item.text !== draft.text) patchText({ ...item, text: draft.text }, true);
-    view.containerRef.current?.focus();
+    if (refocus) view.containerRef.current?.focus();
   };
   const finishGesture = (event?: { clientX: number; clientY: number }, cancel = false) => {
     const g = gesture.current; gesture.current = null;
@@ -263,7 +263,7 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
         fontSize: editItem.kind === 'bubble' ? Math.max(1, editItem.style.size) * view.scale : Math.max(12, editItem.style.size * view.scale), fontFamily: comicFontFamily(editItem.style),
         fontWeight: editItem.style.font === 'heavy' ? 900 : editItem.style.bold ? 700 : 400, lineHeight: editItem.style.lineHeight, letterSpacing: editItem.style.letterSpacing * view.scale }}
       onChange={event => setEditingText({ id: editItem.id, text: event.target.value })} onBlur={() => finishText()}
-      onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finishText(true); } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText(); } }} />}
+      onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); finishText(true, true); } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); finishText(false, true); } }} />}
     <PanelPicker open={active && picker !== null} photos={photos} onClose={() => setPicker(null)} onSelect={image => { if (picker && latest.current.active && latest.current.project.id === project.id) panelEdit.putImage(picker, image); }} />
   </div>;
 }

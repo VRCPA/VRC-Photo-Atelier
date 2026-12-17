@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@heroui/react';
+import { Button, toast } from '@heroui/react';
 import { ImagePlus, RotateCcw, RotateCw, Upload, UserRound } from 'lucide-react';
 import type { PhotoItem } from '../../types/editor';
 import { useT } from '../../i18n';
@@ -16,7 +16,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
   const t = useT();
   const [card, setCard] = useState<PersonalCard>(DEFAULT_CARD);
   const [ready, setReady] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [slot, setSlot] = useState<'banner' | 'avatar' | null>(null);
@@ -77,10 +77,17 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
   useEffect(() => {
     if (!ready) return;
     let current = true;
-    setSaved(false);
+    setSaveState('saving');
     // Serialize writes so a slow image save cannot overwrite a newer text edit.
     saveQueue.current = saveQueue.current.catch(() => {}).then(() => savePersonalCard(card));
-    saveQueue.current.then(() => { if (current) setSaved(true); }).catch(() => { if (current) setError(t('card.storageError')); });
+    saveQueue.current
+      .then(() => { if (current) setSaveState('saved'); })
+      .catch(() => {
+        if (current) {
+          setSaveState('error');
+          setError(t('card.storageError'));
+        }
+      });
     return () => { current = false; };
   }, [card, ready]);
   useEffect(() => {
@@ -100,8 +107,8 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
     drawCardCrop(canvas.getContext('2d')!, source, canvas.width, canvas.height, ratio, zoom, position.x, position.y, rotation);
   }, [source, ratio, zoom, position, rotation]);
   useEffect(() => {
-    if (!active) endCrop();
-  }, [active, endCrop]);
+    if (!active) setPickerOpen(false);
+  }, [active]);
   const change = <K extends keyof PersonalCard>(key: K, value: PersonalCard[K]) => setCard(old => ({ ...old, [key]: value }));
   const loadSource = async (loader: () => Promise<HTMLImageElement>, opts?: { objectUrl?: string; photoId?: string | null }) => {
     const id = ++loadId.current;
@@ -151,10 +158,12 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
       const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('PNG')), 'image/png'));
       const name = `${card.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 80) || 'profile'}-card.png`;
       if (vrcpa) {
-        await vrcpa.writeExport({ name, data: await blob.arrayBuffer(), location: 'ask', customDir: '', useSubfolder: false, subfolder: '', conflict: 'rename', reveal: false });
+        const res = await vrcpa.writeExport({ name, data: await blob.arrayBuffer(), location: 'ask', customDir: '', useSubfolder: false, subfolder: '', conflict: 'rename', reveal: false });
+        if (res.status === 'written') toast(t('card.exported'), { timeout: 2800 });
       } else {
         const url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+        toast(t('card.exported'), { timeout: 2800 });
       }
     } catch { setError(t('card.exportError')); }
     finally { setBusy(false); }
@@ -167,7 +176,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
         <p title={t('card.subtitle')}>{t('card.subtitle')}</p>
       </div>
       <div className="personal-card-bar-actions">
-        <span role="status">{saved ? t('card.saved') : t('card.saving')}</span>
+        <span role="status">{saveState === 'saved' ? t('card.saved') : saveState === 'error' ? t('card.saveFailed') : t('card.saving')}</span>
         <Button {...guideAnchor('card-export')} variant="primary" size="sm" isDisabled={!ready || busy || !!slot} onPress={exportCard}><Upload size={16} />{busy ? t('card.exporting') : t('card.export')}</Button>
       </div>
     </header>

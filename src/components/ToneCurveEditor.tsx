@@ -209,6 +209,7 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
     }
 
     if (e.button !== 0) return;
+    if (e.detail >= 2) return;
     e.currentTarget.setPointerCapture(e.pointerId);
 
     if (hitIdx !== -1) {
@@ -352,6 +353,7 @@ const ToneCurveEditorImpl: React.FC<ToneCurveEditorProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onLostPointerCapture={handlePointerUp}
           onDoubleClick={handleDoubleClick}
         />
         <div className="curve-hint">{t('curve.hint')}</div>

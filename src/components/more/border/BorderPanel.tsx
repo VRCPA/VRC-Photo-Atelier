@@ -50,6 +50,7 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
   const [batchPhotos, setBatchPhotos] = useState<PhotoItem[]>([]);
   const [batchProgress, setBatchProgress] = useState<BorderExportProgress | null>(null);
   const [batchFailed, setBatchFailed] = useState<string[]>([]);
+  const [batchFailedPhotos, setBatchFailedPhotos] = useState<PhotoItem[]>([]);
   const [targetLongEdge, setTargetLongEdge] = useState(960);
 
   const previewRef = useRef<HTMLCanvasElement>(null);
@@ -286,6 +287,7 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
     setBatchPhotos(picked);
     setBatchProgress(null);
     setBatchFailed([]);
+    setBatchFailedPhotos([]);
     setExportMode('batch');
   }, [photos]);
 
@@ -293,27 +295,31 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
     batchAbortRef.current?.abort();
   }, []);
 
-  const handleBatchExport = useCallback(
-    async (opts: BorderExportOptions): Promise<'done' | 'canceled'> => {
-      if (!batchPhotos.length) return 'canceled';
+  const runBatchExport = useCallback(
+    async (targetPhotos: PhotoItem[], opts: BorderExportOptions): Promise<'done' | 'canceled'> => {
+      if (!targetPhotos.length) return 'canceled';
       const controller = new AbortController();
       batchAbortRef.current = controller;
       setBusy(true);
       setBatchFailed([]);
-      setBatchProgress({ done: 0, total: batchPhotos.length, currentName: batchPhotos[0]?.name });
+      setBatchFailedPhotos([]);
+      setBatchProgress({ done: 0, total: targetPhotos.length, currentName: targetPhotos[0]?.name });
       try {
         const result = await exportBorderBatch({
-          photos: batchPhotos, style, state: styleState, ratio: draft.ratio,
+          photos: targetPhotos, style, state: styleState, ratio: draft.ratio,
           dateFormat: draft.dateFormat, stamp: draft.stamp, size: opts.size,
           format: opts.format, quality: opts.quality, suffix: opts.name,
           signal: controller.signal, onProgress: setBatchProgress,
         });
+        const failedIds = new Set(result.failed.map(f => f.photoId));
+        const failedPhotos = targetPhotos.filter(p => failedIds.has(p.id));
         if (result.status === 'canceled') {
           if (result.written > 0 || result.failed.length > 0) {
             toast(t('border.batch.canceled', { n: result.written }), { timeout: 3600 });
           }
           if (result.failed.length > 0) {
             setBatchFailed(result.failed.map(f => f.name));
+            setBatchFailedPhotos(failedPhotos);
             return 'canceled';
           }
           setExportMode(null);
@@ -321,6 +327,7 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
         }
         if (result.failed.length > 0) {
           setBatchFailed(result.failed.map(f => f.name));
+          setBatchFailedPhotos(failedPhotos);
           toast(t('border.batch.doneWithErrors', { ok: result.written, fail: result.failed.length }), { timeout: 4500 });
           return 'canceled';
         }
@@ -332,7 +339,17 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
         setBusy(false);
       }
     },
-    [batchPhotos, draft.dateFormat, draft.ratio, draft.stamp, style, styleState, t],
+    [draft.dateFormat, draft.ratio, draft.stamp, style, styleState, t],
+  );
+
+  const handleBatchExport = useCallback(
+    (opts: BorderExportOptions) => runBatchExport(batchPhotos, opts),
+    [batchPhotos, runBatchExport],
+  );
+
+  const handleRetryFailedBatch = useCallback(
+    (opts: BorderExportOptions) => runBatchExport(batchFailedPhotos, opts),
+    [batchFailedPhotos, runBatchExport],
   );
 
   const ready = Boolean(photo && activeHandle && !error);
@@ -427,6 +444,7 @@ export function BorderPanel({ photos, active }: BorderPanelProps) {
         batchCount={exportMode === 'batch' ? batchPhotos.length : undefined}
         progress={exportMode === 'batch' ? batchProgress : null}
         failedNames={exportMode === 'batch' ? batchFailed : undefined}
+        onRetryFailed={exportMode === 'batch' && batchFailedPhotos.length > 0 ? handleRetryFailedBatch : undefined}
         onCancelBatch={exportMode === 'batch' ? handleCancelBatch : undefined}
         onExport={exportMode === 'batch' ? handleBatchExport : handleSingleExport}
         onClose={() => setExportMode(null)}

@@ -1,5 +1,5 @@
 import '../../styles/livecam-curve-keys.css';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Slider } from '@heroui/react';
 import { ChevronDown, ChevronUp, Crosshair, Eraser, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useT, type DictKey } from '../../i18n';
@@ -16,6 +16,60 @@ export interface KeyListItem {
   t: number;
   ease?: KeyEase;
   value?: number;
+}
+
+function KeyTimeInput({ value, max, ariaLabel, onCommit }: {
+  value: number;
+  max: number;
+  ariaLabel: string;
+  onCommit: (next: number) => void;
+}) {
+  const formatted = String(Number(value.toFixed(2)));
+  const [text, setText] = useState(formatted);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current) setText(formatted);
+  }, [formatted]);
+
+  const commit = () => {
+    const raw = text.trim();
+    const parsed = Number(raw);
+    if (!raw || !Number.isFinite(parsed)) {
+      setText(formatted);
+      return;
+    }
+    const clamped = Math.max(0, Math.min(max, parsed));
+    setText(String(Number(clamped.toFixed(2))));
+    if (Math.abs(clamped - value) > 1e-6) onCommit(clamped);
+  };
+
+  return (
+    <input
+      className="vrcpa-input"
+      type="number"
+      step={0.1}
+      min={0}
+      max={max}
+      value={text}
+      aria-label={ariaLabel}
+      onFocus={() => { focusedRef.current = true; }}
+      onChange={(e) => setText(e.currentTarget.value)}
+      onBlur={() => { focusedRef.current = false; commit(); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          setText(formatted);
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  );
 }
 
 export interface LiveCamCurveKeyListProps<K extends KeyListItem = KeyListItem> {
@@ -150,19 +204,11 @@ export function LiveCamCurveKeyList<K extends KeyListItem = KeyListItem>({
                   <span>{i + 1}</span>
                 </button>
                 <label className="lc-key-time">
-                  <input
-                    className="vrcpa-input"
-                    type="number"
-                    step={0.1}
-                    min={0}
+                  <KeyTimeInput
+                    value={key.t}
                     max={duration}
-                    value={Number(key.t.toFixed(2))}
-                    aria-label={t('livecam.curve.keySeconds', { n: i + 1 })}
-                    onChange={(e) => {
-                      const value = Number(e.currentTarget.value);
-                      if (!Number.isFinite(value)) return;
-                      onChange(retimeWithSpans(keys, spans, i, value, duration));
-                    }}
+                    ariaLabel={t('livecam.curve.keySeconds', { n: i + 1 })}
+                    onCommit={(value) => onChange(retimeWithSpans(keys, spans, i, value, duration))}
                   />
                   <span className="lc-key-unit">s</span>
                 </label>

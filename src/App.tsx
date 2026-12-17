@@ -253,6 +253,9 @@ export const App: React.FC = () => {
   const resetSelection = () => {
     setActiveMaskId(null);
     setActiveComponentId(null);
+    setActiveOverlayId(null);
+    setWbPickerActive(false);
+    setSamplingColor(false);
     setActiveTool('develop');
   };
 
@@ -278,6 +281,35 @@ export const App: React.FC = () => {
     stageRef, viewportRef, zoom, setZoom, pan, setPan, isPanning, setIsPanning, panStartRef,
     viewportSize, outDims, cropDims, cssW, cssH, dpr, zoom100, maxZoom,
   } = useViewport({ moduleMode, photoId: currentPhoto.id, params, cropMode, workSize, brushOn, setBrush });
+
+  useEffect(() => {
+    setMinRatingFilter(0);
+    setFlagFilter('all');
+    setTagFilter('all');
+    setColorFilter('all');
+    setCtxMenu(null);
+    setExportOpen(false);
+    setLutExportOpen(false);
+    setAiVisibilityId(null);
+    setWbPickerActive(false);
+    setSamplingColor(false);
+    setActiveOverlayId(null);
+  }, [workspace]);
+
+  useEffect(() => {
+    setWbPickerActive(false);
+    setSamplingColor(false);
+  }, [activeTool, currentPhoto.id, moduleMode]);
+
+  useEffect(() => {
+    if (activeComp?.type !== 'colorRange') setSamplingColor(false);
+  }, [activeComp?.type]);
+
+  useEffect(() => {
+    if (settingsOpen || exportOpen || manualOpen || lutExportOpen || !!aiVisibilityId) {
+      cancelWorkspaceGuideStart();
+    }
+  }, [settingsOpen, exportOpen, manualOpen, lutExportOpen, aiVisibilityId, cancelWorkspaceGuideStart]);
 
   useEffect(() => {
     if (moduleMode === 'develop') return;
@@ -313,7 +345,7 @@ export const App: React.FC = () => {
   } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, showToast });
   const {
     keepEngineMounted, glCanvasRef, loadedPhotoId, histogramData,
-    aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
+    aiStatus, autoToneBusy, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
   } = useDevelopEngine({
     engineRef, loadedPhotoIdRef,
     suspendEngine: getMemoryProfile(settings.lowMemoryMode).suspendDevelopDuringExport && exportTask?.status === 'running',
@@ -562,6 +594,8 @@ export const App: React.FC = () => {
           setLutExportOpen(false);
           setSettingsOpen(false);
           setManualOpen(false);
+          setAiVisibilityId(null);
+          dismissOnboarding();
           break;
       }
     },
@@ -710,6 +744,11 @@ export const App: React.FC = () => {
     handleUpdateParams, handleCommitHistory, showToast,
   });
   cursorUvRef.current = cursorUv;
+
+  useEffect(() => {
+    setDragMode(null);
+    setIsPanning(false);
+  }, [activeTool, currentPhoto.id, setDragMode, setIsPanning]);
 
   const browseDir = (current: string) => (vrcpa ? vrcpa.chooseDirectory(current || workspace || undefined) : Promise.resolve(null));
 
@@ -962,7 +1001,7 @@ export const App: React.FC = () => {
               shadowban={
                 sbOn
                   ? {
-                      state: sbState[currentPhoto.id] ?? { status: 'loading' },
+                      state: sbState[currentPhoto.id] ?? { status: 'idle' },
                       onRecheck: () => runShadowban(currentPhoto.id),
                       onOpenSettings: () => {
                         setSettingsTab('mcp');
@@ -989,10 +1028,7 @@ export const App: React.FC = () => {
               dirtyCount={dirtyCount}
               libraryMode={settings.libraryMode}
               onSelectPhoto={setCurrentPhotoId}
-              onOpenPhoto={(id) => {
-                setCurrentPhotoId(id);
-                setModuleMode('develop');
-              }}
+              onOpenPhoto={openPhotoInDevelop}
               onContextMenuPhoto={(id, x, y) => setCtxMenu({ id, x, y })}
               onRefresh={refreshWorkspace}
               onRevealWorkspace={() => vrcpa?.reveal()}
@@ -1025,13 +1061,23 @@ export const App: React.FC = () => {
               onPointerMove={handleCanvasPointerMove}
               onPointerUp={handleCanvasPointerUp}
               onPointerCancel={handleCanvasPointerUp}
+              onLostPointerCapture={handleCanvasPointerUp}
               onPointerLeave={() => {
                 setCursorUv(null);
                 setCursorRgb(null);
               }}
             >
               <canvas ref={glCanvasRef} className="webgl-main-canvas" />
-              <div ref={stageRef} className="canvas-stage-inner" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, width: cssW, height: cssH }}>
+              <div
+                ref={stageRef}
+                className="canvas-stage-inner"
+                style={{
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                  width: cssW,
+                  height: cssH,
+                  ['--handle-scale' as string]: String(1 / Math.max(0.25, zoom)),
+                } as React.CSSProperties}
+              >
 
                 {activeTool === 'develop' &&
                   !bypassPreview &&
@@ -1216,11 +1262,13 @@ export const App: React.FC = () => {
           wbPickerActive={wbPickerActive}
           onToggleWbPicker={() => setWbPickerActive((v) => !v)}
           onAutoTone={handleAutoTone}
+          autoToneBusy={autoToneBusy}
           onAiPortraitOneClick={handleAiPortraitOneClick}
           onApplyAspect={handleApplyAspect}
           onApplyXSplit={handleApplyXSplit}
           outSize={cropDims}
           subjectAiStatus={photoAiStatus.subject ?? 'idle'}
+          onRetrySubjectAi={() => recomputeAi('subject')}
           onLocateLight={handleLocateLight}
           activeOverlayId={activeOverlayId}
           onSelectOverlay={setActiveOverlayId}
@@ -1252,7 +1300,18 @@ export const App: React.FC = () => {
               showToast(t('mask.settingsCopied', { name: clip.sourceName }));
             },
           }}
-          portraitAiStatus={PORTRAIT_KINDS.map((k) => photoAiStatus[k]).includes('loading') ? 'loading' : photoAiStatus.faceSkin === 'ready' ? 'ready' : photoAiStatus.faceSkin === 'empty' ? 'empty' : 'idle'}
+          portraitAiStatus={
+            PORTRAIT_KINDS.some((k) => photoAiStatus[k] === 'loading')
+              ? 'loading'
+              : PORTRAIT_KINDS.some((k) => photoAiStatus[k] === 'error')
+                ? 'error'
+                : photoAiStatus.faceSkin === 'ready'
+                  ? 'ready'
+                  : photoAiStatus.faceSkin === 'empty'
+                    ? 'empty'
+                    : 'idle'
+          }
+          onRetryPortraitAi={() => recomputeAi('faceSkin')}
         />
         )}
       </div>
@@ -1299,7 +1358,7 @@ export const App: React.FC = () => {
         onExportTimelapse={handleExportTimelapse}
         splitCount={xSplit?.count ?? 1}
         onExportPresetJson={handleExportPresetJson}
-        onExportLut={hasPhoto ? () => setLutExportOpen(true) : undefined}
+        onExportLut={hasPhoto ? () => { setExportOpen(false); setLutExportOpen(true); } : undefined}
       />
       <ExportStatusBar
         task={exportTask}

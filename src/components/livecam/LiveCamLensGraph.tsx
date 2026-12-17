@@ -206,6 +206,7 @@ export function LiveCamLensGraph({
         onPointerMove={onPointerMove}
         onPointerUp={(e) => endNodeDrag(e, false)}
         onPointerCancel={(e) => endNodeDrag(e, true)}
+        onLostPointerCapture={(e) => endNodeDrag(e, true)}
         onDoubleClick={onDoubleClick}
       >
         <rect x={PAD_L} y={PAD_T} width={PLOT_W} height={PLOT_H} className="livecam-curve-plot" />

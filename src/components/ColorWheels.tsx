@@ -128,6 +128,8 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
         className="color-wheel-canvas"
         title={t('grading.wheelTip')}
         onPointerDown={(e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          if (e.detail && e.detail >= 2) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           draggingRef.current = true;
           dirtyRef.current = false;
@@ -143,6 +145,22 @@ const SingleColorWheel: React.FC<SingleWheelProps> = ({
             dirtyRef.current = false;
             if (!dirty) return;
             onCommit(t('grading.histWheel', { title }));
+          }
+        }}
+        onPointerCancel={() => {
+          if (draggingRef.current) {
+            draggingRef.current = false;
+            const dirty = dirtyRef.current;
+            dirtyRef.current = false;
+            if (dirty) onCommit(t('grading.histWheel', { title }));
+          }
+        }}
+        onLostPointerCapture={() => {
+          if (draggingRef.current) {
+            draggingRef.current = false;
+            const dirty = dirtyRef.current;
+            dirtyRef.current = false;
+            if (dirty) onCommit(t('grading.histWheel', { title }));
           }
         }}
         onDoubleClick={() => {

@@ -45,9 +45,10 @@ export function LibraryLoadStatus({ state, centered, onStop, onRetry, meta: meta
   const t = useT();
   const format = (value: number) => value.toLocaleString(LOCALE_TAG[getLocale()]);
   const scanning = state.status === 'loading';
-  const scanComplete = state.status === 'done' && !state.limited && !state.skipped;
-  const metaReading = scanComplete && !!meta && meta.total > 0 && meta.done < meta.total;
-  const metaFailed = scanComplete && !!meta && meta.total > 0 && meta.done >= meta.total && meta.errors > 0;
+  const scanDone = state.status === 'done';
+  const scanComplete = scanDone && !state.limited && !state.skipped;
+  const metaReading = scanDone && !!meta && meta.total > 0 && meta.done < meta.total;
+  const metaFailed = scanDone && !!meta && meta.total > 0 && meta.done >= meta.total && meta.errors > 0;
   const complete = scanComplete && !metaReading && !metaFailed;
   const title = metaFailed ? t('lib.meta.errors', { count: format(meta!.errors) })
     : metaReading ? t('lib.meta.title')

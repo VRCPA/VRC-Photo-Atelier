@@ -3,16 +3,17 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 export interface GridRange { first: number; end: number; overscanEnd: number }
 
 /** Keep DOM nodes and image requests proportional to the viewport, not the catalog. */
-export function VirtualGrid<T>({ items, renderItem, minWidth = 200, imageRatio = 3 / 2, rowExtra = 122, onRangeChange }: {
-  items: T[]; renderItem: (item: T) => React.ReactNode; minWidth?: number; imageRatio?: number; rowExtra?: number;
+export function VirtualGrid<T>({ items, renderItem, getKey, minWidth = 200, imageRatio = 3 / 2, rowExtra = 122, onRangeChange }: {
+  items: T[]; renderItem: (item: T) => React.ReactNode; getKey?: (item: T, index: number) => React.Key; minWidth?: number; imageRatio?: number; rowExtra?: number;
   onRangeChange?: (range: GridRange) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const reported = useRef<GridRange | null>(null);
   const [view, setView] = useState({ width: 0, top: 0, height: 800 });
   useLayoutEffect(() => {
-    const el = ref.current!;
-    const scroller = el.closest('.library-grid-view') as HTMLElement;
+    const el = ref.current;
+    const scroller = el?.closest('.library-grid-view') as HTMLElement | null;
+    if (!el || !scroller) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
@@ -46,7 +47,7 @@ export function VirtualGrid<T>({ items, renderItem, minWidth = 200, imageRatio =
   return <div ref={ref} className="virtual-library-grid" style={{ position: 'relative', height: rows * stride }}>
     {view.width > 0 && items.slice(first * columns, end * columns).map((item, offset) => {
       const index = first * columns + offset;
-      return <div key={index} style={{ position: 'absolute', top: Math.floor(index / columns) * stride,
+      return <div key={getKey ? getKey(item, index) : index} style={{ position: 'absolute', top: Math.floor(index / columns) * stride,
         left: (index % columns) * (width + 16), width, height: stride - 22 }}>{renderItem(item)}</div>;
     })}
   </div>;

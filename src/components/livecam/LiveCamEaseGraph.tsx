@@ -91,6 +91,11 @@ export function LiveCamEaseGraph({ curve: baseCurve, disabled = false, onCommit 
       dragCurveRef.current = null;
       setDragCurve(null);
     },
+    onLostPointerCapture: () => {
+      drag.current = null;
+      dragCurveRef.current = null;
+      setDragCurve(null);
+    },
     onKeyDown: (e: React.KeyboardEvent) => {
       if (disabled) return;
       const step = e.shiftKey ? 0.05 : 0.01;

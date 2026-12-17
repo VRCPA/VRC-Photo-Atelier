@@ -9,6 +9,7 @@ import { DictKey, LOCALE_TAG, getLocale, useT } from '../i18n';
 import { guideAnchor } from '../guide/anchors';
 
 export type ShadowbanState =
+  | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'done'; result: ShadowbanResult }
   | { status: 'error'; error: string; message?: string };
@@ -43,7 +44,7 @@ const ShadowbanRow: React.FC<{ state: ShadowbanState; onRecheck: () => void; onO
   const t = useT();
   const loading = state.status === 'loading';
   let value: React.ReactNode;
-  if (state.status === 'loading') {
+  if (state.status === 'idle' || state.status === 'loading') {
     value = (
       <span className="sb-value is-loading">
         <Loader2 size={12} className="sb-spin" /> {t('sb.checking')}
@@ -52,8 +53,19 @@ const ShadowbanRow: React.FC<{ state: ShadowbanState; onRecheck: () => void; onO
   } else if (state.status === 'error') {
     const key = (SB_ERRORS.includes(state.error) ? `sb.err.${state.error}` : 'sb.err.unknown') as DictKey;
     const fix = SB_FIX_IN_SETTINGS.includes(state.error);
-    value = (
-      <SbTip tip={state.message || t(key)} className={`sb-value is-error ${fix ? 'is-link' : ''}`} onClick={fix ? onOpenSettings : undefined}>
+    value = fix ? (
+      <Tooltip delay={300} closeDelay={0}>
+        <Tooltip.Trigger>
+          <button type="button" className="sb-value is-error is-link" onClick={onOpenSettings}>
+            {t(key)}
+          </button>
+        </Tooltip.Trigger>
+        <Tooltip.Content placement="bottom" className="vrcpa-tooltip">
+          {state.message || t(key)}
+        </Tooltip.Content>
+      </Tooltip>
+    ) : (
+      <SbTip tip={state.message || t(key)} className="sb-value is-error">
         {t(key)}
       </SbTip>
     );

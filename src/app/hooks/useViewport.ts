@@ -121,6 +121,12 @@ export function useViewport({ moduleMode, photoId, params, cropMode, workSize, b
     wheelStateRef.current = { ...wheelStateRef.current, zoom: 1, pan: { x: 0, y: 0 } };
   }, [photoId]);
   useEffect(() => {
+    setPan((prev) => {
+      const next = clampPan(prev, zoom, cssW, cssH, viewportSize);
+      return next.x === prev.x && next.y === prev.y ? prev : next;
+    });
+  }, [zoom, cssW, cssH, viewportSize]);
+  useEffect(() => {
     // 全局阻止 Ctrl+滚轮 触发浏览器/Chromium 页面缩放
     const blockZoom = (e: WheelEvent) => {
       if (moduleMode !== 'more' && e.ctrlKey) e.preventDefault();

@@ -68,6 +68,8 @@ export interface LiveCamCurveWindowProps {
   onScrub?: (t: number) => void;
   onPlay: () => void;
   onStop: () => void;
+  canPlay?: boolean;
+  problem?: string | null;
   playing: boolean;
   /** 播放头时间（秒），时间轴与镜头曲线同步显示 */
   playhead: number;
@@ -367,6 +369,7 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
+        onLostPointerCapture={onResizeEnd}
         onDoubleClick={() => setDockHeight(null)}
         onKeyDown={(e) => {
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -412,12 +415,17 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
         </div>
 
         <div className="livecam-curve-head-actions">
+          {p.problem && (
+            <span className="livecam-curve-problem" role="alert" title={p.problem}>
+              {p.problem}
+            </span>
+          )}
           {p.playing ? (
             <Button size="sm" variant="secondary" className="livecam-mini-btn livecam-curve-preview" onPress={p.onStop}>
               <Square size={11} />{t('livecam.curve.stop')}
             </Button>
           ) : (
-            <Button size="sm" variant="primary" className="livecam-mini-btn livecam-curve-preview" onPress={p.onPlay}>
+            <Button size="sm" variant="primary" className="livecam-mini-btn livecam-curve-preview" isDisabled={p.canPlay === false} onPress={p.onPlay}>
               <Play size={11} />{t('livecam.curve.preview')}
             </Button>
           )}

@@ -15,6 +15,7 @@ import {
   Heart,
   Hexagon,
   Layers,
+  Loader2,
   LocateFixed,
   RotateCcw,
   RotateCw,
@@ -70,12 +71,15 @@ interface RightDevelopDockProps {
   wbPickerActive?: boolean;
   onToggleWbPicker?: () => void;
   onAutoTone?: () => void;
+  autoToneBusy?: boolean;
   onAiPortraitOneClick?: () => void;
   onApplyAspect?: (ratio: CropSettings['aspectRatio']) => void;
   maskPanel?: React.ComponentProps<typeof MaskingPanel>;
   portraitAiStatus?: AiStatus;
+  onRetryPortraitAi?: () => void;
   /** AI 主体识别状态（背景虚化用） */
   subjectAiStatus?: AiStatus;
+  onRetrySubjectAi?: () => void;
   /** 自动找光源（67 接线；未传时不显示按钮） */
   onLocateLight?: () => void;
   /** 设置 / 取消 X 分割 */
@@ -119,11 +123,14 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   wbPickerActive = false,
   onToggleWbPicker,
   onAutoTone,
+  autoToneBusy = false,
   onAiPortraitOneClick,
   onApplyAspect,
   maskPanel,
   portraitAiStatus = 'idle',
+  onRetryPortraitAi,
   subjectAiStatus = 'idle',
+  onRetrySubjectAi,
   onLocateLight,
   onApplyXSplit,
   outSize = { w: 0, h: 0 },
@@ -264,8 +271,8 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
         ) : (
           <div className="dock-quick-actions" style={{ display: activeTool === 'layers' ? 'none' : undefined }}>
             <Tip tip={autoStyle === 'vrchat' ? t('tool.autoTipVrc') : t('tool.autoTip')}>
-              <Button {...guideAnchor('dock-auto')} size="sm" variant="secondary" className="grow" onPress={() => onAutoTone?.()}>
-                <Wand2 size={14} />
+              <Button {...guideAnchor('dock-auto')} size="sm" variant="secondary" className="grow" isDisabled={autoToneBusy} onPress={() => onAutoTone?.()}>
+                {autoToneBusy ? <Loader2 size={14} className="spin" /> : <Wand2 size={14} />}
                 {t('tool.auto')}
               </Button>
             </Tip>
@@ -485,6 +492,17 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                   <Chip size="sm" variant="soft" color="warning">
                     {t('portrait.noFace')}
                   </Chip>
+                ) : portraitAiStatus === 'error' && onRetryPortraitAi ? (
+                  <button
+                    type="button"
+                    className="comp-retry"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRetryPortraitAi();
+                    }}
+                  >
+                    {t('mask.retry')}
+                  </button>
                 ) : null
               }
               open={open.portrait}
@@ -584,10 +602,27 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                   <Chip size="sm" variant="soft" color="accent">
                     {t('fx.detecting')}
                   </Chip>
-                ) : (params.bgBlur ?? 0) > 0 && (subjectAiStatus === 'empty' || subjectAiStatus === 'error') ? (
+                ) : (params.bgBlur ?? 0) > 0 && subjectAiStatus === 'empty' ? (
                   <Chip size="sm" variant="soft" color="warning">
                     {t('fx.noSubject')}
                   </Chip>
+                ) : (params.bgBlur ?? 0) > 0 && subjectAiStatus === 'error' ? (
+                  onRetrySubjectAi ? (
+                    <button
+                      type="button"
+                      className="comp-retry"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRetrySubjectAi();
+                      }}
+                    >
+                      {t('mask.retry')}
+                    </button>
+                  ) : (
+                    <Chip size="sm" variant="soft" color="danger">
+                      {t('fx.noSubject')}
+                    </Chip>
+                  )
                 ) : null
               }
               open={open.fx}
@@ -640,6 +675,21 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                   <Chip size="sm" variant="soft" color="accent">
                     {t('fx.detecting')}
                   </Chip>
+                ) : (on('raysAmount') || on('rimAmount')) && subjectAiStatus === 'empty' ? (
+                  <Chip size="sm" variant="soft" color="warning">
+                    {t('fx.noSubject')}
+                  </Chip>
+                ) : (on('raysAmount') || on('rimAmount')) && subjectAiStatus === 'error' && onRetrySubjectAi ? (
+                  <button
+                    type="button"
+                    className="comp-retry"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRetrySubjectAi();
+                    }}
+                  >
+                    {t('mask.retry')}
+                  </button>
                 ) : null
               }
               open={open.light}

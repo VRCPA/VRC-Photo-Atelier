@@ -1,5 +1,6 @@
 import { Sun } from 'lucide-react';
 import React, { useRef } from 'react';
+import { DEFAULT_LIGHT_POS } from '../constants/defaults';
 import { useT } from '../i18n';
 
 const SNAP_ANCHORS: ReadonlyArray<readonly [number, number]> = [
@@ -135,6 +136,20 @@ export function LightSourceHandle({
           const changed = d.changed;
           dragRef.current = null;
           if (changed) onCommit();
+        }}
+        onLostPointerCapture={() => {
+          const d = dragRef.current;
+          if (!d) return;
+          const changed = d.changed;
+          dragRef.current = null;
+          if (changed) onCommit();
+        }}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          if (Math.abs(posRef.current.x - DEFAULT_LIGHT_POS.x) < 1e-4 && Math.abs(posRef.current.y - DEFAULT_LIGHT_POS.y) < 1e-4) return;
+          posRef.current = { ...DEFAULT_LIGHT_POS };
+          onChange({ lightX: DEFAULT_LIGHT_POS.x, lightY: DEFAULT_LIGHT_POS.y });
+          onCommit();
         }}
         onKeyDown={(e) => {
           if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;

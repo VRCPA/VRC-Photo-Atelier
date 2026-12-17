@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Input, Label, Radio, RadioGroup, TextField } from '@heroui/react';
 import { FolderOpen } from 'lucide-react';
 import type { ExportSettings } from '../settings/settings';
@@ -38,6 +38,60 @@ const Field: React.FC<{ label: string; value: string; onChange: (v: string) => v
   </TextField>
 );
 
+const NumField: React.FC<{
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  disabled?: boolean;
+  className?: string;
+  onCommit: (v: number) => void;
+}> = ({ label, value, min, max, integer = false, disabled, className = '', onCommit }) => {
+  const [text, setText] = useState(String(value));
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current) setText(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const raw = text.trim();
+    const parsed = Number(raw);
+    if (!raw || !Number.isFinite(parsed)) {
+      setText(String(value));
+      return;
+    }
+    let next = integer ? Math.round(parsed) : parsed;
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    setText(String(next));
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <TextField className={`vrcpa-field ${className}`} value={text} onChange={setText} type="number" isDisabled={disabled}>
+      <Label>{label}</Label>
+      <Input
+        onFocus={() => { focusedRef.current = true; }}
+        onBlur={() => { focusedRef.current = false; commit(); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setText(String(value));
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </TextField>
+  );
+};
+
 /** 导出参数表单（导出窗口与“默认导出”设置页共用） */
 export const ExportSettingsForm: React.FC<Props> = ({
   value: s,
@@ -51,10 +105,6 @@ export const ExportSettingsForm: React.FC<Props> = ({
   extOverride,
 }) => {
   const t = useT();
-  const num = (v: string, fallback: number) => {
-    const n = Number(v);
-    return Number.isFinite(n) && v.trim() !== '' ? n : fallback;
-  };
   const sep = workspace?.includes('/') ? '/' : '\\';
   const targetDir =
     s.location === 'custom'
@@ -178,11 +228,12 @@ export const ExportSettingsForm: React.FC<Props> = ({
           {s.naming === 'custom' && (
             <>
               <Field label={t('export.customText')} value={s.customText} onChange={(customText) => onChange({ customText })} />
-              <Field
+              <NumField
                 label={t('export.startNumber')}
-                type="number"
-                value={String(s.startNumber)}
-                onChange={(v) => onChange({ startNumber: Math.max(0, Math.round(num(v, s.startNumber))) })}
+                value={s.startNumber}
+                min={0}
+                integer
+                onCommit={(startNumber) => onChange({ startNumber })}
               />
             </>
           )}
@@ -214,12 +265,13 @@ export const ExportSettingsForm: React.FC<Props> = ({
               label={t('export.maxSize')}
             />
           </div>
-          <Field
+          <NumField
             label={t('export.maxSizeValue')}
-            type="number"
             disabled={s.maxFileMB <= 0 || s.format === 'png'}
-            value={String(s.maxFileMB || 5)}
-            onChange={(v) => onChange({ maxFileMB: Math.max(0.5, Math.min(100, num(v, s.maxFileMB || 5))) })}
+            value={s.maxFileMB || 5}
+            min={0.5}
+            max={100}
+            onCommit={(maxFileMB) => onChange({ maxFileMB })}
           />
         </div>
         {s.format !== 'png' && (
@@ -247,12 +299,13 @@ export const ExportSettingsForm: React.FC<Props> = ({
               { id: 'percent', label: t('export.resizePercent') },
             ]}
           />
-          <Field
+          <NumField
             label={s.resizeMode === 'percent' ? '%' : t('export.pixels')}
-            type="number"
             disabled={!s.resizeEnabled}
-            value={String(s.resizeValue)}
-            onChange={(v) => onChange({ resizeValue: Math.max(1, Math.round(num(v, s.resizeValue))) })}
+            value={s.resizeValue}
+            min={1}
+            integer
+            onCommit={(resizeValue) => onChange({ resizeValue })}
           />
           <div className="form-inline">
             <Toggle

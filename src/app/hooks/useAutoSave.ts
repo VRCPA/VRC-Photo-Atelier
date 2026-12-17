@@ -22,6 +22,10 @@ interface AutoSave {
 export function useAutoSave({ photoStore, currentPhotoId, workspace, settings, savePhotos }: AutoSaveOptions): AutoSave {
   const [lastAutoSave, setLastAutoSave] = useState<string | null>(null);
 
+  useEffect(() => {
+    setLastAutoSave(null);
+  }, [workspace]);
+
   // 按设置的间隔，静默保存所有未保存的照片（拖动滑块中途不打断：只保存已提交的修改也没关系，下次会再保存）
   useEffect(() => {
     if (!vrcpa || !workspace || !settings.autoSaveEnabled) return;

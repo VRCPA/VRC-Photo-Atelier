@@ -61,6 +61,9 @@ export function LibraryPhotoPickerModal({
 
   useEffect(() => {
     if (!open) return;
+    setText('');
+    setWorlds(new Set());
+    setFriends(new Set());
     if (multiple) setSelectedIds([]);
   }, [open, multiple]);
 
@@ -75,7 +78,7 @@ export function LibraryPhotoPickerModal({
 
   useEffect(() => {
     if (!open) return;
-    if (photos.some(photo => photo.metaStatus !== 'ready')) return;
+    if (photos.some(photo => photo.metaStatus === 'pending')) return;
     const validWorlds = new Set(worldOptions.map(option => option.name));
     const validFriends = new Set(friendOptions.map(option => option.name));
     setWorlds(prev => (prev.size === 0 || [...prev].every(name => validWorlds.has(name))
@@ -98,7 +101,8 @@ export function LibraryPhotoPickerModal({
 
   const activeFilterCount = worlds.size + friends.size;
   const filtering = activeFilterCount > 0 || text.trim().length > 0;
-  const pendingInFilter = filtering ? photos.filter(photo => photo.metaStatus !== 'ready').length : 0;
+  const hasPendingMeta = photos.some(photo => photo.metaStatus === 'pending');
+  const pendingInFilter = filtering ? photos.filter(photo => photo.metaStatus === 'pending').length : 0;
   const clearFilters = () => {
     setText('');
     setWorlds(new Set());
@@ -159,7 +163,7 @@ export function LibraryPhotoPickerModal({
   };
 
   return (
-    <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={value => { if (!value && !loading) onClose(); }}>
+    <Modal.Backdrop variant="blur" isOpen={open} isDismissable={!loading} isKeyboardDismissDisabled={loading} onOpenChange={value => { if (!value && !loading) onClose(); }}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog className="vrcpa-modal comic-picker">
           <Modal.CloseTrigger isDisabled={loading} />
@@ -183,6 +187,7 @@ export function LibraryPhotoPickerModal({
                 onWorldsChange={setWorlds}
                 onFriendsChange={setFriends}
                 onClear={clearFilters}
+                optionsPending={hasPendingMeta}
               />
               <Segmented<PhotoSortBy>
                 value={sortBy}
@@ -247,6 +252,11 @@ export function LibraryPhotoPickerModal({
                 <ImagePlus size={36} />
                 <p>{t('comic.emptyLibrary')}</p>
               </div>
+            ) : !visible.length && pendingInFilter > 0 ? (
+              <div className="comic-empty">
+                <Loader2 size={28} className="spin" />
+                <p>{t('lib.meta.filterPending', { count: pendingInFilter.toLocaleString(LOCALE_TAG[getLocale()] ?? undefined) })}</p>
+              </div>
             ) : !visible.length && !pendingInFilter ? (
               <div className="comic-empty">
                 <Filter size={36} />
@@ -258,7 +268,7 @@ export function LibraryPhotoPickerModal({
             ) : (
               <div className="comic-picker-scroll library-grid-view">
                 {visible.length > 500 ? (
-                  <VirtualGrid items={visible} renderItem={renderPhoto} minWidth={150} rowExtra={74} />
+                  <VirtualGrid items={visible} getKey={photo => photo.id} renderItem={renderPhoto} minWidth={150} rowExtra={74} />
                 ) : (
                   <div className="comic-picker-grid">
                     {visible.map(photo => <div key={photo.id}>{renderPhoto(photo)}</div>)}
@@ -271,10 +281,10 @@ export function LibraryPhotoPickerModal({
             <Modal.Footer className="comic-picker-footer">
               <span className="comic-picker-footer-count">{t('border.batch.selected', { n: selectedIds.length })}</span>
               <div className="comic-picker-footer-actions">
-                <Button variant="secondary" onPress={onClose}>{t('common.cancel')}</Button>
+                <Button variant="secondary" isDisabled={loading} onPress={onClose}>{t('common.cancel')}</Button>
                 <Button
                   variant="primary"
-                  isDisabled={selectedIds.length === 0}
+                  isDisabled={loading || selectedIds.length === 0}
                   onPress={() => {
                     onSelectMany?.(selectedIds);
                     onClose();

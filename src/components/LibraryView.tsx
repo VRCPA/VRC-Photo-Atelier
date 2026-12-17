@@ -337,7 +337,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
 
   // Prune only once every photo has a known result.
   useEffect(() => {
-    if (photos.some(photo => photo.metaStatus !== 'ready')) return;
+    if (photos.some(photo => photo.metaStatus === 'pending')) return;
     const validWorlds = new Set(worldOptions.map((o) => o.name));
     setSelectedWorlds((prev) => {
       if (prev.size === 0) return prev;
@@ -419,7 +419,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   // Auto-heal folder path if underlying photos disappear
   useEffect(() => {
     if (libraryMode !== 'vrchat' || folderPath.length === 0) return;
-    if (photos.some(photo => photo.metaStatus !== 'ready')) return;
+    if (photos.some(photo => photo.metaStatus === 'pending')) return;
     if (vrcGroupBy === 'date') {
       const [yearKey, monthKey] = folderPath;
       if (yearKey === UNGROUPED_KEY) {
@@ -464,7 +464,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     if (!metadataFiltering && !searching) return 0;
     let count = 0;
     for (const photo of photos) {
-      if (photo.metaStatus === 'ready' || (searching && photo.metaStatus !== 'pending')) continue;
+      if (photo.metaStatus !== 'pending') continue;
       if (folderFiltering && vrcGroupBy === 'date') {
         const date = getPhotoVrcDate(photo, sortTimes);
         if (folderPath[0] === UNGROUPED_KEY ? !!date : !date || String(date.getFullYear()) !== folderPath[0] ||
@@ -637,10 +637,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const anchorKeys = useMemo(() => showFolders
     ? currentFolderCards.map(folder => folder.title) : displayedPhotos.map(photo => photo.relPath ?? photo.name),
     [showFolders, currentFolderCards, displayedPhotos]);
+  const viewScopeKey = `${workspace}|${libraryMode}|${vrcGroupBy}|${folderPath.join('/')}|${sortBy}|${sortOrder}|${[...selectedWorlds].join()}|${[...selectedFriends].join()}|${keyword}`;
   useLayoutEffect(() => {
     if (containerRef.current) containerRef.current.scrollTop = 0;
-  }, [keyword]);
-  useLibraryAnchor(containerRef, anchorKeys, `${workspace}|${libraryMode}|${vrcGroupBy}|${folderPath.join('/')}|${sortBy}|${sortOrder}|${[...selectedWorlds].join()}|${[...selectedFriends].join()}|${keyword}`);
+  }, [viewScopeKey]);
+  useLibraryAnchor(containerRef, anchorKeys, viewScopeKey);
   const [gridRange, setGridRange] = useState<GridRange | null>(null);
   const visibleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastVisibleSent = useRef(-Infinity);
@@ -906,7 +907,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </Button>
         </div>
       ) : showFolders ? (
-        <VirtualGrid items={currentFolderCards} minWidth={220} imageRatio={4 / 3} onRangeChange={setGridRange} renderItem={(folder) => (
+        <VirtualGrid items={currentFolderCards} getKey={(folder) => folder.key} minWidth={220} imageRatio={4 / 3} onRangeChange={setGridRange} renderItem={(folder) => (
             <button
               key={folder.key}
               type="button"
@@ -931,7 +932,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             </button>
           )} />
       ) : (
-        <VirtualGrid items={displayedPhotos} renderItem={renderPhotoCard} onRangeChange={setGridRange} />
+        <VirtualGrid items={displayedPhotos} getKey={(photo) => photo.id} renderItem={renderPhotoCard} onRangeChange={setGridRange} />
       )}
     </div>
   );

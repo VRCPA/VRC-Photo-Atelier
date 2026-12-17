@@ -248,13 +248,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       variant="blur"
       isOpen={open}
       isDismissable={!videoBusy}
+      isKeyboardDismissDisabled={videoBusy}
       onOpenChange={(v) => {
         if (!v) handleClose();
       }}
     >
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog className={`vrcpa-modal export-modal ${isVisual ? 'is-visual' : ''}`}>
-          <Modal.CloseTrigger />
+          <Modal.CloseTrigger isDisabled={videoBusy} />
           <Modal.Header>
             <Modal.Icon className="modal-icon">
               {mode === 'compare' ? <Columns size={18} /> : mode === 'timelapse' ? <Film size={18} /> : <Share size={18} />}
@@ -408,12 +409,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <ExportSettingsForm
                 value={draft}
                 onChange={(patch) => {
-                  setDraft((d) => {
-                    const next = { ...d, ...patch };
-                    if (mode === 'x' && !isXPreset(next)) setMode('custom');
-                    else if (mode === 'custom' && isXPreset(next)) setMode('x');
-                    return next;
-                  });
+                  const next = { ...draft, ...patch };
+                  setDraft(next);
+                  if (mode === 'x' && !isXPreset(next)) setMode('custom');
+                  else if (mode === 'custom' && isXPreset(next)) setMode('x');
                 }}
                 isDesktop={isDesktop}
                 workspace={workspace}

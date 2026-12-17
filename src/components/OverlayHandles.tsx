@@ -14,6 +14,7 @@ interface DragState {
   cx: number;
   cy: number;
   startAngle: number;
+  startDist: number;
   startFocusX: number;
   startFocusY: number;
   focusSpec: FrameFocusSchema | null;
@@ -26,6 +27,18 @@ export function OverlayHandles({ layers, selectedId, onSelect, width, height, zo
 }) {
   const t = useT();
   const drag = useRef<DragState | null>(null);
+  const keyMovedRef = useRef(false);
+  const flushKeyMove = () => {
+    if (!keyMovedRef.current) return;
+    keyMovedRef.current = false;
+    onCommit();
+  };
+  const finishDrag = () => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    if (d.changed) onCommit();
+  };
   const patch = (id: string, data: Partial<OverlayLayer>) => onChange(layers.map(l => l.id === id ? { ...l, ...data } : l));
 
   return <div className="overlay-handles" style={{ '--handle-scale': 1 / zoom } as React.CSSProperties}>
@@ -43,12 +56,16 @@ export function OverlayHandles({ layers, selectedId, onSelect, width, height, zo
           if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
           e.preventDefault(); e.stopPropagation();
           const step = e.shiftKey ? 10 : 1;
+          keyMovedRef.current = true;
           patch(l.id, {
             x: l.x + (e.key === 'ArrowRight' ? step / width : e.key === 'ArrowLeft' ? -step / width : 0),
             y: l.y + (e.key === 'ArrowDown' ? step / height : e.key === 'ArrowUp' ? -step / height : 0),
           });
-          onCommit();
         }}
+        onKeyUp={e => {
+          if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) flushKeyMove();
+        }}
+        onBlur={flushKeyMove}
         onPointerDown={e => {
           if (e.button !== 0 || e.altKey) return;
           e.stopPropagation(); onSelect(l.id); e.currentTarget.setPointerCapture(e.pointerId);
@@ -65,6 +82,7 @@ export function OverlayHandles({ layers, selectedId, onSelect, width, height, zo
           drag.current = {
             cx, cy,
             startAngle: Math.atan2(e.clientY - cy, e.clientX - cx),
+            startDist: Math.max(8, Math.hypot(e.clientX - cx, e.clientY - cy)),
             startFocusX: focus?.x ?? 0.5,
             startFocusY: focus?.y ?? 0.5,
             focusSpec,
@@ -92,13 +110,14 @@ export function OverlayHandles({ layers, selectedId, onSelect, width, height, zo
           } else if (d.mode === 'rotate') {
             patch(l.id, { rotation: rotationFromPointer(d.layer.rotation, d.startAngle, { x: d.cx, y: d.cy }, { x: e.clientX, y: e.clientY }, e.shiftKey) });
           } else {
-            const a = d.layer.rotation * Math.PI / 180;
-            const factor = Math.max(.05, Math.min(3 / Math.max(d.layer.w, d.layer.h), 1 + (Math.cos(a) * dx + Math.sin(a) * dy) * 2 / (width * d.layer.w)));
+            const currDist = Math.hypot(e.clientX - d.cx, e.clientY - d.cy);
+            const factor = Math.max(.05, Math.min(3 / Math.max(d.layer.w, d.layer.h), currDist / d.startDist));
             patch(l.id, { w: Math.max(.01, d.layer.w * factor), h: Math.max(.01, d.layer.h * factor) });
           }
         }}
-        onPointerUp={e => { if (!drag.current) return; e.stopPropagation(); const changed = drag.current.changed; drag.current = null; if (changed) onCommit(); }}
-        onPointerCancel={() => { if (drag.current?.changed) onCommit(); drag.current = null; }}>
+        onPointerUp={e => { if (!drag.current) return; e.stopPropagation(); finishDrag(); }}
+        onPointerCancel={finishDrag}
+        onLostPointerCapture={finishDrag}>
         {isSelected && <>
           <span className="overlay-label">{l.name}</span>
           <button type="button" className="overlay-rotate" data-rotate="true" aria-label={t('layers.rotateHandle')} title={t('layers.rotateHandle')}
@@ -106,8 +125,11 @@ export function OverlayHandles({ layers, selectedId, onSelect, width, height, zo
               if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
               e.preventDefault(); e.stopPropagation();
               const angle = l.rotation + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 15 : 1);
-              patch(l.id, { rotation: ((angle + 180) % 360 + 360) % 360 - 180 }); onCommit();
-            }}><RotateCw size={14} /></button>
+              keyMovedRef.current = true;
+              patch(l.id, { rotation: ((angle + 180) % 360 + 360) % 360 - 180 });
+            }}
+            onKeyUp={e => { if (['ArrowLeft', 'ArrowRight'].includes(e.key)) flushKeyMove(); }}
+            onBlur={flushKeyMove}><RotateCw size={14} /></button>
           <span className="overlay-resize" data-resize="true" title={t('layers.resize')} />
           {focusSpec && focus?.visible && (
             <button
@@ -123,9 +145,11 @@ export function OverlayHandles({ layers, selectedId, onSelect, width, height, zo
                 const step = e.shiftKey ? 0.04 : 0.01;
                 const nx = Math.max(focusSpec.minX, Math.min(focusSpec.maxX, focus.x + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0)));
                 const ny = Math.max(focusSpec.minY, Math.min(focusSpec.maxY, focus.y + (e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0)));
+                keyMovedRef.current = true;
                 patch(l.id, { frameConfig: { ...l.frameConfig, showFocus: true, focusX: nx, focusY: ny } });
-                onCommit();
               }}
+              onKeyUp={e => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) flushKeyMove(); }}
+              onBlur={flushKeyMove}
             >
               <Crosshair size={13} aria-hidden="true" />
             </button>

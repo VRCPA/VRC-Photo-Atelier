@@ -65,6 +65,11 @@ export const ExportComparePreview: React.FC<ComparePreviewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [snapped, setSnapped] = useState(false);
+  const snapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (snapTimerRef.current !== null) window.clearTimeout(snapTimerRef.current);
+  }, []);
 
   const hasEdits = useMemo(() => hasVisualAdjustments(params), [params]);
   const labels = useMemo(() => resolveCompareLabels(options.labelLang, t), [options.labelLang, t]);
@@ -190,6 +195,10 @@ export const ExportComparePreview: React.FC<ComparePreviewProps> = ({
           aria-valuenow={leftPct}
           onPointerDown={(e) => {
             if (!e.isPrimary || e.button !== 0) return;
+            if (snapTimerRef.current !== null) {
+              window.clearTimeout(snapTimerRef.current);
+              snapTimerRef.current = null;
+            }
             e.currentTarget.setPointerCapture(e.pointerId);
             setDragging(true);
             updateFromPointer(e);
@@ -207,10 +216,18 @@ export const ExportComparePreview: React.FC<ComparePreviewProps> = ({
             setDragging(false);
             setSnapped(false);
           }}
+          onLostPointerCapture={() => {
+            setDragging(false);
+            setSnapped(false);
+          }}
           onDoubleClick={() => {
+            if (snapTimerRef.current !== null) window.clearTimeout(snapTimerRef.current);
             setSnapped(true);
             onChange({ splitPos: 0.5 });
-            window.setTimeout(() => setSnapped(false), 320);
+            snapTimerRef.current = window.setTimeout(() => {
+              snapTimerRef.current = null;
+              setSnapped(false);
+            }, 320);
           }}
           onKeyDown={(e) => {
             const step = e.shiftKey ? 0.05 : 0.01;

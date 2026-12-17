@@ -73,6 +73,7 @@ interface DevelopEngine {
   loadedPhotoId: string | null;
   histogramData: ReturnType<WebGLPhotoEngine['computeHistogram']>;
   aiStatus: AiStatuses;
+  autoToneBusy: boolean;
   handleAutoTone: () => Promise<void>;
   handleAiPortraitOneClick: () => void;
   requestAi: (kind: AiMaskKind) => void;
@@ -103,6 +104,8 @@ export function useDevelopEngine({
   const [loadedPhotoId, setLoadedPhotoId] = useState<string | null>(null);
 
   const [aiStatus, setAiStatus] = useState<AiStatuses>({});
+  const [autoToneBusy, setAutoToneBusy] = useState(false);
+  const autoToneBusyRef = useRef(false);
   const [aiTick, setAiTick] = useState(0);
   const [histogramData, setHistogramData] = useState(() => ({
     r: new Uint32Array(256),
@@ -556,6 +559,7 @@ export function useDevelopEngine({
 
 
   const handleAutoTone = async () => {
+    if (autoToneBusyRef.current) return;
     const engine = engineRef.current;
     const photoId = loadedPhotoIdRef.current;
     const cacheKey = loadedPhotoCacheKeyRef.current;
@@ -568,35 +572,42 @@ export function useDevelopEngine({
       aiRevisionRef.current === aiRevision && !!photoStore.find(photoId);
     const sign = (v: number | undefined) => `${(v ?? 0) > 0 ? '+' : ''}${v ?? 0}`;
 
-    if (getSettings().autoStyle === 'standard') {
-      const auto = computeAutoTone(engine.getSourceCanvas());
-      handleUpdateParams(auto);
-      handleCommitHistory(t('hist.autoTone'));
-      showToast(t('toast.autoTone', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) }));
-      return;
-    }
-
-    // VRChat：先取 AI 主体（Avatar）蒙版用于测光；失败时退回整幅测光
-    const src = engine.getSourceCanvas();
-    let subject = null;
+    autoToneBusyRef.current = true;
+    setAutoToneBusy(true);
     try {
-      if (!modelInstalled('subject')) throw new Error('Optional subject model unavailable; using whole-image metering');
-      if (!isAiCached(cacheKey, 'subject')) showToast(t('toast.aiSubject'));
-      subject = await getAiMask(cacheKey, src, 'subject');
-      if (subject && isCurrent() && !engine.hasAiMask('subject')) {
-        engine.setAiMask('subject', subject);
-        setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], subject: 'ready' } }));
+      if (getSettings().autoStyle === 'standard') {
+        const auto = computeAutoTone(engine.getSourceCanvas());
+        handleUpdateParams(auto);
+        handleCommitHistory(t('hist.autoTone'));
+        showToast(t('toast.autoTone', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) }));
+        return;
       }
-    } catch (err) {
-      console.warn('auto: subject mask unavailable', err);
+
+      // VRChat：先取 AI 主体（Avatar）蒙版用于测光；失败时退回整幅测光
+      const src = engine.getSourceCanvas();
+      let subject = null;
+      try {
+        if (!modelInstalled('subject')) throw new Error('Optional subject model unavailable; using whole-image metering');
+        if (!isAiCached(cacheKey, 'subject')) showToast(t('toast.aiSubject'));
+        subject = await getAiMask(cacheKey, src, 'subject');
+        if (subject && isCurrent() && !engine.hasAiMask('subject')) {
+          engine.setAiMask('subject', subject);
+          setAiStatus((prev) => ({ ...prev, [photoId]: { ...prev[photoId], subject: 'ready' } }));
+        }
+      } catch (err) {
+        console.warn('auto: subject mask unavailable', err);
+      }
+      if (!isCurrent()) return;
+      const { params: auto, night } = computeVrcAuto(src, subject);
+      handleUpdateParams(auto);
+      handleCommitHistory(t('hist.autoVrc'));
+      showToast(
+        t(night ? 'toast.autoVrcNight' : 'toast.autoVrc', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) })
+      );
+    } finally {
+      autoToneBusyRef.current = false;
+      setAutoToneBusy(false);
     }
-    if (!isCurrent()) return;
-    const { params: auto, night } = computeVrcAuto(src, subject);
-    handleUpdateParams(auto);
-    handleCommitHistory(t('hist.autoVrc'));
-    showToast(
-      t(night ? 'toast.autoVrcNight' : 'toast.autoVrc', { exp: sign(auto.exposure), hi: String(auto.highlights), sh: sign(auto.shadows) })
-    );
   };
 
   const handleAiPortraitOneClick = () => {
@@ -621,7 +632,7 @@ export function useDevelopEngine({
   return {
     keepEngineMounted,
     glCanvasRef, engineRef, loadedPhotoIdRef, loadedPhotoId, histogramData,
-    aiStatus, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
+    aiStatus, autoToneBusy, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,
   };
 }
 
