@@ -800,6 +800,20 @@ export const App: React.FC = () => {
     importPhotos: useStableCallback(handleImportClick),
   };
 
+  useEffect(() => {
+    const offset = !studioVisible
+      ? '24px'
+      : moduleMode === 'more'
+        ? '24px'
+        : moduleMode === 'livecam'
+          ? '216px'
+          : '158px';
+    document.documentElement.style.setProperty('--toast-bottom-offset', offset);
+    return () => {
+      document.documentElement.style.removeProperty('--toast-bottom-offset');
+    };
+  }, [studioVisible, moduleMode]);
+
   const handleDrop = async (files: FileList) => {
     if (!vrcpa) {
       handleFilesSelected(files);
@@ -868,9 +882,14 @@ export const App: React.FC = () => {
   return (
     <div
       className={`vrcpa-shell is-${moduleMode}`}
-      onDragOver={(e) => { if (moduleMode !== 'more' && moduleMode !== 'livecam') e.preventDefault(); }}
+      onDragOver={(e) => {
+        if (moduleMode === 'more' || moduleMode === 'livecam') return;
+        if (document.querySelector('.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])')) return;
+        e.preventDefault();
+      }}
       onDrop={(e) => {
         if (moduleMode === 'more' || moduleMode === 'livecam') return;
+        if (document.querySelector('.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])')) return;
         e.preventDefault();
         handleDrop(e.dataTransfer.files);
       }}

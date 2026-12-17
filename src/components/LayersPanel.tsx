@@ -119,6 +119,8 @@ export function LayersPanel({ layers, masks, selectedId, onSelect, onChange, onC
     </>}
     {selected && <div className="layer-inspector" key={selected.id}>
       <div className="layer-actions">
+        <span className="layer-actions-name" title={selected.name}>{selected.name}</span>
+        <IconButton icon={selected.visible ? <Eye size={14} /> : <EyeOff size={14} />} label={t('layers.visibility')} onPress={() => patch({ visible: !selected.visible }, true)} />
         <IconButton icon={<ArrowUp size={15} />} label={t('layers.up')} isDisabled={selected.locked || layers.at(-1)?.id === selected.id} onPress={() => move(selected.id, 1)} />
         <IconButton icon={<ArrowDown size={15} />} label={t('layers.down')} isDisabled={selected.locked || layers[0]?.id === selected.id} onPress={() => move(selected.id, -1)} />
         <IconButton icon={<Copy size={15} />} label={t('layers.copy')} isDisabled={layers.length >= 64} onPress={() => { const copy = { ...selected, id: crypto.randomUUID(), locked: false, x: selected.x + .02, y: selected.y + .02 }; apply([...layers, copy]); onSelect(copy.id); }} />

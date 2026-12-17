@@ -61,10 +61,10 @@ export const LutExportDialog: React.FC<LutExportDialogProps> = ({
   };
 
   return (
-    <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={(v) => !v && !busy && onClose()}>
+    <Modal.Backdrop variant="blur" isOpen={open} isDismissable={!busy} isKeyboardDismissDisabled={busy} onOpenChange={(v) => !v && !busy && onClose()}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog className="vrcpa-modal lut-export-modal">
-          <Modal.CloseTrigger />
+          <Modal.CloseTrigger isDisabled={busy} />
           <Modal.Header>
             <Modal.Icon className="modal-icon"><Palette size={18} /></Modal.Icon>
             <Modal.Heading>{t('lutExport.title')}</Modal.Heading>
@@ -72,7 +72,7 @@ export const LutExportDialog: React.FC<LutExportDialogProps> = ({
           <Modal.Body>
             <div className="lut-export-field">
               <div className="setting-row-label">{t('lutExport.format')}</div>
-              <Segmented ariaLabel={t('lutExport.format')} value={format} onChange={(next) => {
+              <Segmented ariaLabel={t('lutExport.format')} value={format} isDisabled={busy} onChange={(next) => {
                 setFormat(next);
                 setSize(DEFAULT_SIZE[next]);
               }}
@@ -80,13 +80,18 @@ export const LutExportDialog: React.FC<LutExportDialogProps> = ({
             </div>
             <div className="lut-export-field">
               <div className="setting-row-label">{t('lutExport.size')}</div>
-              <Segmented ariaLabel={t('lutExport.size')} value={String(size)} onChange={(v) => setSize(Number(v))}
+              <Segmented ariaLabel={t('lutExport.size')} value={String(size)} isDisabled={busy} onChange={(v) => setSize(Number(v))}
                 options={sizeOptions} />
             </div>
             <SettingRow label={t('lutExport.name')}>
-              <Input aria-label={t('lutExport.name')} value={title} maxLength={80}
-                onChange={(e) => setTitle(e.target.value)} className="vrcpa-input" />
+              <Input aria-label={t('lutExport.name')} value={title} maxLength={80} disabled={busy}
+                onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && title.trim() && !busy) { e.preventDefault(); void run(); } }}
+                className="vrcpa-input" />
             </SettingRow>
+            {!title.trim() && (
+              <p className="form-hint is-error" role="alert">{t('lutExport.name')}</p>
+            )}
             <div className="lut-export-notes">
               <p className="form-hint is-wrap">{t('lutExport.included')}</p>
               {exclusions.length > 0 && (

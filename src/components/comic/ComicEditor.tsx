@@ -436,7 +436,8 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
       </Modal.Dialog></Modal.Container>
     </Modal.Backdrop>
     <Modal.Backdrop variant="blur" isOpen={!!pendingTemplate} onOpenChange={value => { if (!value) setPendingTemplate(null); }}>
-      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
+      <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal">
+        <Modal.CloseTrigger />
         <Modal.Header><Modal.Heading>{t('comic.switchTitle')}</Modal.Heading></Modal.Header>
         <Modal.Body><p>{t('comic.switchBody')}</p></Modal.Body>
         <Modal.Footer className="comic-dialog-actions">
@@ -446,10 +447,12 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
       </Modal.Dialog></Modal.Container>
     </Modal.Backdrop>
     <Modal.Backdrop variant="blur" isOpen={newOpen} onOpenChange={value => { if (!value) setNewOpen(false); }}>
-      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
+      <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal">
+        <Modal.CloseTrigger />
         <Modal.Header><Modal.Heading>{t('comic.newTitle')}</Modal.Heading></Modal.Header>
         <Modal.Body><p>{t('comic.newBody')}</p><TextField className="vrcpa-field" value={newName} onChange={setNewName}>
-          <Label>{t('comic.projectName')}</Label><Input placeholder={t('comic.untitledProject')} maxLength={80} />
+          <Label>{t('comic.projectName')}</Label><Input placeholder={t('comic.untitledProject')} maxLength={80}
+            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); newProject(); } }} />
         </TextField></Modal.Body>
         <Modal.Footer className="comic-dialog-actions">
           <Button variant="ghost" onPress={() => setNewOpen(false)}>{t('common.cancel')}</Button>
@@ -460,7 +463,7 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
     <ComicProjectsDialog projects={localProjects} currentId={project?.id} onSelect={openProject} onClose={() => setLocalProjects(null)} />
     <ComicProjectExportDialog open={projectExportOpen} onClose={() => setProjectExportOpen(false)} onExport={exportProject} />
     <Modal.Backdrop variant="blur" isOpen={projectBusy !== null} isDismissable={false} isKeyboardDismissDisabled>
-      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
+      <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal">
         <Modal.Header><Modal.Heading className="comic-status"><Loader2 size={16} className="spin" />{projectBusy && t(projectBusy)}</Modal.Heading></Modal.Header>
       </Modal.Dialog></Modal.Container>
     </Modal.Backdrop>

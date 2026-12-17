@@ -394,7 +394,7 @@ body,
 }
 
 .vrcpa-toasts {
-  margin-bottom: 158px;
+  margin-bottom: var(--toast-bottom-offset, 24px);
   font-size: 13px;
 }
 .vrcpa-toasts .toast {

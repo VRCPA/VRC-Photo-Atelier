@@ -521,14 +521,19 @@
   align-items: center;
   gap: 0;
 }
-/* 复位按钮只在悬停 / 键盘聚焦时出现 */
+/* 复位按钮低可见度常态，悬停 / 聚焦满亮 */
 .panel-reset-btn {
-  opacity: 0;
+  opacity: 0.45;
   transition: opacity 0.15s ease;
 }
 .panel-section-header:hover .panel-reset-btn,
 .panel-section-header:focus-within .panel-reset-btn {
   opacity: 1;
+}
+@media (hover: none) {
+  .panel-reset-btn {
+    opacity: 0.78;
+  }
 }
 
 .panel-chevron-btn {
@@ -1945,12 +1950,14 @@ input[type="range"].pro-range-input:focus-visible {
   font-weight: 500;
   letter-spacing: 0;
   color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
 }
 .library-unsaved {
   font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--warning-text);
+  font-variant-numeric: tabular-nums;
 }
 .library-sub {
   display: flex;
@@ -2032,7 +2039,7 @@ input[type="range"].pro-range-input:focus-visible {
   flex-direction: column;
   justify-content: center;
   width: min(100%, 420px);
-  min-height: min(58vh, 460px);
+  min-height: min(58dvh, 460px);
   margin: 0 auto;
   padding: 36px 16px;
   text-align: center;
@@ -2135,7 +2142,7 @@ input[type="range"].pro-range-input:focus-visible {
   gap: 22px 16px;
 }
 .virtual-library-grid .library-folder-card { width: 100%; }
-.virtual-library-grid .library-card-meta { max-height: 100px; overflow-y: auto; }
+.virtual-library-grid .library-card-meta { max-height: 100px; overflow: hidden; }
 .library-grid-card {
   cursor: pointer;
   border-radius: 14px;
@@ -4053,6 +4060,7 @@ html.light .library-card-tag {
   font-size: 11.5px;
   font-weight: 500;
   color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
 }
 .extra-model-progress .progress-bar__track {
   height: 6px;
@@ -4638,13 +4646,50 @@ html.light .library-card-tag {
   top: 50%;
   right: 4px;
   transform: translateY(-50%);
-  opacity: 0;
+  opacity: 0.45;
   transition: opacity 0.14s ease;
 }
 .preset-row:hover .preset-row-del,
 .preset-row:focus-within .preset-row-del,
 .preset-row .preset-row-del.is-armed {
   opacity: 1;
+}
+@media (hover: none) {
+  .preset-row .preset-row-del {
+    opacity: 0.78;
+  }
+}
+
+.mask-active-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px 6px;
+  margin-bottom: 6px;
+  background: var(--glass);
+  border-bottom: 1px solid var(--hairline);
+}
+.mask-active-sticky-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip-btn:active,
+.cat-chip:active,
+.preset-card:active,
+.history-item:active,
+.ctx-item:active {
+  background: var(--fill-2);
 }
 
 /* ------------------------- 导出 LUT 对话框 ------------------------- */

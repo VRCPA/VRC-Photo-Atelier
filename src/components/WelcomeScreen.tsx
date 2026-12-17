@@ -4,6 +4,7 @@ import { FolderOpen, FolderPlus, Loader2, Settings2, X } from 'lucide-react';
 import { AppLogo } from './AppLogo';
 import { IconButton } from './ui';
 import { SIDECAR_EXT } from '../workspace/workspace';
+import { vrcpa } from '../platform/bridge';
 import { useT } from '../i18n';
 import { APP_NAME } from '../constants/brand';
 
@@ -21,6 +22,7 @@ interface WelcomeScreenProps {
 /** 启动页：选择工作目录（照片与 .vrcpa 保存文件都放在这里） */
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, error, onChoose, onOpen, onForget, onOpenSettings, hasUpdate = false }) => {
   const t = useT();
+  const isMac = vrcpa?.platform === 'darwin' || (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform));
   const [before, after] = t('welcome.desc2', { ext: '\u0000', keys: '\u0001' }).split('\u0001');
   const renderExt = (s: string) =>
     s.split('\u0000').flatMap((part, i) => (i === 0 ? [part] : [<code key={i}>{SIDECAR_EXT}</code>, part]));
@@ -49,7 +51,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ recent, busy, erro
           <p className="welcome-desc">{t('welcome.desc1')}</p>
           <p className="welcome-desc">
             {renderExt(before)}
-            <Kbd className="vrcpa-kbd">Ctrl</Kbd>+<Kbd className="vrcpa-kbd">S</Kbd>
+            <Kbd className="vrcpa-kbd">{isMac ? '⌘' : 'Ctrl'}</Kbd>+<Kbd className="vrcpa-kbd">S</Kbd>
             {renderExt(after ?? '')}
           </p>
 

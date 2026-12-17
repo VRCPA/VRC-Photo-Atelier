@@ -128,7 +128,7 @@ export function BorderExportDialog({
       isKeyboardDismissDisabled={busy}
       onOpenChange={v => { if (!v && !busy) onClose(); }}
     >
-      <Modal.Container size="sm">
+      <Modal.Container size="sm" scroll="inside">
         <Modal.Dialog className="vrcpa-modal border-export-dialog">
           <Modal.CloseTrigger isDisabled={busy} />
           <Modal.Header>
@@ -199,6 +199,9 @@ export function BorderExportDialog({
               <Label>{isBatch ? t('border.batch.suffix') : t('border.exportName')}</Label>
               <Input />
             </TextField>
+            {!isBatch && !canSubmit && (
+              <p className="form-hint is-error" role="alert">{t('border.exportName')}</p>
+            )}
             {isBatch && progress && (
               <div className="border-export-progress" role="status">
                 <div className="border-export-progress-head">

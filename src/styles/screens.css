@@ -344,6 +344,7 @@
 .export-summary dd {
   margin: 0;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -778,6 +779,10 @@
 }
 .form-hint.is-accent {
   color: var(--accent);
+  font-weight: 500;
+}
+.form-hint.is-error {
+  color: var(--danger-text);
   font-weight: 500;
 }
 

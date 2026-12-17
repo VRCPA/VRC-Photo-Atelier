@@ -2524,7 +2524,10 @@
     "livecam.curve.lensOffline": "VL2 offline (%)",
     "livecam.curve.graphMode": "Graph view",
     "livecam.curve.modeValue": "Value",
-    "livecam.curve.modeEase": "Ease"
+    "livecam.curve.modeEase": "Ease",
+    "settings.tagDuplicate": "A tag with this name already exists",
+    "settings.tagEmpty": "Tag name cannot be empty",
+    "mcp.portRange": "Port must be between 1024 and 65535"
   },
   "electron": {
     "vrcImportChoose": "Choose the VRChat photo folder",

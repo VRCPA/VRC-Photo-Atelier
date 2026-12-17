@@ -255,9 +255,9 @@
 .livecam-shutter[data-countdown] { border-color: var(--warning-text); }
 .livecam-shutter[data-countdown] .livecam-shutter-disc { background: var(--warning-text); color: #fff; }
 .livecam-shutter-count { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.livecam-shutter:not(:disabled):hover .livecam-shutter-disc { transform: scale(.94); }
-.livecam-shutter:not(:disabled):active .livecam-shutter-disc { transform: scale(.86); }
-.livecam-shutter:disabled { opacity: .35; cursor: not-allowed; }
+.livecam-shutter:not(:disabled):not([aria-disabled="true"]):hover .livecam-shutter-disc { transform: scale(.94); }
+.livecam-shutter:not(:disabled):not([aria-disabled="true"]):active .livecam-shutter-disc { transform: scale(.86); }
+.livecam-shutter:is(:disabled, [aria-disabled="true"]) { opacity: .35; cursor: not-allowed; }
 .livecam-shutter:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .livecam-shutter[data-capturing] { animation: livecam-shutter-ring .6s ease-out; }
 @keyframes livecam-shutter-ring {
@@ -274,6 +274,6 @@
   .livecam-cam-dot { animation: none !important; }
   .livecam-joystick-knob,
   .livecam-shutter-disc { transition: none; }
-  .livecam-shutter:not(:disabled):hover .livecam-shutter-disc,
-  .livecam-shutter:not(:disabled):active .livecam-shutter-disc { transform: none; }
+  .livecam-shutter:not(:disabled):not([aria-disabled="true"]):hover .livecam-shutter-disc,
+  .livecam-shutter:not(:disabled):not([aria-disabled="true"]):active .livecam-shutter-disc { transform: none; }
 }

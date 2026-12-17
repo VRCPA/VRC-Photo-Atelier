@@ -173,5 +173,5 @@
   .border-inspector-col { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .border-panel *, .border-export-dialog * { transition: none !important; animation: none !important; }
+  .border-panel *, .border-export-dialog * { transition-property: opacity, color, background-color, border-color; animation: none; }
 }

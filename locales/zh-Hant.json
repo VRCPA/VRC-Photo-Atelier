@@ -2524,7 +2524,10 @@
     "livecam.curve.lensOffline": "VL2 離線（%）",
     "livecam.curve.graphMode": "圖表檢視",
     "livecam.curve.modeValue": "數值",
-    "livecam.curve.modeEase": "緩動"
+    "livecam.curve.modeEase": "緩動",
+    "settings.tagDuplicate": "已存在同名標籤",
+    "settings.tagEmpty": "標籤名稱不能為空",
+    "mcp.portRange": "連接埠需介於 1024–65535 之間"
   },
   "electron": {
     "vrcImportChoose": "選擇 VRChat 相簿資料夾",

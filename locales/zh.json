@@ -2524,7 +2524,10 @@
     "livecam.curve.lensOffline": "未连接 VL2（%）",
     "livecam.curve.graphMode": "曲线视图",
     "livecam.curve.modeValue": "数值",
-    "livecam.curve.modeEase": "缓动"
+    "livecam.curve.modeEase": "缓动",
+    "settings.tagDuplicate": "已存在同名标签",
+    "settings.tagEmpty": "标签名称不能为空",
+    "mcp.portRange": "端口需在 1024–65535 之间"
   },
   "electron": {
     "vrcImportChoose": "选择 VRChat 相册目录",

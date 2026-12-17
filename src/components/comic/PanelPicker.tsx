@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PhotoItem } from '../../types/editor';
 import type { PanelImage } from '../../comic/types';
 import { loadImageElement } from '../../engine/imageLoader';
@@ -42,6 +42,10 @@ export function PanelPicker({ open, photos, onClose, onSelect, onDragPhoto }: Pa
   const busyRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) setError(null);
+  }, [open]);
 
   const choose = async (load: () => Promise<PanelImage>) => {
     if (busyRef.current) return;

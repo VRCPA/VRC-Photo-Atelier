@@ -2524,7 +2524,10 @@
     "livecam.curve.lensOffline": "VL2 未接続（%）",
     "livecam.curve.graphMode": "カーブ表示",
     "livecam.curve.modeValue": "値",
-    "livecam.curve.modeEase": "イージング"
+    "livecam.curve.modeEase": "イージング",
+    "settings.tagDuplicate": "同じ名前のタグがすでにあります",
+    "settings.tagEmpty": "タグ名を入力してください",
+    "mcp.portRange": "ポートは 1024〜65535 の範囲で指定してください"
   },
   "electron": {
     "vrcImportChoose": "VRChat の写真フォルダーを選択",

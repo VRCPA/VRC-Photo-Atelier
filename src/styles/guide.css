@@ -101,6 +101,9 @@
   background: var(--fill);
   color: var(--fg);
 }
+.guide-topic:active {
+  background: var(--fill-2);
+}
 .guide-topic[aria-current="page"] {
   background: var(--selected);
   color: var(--fg);

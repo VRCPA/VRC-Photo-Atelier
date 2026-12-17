@@ -35,6 +35,7 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
     if (!root) return;
     let session: { id: number; tab: HTMLElement; x: number; y: number; width: number; offset: number; dragging: boolean } | null = null;
     let holdTimer: ReturnType<typeof setTimeout> | undefined;
+    let suppressTimer: ReturnType<typeof setTimeout> | undefined;
     let rafId = 0;
     let lastFrame = 0;
     let settleStartedAt = 0;
@@ -269,6 +270,10 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
 
     const release = () => {
       clearTimeout(holdTimer);
+      clearTimeout(suppressTimer);
+      if (suppressClick) {
+        suppressTimer = setTimeout(() => { suppressClick = false; }, 120);
+      }
       const previous = session;
       session = null;
       busy.current = false;
@@ -325,6 +330,7 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
       event.stopPropagation();
       cancel();
       hide();
+      clearTimeout(suppressTimer);
       suppressClick = true;
       busy.current = true;
       const box = bounds(tab);
@@ -386,7 +392,12 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
     };
 
     const click = (event: MouseEvent) => {
-      if (suppressClick && event.detail > 0) { event.preventDefault(); event.stopPropagation(); }
+      if (suppressClick && event.detail > 0) {
+        suppressClick = false;
+        clearTimeout(suppressTimer);
+        event.preventDefault();
+        event.stopPropagation();
+      }
     };
     const key = (event: KeyboardEvent) => {
       if (!session) return;
@@ -409,6 +420,8 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
     window.addEventListener('blur', cancel);
     document.addEventListener('visibilitychange', visibility);
     return () => {
+      clearTimeout(suppressTimer);
+      suppressClick = false;
       release();
       hide();
       resize.disconnect();

@@ -51,7 +51,7 @@ export function ComicProjectExportDialog({ open, onClose, onExport }: {
   const t = useT();
   const [includeImages, setIncludeImages] = useState(true);
   return <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={value => { if (!value) onClose(); }}>
-    <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal comic-project-export-dialog">
+    <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal comic-project-export-dialog">
       <Modal.CloseTrigger /><Modal.Header><Modal.Heading>{t('comic.exportProjectTitle')}</Modal.Heading></Modal.Header>
       <Modal.Body>
         <Checkbox className="vrcpa-checkbox" isSelected={includeImages} onChange={setIncludeImages}>

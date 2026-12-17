@@ -39,12 +39,12 @@ export function ComicExportDialog({ open, project, photos, onClose }: { open: bo
     } catch { toast(t('comic.exportError'), { timeout: 3200 }); }
     finally { setBusy(false); }
   };
-  return <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={value => { if (!value && !busy) onClose(); }}>
-    <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal comic-export-dialog">
+  return <Modal.Backdrop variant="blur" isOpen={open} isDismissable={!busy} isKeyboardDismissDisabled={busy} onOpenChange={value => { if (!value && !busy) onClose(); }}>
+    <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal comic-export-dialog">
       <Modal.CloseTrigger isDisabled={busy} />
       <Modal.Header><Modal.Heading>{t('comic.exportTitle')}</Modal.Heading></Modal.Header>
       <Modal.Body>
-        <Segmented value={preset} onChange={setPreset} ariaLabel={t('comic.exportScale')} options={[
+        <Segmented value={preset} onChange={setPreset} isDisabled={busy} ariaLabel={t('comic.exportScale')} options={[
           { id: '1', label: '1×' }, { id: '2', label: '2×' }, { id: 'custom', label: t('comic.exportCustom') },
         ]} />
         {preset === 'custom' && <NumberField className="comic-number-field comic-export-long-edge" value={Math.min(longEdge, maxLongEdge)}
@@ -60,12 +60,13 @@ export function ComicExportDialog({ open, project, photos, onClose }: { open: bo
         ]} />
         {format === 'png'
           ? <p className="comic-export-size">{t('comic.exportLossless')}</p>
-          : <ComicNumberSlider label={t('export.quality')} min={1} max={100} unit="%" value={quality} onChange={setQuality} onCommit={() => {}} />}
+          : <div inert={busy ? true : undefined}><ComicNumberSlider label={t('export.quality')} min={1} max={100} unit="%" value={quality} onChange={v => { if (!busy) setQuality(v); }} onCommit={() => {}} /></div>}
         <TextField className="vrcpa-field" value={name} onChange={setName} isDisabled={busy}>
           <Label>{t('comic.exportName')}</Label><Input />
         </TextField>
       </Modal.Body>
       <Modal.Footer className="comic-dialog-actions">
+        <Button variant="secondary" isDisabled={busy} onPress={onClose}>{t('common.cancel')}</Button>
         <Button variant="primary" isDisabled={busy} onPress={() => { void runExport(); }}>{busy ? <Loader2 size={16} className="spin" /> : <Upload size={16} />}{busy ? t('comic.exporting') : t('comic.export')}</Button>
       </Modal.Footer>
     </Modal.Dialog></Modal.Container>

@@ -89,10 +89,10 @@ export function LiveCamDebugWindow() {
         <Bug size={12} />{t('livecam.debug.button')}
         {state?.enabled && <span className="livecam-debug-dot" aria-label={t('livecam.debug.recording')} />}
       </Button>
-      <Modal.Backdrop variant="blur" isOpen={open} onOpenChange={setOpen}>
+      <Modal.Backdrop variant="blur" isOpen={open} isDismissable={!busy} isKeyboardDismissDisabled={busy} onOpenChange={(v) => { if (!busy) setOpen(v); }}>
         <Modal.Container size="lg" scroll="inside">
           <Modal.Dialog className="vrcpa-modal livecam-debug-window">
-            <Modal.CloseTrigger aria-label={t('common.close')} />
+            <Modal.CloseTrigger aria-label={t('common.close')} isDisabled={busy} />
             <Modal.Header>
               <Modal.Icon className="modal-icon"><Bug size={18} /></Modal.Icon>
               <Modal.Heading>{t('livecam.debug.title')}</Modal.Heading>

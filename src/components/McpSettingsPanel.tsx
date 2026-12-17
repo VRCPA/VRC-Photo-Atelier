@@ -377,10 +377,17 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
     2
   );
 
+  const [portError, setPortError] = useState(false);
+
   const applyPort = () => {
     const n = Math.round(Number(portText));
-    if (Number.isInteger(n) && n >= 1024 && n <= 65535) updateSettings({ mcp: { ...s.mcp, port: n } });
-    else setPortText(String(s.mcp.port));
+    if (Number.isInteger(n) && n >= 1024 && n <= 65535) {
+      setPortError(false);
+      updateSettings({ mcp: { ...s.mcp, port: n } });
+    } else {
+      setPortError(true);
+      setPortText(String(s.mcp.port));
+    }
   };
 
   return (
@@ -393,13 +400,24 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
             <SettingRow label={t('mcp.enable')} description={<span className={`mcp-status is-${statusKind}`}>{status}</span>}>
               <Toggle ariaLabel={t('mcp.enable')} isSelected={s.mcp.enabled} onChange={(enabled) => updateSettings({ mcp: { ...s.mcp, enabled } })} />
             </SettingRow>
-            <SettingRow label={t('mcp.port')} description={t('mcp.portDesc', { port: MCP_DEFAULT_PORT })}>
+            <SettingRow
+              label={t('mcp.port')}
+              description={
+                portError
+                  ? <span className="form-hint is-error" role="alert">{t('mcp.portRange')}</span>
+                  : t('mcp.portDesc', { port: MCP_DEFAULT_PORT })
+              }
+            >
               <input
                 className="vrcpa-input mcp-port"
                 inputMode="numeric"
                 value={portText}
                 aria-label={t('mcp.port')}
-                onChange={(e) => setPortText(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                aria-invalid={portError || undefined}
+                onChange={(e) => {
+                  setPortText(e.target.value.replace(/\D/g, '').slice(0, 5));
+                  if (portError) setPortError(false);
+                }}
                 onBlur={applyPort}
                 onKeyDown={(e) => e.key === 'Enter' && applyPort()}
               />

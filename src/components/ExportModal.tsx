@@ -185,6 +185,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     !exportBusy &&
     !videoBusy &&
     (mode !== 'timelapse' || Boolean(timelapsePlan?.hasEdits));
+  const disabledReason = !canExportDir
+    ? t('export.noFolder')
+    : mode === 'timelapse' && !timelapsePlan?.hasEdits
+      ? t('export.timelapse.noEdits')
+      : null;
 
   const handleCopyCompare = async () => {
     if (copyingCompare || exportBusy) return;
@@ -460,6 +465,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </Button>
               )}
               <div className="export-footer-primary">
+                {disabledReason && !exportBusy && !videoBusy && (
+                  <span className="form-hint is-error" role="status">{disabledReason}</span>
+                )}
                 <Button variant="secondary" onPress={handleClose}>
                   {videoBusy ? t('export.timelapse.cancel') : t('common.cancel')}
                 </Button>

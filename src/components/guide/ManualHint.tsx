@@ -108,7 +108,11 @@ export const ManualHint: React.FC<ManualHintProps> = ({ onOpenManual: _onOpenMan
       else setVisible(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) dismiss();
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        dismiss();
+      }
     };
     const onDocumentClick = (e: MouseEvent) => {
       if (e.target instanceof Element && e.target.closest(MANUAL_BUTTON_SELECTOR)) dismiss();
@@ -123,13 +127,13 @@ export const ManualHint: React.FC<ManualHintProps> = ({ onOpenManual: _onOpenMan
       attributeFilter: ['data-exiting', 'role'],
     });
     window.addEventListener('resize', onResize);
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('click', onDocumentClick, true);
     return () => {
       window.clearTimeout(autoTimer);
       observer.disconnect();
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('click', onDocumentClick, true);
     };
   }, [visible, dismiss]);

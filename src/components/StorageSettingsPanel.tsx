@@ -163,7 +163,7 @@ export function StorageSettingsPanel({ workspace }: { workspace: string | null }
 
     <Modal.Backdrop variant="blur" isOpen={confirmation !== null} isDismissable={!running} isKeyboardDismissDisabled={running}
       onOpenChange={open => { if (!open && !running) setConfirmation(null); }}>
-      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal storage-confirm">
+      <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal storage-confirm">
         <Modal.Header><Modal.Heading>{dialogTitle}</Modal.Heading></Modal.Header>
         <Modal.Body>
           {confirmation?.kind === 'disk' && <>

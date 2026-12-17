@@ -706,6 +706,17 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
 
       {activeMask && (
         <div className="active-mask-controls" {...guideAnchor('mask-adjust')}>
+          <div className="mask-active-sticky">
+            <span className="mask-active-sticky-name" title={activeMask.name}>{activeMask.name}</span>
+            <IconButton
+              icon={activeMask.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+              label={activeMask.enabled ? t('mask.disable') : t('mask.enable')}
+              onPress={() => {
+                updateMask(activeMask.id, { enabled: !activeMask.enabled });
+                onCommit(t(activeMask.enabled ? 'mask.hist.hide' : 'mask.hist.show', { name: activeMask.name }));
+              }}
+            />
+          </div>
           {activeComp?.type === 'brush' && (
             <div className="brush-settings-box">
               <div className="brush-mode-pills">

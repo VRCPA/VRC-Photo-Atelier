@@ -6,7 +6,7 @@ import { AboutSettingsPanel } from './AboutSettingsPanel';
 import { McpSettingsPanel } from './McpSettingsPanel';
 import { VrcImportSettings } from './VrcImportSettings';
 import { StorageSettingsPanel } from './StorageSettingsPanel';
-import type { VrcImportState } from '../platform/bridge';
+import { vrcpa, type VrcImportState } from '../platform/bridge';
 import {
   AUTO_SAVE_INTERVALS,
   HISTORY_LIMITS,
@@ -92,6 +92,16 @@ const SHORTCUTS: Array<{ group: DictKey; items: Array<[string[], DictKey]> }> = 
   },
 ];
 
+const IS_MAC = vrcpa?.platform === 'darwin' || (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform));
+
+const formatKey = (k: string) => {
+  if (!IS_MAC) return k;
+  if (k === 'Ctrl') return '⌘';
+  if (k === 'Shift') return '⇧';
+  if (k === 'Alt') return '⌥';
+  return k;
+};
+
 const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
   <span className="key-combo">
     {keys.map((k, i) =>
@@ -101,7 +111,7 @@ const KeyCombo: React.FC<{ keys: string[] }> = ({ keys }) => (
         </span>
       ) : (
         <Kbd key={i} className="vrcpa-kbd">
-          {k}
+          {formatKey(k)}
         </Kbd>
       )
     )}
@@ -126,12 +136,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
     if (open && initialTab) setTab(initialTab);
   }, [open, initialTab]);
   const [newTagName, setNewTagName] = useState('');
+  const [tagError, setTagError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) {
+      setNewTagName('');
+      setTagError(null);
+    }
+  }, [open]);
   const addTag = () => {
     const name = newTagName.trim();
-    if (!name) return;
-    if (s.tags.some((x) => x.name === name)) return;
+    if (!name) {
+      setTagError(t('settings.tagEmpty'));
+      return;
+    }
+    if (s.tags.some((x) => x.name.toLowerCase() === name.toLowerCase())) {
+      setTagError(t('settings.tagDuplicate'));
+      return;
+    }
+    setTagError(null);
     updateSettings({ tags: [...s.tags, createTag(name, TAG_COLORS[s.tags.length % TAG_COLORS.length])] });
     setNewTagName('');
+  };
+  const renameTag = (id: string, raw: string) => {
+    const name = raw.trim().slice(0, 24);
+    if (!name) {
+      setTagError(t('settings.tagEmpty'));
+      return false;
+    }
+    if (s.tags.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) {
+      setTagError(t('settings.tagDuplicate'));
+      return false;
+    }
+    setTagError(null);
+    if (s.tags.find((x) => x.id === id)?.name !== name) {
+      updateSettings({ tags: s.tags.map((x) => (x.id === id ? { ...x, name } : x)) });
+    }
+    return true;
   };
 
   const fmtInterval = (n: number) => (n < 60 ? t('settings.sec', { n }) : t('settings.min', { n: n / 60 }));
@@ -277,14 +317,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                         <span className="settings-tag-dot" style={{ backgroundColor: `color-mix(in srgb, ${tag.color} 70%, transparent)` }} />
                         <input
                           className="vrcpa-input settings-tag-name"
-                          value={tag.name}
+                          defaultValue={tag.name}
+                          key={`${tag.id}:${tag.name}`}
                           maxLength={24}
                           aria-label={t('settings.tagName')}
-                          onChange={(e) =>
-                            updateSettings({
-                              tags: s.tags.map((x) => (x.id === tag.id ? { ...x, name: e.target.value.slice(0, 24) } : x)),
-                            })
-                          }
+                          onChange={() => { if (tagError) setTagError(null); }}
+                          onBlur={(e) => {
+                            if (!renameTag(tag.id, e.currentTarget.value)) {
+                              e.currentTarget.value = tag.name;
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              e.currentTarget.value = tag.name;
+                              setTagError(null);
+                              e.currentTarget.blur();
+                            }
+                          }}
                         />
                         <div className="settings-tag-colors" role="group" aria-label={t('settings.tagColor')}>
                           {TAG_COLORS.map((c) => (
@@ -315,7 +369,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                       value={newTagName}
                       maxLength={24}
                       placeholder={t('settings.tagNamePlaceholder')}
-                      onChange={(e) => setNewTagName(e.target.value)}
+                      onChange={(e) => {
+                        setNewTagName(e.target.value);
+                        if (tagError) setTagError(null);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') addTag();
                       }}
@@ -324,6 +381,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ open, onClose, isD
                       <Plus size={13} /> {t('settings.addTag')}
                     </Button>
                   </div>
+                  {tagError && <p className="form-hint is-error" role="alert">{tagError}</p>}
                 </div>
                 <h4 className="settings-group-title">{t('settings.groupStartup')}</h4>
                 <div className="settings-group">

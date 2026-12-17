@@ -118,7 +118,7 @@ function LiveCamAccess() {
       </SettingRow>
     </div>
     <Modal.Backdrop variant="blur" isOpen={confirm} onOpenChange={value => { if (!value) setConfirm(false); }}>
-      <Modal.Container size="sm"><Modal.Dialog className="vrcpa-modal">
+      <Modal.Container size="sm" scroll="inside"><Modal.Dialog className="vrcpa-modal">
         <Modal.Header>
           <Modal.Icon className="modal-icon"><TriangleAlert size={18} /></Modal.Icon>
           <Modal.Heading>{t('mcp.livecam.confirmTitle')}</Modal.Heading>

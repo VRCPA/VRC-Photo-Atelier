@@ -160,5 +160,5 @@
   .personal-card-inspector { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .personal-card-panel * { transition: none; animation: none; }
+  .personal-card-panel * { transition-property: opacity, color, background-color, border-color; animation: none; }
 }

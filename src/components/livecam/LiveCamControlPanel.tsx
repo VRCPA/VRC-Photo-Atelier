@@ -388,6 +388,7 @@ function LensBlock(p: LiveCamControlPanelProps) {
 
 function ShootBlock(p: LiveCamControlPanelProps) {
   const t = useT();
+  const shutterDisabled = !p.canCapture || (p.shutterBusy && p.countdown === null);
   const shutterTip = !p.canCapture
     ? (p.status.camera === 'on' && p.status.vrcCamera === 'fail' ? 'livecam.shutterNeedVrcCamera' : 'livecam.shutterNeedCamera')
     : p.shutterBusy ? 'livecam.err.captureCooldown' : 'livecam.shutterTip';
@@ -402,9 +403,9 @@ function ShootBlock(p: LiveCamControlPanelProps) {
             className="livecam-shutter"
             data-capturing={p.capturing || undefined}
             data-countdown={p.countdown !== null || undefined}
-            disabled={!p.canCapture || (p.shutterBusy && p.countdown === null)}
+            aria-disabled={shutterDisabled || undefined}
             aria-label={p.countdown !== null ? t('livecam.timer.cancel') : t('livecam.shutter')}
-            onClick={p.onCapture}
+            onClick={() => { if (!shutterDisabled) p.onCapture(); }}
             {...guideAnchor('livecam-shutter')}
           >
             <span className="livecam-shutter-disc">
