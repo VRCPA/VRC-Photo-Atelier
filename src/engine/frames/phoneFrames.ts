@@ -19,6 +19,8 @@ import {
 import {
   resolveFocusPosition,
   resolveFrameField,
+  resolveFrameParam,
+  resolveFrameToggle,
   resolveGlassOpacity,
 } from './config';
 
@@ -245,6 +247,8 @@ export const drawPhoneProFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPor
   const ink = layer.stroke;
   const accent = layer.fill;
   const glassA = hudAlpha(resolveGlassOpacity(PHONE_PRO_GLASS, layer), 0.84);
+  const showGrid = resolveFrameToggle(layer, 'grid', true);
+  const showZoomBar = resolveFrameToggle(layer, 'zoomBar', true);
   const inset = S * 0.024;
   const outerR = S * 0.04;
 
@@ -273,7 +277,9 @@ export const drawPhoneProFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPor
     const vfY = inset + topH + S * 0.016;
     const vfH = Math.max(S * 0.2, H - vfY - dockH - inset - S * 0.016);
 
-    drawThirdsGrid(ctx, inset + S * 0.01, vfY, W - (inset + S * 0.01) * 2, vfH, ink, hairline * 0.7, 0.14);
+    if (showGrid) {
+      drawThirdsGrid(ctx, inset + S * 0.01, vfY, W - (inset + S * 0.01) * 2, vfH, ink, hairline * 0.7, 0.14);
+    }
     if (focus.visible) {
       drawFocusExposureBox(ctx, focus.x * W, focus.y * H, S * 0.13, accent, hairline);
     }
@@ -322,41 +328,43 @@ export const drawPhoneProFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPor
       });
     }
 
-    const zoomH = S * 0.062;
-    const zoomW = S * 0.34;
-    const zoomX = (W - zoomW) / 2;
-    const zoomY = H - inset - dockH - zoomH - S * 0.022;
-    drawGlassPill(ctx, zoomX, zoomY, zoomW, zoomH, {
-      tint: '#0c0f14',
-      alpha: glassA,
-      rimColor: ink,
-      rimAlpha: 0.4,
-      sheen: 0.15,
-      borderWidth: hairline * 0.85,
-    });
-    const zooms = ['0.5', '1×', '2', '5'];
-    zooms.forEach((z, idx) => {
-      const zx = zoomX + zoomW * ((idx + 0.5) / zooms.length);
-      const zy = zoomY + zoomH / 2;
-      const isActive = idx === 1;
-      if (isActive) {
-        drawGlassPanel(ctx, zx - zoomH * 0.42, zy - zoomH * 0.42, zoomH * 0.84, zoomH * 0.84, zoomH * 0.42, {
-          tint: accent,
-          alpha: 0.22,
-          rimColor: accent,
-          rimAlpha: 0.78,
-          sheen: 0.18,
-          borderWidth: hairline * 0.9,
-        });
-      }
-      drawGlassText(ctx, z, zx, zy + S * 0.002, {
-        font: `${isActive ? 700 : 500} ${Math.max(6.5, zoomH * (isActive ? 0.42 : 0.36))}px ${UI_FONT}`,
-        color: isActive ? accent : ink,
-        alpha: isActive ? 0.98 : 0.76,
-        align: 'center',
-        shadowBlur: 2,
+    if (showZoomBar) {
+      const zoomH = S * 0.062;
+      const zoomW = S * 0.34;
+      const zoomX = (W - zoomW) / 2;
+      const zoomY = H - inset - dockH - zoomH - S * 0.022;
+      drawGlassPill(ctx, zoomX, zoomY, zoomW, zoomH, {
+        tint: '#0c0f14',
+        alpha: glassA,
+        rimColor: ink,
+        rimAlpha: 0.4,
+        sheen: 0.15,
+        borderWidth: hairline * 0.85,
       });
-    });
+      const zooms = ['0.5', '1×', '2', '5'];
+      zooms.forEach((z, idx) => {
+        const zx = zoomX + zoomW * ((idx + 0.5) / zooms.length);
+        const zy = zoomY + zoomH / 2;
+        const isActive = idx === 1;
+        if (isActive) {
+          drawGlassPanel(ctx, zx - zoomH * 0.42, zy - zoomH * 0.42, zoomH * 0.84, zoomH * 0.84, zoomH * 0.42, {
+            tint: accent,
+            alpha: 0.22,
+            rimColor: accent,
+            rimAlpha: 0.78,
+            sheen: 0.18,
+            borderWidth: hairline * 0.9,
+          });
+        }
+        drawGlassText(ctx, z, zx, zy + S * 0.002, {
+          font: `${isActive ? 700 : 500} ${Math.max(6.5, zoomH * (isActive ? 0.42 : 0.36))}px ${UI_FONT}`,
+          color: isActive ? accent : ink,
+          alpha: isActive ? 0.98 : 0.76,
+          align: 'center',
+          shadowBlur: 2,
+        });
+      });
+    }
 
     const dockY = H - inset - dockH;
     drawGlassPanel(ctx, inset + S * 0.012, dockY, W - (inset + S * 0.012) * 2, dockH, S * 0.032, {
@@ -395,7 +403,9 @@ export const drawPhoneProFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPor
     const vfW = W - inset * 2 - railW - S * 0.018;
     const vfH = H - inset * 2;
 
-    drawThirdsGrid(ctx, inset + S * 0.01, inset + S * 0.01, vfW - S * 0.02, vfH - S * 0.02, ink, hairline * 0.7, 0.13);
+    if (showGrid) {
+      drawThirdsGrid(ctx, inset + S * 0.01, inset + S * 0.01, vfW - S * 0.02, vfH - S * 0.02, ink, hairline * 0.7, 0.13);
+    }
     if (focus.visible) {
       drawFocusExposureBox(ctx, focus.x * W, focus.y * H, S * 0.125, accent, hairline);
     }
@@ -432,41 +442,43 @@ export const drawPhoneProFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPor
       });
     }
 
-    const zoomW = S * 0.062;
-    const zoomH = Math.min(vfH * 0.56, S * 0.34);
-    const zoomX = W - inset - railW - zoomW - S * 0.024;
-    const zoomY = (H - zoomH) / 2;
-    drawGlassPill(ctx, zoomX, zoomY, zoomW, zoomH, {
-      tint: '#0c0f15',
-      alpha: glassA,
-      rimColor: ink,
-      rimAlpha: 0.4,
-      sheen: 0.16,
-      borderWidth: hairline * 0.85,
-    });
-    const zooms = ['5', '2', '1×', '0.5'];
-    zooms.forEach((z, idx) => {
-      const zx = zoomX + zoomW / 2;
-      const zy = zoomY + zoomH * ((idx + 0.5) / zooms.length);
-      const isActive = idx === 2;
-      if (isActive) {
-        drawGlassPanel(ctx, zx - zoomW * 0.42, zy - zoomW * 0.42, zoomW * 0.84, zoomW * 0.84, zoomW * 0.42, {
-          tint: accent,
-          alpha: 0.22,
-          rimColor: accent,
-          rimAlpha: 0.8,
-          sheen: 0.2,
-          borderWidth: hairline * 0.9,
-        });
-      }
-      drawGlassText(ctx, z, zx, zy + S * 0.002, {
-        font: `${isActive ? 700 : 500} ${Math.max(6.5, zoomW * (isActive ? 0.42 : 0.35))}px ${UI_FONT}`,
-        color: isActive ? accent : ink,
-        alpha: isActive ? 0.98 : 0.76,
-        align: 'center',
-        shadowBlur: 2,
+    if (showZoomBar) {
+      const zoomW = S * 0.062;
+      const zoomH = Math.min(vfH * 0.56, S * 0.34);
+      const zoomX = W - inset - railW - zoomW - S * 0.024;
+      const zoomY = (H - zoomH) / 2;
+      drawGlassPill(ctx, zoomX, zoomY, zoomW, zoomH, {
+        tint: '#0c0f15',
+        alpha: glassA,
+        rimColor: ink,
+        rimAlpha: 0.4,
+        sheen: 0.16,
+        borderWidth: hairline * 0.85,
       });
-    });
+      const zooms = ['5', '2', '1×', '0.5'];
+      zooms.forEach((z, idx) => {
+        const zx = zoomX + zoomW / 2;
+        const zy = zoomY + zoomH * ((idx + 0.5) / zooms.length);
+        const isActive = idx === 2;
+        if (isActive) {
+          drawGlassPanel(ctx, zx - zoomW * 0.42, zy - zoomW * 0.42, zoomW * 0.84, zoomW * 0.84, zoomW * 0.42, {
+            tint: accent,
+            alpha: 0.22,
+            rimColor: accent,
+            rimAlpha: 0.8,
+            sheen: 0.2,
+            borderWidth: hairline * 0.9,
+          });
+        }
+        drawGlassText(ctx, z, zx, zy + S * 0.002, {
+          font: `${isActive ? 700 : 500} ${Math.max(6.5, zoomW * (isActive ? 0.42 : 0.35))}px ${UI_FONT}`,
+          color: isActive ? accent : ink,
+          alpha: isActive ? 0.98 : 0.76,
+          align: 'center',
+          shadowBlur: 2,
+        });
+      });
+    }
 
     const railX = W - inset - railW;
     const railY = inset + S * 0.012;
@@ -515,6 +527,9 @@ export const drawPhoneVideoFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
   const ink = layer.stroke;
   const accent = layer.fill;
   const glassA = hudAlpha(resolveGlassOpacity(PHONE_VIDEO_GLASS, layer), 0.84);
+  const showBrackets = resolveFrameToggle(layer, 'brackets', true);
+  const showAudio = resolveFrameToggle(layer, 'audioMeter', true);
+  const audioLevel = resolveFrameParam(layer, 'audioLevel', 70, 0, 100);
   const inset = S * 0.026;
   const outerR = S * 0.038;
 
@@ -544,7 +559,9 @@ export const drawPhoneVideoFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
     const dockY = H - inset - dockH;
     const vfPad = inset + S * 0.018;
     const vfBottom = dockY - S * 0.018;
-    drawRectBrackets(ctx, vfPad, vfPad, W - vfPad * 2, Math.max(S * 0.2, vfBottom - vfPad), S * 0.032, S * 0.01, hairline * 1.05, ink, 0.62);
+    if (showBrackets) {
+      drawRectBrackets(ctx, vfPad, vfPad, W - vfPad * 2, Math.max(S * 0.2, vfBottom - vfPad), S * 0.032, S * 0.01, hairline * 1.05, ink, 0.62);
+    }
 
     if (timer.enabled) {
       const recWEstimate = recH * Math.max(2.6, Math.min(5.2, timer.text.length * 0.55 + 1.1));
@@ -558,7 +575,9 @@ export const drawPhoneVideoFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
         maxWidth: W * 0.3,
       });
     }
-    drawAudioBars(ctx, inset + S * 0.038, badgeY + badgeH * 0.24, S * 0.11, badgeH * 0.52, ink, accent);
+    if (showAudio) {
+      drawAudioBars(ctx, inset + S * 0.038, badgeY + badgeH * 0.24, S * 0.11, badgeH * 0.52, ink, accent, audioLevel);
+    }
 
     if (zoom.enabled) {
       const zpH = S * 0.056;
@@ -604,7 +623,9 @@ export const drawPhoneVideoFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
     const vfRight = railX - S * 0.018;
     const vfW = Math.max(S * 0.2, vfRight - vfPad);
 
-    drawRectBrackets(ctx, vfPad, vfPad, vfW, H - vfPad * 2, S * 0.032, S * 0.01, hairline * 1.05, ink, 0.62);
+    if (showBrackets) {
+      drawRectBrackets(ctx, vfPad, vfPad, vfW, H - vfPad * 2, S * 0.032, S * 0.01, hairline * 1.05, ink, 0.62);
+    }
 
     let topX = vfPad + S * 0.024;
     if (timer.enabled) {
@@ -649,14 +670,16 @@ export const drawPhoneVideoFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
         maxWidth: vfW * 0.36,
       }) + S * 0.016;
     }
-    drawGlassPanel(ctx, botX, pillY, S * 0.15, pillH, pillH / 2, {
-      tint: '#0c1017',
-      alpha: glassA * 0.9,
-      rimColor: ink,
-      rimAlpha: 0.35,
-      sheen: 0.12,
-      borderWidth: hairline * 0.85,
-    });
-    drawAudioBars(ctx, botX + S * 0.018, pillY + pillH * 0.28, S * 0.114, pillH * 0.44, ink, accent);
+    if (showAudio) {
+      drawGlassPanel(ctx, botX, pillY, S * 0.15, pillH, pillH / 2, {
+        tint: '#0c1017',
+        alpha: glassA * 0.9,
+        rimColor: ink,
+        rimAlpha: 0.35,
+        sheen: 0.12,
+        borderWidth: hairline * 0.85,
+      });
+      drawAudioBars(ctx, botX + S * 0.018, pillY + pillH * 0.28, S * 0.114, pillH * 0.44, ink, accent, audioLevel);
+    }
   }
 };

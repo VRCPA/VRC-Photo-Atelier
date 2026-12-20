@@ -30,6 +30,7 @@ import { decodeUserImageFile } from './engine/imageLoader';
 import type { WebGLPhotoEngine } from './engine/WebGLEngine';
 import { vrcpa } from './platform/bridge';
 import { isPhotoDirty } from './workspace/workspace';
+import { clearLastWorkspacePhoto } from './workspace/lastPhoto';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { VrcWorkspaceDialog } from './components/VrcWorkspaceDialog';
 import { PORTRAIT_KINDS } from './ai/developMasks';
@@ -268,7 +269,7 @@ export const App: React.FC = () => {
     workspace, wsReady, wsBusy, wsError, recentWs, setRecentWs, workspaceLoad, metaProgress, vrcAsk, vrcImportState,
     loadWorkspace, refreshWorkspace, stopWorkspaceScan, markScanPhotoRemoved, retryMeta, addEntries, addEntriesToGallery, answerVrcFolder,
   } = useWorkspaceSession({
-    photoStore, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
+    photoStore, metadataEdits, currentPhotoId, setCurrentPhotoId, setModuleMode, setManualOpen,
     showToast, resolveUnsaved, cancelGuideStart: cancelWorkspaceGuideStart, resetSelection, settings, onWorkspaceOpened: handleWorkspaceOpened,
   });
   const studioVisible = !vrcpa || (!!workspace && wsReady);
@@ -869,7 +870,10 @@ export const App: React.FC = () => {
           error={wsError}
           onChoose={() => loadWorkspace(() => vrcpa!.chooseWorkspace())}
           onOpen={(dir) => loadWorkspace(() => vrcpa!.openWorkspace(dir))}
-          onForget={async (dir) => setRecentWs(await vrcpa!.forgetWorkspace(dir))}
+          onForget={async (dir) => {
+            clearLastWorkspacePhoto(dir);
+            setRecentWs(await vrcpa!.forgetWorkspace(dir));
+          }}
           onOpenSettings={() => setSettingsOpen(true)}
           hasUpdate={hasUpdate}
         />

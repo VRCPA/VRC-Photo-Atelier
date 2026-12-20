@@ -143,6 +143,27 @@ try {
   const savedFields = sanitizeParams(JSON.parse(JSON.stringify(mirrorParams))).overlays?.[0].frameConfig?.fields;
   assert(savedFields?.shutter?.enabled === false && savedFields?.caption?.text === 'Rainy Tokyo', 'Frame field overrides survive save sanitation');
 
+  const teleLayer: OverlayLayer = {
+    ...createOverlay('frame', 'telemetry'),
+    frameStyle: 'actionTelemetry',
+    ...FRAME_PALETTES.actionTelemetry,
+  };
+  const teleParams = { ...createDefaultParams(), overlays: [teleLayer] };
+  const teleDefault = engine.renderPreview(teleParams, 512);
+  teleLayer.frameConfig = {
+    toggles: { sparkline: false, compass: true },
+    params: { heading: 135, gAngle: 120, gaugeScale: 85, gaugeFill: 88 },
+  };
+  const teleCustom = engine.renderPreview(teleParams, 512);
+  assert(teleDefault.data.some((v, i) => v !== teleCustom.data[i]), 'Customizing frame module toggles and gauge params updates render');
+  const savedTele = sanitizeParams(JSON.parse(JSON.stringify(teleParams))).overlays?.[0].frameConfig;
+  assert(
+    savedTele?.toggles?.sparkline === false &&
+      savedTele?.params?.heading === 135 &&
+      savedTele?.params?.gAngle === 120,
+    'Frame module toggles and gauge params survive save sanitation',
+  );
+
   const polaroidLow = rasterOverlay({ ...createOverlay('frame', 'p1'), frameStyle: 'frostedPolaroid', ...FRAME_PALETTES.frostedPolaroid, frameConfig: { glassOpacity: 20 } }, 480, 360, 4096)!;
   const polaroidHigh = rasterOverlay({ ...createOverlay('frame', 'p2'), frameStyle: 'frostedPolaroid', ...FRAME_PALETTES.frostedPolaroid, frameConfig: { glassOpacity: 100 } }, 480, 360, 4096)!;
   const lowAlpha = pixel(polaroidLow.getContext('2d')!.getImageData(0, 0, 480, 360), 240, 345)[3];

@@ -27,7 +27,7 @@
 .layer-empty { display: grid; justify-items: center; padding: 28px 12px; color: var(--fg-3); text-align: center; gap: 10px; border: 1px dashed var(--hairline); border-radius: 14px; }
 .layer-empty p { color: var(--fg-2); margin: 0; font-size: 12px; }
 .layer-empty small { line-height: 1.7; font-size: 11px; }
-.layer-list { display: grid; gap: 4px; max-height: 250px; overflow: auto; }
+.layer-list { display: grid; gap: 4px; max-height: 250px; overflow-y: auto; scrollbar-gutter: stable; margin-right: -8px; padding-right: 3px; }
 .layer-row { display: flex; align-items: center; border-radius: 10px; border: 1px solid transparent; padding: 2px; min-width: 0; background: var(--fill); }
 .layer-row.is-selected { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .layer-name { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; padding: 5px 0; font-size: 12px; text-align: left; }
@@ -263,8 +263,9 @@
 .frame-presets-scroll {
   max-height: 292px;
   overflow-y: auto;
-  padding: 2px 2px 4px;
-  margin-inline: -2px;
+  scrollbar-gutter: stable;
+  padding: 2px 3px 4px 2px;
+  margin: 0 -8px 0 -2px;
 }
 .frame-presets.toggle-button-group {
   display: grid;
@@ -421,10 +422,25 @@
   height: 24px;
   min-width: 24px;
 }
+.frame-toggle-list,
+.frame-param-list,
 .frame-field-list {
   display: grid;
   gap: 8px;
   min-width: 0;
+}
+.frame-toggle-list {
+  gap: 6px;
+}
+.frame-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.frame-toggle-row.is-off .frame-field-name {
+  color: var(--fg-3);
 }
 .frame-field-row {
   display: grid;

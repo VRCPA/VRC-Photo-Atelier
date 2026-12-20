@@ -416,7 +416,7 @@ body,
 [data-theme="dark"] {
   --scrollbar-width: auto;
   --scrollbar-color: auto;
-  --scroll-shadow-scrollbar-size: 6px;
+  --scroll-shadow-scrollbar-size: 5px;
 }
 
 * {

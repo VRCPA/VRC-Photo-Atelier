@@ -442,9 +442,18 @@
   display: flex;
   flex-direction: column;
 }
+.left-panel > .panel-section > .panel-section-header {
+  padding-right: 2px;
+}
+.left-panel > .panel-section > .panel-section-header .panel-chevron-btn,
+.left-panel > .panel-section > .panel-section-header .panel-section-actions .vrcpa-icon-btn.button--sm {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+}
 .left-panel > .left-sec-history > .panel-section-collapse > .left-sec-history-body {
-  padding-left: 8px;
-  padding-right: 8px;
+  padding-left: 16px;
+  padding-right: 16px;
 }
 .left-panel > .left-sec-history.is-open > .panel-section-collapse > .left-sec-history-body {
   padding-bottom: 10px;
@@ -453,8 +462,20 @@
 .dock-scroll {
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   min-height: 0;
   padding-bottom: 20px;
+}
+/* 右栏主滚动区已预留 5px 滚槽：补偿分区右侧内边距，使折叠箭头、滑块、分隔线全部对齐 16px 视觉右基准线 */
+.dock-scroll > .panel-section + .panel-section::before,
+.dock-toolbar + .dock-scroll > .panel-section:first-child::before {
+  margin: 0 11px 0 16px;
+}
+.dock-scroll > .panel-section > .panel-section-header {
+  padding-right: 2px;
+}
+.dock-scroll > .panel-section > .panel-section-collapse > .panel-section-body {
+  padding-right: 11px;
 }
 
 /* ------------------------------ 面板分区 ------------------------------ */
@@ -475,7 +496,7 @@
   justify-content: space-between;
   gap: 2px;
   min-height: 42px;
-  padding: 0 8px 0 8px;
+  padding: 0 7px 0 8px;
 }
 
 .panel-section-toggle {
@@ -519,7 +540,12 @@
 .panel-section-actions {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 2px;
+}
+.panel-section-actions .vrcpa-icon-btn.button--sm {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
 }
 /* 复位按钮低可见度常态，悬停 / 聚焦满亮 */
 .panel-reset-btn {
@@ -1177,7 +1203,7 @@ input[type="range"].pro-range-input:focus-visible {
   outline-offset: 1px;
 }
 
-/* 列表行（预设 / 快照 / 历史 / 蒙版）：选中为浅灰胶囊 */
+/* 列表行（预设 / 快照 / 历史 / 蒙版）：滚动条中心（13.5px）与上方收纳箭头中心（14px）严格同轴 */
 .preset-list {
   display: flex;
   flex-direction: column;
@@ -1185,8 +1211,9 @@ input[type="range"].pro-range-input:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  margin: 0 -8px;
-  padding: 2px 6px 2px 8px;
+  scrollbar-gutter: stable;
+  margin: 0 -5px 0 -8px;
+  padding: 2px 4px 2px 0;
 }
 .preset-card {
   display: flex;
@@ -1196,7 +1223,7 @@ input[type="range"].pro-range-input:focus-visible {
   width: 100%;
   min-width: 0;
   text-align: left;
-  padding: 7px 10px;
+  padding: 7px 8px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -1237,8 +1264,9 @@ input[type="range"].pro-range-input:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  margin: 0 -8px;
-  padding: 2px 6px 2px 8px;
+  scrollbar-gutter: stable;
+  margin: 0 -5px 0 -8px;
+  padding: 2px 4px 2px 0;
 }
 .list-row {
   display: flex;
@@ -1252,7 +1280,7 @@ input[type="range"].pro-range-input:focus-visible {
 .list-row-main {
   flex: 1;
   min-width: 0;
-  padding: 7px 10px;
+  padding: 7px 8px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -1270,17 +1298,19 @@ input[type="range"].pro-range-input:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 2px 2px 2px 0;
+  margin: 0 -5px 0 -8px;
+  padding: 2px 4px 2px 0;
 }
 .history-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -1892,10 +1922,12 @@ input[type="range"].pro-range-input:focus-visible {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 2px 4px 2px 2px;
+  gap: 2px;
+  padding: 2px 1px 2px 2px;
 }
 .mask-extra-toggle {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1910,6 +1942,17 @@ input[type="range"].pro-range-input:focus-visible {
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+.mask-extra-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.mask-extra-actions .vrcpa-icon-btn.button--sm {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
 }
 .mask-extra-toggle svg {
   color: var(--fg-3);
@@ -4633,6 +4676,13 @@ html.light .library-card-tag {
 .lut-import-btn {
   flex-shrink: 0;
   margin: 2px 0 6px;
+}
+.preset-list > .lut-import-btn {
+  width: auto;
+  margin: 2px 0 6px 8px;
+}
+.preset-list > .form-hint {
+  margin-left: 8px;
 }
 .preset-row {
   position: relative;

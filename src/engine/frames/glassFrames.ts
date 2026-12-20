@@ -8,13 +8,21 @@ import type { FrameRenderer } from './primitives';
 import {
   MONO_FONT,
   UI_FONT,
+  drawGlassPanel,
   drawGlassPill,
   drawGlassText,
   ellipsisText,
   hexLuminance,
   hexToRgba,
+  hudAlpha,
 } from './primitives';
-import { resolveFrameField, resolveGlassOpacity } from './config';
+import {
+  resolveFrameField,
+  resolveFrameParam,
+  resolveFrameToggle,
+  resolveGlassOpacity,
+  type FrameGlassSchema,
+} from './config';
 
 /** Minimal hairline border (original VRCPA classic behavior). */
 export const drawSimpleFrame: FrameRenderer = (ctx, { W, H, line }) => {
@@ -75,7 +83,7 @@ function drawAdaptiveBorderCaption(
   text: string,
   x: number,
   cy: number,
-  align: 'left' | 'right',
+  align: 'left' | 'center' | 'right',
   font: string,
   maxWidth: number,
   fillHex: string,
@@ -113,7 +121,12 @@ function drawAdaptiveBorderCaption(
     const pillH = Math.max(10, parseFloat(font.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? '10') * 1.72);
     const padX = pillH * 0.45;
     const pillW = Math.min(maxWidth, tw + padX * 2);
-    const px = align === 'left' ? x - padX * 0.5 : x - pillW + padX * 0.5;
+    const px =
+      align === 'left'
+        ? x - padX * 0.5
+        : align === 'center'
+          ? x - pillW / 2
+          : x - pillW + padX * 0.5;
     drawGlassPill(ctx, px, cy - pillH / 2, pillW, pillH, {
       tint: '#0d1118',
       alpha: 0.4,
@@ -122,7 +135,9 @@ function drawAdaptiveBorderCaption(
       sheen: 0.14,
       borderWidth: hairline * 0.8,
     });
-    drawGlassText(ctx, clipped, align === 'left' ? px + padX : px + pillW - padX, cy, {
+    const textX =
+      align === 'left' ? px + padX : align === 'center' ? px + pillW / 2 : px + pillW - padX;
+    drawGlassText(ctx, clipped, textX, cy, {
       font,
       color: strokeHex,
       alpha: prominence === 'primary' ? 0.96 : 0.86,
@@ -148,10 +163,11 @@ const POLAROID_SCHEMA = { defaultOpacity: 74, labelKey: 'layers.frameBorderOpaci
 /** Liquid Glass: layered translucent frosted mat with specular optical bevel and customizable caption pill. */
 export const drawGlassCardFrame: FrameRenderer = (ctx, { W, H, S, hairline }, layer) => {
   const glassPct = resolveGlassOpacity(GLASS_CARD_SCHEMA, layer);
+  const borderMul = resolveFrameParam(layer, 'borderWidth', 100, 60, 145) / 100;
   const baseAlpha = 0.06 + (glassPct / 100) * 0.92;
   const sheenAlpha = Math.max(0.05, 0.24 * (1 - (glassPct / 100) * 0.55));
 
-  const border = S * 0.052;
+  const border = S * 0.052 * borderMul;
   const outerR = S * 0.036;
   const innerR = S * 0.022;
   const winX = border;
@@ -285,12 +301,13 @@ export const drawGlassCardFrame: FrameRenderer = (ctx, { W, H, S, hairline }, la
 /** Frosted Instant: translucent frosted-glass Polaroid frame with crisp adaptive bottom captions. */
 export const drawFrostedPolaroidFrame: FrameRenderer = (ctx, { W, H, S, hairline }, layer) => {
   const glassPct = resolveGlassOpacity(POLAROID_SCHEMA, layer);
+  const borderMul = resolveFrameParam(layer, 'borderWidth', 100, 60, 140) / 100;
   const baseAlpha = 0.08 + (glassPct / 100) * 0.9;
   const sheenAlpha = Math.max(0.05, 0.24 * (1 - (glassPct / 100) * 0.58));
 
-  const side = S * 0.048;
-  const top = S * 0.048;
-  const chin = S * 0.145;
+  const side = S * 0.048 * borderMul;
+  const top = S * 0.048 * borderMul;
+  const chin = S * 0.145 * Math.max(0.8, borderMul);
   const outerR = S * 0.028;
   const innerR = S * 0.012;
   const winX = side;
@@ -390,5 +407,563 @@ export const drawFrostedPolaroidFrame: FrameRenderer = (ctx, { W, H, S, hairline
       hairline,
       'secondary',
     );
+  }
+};
+
+export const FROSTED_GALLERY_GLASS: FrameGlassSchema = {
+  defaultOpacity: 78,
+  labelKey: 'layers.frameBorderOpacity',
+};
+export const FROSTED_CINEMA_GLASS: FrameGlassSchema = {
+  defaultOpacity: 62,
+  labelKey: 'layers.frameBorderOpacity',
+};
+export const FROSTED_SLIDE_GLASS: FrameGlassSchema = {
+  defaultOpacity: 76,
+  labelKey: 'layers.frameBorderOpacity',
+};
+export const GLASS_SPLIT_DOCK_GLASS: FrameGlassSchema = {
+  defaultOpacity: 44,
+  labelKey: 'layers.frameGlassOpacity',
+};
+
+/** Frosted Gallery: museum-grade wide translucent acrylic mat with double inner bevel and centered editorial caption. */
+export const drawFrostedGalleryFrame: FrameRenderer = (ctx, { W, H, S, hairline }, layer) => {
+  const glassPct = resolveGlassOpacity(FROSTED_GALLERY_GLASS, layer);
+  const borderMul = resolveFrameParam(layer, 'borderWidth', 100, 60, 140) / 100;
+  const baseAlpha = 0.08 + (glassPct / 100) * 0.9;
+  const sheenAlpha = Math.max(0.05, 0.24 * (1 - (glassPct / 100) * 0.56));
+
+  const side = S * 0.072 * borderMul;
+  const top = S * 0.072 * borderMul;
+  const chin = S * 0.15 * Math.max(0.8, borderMul);
+  const outerR = S * 0.022;
+  const innerR = S * 0.008;
+  const winX = side;
+  const winY = top;
+  const winW = Math.max(1, W - side * 2);
+  const winH = Math.max(1, H - top - chin);
+
+  fillGlassMatRing(ctx, W, H, winX, winY, winW, winH, outerR, innerR, layer.fill, layer.stroke, baseAlpha, sheenAlpha);
+
+  const isBrightMat = baseAlpha >= 0.42 && hexLuminance(layer.fill) > 0.52 && hexLuminance(layer.stroke) > 0.72;
+  const accentInk = isBrightMat ? '#1e232d' : layer.stroke;
+
+  ctx.save();
+  // Recessed inner mat bevel + secondary etched museum groove
+  ctx.beginPath();
+  ctx.roundRect(winX, winY, winW, winH, innerR);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+  ctx.lineWidth = hairline * 1.9;
+  ctx.stroke();
+  ctx.strokeStyle = hexToRgba(layer.stroke, 0.72);
+  ctx.lineWidth = hairline * 0.95;
+  ctx.stroke();
+
+  const groove = S * 0.015;
+  ctx.beginPath();
+  ctx.roundRect(winX - groove, winY - groove, winW + groove * 2, winH + groove * 2, innerR + groove * 0.5);
+  ctx.strokeStyle = hexToRgba(accentInk, 0.2);
+  ctx.lineWidth = hairline * 0.75;
+  ctx.stroke();
+
+  // Outer optical rim
+  const rimInset = hairline * 0.7;
+  ctx.beginPath();
+  ctx.roundRect(rimInset, rimInset, W - rimInset * 2, H - rimInset * 2, Math.max(1, outerR - rimInset));
+  const rimGrad = ctx.createLinearGradient(0, 0, W, H);
+  rimGrad.addColorStop(0, hexToRgba(layer.stroke, 0.76));
+  rimGrad.addColorStop(0.5, hexToRgba(layer.stroke, 0.26));
+  rimGrad.addColorStop(1, hexToRgba(layer.stroke, 0.58));
+  ctx.strokeStyle = rimGrad;
+  ctx.lineWidth = hairline * 1.1;
+  ctx.stroke();
+  ctx.restore();
+
+  const caption = resolveFrameField(layer, 'caption', 'EXHIBITION NO. 01', true);
+  const bottomCenter = resolveFrameField(layer, 'bottomCenter', '35mm · F1.4 · 1/500s · ISO 100', true);
+  const bottomRight = resolveFrameField(layer, 'bottomRight', '2026·11·20', true);
+
+  const chinTop = H - chin;
+  const maxCenterW = Math.max(40, winW * 0.88);
+  const titleFs = Math.max(7.5, S * 0.025);
+  const metaFs = Math.max(6, S * 0.0175);
+
+  if (caption.enabled && bottomCenter.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      caption.text,
+      W / 2,
+      chinTop + chin * 0.38,
+      'center',
+      `600 ${titleFs}px ${UI_FONT}`,
+      maxCenterW,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'primary',
+    );
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomCenter.text,
+      W / 2,
+      chinTop + chin * 0.72,
+      'center',
+      `500 ${metaFs}px ${MONO_FONT}`,
+      maxCenterW,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'secondary',
+    );
+  } else if (caption.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      caption.text,
+      W / 2,
+      chinTop + chin * 0.54,
+      'center',
+      `600 ${titleFs}px ${UI_FONT}`,
+      maxCenterW,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'primary',
+    );
+  } else if (bottomCenter.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomCenter.text,
+      W / 2,
+      chinTop + chin * 0.54,
+      'center',
+      `500 ${metaFs}px ${MONO_FONT}`,
+      maxCenterW,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'primary',
+    );
+  }
+
+  // Subtle catalogue date stamp on top-right gallery border
+  if (bottomRight.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomRight.text,
+      W - side,
+      top * 0.5,
+      'right',
+      `500 ${Math.max(6, S * 0.017)}px ${MONO_FONT}`,
+      winW * 0.45,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'secondary',
+    );
+  }
+};
+
+/** Frosted Scope: full-width translucent frosted-glass cinema letterbox bars with specular hairline edges. */
+export const drawFrostedCinemaCardFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPortrait }, layer) => {
+  const glassPct = resolveGlassOpacity(FROSTED_CINEMA_GLASS, layer);
+  const barMul = resolveFrameParam(layer, 'barHeight', 100, 60, 150) / 100;
+  const baseAlpha = 0.08 + (glassPct / 100) * 0.88;
+  const sheenAlpha = Math.max(0.05, 0.22 * (1 - (glassPct / 100) * 0.5));
+  const barH = Math.max(S * 0.068, Math.max(S * 0.092, H * (isPortrait ? 0.095 : 0.125)) * barMul);
+
+  const tag = resolveFrameField(layer, 'tag', 'SCENE 04 · TAKE 2', true);
+  const bottomCenter = resolveFrameField(layer, 'bottomCenter', 'A quiet moment between worlds.', true);
+  const bottomLeft = resolveFrameField(layer, 'bottomLeft', '35mm ANAMORPHIC', true);
+  const bottomRight = resolveFrameField(layer, 'bottomRight', '2026·11·20', true);
+
+  // Top & bottom frosted glass letterbox bands (center window 100% clear)
+  for (const [by] of [[0], [H - barH]] as const) {
+    drawGlassPanel(ctx, 0, by, W, barH, 0, {
+      tint: layer.fill,
+      alpha: baseAlpha,
+      rimColor: layer.stroke,
+      rimAlpha: 0,
+      sheen: sheenAlpha,
+      borderWidth: 0,
+    });
+  }
+
+  // Specular optical border dividers between frosted bars and clear cinema frame
+  ctx.save();
+  const edgeGrad = ctx.createLinearGradient(0, 0, W, 0);
+  edgeGrad.addColorStop(0, hexToRgba(layer.stroke, 0.24));
+  edgeGrad.addColorStop(0.5, hexToRgba(layer.stroke, 0.68));
+  edgeGrad.addColorStop(1, hexToRgba(layer.stroke, 0.24));
+  ctx.strokeStyle = edgeGrad;
+  ctx.lineWidth = hairline * 1.05;
+  for (const y of [barH, H - barH]) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const padX = S * 0.044;
+  const topMidY = barH / 2;
+  const botMidY = H - barH / 2;
+
+  // Minimal left reel index bar + right scene/take label in top frosted band
+  const isLightMat = baseAlpha >= 0.42 && hexLuminance(layer.fill) > 0.52 && hexLuminance(layer.stroke) > 0.72;
+  const accentInk = isLightMat ? '#1e232d' : layer.stroke;
+  ctx.save();
+  ctx.fillStyle = hexToRgba(accentInk, 0.55);
+  ctx.beginPath();
+  ctx.roundRect(padX, topMidY - hairline * 1.1, S * 0.046, hairline * 2.2, hairline);
+  ctx.fill();
+  ctx.restore();
+
+  if (tag.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      tag.text,
+      W - padX,
+      topMidY,
+      'right',
+      `600 ${Math.max(6.2, barH * 0.23)}px ${MONO_FONT}`,
+      W * 0.6,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'secondary',
+    );
+  }
+
+  // Bottom frosted band: centered cinematic subtitle + optional left/right micro metadata
+  const showSideMeta = !isPortrait && W > S * 1.12;
+  if (bottomCenter.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomCenter.text,
+      W / 2,
+      botMidY,
+      'center',
+      `500 ${Math.max(7, barH * 0.27)}px ${UI_FONT}`,
+      W * (showSideMeta ? 0.46 : 0.84),
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'primary',
+    );
+  }
+  if (showSideMeta && bottomLeft.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomLeft.text,
+      padX,
+      botMidY,
+      'left',
+      `500 ${Math.max(6, barH * 0.21)}px ${MONO_FONT}`,
+      W * 0.22,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'secondary',
+    );
+  }
+  if (showSideMeta && bottomRight.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomRight.text,
+      W - padX,
+      botMidY,
+      'right',
+      `500 ${Math.max(6, barH * 0.21)}px ${MONO_FONT}`,
+      W * 0.22,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'secondary',
+    );
+  }
+};
+
+/** Frosted Slide Mount: translucent frosted-acrylic 35mm slide frame with registration notches and stamped film info. */
+export const drawFrostedSlideFrame: FrameRenderer = (ctx, { W, H, S, hairline }, layer) => {
+  const glassPct = resolveGlassOpacity(FROSTED_SLIDE_GLASS, layer);
+  const borderMul = resolveFrameParam(layer, 'borderWidth', 100, 65, 135) / 100;
+  const baseAlpha = 0.08 + (glassPct / 100) * 0.9;
+  const sheenAlpha = Math.max(0.05, 0.24 * (1 - (glassPct / 100) * 0.56));
+
+  const side = S * 0.082 * borderMul;
+  const top = S * 0.102 * borderMul;
+  const bot = S * 0.102 * borderMul;
+  const outerR = S * 0.036;
+  const innerR = S * 0.022;
+  const winX = side;
+  const winY = top;
+  const winW = Math.max(1, W - side * 2);
+  const winH = Math.max(1, H - top - bot);
+
+  fillGlassMatRing(ctx, W, H, winX, winY, winW, winH, outerR, innerR, layer.fill, layer.stroke, baseAlpha, sheenAlpha);
+
+  const isBrightMat = baseAlpha >= 0.42 && hexLuminance(layer.fill) > 0.52 && hexLuminance(layer.stroke) > 0.72;
+  const inkTone = isBrightMat ? '#1e232d' : layer.stroke;
+
+  ctx.save();
+  // Molded slide aperture recess shadow + inner specular highlight
+  ctx.beginPath();
+  ctx.roundRect(winX, winY, winW, winH, innerR);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.lineWidth = hairline * 2.2;
+  ctx.stroke();
+
+  const innerGrad = ctx.createLinearGradient(winX, winY, winX + winW, winY + winH);
+  innerGrad.addColorStop(0, hexToRgba(layer.stroke, 0.44));
+  innerGrad.addColorStop(1, hexToRgba(layer.stroke, 0.84));
+  ctx.strokeStyle = innerGrad;
+  ctx.lineWidth = hairline * 1.05;
+  ctx.stroke();
+
+  // Outer slide mount specular edge
+  const inset = hairline * 0.7;
+  ctx.beginPath();
+  ctx.roundRect(inset, inset, W - inset * 2, H - inset * 2, Math.max(1, outerR - inset));
+  ctx.strokeStyle = hexToRgba(layer.stroke, 0.66);
+  ctx.lineWidth = hairline * 1.1;
+  ctx.stroke();
+
+  // Embossed mount registration pill grooves on left & right rails
+  ctx.strokeStyle = hexToRgba(inkTone, 0.22);
+  ctx.lineWidth = hairline * 0.85;
+  const notchH = S * 0.09;
+  const notchW = side * 0.26;
+  for (const nx of [side * 0.37, W - side * 0.63]) {
+    ctx.beginPath();
+    ctx.roundRect(nx, (H - notchH) / 2, notchW, notchH, notchW / 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const counter = resolveFrameField(layer, 'counter', 'SLIDE 014', true);
+  const iso = resolveFrameField(layer, 'iso', 'ISO 200', true);
+  const bottomLeft = resolveFrameField(layer, 'bottomLeft', 'COLOR REVERSAL', true);
+  const bottomRight = resolveFrameField(layer, 'bottomRight', '2026·11·20', true);
+
+  const labelFs = Math.max(6.5, S * 0.021);
+  const availW = winW;
+  if (counter.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      counter.text,
+      winX,
+      top * 0.5,
+      'left',
+      `700 ${labelFs}px ${MONO_FONT}`,
+      availW * 0.54,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'primary',
+    );
+  }
+  if (iso.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      iso.text,
+      winX + winW,
+      top * 0.5,
+      'right',
+      `600 ${labelFs * 0.92}px ${MONO_FONT}`,
+      availW * 0.4,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'secondary',
+    );
+  }
+  if (bottomLeft.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomLeft.text,
+      winX,
+      H - bot * 0.5,
+      'left',
+      `600 ${labelFs * 0.92}px ${UI_FONT}`,
+      availW * 0.54,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'primary',
+    );
+  }
+  if (bottomRight.enabled) {
+    drawAdaptiveBorderCaption(
+      ctx,
+      bottomRight.text,
+      winX + winW,
+      H - bot * 0.5,
+      'right',
+      `500 ${labelFs * 0.92}px ${MONO_FONT}`,
+      availW * 0.42,
+      layer.fill,
+      layer.stroke,
+      baseAlpha,
+      hairline,
+      'secondary',
+    );
+  }
+};
+
+/** Floating Glass Dock: full-bleed photo with delicate specular glass edge and floating translucent bottom info capsule. */
+export const drawGlassSplitDockFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPortrait }, layer) => {
+  const glassA = hudAlpha(resolveGlassOpacity(GLASS_SPLIT_DOCK_GLASS, layer), 0.88);
+  const showOuterRim = resolveFrameToggle(layer, 'outerRim', true);
+  const showApertureIcon = resolveFrameToggle(layer, 'apertureIcon', true);
+  const ink = layer.stroke;
+  const tint = layer.fill;
+
+  const bottomLeft = resolveFrameField(layer, 'bottomLeft', 'VRCPA STUDIO', true);
+  const bottomCenter = resolveFrameField(layer, 'bottomCenter', '35mm · F1.8 · 1/250s · ISO 200', true);
+  const bottomRight = resolveFrameField(layer, 'bottomRight', '2026·11·20', true);
+
+  // Delicate specular outer glass rim around full-bleed photo
+  if (showOuterRim) {
+    const edge = S * 0.018;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(edge, edge, W - edge * 2, H - edge * 2, S * 0.032);
+    const rimGrad = ctx.createLinearGradient(0, 0, W, H);
+    rimGrad.addColorStop(0, hexToRgba(ink, 0.58));
+    rimGrad.addColorStop(0.5, hexToRgba(ink, 0.16));
+    rimGrad.addColorStop(1, hexToRgba(ink, 0.44));
+    ctx.strokeStyle = rimGrad;
+    ctx.lineWidth = hairline * 1.05;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Floating frosted-glass bottom info capsule
+  const dockMarginX = S * 0.044;
+  const dockMarginY = S * 0.04;
+  const dockH = S * (isPortrait ? 0.118 : 0.106);
+  const dockW = Math.min(W - dockMarginX * 2, S * (isPortrait ? 0.92 : 1.18));
+  const dockX = (W - dockW) / 2;
+  const dockY = H - dockMarginY - dockH;
+
+  const isLightTint = hexLuminance(tint) > 0.52 && glassA > 0.4;
+  const textInk = isLightTint && hexLuminance(ink) > 0.72 ? '#1a202c' : ink;
+
+  drawGlassPanel(ctx, dockX, dockY, dockW, dockH, dockH * 0.46, {
+    tint,
+    alpha: Math.max(0.14, glassA),
+    rimColor: ink,
+    rimAlpha: 0.52,
+    sheen: 0.18,
+    borderWidth: hairline * 1.0,
+  });
+
+  // Left circular frosted optical aperture medallion
+  const iconR = dockH * 0.31;
+  const iconCx = dockX + dockH * 0.52;
+  const iconCy = dockY + dockH / 2;
+  if (showApertureIcon) {
+    drawGlassPanel(ctx, iconCx - iconR, iconCy - iconR, iconR * 2, iconR * 2, iconR, {
+      tint: isLightTint ? '#ffffff' : '#111826',
+      alpha: Math.max(0.24, glassA * 0.85),
+      rimColor: ink,
+      rimAlpha: 0.55,
+      sheen: 0.22,
+      borderWidth: hairline * 0.85,
+    });
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(textInk, 0.88);
+    ctx.lineWidth = Math.max(0.85, hairline * 0.9);
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, iconR * 0.56, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, iconR * 0.24, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Right-aligned floating glass date / tag pill inside dock
+  let rightEdge = dockX + dockW - dockH * 0.34;
+  if (bottomRight.enabled) {
+    const pillH = dockH * 0.52;
+    const pFont = `600 ${Math.max(6, pillH * 0.42)}px ${MONO_FONT}`;
+    const maxPw = dockW * 0.34;
+    const clipped = ellipsisText(ctx, bottomRight.text, pFont, maxPw - pillH * 0.75);
+    ctx.save();
+    ctx.font = pFont;
+    const tw = ctx.measureText(clipped).width;
+    ctx.restore();
+    const pW = Math.max(pillH * 1.6, tw + pillH * 0.82);
+    const pX = rightEdge - pW;
+    const pY = dockY + (dockH - pillH) / 2;
+    drawGlassPill(ctx, pX, pY, pW, pillH, {
+      tint: isLightTint ? '#ffffff' : '#090d16',
+      alpha: Math.max(0.2, glassA * 0.72),
+      rimColor: ink,
+      rimAlpha: 0.42,
+      sheen: 0.14,
+      borderWidth: hairline * 0.8,
+    });
+    drawGlassText(ctx, clipped, pX + pW / 2, pY + pillH / 2 + S * 0.001, {
+      font: pFont,
+      color: textInk,
+      alpha: 0.9,
+      align: 'center',
+      shadowBlur: isLightTint ? 0 : 2,
+    });
+    rightEdge = pX - dockH * 0.24;
+  }
+
+  // Primary title + secondary EXIF line in middle section
+  const textLeft = showApertureIcon ? iconCx + iconR + dockH * 0.28 : dockX + dockH * 0.42;
+  const maxTextW = Math.max(24, rightEdge - textLeft);
+  const titleFs = Math.max(7.2, dockH * 0.28);
+  const subFs = Math.max(6, dockH * 0.2);
+
+  if (bottomLeft.enabled && bottomCenter.enabled) {
+    drawGlassText(ctx, bottomLeft.text, textLeft, dockY + dockH * 0.36, {
+      font: `700 ${titleFs}px ${UI_FONT}`,
+      color: textInk,
+      alpha: 0.96,
+      shadowBlur: isLightTint ? 0 : 2,
+      maxWidth: maxTextW,
+    });
+    drawGlassText(ctx, bottomCenter.text, textLeft, dockY + dockH * 0.69, {
+      font: `500 ${subFs}px ${MONO_FONT}`,
+      color: textInk,
+      alpha: 0.74,
+      shadowBlur: isLightTint ? 0 : 2,
+      maxWidth: maxTextW,
+    });
+  } else if (bottomLeft.enabled) {
+    drawGlassText(ctx, bottomLeft.text, textLeft, iconCy, {
+      font: `700 ${titleFs}px ${UI_FONT}`,
+      color: textInk,
+      alpha: 0.96,
+      shadowBlur: isLightTint ? 0 : 2,
+      maxWidth: maxTextW,
+    });
+  } else if (bottomCenter.enabled) {
+    drawGlassText(ctx, bottomCenter.text, textLeft, iconCy, {
+      font: `500 ${subFs * 1.15}px ${MONO_FONT}`,
+      color: textInk,
+      alpha: 0.9,
+      shadowBlur: isLightTint ? 0 : 2,
+      maxWidth: maxTextW,
+    });
   }
 };

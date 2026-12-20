@@ -109,14 +109,19 @@ export const Filmstrip: React.FC<FilmstripProps> = React.memo(({
       el.removeEventListener('wheel', onWheel);
     };
   }, []);
+  const lastScrolledKeyRef = React.useRef('');
+  const scrollTargetKey = `${currentPhotoId}|${minRatingFilter}|${flagFilter}|${colorFilter}|${tagFilter}`;
   React.useEffect(() => {
+    if (lastScrolledKeyRef.current === scrollTargetKey) return;
     const el = stripRef.current;
+    if (!el || el.clientWidth <= 0) return;
     const index = filteredPhotos.findIndex(p => p.id === currentPhotoId);
-    if (!el || index < 0) return;
+    if (index < 0) return;
+    lastScrolledKeyRef.current = scrollTargetKey;
     const left = index * 122;
     if (left < el.scrollLeft) el.scrollLeft = left;
     else if (left + 112 > el.scrollLeft + el.clientWidth) el.scrollLeft = left + 112 - el.clientWidth;
-  }, [currentPhotoId, minRatingFilter, flagFilter, colorFilter, tagFilter]);
+  }, [scrollTargetKey, currentPhotoId, filteredPhotos, viewport.width]);
   const start = Math.min(Math.max(0, filteredPhotos.length - 1), Math.max(0, Math.floor(viewport.left / 122) - 2));
   const end = Math.min(filteredPhotos.length, start + Math.ceil(viewport.width / 122) + 5);
   const [tagMenuOpen, setTagMenuOpen] = React.useState(false);

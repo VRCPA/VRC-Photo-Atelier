@@ -365,8 +365,24 @@ export type FrameStyle =
   | 'cinema'
   | 'rangefinder'
   | 'camcorder'
+  | 'actionCam'
+  | 'actionTelemetry'
+  | 'action360'
+  | 'pocketGimbal'
+  | 'fpvDrone'
+  | 'dashBodyCam'
+  | 'mediumFormat'
+  | 'slrOptical'
+  | 'film35mm'
+  | 'streetCompact'
+  | 'digicamY2K'
+  | 'broadcastLive'
   | 'glassCard'
   | 'frostedPolaroid'
+  | 'frostedGallery'
+  | 'frostedCinemaCard'
+  | 'frostedSlide'
+  | 'glassSplitDock'
   | 'simple'
   | 'kawaii'
   | 'scrapbook'
@@ -402,6 +418,10 @@ export interface FrameConfig {
   focusY?: number;
   /** Border frost / HUD glass opacity (0..100). */
   glassOpacity?: number;
+  /** Per-frame visual module toggles (e.g. compass, sparkline, grid, brackets). */
+  toggles?: Record<string, boolean>;
+  /** Per-frame numeric visual controls (e.g. heading, gauge scale, G-force angle, battery). */
+  params?: Record<string, number>;
 }
 
 export interface OverlayLayer {

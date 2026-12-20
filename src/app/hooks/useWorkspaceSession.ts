@@ -9,6 +9,14 @@ import { useHasUnsettledMeta, type PhotoStore } from '../../state/photoStore';
 import type { ModuleMode, PhotoItem, PhotoMetaPatch, TagDef, WorkspaceEntry } from '../../types/editor';
 import { vrcpa, type ImportPathsResult, type MetaPatches, type MetaProgress, type VrcImportState, type WorkspaceLoadState, type WorkspacePick, type WorkspaceScanProgress } from '../../platform/bridge';
 import { applyMetaPatches, indexPhotosByRel } from '../../workspace/metaPatches';
+import {
+  clearLastWorkspacePhoto,
+  getLastWorkspacePhoto,
+  photoIdForRel,
+  relFromPhotoId,
+  resolveScanPhotoSelection,
+  setLastWorkspacePhoto,
+} from '../../workspace/lastPhoto';
 import { createPhotoHydrator, hydratePhoto, isPhotoDirty, photoFromCached, photoFromDiscovery } from '../../workspace/workspace';
 
 type MetadataEdits = Map<string, Partial<Pick<PhotoItem, 'rating' | 'flag' | 'colorLabel' | 'tags'>>>;
@@ -76,6 +84,7 @@ export function useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, show
 interface WorkspaceSessionOptions {
   photoStore: PhotoStore;
   metadataEdits: RefObject<MetadataEdits>;
+  currentPhotoId: string;
   setCurrentPhotoId: Dispatch<SetStateAction<string>>;
   setModuleMode: Dispatch<SetStateAction<ModuleMode>>;
   setManualOpen: Dispatch<SetStateAction<boolean>>;
@@ -109,7 +118,7 @@ interface WorkspaceSession {
 }
 
 export function useWorkspaceSession({
-  photoStore, metadataEdits, setCurrentPhotoId, setModuleMode, setManualOpen,
+  photoStore, metadataEdits, currentPhotoId, setCurrentPhotoId, setModuleMode, setManualOpen,
   showToast, resolveUnsaved, cancelGuideStart, resetSelection, settings, onWorkspaceOpened,
 }: WorkspaceSessionOptions): WorkspaceSession {
   const hasUnsettledMeta = useHasUnsettledMeta(photoStore);
@@ -125,10 +134,26 @@ export function useWorkspaceSession({
     discoveryDone: boolean; expectedTotal: number; announced: boolean; progress: MetaProgress } | null>(null);
   const openingWorkspace = useRef(false);
   const activeScan = useRef<{ id: string; unsubscribe: () => void; releaseDelivery: () => void; removedIds: Set<string> } | null>(null);
+  const pendingRestore = useRef<{ dir: string; targetId: string } | null>(null);
   // VRChat 照片目录确认（HeroUI 对话框）：确认之前不会打开该目录
   const [vrcAsk, setVrcAsk] = useState<{ dir: string; vrcDir: string } | null>(null);
   const vrcAnswer = useRef<((ok: boolean) => void) | null>(null);
   const workspaceRef = useRef(workspace); workspaceRef.current = workspace;
+
+  useEffect(() => {
+    if (!workspace || !currentPhotoId) return;
+    const rel = relFromPhotoId(workspace, currentPhotoId);
+    if (!rel) return;
+    if (pendingRestore.current?.dir === workspace) pendingRestore.current = null;
+    setLastWorkspacePhoto(workspace, rel);
+  }, [workspace, currentPhotoId]);
+
+  const selectFromBatch = useCallback((dir: string, ids: readonly string[]) => {
+    if (!ids.length) return;
+    const pending = pendingRestore.current?.dir === dir ? pendingRestore.current.targetId : null;
+    if (pending && ids.includes(pending)) pendingRestore.current = null;
+    setCurrentPhotoId((previous) => resolveScanPhotoSelection(previous, ids, pending));
+  }, [setCurrentPhotoId]);
 
   const finishMetadata = useCallback(() => {
     const session = metaSession.current;
@@ -240,7 +265,7 @@ export function useWorkspaceSession({
           });
           return applyMetaPatches(next, pending, indexPhotosByRel(next));
         });
-        setCurrentPhotoId((previous) => previous || incoming[0].id);
+        selectFromBatch(dir, incoming.map((p) => p.id));
       }
       if (performance.now() - lastScanFeedback >= 100 || progress.discoveryDone) {
         lastScanFeedback = performance.now();
@@ -286,7 +311,7 @@ export function useWorkspaceSession({
                 && !metaSession.current?.patches.has(patch.rel);
             }), index);
           });
-          setCurrentPhotoId(previous => previous || cards[0]?.id || '');
+          selectFromBatch(dir, cards.map((p) => p.id));
         });
         scan.unsubscribe = () => { stopProgress(); stopCache?.(); };
         result = await vrcpa.scanStream(scan.id);
@@ -321,7 +346,17 @@ export function useWorkspaceSession({
           const next = previous.filter(p => !checked.has(p.id) || seen.has(p.id));
           return next.length === previous.length ? previous : next;
         });
-        setCurrentPhotoId((previous) => checked.has(previous) && !seen.has(previous) ? seen.values().next().value ?? '' : previous);
+        const fallbackId = seen.values().next().value ?? '';
+        if (!fallbackId) clearLastWorkspacePhoto(dir);
+        setCurrentPhotoId((previous) => checked.has(previous) && !seen.has(previous) ? fallbackId : previous);
+      }
+      if (pendingRestore.current?.dir === dir) {
+        pendingRestore.current = null;
+        if (!result.cancelled && !result.limited && result.skipped === 0) {
+          clearLastWorkspacePhoto(dir);
+          const fallbackId = photoStore.get()[0]?.id ?? '';
+          if (fallbackId) setCurrentPhotoId((previous) => previous || fallbackId);
+        }
       }
       setWorkspaceLoad(result.cancelled
         ? { status: 'stopped', loaded, skipped: result.skipped, limited: result.limited }
@@ -336,9 +371,12 @@ export function useWorkspaceSession({
     } finally {
       scan.releaseDelivery();
       scan.unsubscribe();
-      if (activeScan.current === scan) activeScan.current = null;
+      if (activeScan.current === scan) {
+        activeScan.current = null;
+        if (pendingRestore.current?.dir === dir) pendingRestore.current = null;
+      }
     }
-  }, [cancelWorkspaceScan, showToast, finishMetadata]);
+  }, [cancelWorkspaceScan, showToast, finishMetadata, selectFromBatch]);
 
   useEffect(() => () => cancelWorkspaceScan(), [cancelWorkspaceScan]);
 
@@ -373,6 +411,8 @@ export function useWorkspaceSession({
         clearAiCache();
         photoStore.set([]);
         metadataEdits.current.clear();
+        const savedRel = getLastWorkspacePhoto(dir);
+        pendingRestore.current = savedRel ? { dir, targetId: photoIdForRel(dir, savedRel) } : null;
         setCurrentPhotoId('');
         setWorkspace(dir);
         setModuleMode('library');
@@ -441,7 +481,8 @@ export function useWorkspaceSession({
         if (!existing.has(entries[i].rel)) { last = entries[i]; break; }
       }
       addEntriesToGallery(workspace, entries);
-      setCurrentPhotoId(`${workspace}|${last.rel}`);
+      pendingRestore.current = null;
+      setCurrentPhotoId(photoIdForRel(workspace, last.rel));
     }
     if (!added && duplicate && !failed) showToast(t('toast.importDuplicates', { count: duplicate }));
     else if (added && duplicate && !failed) showToast(t('toast.importWithDuplicates', { added, duplicate }));
@@ -463,8 +504,7 @@ export function useWorkspaceSession({
     const offEntries = importer.onEntries(batch => {
       if (batch.workspace !== workspace || workspaceRef.current !== workspace || !batch.entries.length) return;
       addEntriesToGallery(workspace, batch.entries);
-      const firstId = `${workspace}|${batch.entries[0].rel}`;
-      setCurrentPhotoId(previous => previous || firstId);
+      selectFromBatch(workspace, batch.entries.map((entry) => photoIdForRel(workspace, entry.rel)));
     });
     void importer.activate(workspace).then(status => {
       if (!disposed && !received && status.workspace === workspace && workspaceRef.current === workspace) setVrcImportState(status);
@@ -478,7 +518,7 @@ export function useWorkspaceSession({
       }
     });
     return () => { disposed = true; offStatus(); offEntries(); };
-  }, [workspace, addEntriesToGallery]);
+  }, [workspace, addEntriesToGallery, selectFromBatch]);
 
   useEffect(() => {
     const restoreTags = (photos: readonly PhotoItem[]) => {
@@ -510,7 +550,11 @@ export function useWorkspaceSession({
     });
   }, [resolveUnsaved]);
 
-  const markScanPhotoRemoved = (id: string) => { activeScan.current?.removedIds.add(id); };
+  const markScanPhotoRemoved = (id: string) => {
+    activeScan.current?.removedIds.add(id);
+    if (pendingRestore.current?.targetId === id) pendingRestore.current = null;
+    if (workspaceRef.current && photoStore.get().length === 0) clearLastWorkspacePhoto(workspaceRef.current);
+  };
 
   return {
     workspace, wsReady, wsBusy, wsError, recentWs, setRecentWs, workspaceLoad, metaProgress, vrcAsk, vrcImportState,

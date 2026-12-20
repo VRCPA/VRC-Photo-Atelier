@@ -23,6 +23,8 @@ import {
 import {
   resolveFocusPosition,
   resolveFrameField,
+  resolveFrameParam,
+  resolveFrameToggle,
   resolveGlassOpacity,
 } from './config';
 
@@ -49,6 +51,11 @@ export const drawMirrorlessFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
   const ink = layer.stroke;
   const accent = layer.fill;
   const glassA = hudAlpha(resolveGlassOpacity(MIRRORLESS_GLASS, layer), 0.84);
+  const showBrackets = resolveFrameToggle(layer, 'brackets', true);
+  const showEvScale = resolveFrameToggle(layer, 'evScale', true);
+  const showBattery = resolveFrameToggle(layer, 'battery', true);
+  const evOffset = resolveFrameParam(layer, 'evOffset', 0.3, -2, 2);
+  const batteryLevel = resolveFrameParam(layer, 'batteryLevel', 78, 5, 100);
   const margin = S * 0.032;
   const barH = S * 0.068;
   const barR = S * 0.018;
@@ -98,20 +105,22 @@ export const drawMirrorlessFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
   const batW = batH * 1.9;
   const batX = W - margin - barH * 0.28 - batW;
   const batY = margin + (barH - batH) / 2;
-  drawBatteryIcon(ctx, batX, batY, batW, batH, 0.78, ink, hairline * 0.95);
   const pctRightX = batX - S * 0.014;
-  drawGlassText(ctx, '78%', pctRightX, margin + barH / 2, {
-    font: `500 ${Math.max(6.5, barH * 0.34)}px ${MONO_FONT}`,
-    color: ink,
-    alpha: 0.82,
-    align: 'right',
-    shadowBlur: 2,
-  });
+  if (showBattery) {
+    drawBatteryIcon(ctx, batX, batY, batW, batH, batteryLevel / 100, ink, hairline * 0.95);
+    drawGlassText(ctx, `${Math.round(batteryLevel)}%`, pctRightX, margin + barH / 2, {
+      font: `500 ${Math.max(6.5, barH * 0.34)}px ${MONO_FONT}`,
+      color: ink,
+      alpha: 0.82,
+      align: 'right',
+      shadowBlur: 2,
+    });
+  }
 
   // Optional custom/metadata caption centered smoothly in the remaining top-bar space
   if (caption.enabled) {
     const capLeft = cursorX + S * 0.01;
-    const capRight = pctRightX - S * 0.085;
+    const capRight = showBattery ? pctRightX - S * 0.085 : W - margin - barH * 0.28;
     if (capRight > capLeft + S * 0.08) {
       drawGlassText(ctx, caption.text, (capLeft + capRight) / 2, margin + barH / 2, {
         font: `500 ${Math.max(6.5, barH * 0.33)}px ${UI_FONT}`,
@@ -125,39 +134,41 @@ export const drawMirrorlessFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
   }
 
   // Viewfinder optical framing brackets
-  const vfTop = margin + barH + S * 0.024;
-  const vfBot = H - margin - S * 0.082 - S * 0.024;
-  const vfH = Math.max(S * 0.2, vfBot - vfTop);
-  const vfInsetX = margin + S * 0.012;
-  const arm = S * 0.044;
+  if (showBrackets) {
+    const vfTop = margin + barH + S * 0.024;
+    const vfBot = H - margin - S * 0.082 - S * 0.024;
+    const vfH = Math.max(S * 0.2, vfBot - vfTop);
+    const vfInsetX = margin + S * 0.012;
+    const arm = S * 0.044;
 
-  ctx.save();
-  ctx.strokeStyle = hexToRgba(ink, 0.78);
-  ctx.lineWidth = hairline * 1.15;
-  ctx.lineCap = 'round';
-  for (const [cx, cy, sx, sy] of [
-    [vfInsetX, vfTop, 1, 1],
-    [W - vfInsetX, vfTop, -1, 1],
-    [vfInsetX, vfTop + vfH, 1, -1],
-    [W - vfInsetX, vfTop + vfH, -1, -1],
-  ] as const) {
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + sy * arm);
-    ctx.lineTo(cx, cy);
-    ctx.lineTo(cx + sx * arm, cy);
-    ctx.stroke();
-  }
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(ink, 0.78);
+    ctx.lineWidth = hairline * 1.15;
+    ctx.lineCap = 'round';
+    for (const [cx, cy, sx, sy] of [
+      [vfInsetX, vfTop, 1, 1],
+      [W - vfInsetX, vfTop, -1, 1],
+      [vfInsetX, vfTop + vfH, 1, -1],
+      [W - vfInsetX, vfTop + vfH, -1, -1],
+    ] as const) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + sy * arm);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + sx * arm, cy);
+      ctx.stroke();
+    }
 
-  ctx.strokeStyle = hexToRgba(ink, 0.42);
-  ctx.lineWidth = hairline * 0.9;
-  for (const x of [vfInsetX + S * 0.008, W - vfInsetX - S * 0.008]) {
-    const dir = x < W / 2 ? 1 : -1;
-    ctx.beginPath();
-    ctx.moveTo(x, H / 2);
-    ctx.lineTo(x + dir * S * 0.022, H / 2);
-    ctx.stroke();
+    ctx.strokeStyle = hexToRgba(ink, 0.42);
+    ctx.lineWidth = hairline * 0.9;
+    for (const x of [vfInsetX + S * 0.008, W - vfInsetX - S * 0.008]) {
+      const dir = x < W / 2 ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(x, H / 2);
+      ctx.lineTo(x + dir * S * 0.022, H / 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
-  ctx.restore();
 
   // Movable hollow AF focus reticle
   const focus = resolveFocusPosition(MIRRORLESS_FOCUS, layer, isPortrait);
@@ -189,7 +200,7 @@ export const drawMirrorlessFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
   const telemetryFont = `600 ${telemetryFs}px ${MONO_FONT}`;
   const cy = botY + botH * 0.54;
   const padX = margin + botH * 0.36;
-  const showScale = !isPortrait && W > S * 1.1;
+  const showScale = showEvScale && !isPortrait && W > S * 1.1;
   const leftLimit = showScale ? W * 0.34 : W * 0.62;
 
   let lx = padX;
@@ -213,7 +224,7 @@ export const drawMirrorlessFrame: FrameRenderer = (ctx, { W, H, S, hairline, isP
   }
 
   if (showScale) {
-    drawExposureScale(ctx, W / 2, botY + botH * 0.56, Math.min(W * 0.25, S * 0.33), botH * 0.22, ink, accent, hairline);
+    drawExposureScale(ctx, W / 2, botY + botH * 0.56, Math.min(W * 0.25, S * 0.33), botH * 0.22, ink, accent, hairline, evOffset);
   }
 
   if (iso.enabled) {
@@ -237,6 +248,11 @@ export const drawCinemaFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPortr
   const ink = layer.stroke;
   const accent = layer.fill;
   const glassA = hudAlpha(resolveGlassOpacity(CINEMA_GLASS, layer), 0.9);
+  const showBrackets = resolveFrameToggle(layer, 'brackets', true);
+  const showAudio = resolveFrameToggle(layer, 'audioMeter', true);
+  const showSideRuler = resolveFrameToggle(layer, 'sideRuler', true);
+  const audioLevel = resolveFrameParam(layer, 'audioLevel', 70, 0, 100);
+  const batteryLevel = resolveFrameParam(layer, 'batteryLevel', 86, 5, 100);
   const barH = Math.max(S * 0.075, H * (isPortrait ? 0.075 : 0.098));
 
   drawGlassPanel(ctx, 0, 0, W, barH, 0, { tint: '#080b10', alpha: glassA, rimColor: ink, rimAlpha: 0, sheen: 0.08, borderWidth: 0 });
@@ -284,7 +300,7 @@ export const drawCinemaFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPortr
   const batH = barH * 0.32;
   const batW = batH * 1.9;
   const batX = W - padX - batW;
-  drawBatteryIcon(ctx, batX, (barH - batH) / 2, batW, batH, 0.86, ink, hairline * 0.9);
+  drawBatteryIcon(ctx, batX, (barH - batH) / 2, batW, batH, batteryLevel / 100, ink, hairline * 0.9);
   if (format.enabled) {
     drawGlassText(ctx, format.text, batX - S * 0.02, barH / 2, {
       font: `600 ${Math.max(6, barH * 0.27)}px ${MONO_FONT}`,
@@ -302,19 +318,21 @@ export const drawCinemaFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPortr
   const safeBot = H - barH - S * 0.034;
   const arm = S * 0.034;
   ctx.save();
-  ctx.strokeStyle = hexToRgba(ink, 0.62);
-  ctx.lineWidth = hairline * 1.0;
-  for (const [cx, cy, sx, sy] of [
-    [safeX, safeTop, 1, 1],
-    [W - safeX, safeTop, -1, 1],
-    [safeX, safeBot, 1, -1],
-    [W - safeX, safeBot, -1, -1],
-  ] as const) {
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + sy * arm);
-    ctx.lineTo(cx, cy);
-    ctx.lineTo(cx + sx * arm, cy);
-    ctx.stroke();
+  if (showBrackets) {
+    ctx.strokeStyle = hexToRgba(ink, 0.62);
+    ctx.lineWidth = hairline * 1.0;
+    for (const [cx, cy, sx, sy] of [
+      [safeX, safeTop, 1, 1],
+      [W - safeX, safeTop, -1, 1],
+      [safeX, safeBot, 1, -1],
+      [W - safeX, safeBot, -1, -1],
+    ] as const) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + sy * arm);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + sx * arm, cy);
+      ctx.stroke();
+    }
   }
 
   // Movable hollow split center crosshair
@@ -334,17 +352,19 @@ export const drawCinemaFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPortr
     ctx.stroke();
   }
 
-  const rulerX = W - S * 0.024;
-  const rulerTop = H * 0.34;
-  const rulerBot = H * 0.66;
-  for (let i = 0; i <= 8; i++) {
-    const ry = rulerTop + ((rulerBot - rulerTop) * i) / 8;
-    const len = i === 4 ? S * 0.016 : S * 0.008;
-    ctx.strokeStyle = i === 4 ? hexToRgba(accent, 0.85) : hexToRgba(ink, 0.4);
-    ctx.beginPath();
-    ctx.moveTo(rulerX - len, ry);
-    ctx.lineTo(rulerX, ry);
-    ctx.stroke();
+  if (showSideRuler) {
+    const rulerX = W - S * 0.024;
+    const rulerTop = H * 0.34;
+    const rulerBot = H * 0.66;
+    for (let i = 0; i <= 8; i++) {
+      const ry = rulerTop + ((rulerBot - rulerTop) * i) / 8;
+      const len = i === 4 ? S * 0.016 : S * 0.008;
+      ctx.strokeStyle = i === 4 ? hexToRgba(accent, 0.85) : hexToRgba(ink, 0.4);
+      ctx.beginPath();
+      ctx.moveTo(rulerX - len, ry);
+      ctx.lineTo(rulerX, ry);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 
@@ -386,9 +406,11 @@ export const drawCinemaFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPortr
     });
   }
 
-  const vuW = S * 0.125;
-  const vuH = barH * 0.34;
-  drawAudioBars(ctx, W - padX - vuW, botMid - vuH / 2, vuW, vuH, ink, accent);
+  if (showAudio) {
+    const vuW = S * 0.125;
+    const vuH = barH * 0.34;
+    drawAudioBars(ctx, W - padX - vuW, botMid - vuH / 2, vuW, vuH, ink, accent, audioLevel);
+  }
 };
 
 // ============================================================================
@@ -525,10 +547,17 @@ export const drawCamcorderFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPo
   const ink = layer.stroke;
   const accent = layer.fill;
   const glassA = hudAlpha(resolveGlassOpacity(CAMCORDER_GLASS, layer), 0.84);
+  const showBrackets = resolveFrameToggle(layer, 'brackets', true);
+  const showZoomBar = resolveFrameToggle(layer, 'zoomBar', true);
+  const showBattery = resolveFrameToggle(layer, 'battery', true);
+  const zoomPos = resolveFrameParam(layer, 'zoomPos', 42, 0, 100);
+  const batteryLevel = resolveFrameParam(layer, 'batteryLevel', 72, 5, 100);
   const inset = S * 0.032;
 
-  drawCornerBrackets(ctx, W, H, inset, S * 0.068, hairline * 3.2, ink, 0.16, S * 0.006);
-  drawCornerBrackets(ctx, W, H, inset, S * 0.068, hairline * 1.15, ink, 0.86, S * 0.006);
+  if (showBrackets) {
+    drawCornerBrackets(ctx, W, H, inset, S * 0.068, hairline * 3.2, ink, 0.16, S * 0.006);
+    drawCornerBrackets(ctx, W, H, inset, S * 0.068, hairline * 1.15, ink, 0.86, S * 0.006);
+  }
 
   const focus = resolveFocusPosition(CAMCORDER_FOCUS, layer, isPortrait);
   if (focus.visible) {
@@ -553,16 +582,18 @@ export const drawCamcorderFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPo
       maxWidth: W * 0.3,
     }) + S * 0.018;
   }
-  drawBatteryIcon(
-    ctx,
-    leftX,
-    pad + recH * 0.24,
-    recH * 1.0,
-    recH * 0.52,
-    0.72,
-    ink,
-    hairline * 0.95,
-  );
+  if (showBattery) {
+    drawBatteryIcon(
+      ctx,
+      leftX,
+      pad + recH * 0.24,
+      recH * 1.0,
+      recH * 0.52,
+      batteryLevel / 100,
+      ink,
+      hairline * 0.95,
+    );
+  }
 
   const tcFs = Math.max(7.5, S * 0.03);
   const dateFs = Math.max(6.5, S * 0.022);
@@ -591,43 +622,45 @@ export const drawCamcorderFrame: FrameRenderer = (ctx, { W, H, S, hairline, isPo
   const barH = S * 0.052;
   const barW = Math.min(W * 0.34, S * 0.28);
   const barY = H - pad - barH;
-  drawGlassPill(ctx, pad, barY, barW, barH, {
-    tint: '#0c1214',
-    alpha: glassA,
-    rimColor: ink,
-    rimAlpha: 0.38,
-    sheen: 0.14,
-    borderWidth: hairline * 0.85,
-  });
-  const zFs = Math.max(6.5, barH * 0.44);
-  const midY = barY + barH / 2;
-  drawGlassText(ctx, 'W', pad + barH * 0.44, midY, { font: `600 ${zFs}px ${MONO_FONT}`, color: ink, alpha: 0.86, align: 'center', shadowBlur: 2 });
-  drawGlassText(ctx, 'T', pad + barW - barH * 0.44, midY, { font: `600 ${zFs}px ${MONO_FONT}`, color: ink, alpha: 0.86, align: 'center', shadowBlur: 2 });
+  if (showZoomBar) {
+    drawGlassPill(ctx, pad, barY, barW, barH, {
+      tint: '#0c1214',
+      alpha: glassA,
+      rimColor: ink,
+      rimAlpha: 0.38,
+      sheen: 0.14,
+      borderWidth: hairline * 0.85,
+    });
+    const zFs = Math.max(6.5, barH * 0.44);
+    const midY = barY + barH / 2;
+    drawGlassText(ctx, 'W', pad + barH * 0.44, midY, { font: `600 ${zFs}px ${MONO_FONT}`, color: ink, alpha: 0.86, align: 'center', shadowBlur: 2 });
+    drawGlassText(ctx, 'T', pad + barW - barH * 0.44, midY, { font: `600 ${zFs}px ${MONO_FONT}`, color: ink, alpha: 0.86, align: 'center', shadowBlur: 2 });
 
-  const trackL = pad + barH * 0.85;
-  const trackR = pad + barW - barH * 0.85;
-  if (trackR > trackL + 4) {
-    ctx.save();
-    ctx.strokeStyle = hexToRgba(ink, 0.34);
-    ctx.lineWidth = Math.max(1.2, hairline * 1.15);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(trackL, midY);
-    ctx.lineTo(trackR, midY);
-    ctx.stroke();
+    const trackL = pad + barH * 0.85;
+    const trackR = pad + barW - barH * 0.85;
+    if (trackR > trackL + 4) {
+      ctx.save();
+      ctx.strokeStyle = hexToRgba(ink, 0.34);
+      ctx.lineWidth = Math.max(1.2, hairline * 1.15);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(trackL, midY);
+      ctx.lineTo(trackR, midY);
+      ctx.stroke();
 
-    const thumbX = trackL + (trackR - trackL) * 0.42;
-    ctx.strokeStyle = hexToRgba(ink, 0.88);
-    ctx.beginPath();
-    ctx.moveTo(trackL, midY);
-    ctx.lineTo(thumbX, midY);
-    ctx.stroke();
+      const thumbX = trackL + (trackR - trackL) * (zoomPos / 100);
+      ctx.strokeStyle = hexToRgba(ink, 0.88);
+      ctx.beginPath();
+      ctx.moveTo(trackL, midY);
+      ctx.lineTo(thumbX, midY);
+      ctx.stroke();
 
-    ctx.fillStyle = hexToRgba(ink, 0.96);
-    ctx.beginPath();
-    ctx.arc(thumbX, midY, Math.max(2, barH * 0.16), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+      ctx.fillStyle = hexToRgba(ink, 0.96);
+      ctx.beginPath();
+      ctx.arc(thumbX, midY, Math.max(2, barH * 0.16), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   if (tag.enabled) {

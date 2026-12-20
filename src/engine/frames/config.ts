@@ -38,6 +38,26 @@ export interface FrameGlassSchema {
   readonly labelKey: DictKey;
 }
 
+export interface FrameToggleSchema {
+  readonly id: string;
+  readonly labelKey: DictKey;
+  readonly defaultValue: boolean;
+}
+
+export interface FrameParamSchema {
+  readonly id: string;
+  readonly labelKey: DictKey;
+  readonly min: number;
+  readonly max: number;
+  readonly step?: number;
+  readonly defaultValue: number;
+  readonly unit?: string;
+  /** Hide slider when the referenced module toggle is disabled. */
+  readonly dependsOnToggle?: string;
+  /** Hide slider when the referenced text field is disabled. */
+  readonly dependsOnField?: string;
+}
+
 export interface ResolvedFrameField {
   readonly enabled: boolean;
   readonly text: string;
@@ -111,6 +131,26 @@ export function resolveGlassOpacity(schema: FrameGlassSchema, layer: OverlayLaye
   return typeof v === 'number' && Number.isFinite(v) ? clamp(v, 0, 100) : schema.defaultOpacity;
 }
 
+export function resolveFrameToggle(
+  layer: OverlayLayer,
+  toggleId: string,
+  defaultValue: boolean,
+): boolean {
+  const v = layer.frameConfig?.toggles?.[toggleId];
+  return typeof v === 'boolean' ? v : defaultValue;
+}
+
+export function resolveFrameParam(
+  layer: OverlayLayer,
+  paramId: string,
+  defaultValue: number,
+  min: number,
+  max: number,
+): number {
+  const v = layer.frameConfig?.params?.[paramId];
+  return typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : clamp(defaultValue, min, max);
+}
+
 /** Strictly sanitize persisted FrameConfig from .vrcpa sidecars. */
 export function sanitizeFrameConfig(value: unknown): FrameConfig | undefined {
   if (!value || typeof value !== 'object') return undefined;
@@ -152,6 +192,30 @@ export function sanitizeFrameConfig(value: unknown): FrameConfig | undefined {
       hasAny = true;
     }
   }
+  if (raw.toggles && typeof raw.toggles === 'object' && !Array.isArray(raw.toggles)) {
+    const cleanToggles: Record<string, boolean> = {};
+    const entries = Object.entries(raw.toggles as Record<string, unknown>).slice(0, 16);
+    for (const [k, v] of entries) {
+      if (!/^[a-zA-Z0-9_-]{1,32}$/.test(k) || typeof v !== 'boolean') continue;
+      cleanToggles[k] = v;
+    }
+    if (Object.keys(cleanToggles).length > 0) {
+      out.toggles = cleanToggles;
+      hasAny = true;
+    }
+  }
+  if (raw.params && typeof raw.params === 'object' && !Array.isArray(raw.params)) {
+    const cleanParams: Record<string, number> = {};
+    const entries = Object.entries(raw.params as Record<string, unknown>).slice(0, 16);
+    for (const [k, v] of entries) {
+      if (!/^[a-zA-Z0-9_-]{1,32}$/.test(k) || typeof v !== 'number' || !Number.isFinite(v)) continue;
+      cleanParams[k] = clamp(v, -10000, 10000);
+    }
+    if (Object.keys(cleanParams).length > 0) {
+      out.params = cleanParams;
+      hasAny = true;
+    }
+  }
 
   return hasAny ? out : undefined;
 }
@@ -168,7 +232,19 @@ export function frameConfigCacheKey(config: FrameConfig | undefined): string {
         })
         .join('|')
     : '';
-  return `${config.showFocus ?? ''};${config.focusX ?? ''};${config.focusY ?? ''};${config.glassOpacity ?? ''};${fieldPart}`;
+  const togglePart = config.toggles
+    ? Object.keys(config.toggles)
+        .sort()
+        .map((k) => `${k}:${config.toggles![k] ? 1 : 0}`)
+        .join('|')
+    : '';
+  const paramPart = config.params
+    ? Object.keys(config.params)
+        .sort()
+        .map((k) => `${k}:${config.params![k]}`)
+        .join('|')
+    : '';
+  return `${config.showFocus ?? ''};${config.focusX ?? ''};${config.focusY ?? ''};${config.glassOpacity ?? ''};${fieldPart};${togglePart};${paramPart}`;
 }
 
 export function cleanMetaString(v: string | undefined): string | undefined {

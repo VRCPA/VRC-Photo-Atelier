@@ -1008,7 +1008,6 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
               <div key={sec.key} className="mask-extra-section">
                 <div className="mask-extra-header">
                   <button type="button" className="mask-extra-toggle" aria-expanded={!!openExtra[sec.key]} onClick={() => toggleExtra(sec.key)}>
-                    <ChevronRight size={13} className={`panel-chevron ${openExtra[sec.key] ? 'is-open' : ''}`} />
                     {sec.title}
                     {sec.active && (
                       <Chip size="sm" variant="soft" color="success" className="comp-status">
@@ -1016,16 +1015,21 @@ export const MaskingPanel: React.FC<MaskingPanelProps> = ({
                       </Chip>
                     )}
                   </button>
-                  {sec.active && (
-                    <IconButton
-                      icon={<RotateCcw size={12} />}
-                      label={t('mask.hist.resetSec', { section: sec.title })}
-                      onPress={() => {
-                        sec.reset();
-                        onCommit(t('mask.hist.resetSec', { section: sec.title }));
-                      }}
-                    />
-                  )}
+                  <div className="mask-extra-actions">
+                    {sec.active && (
+                      <IconButton
+                        icon={<RotateCcw size={12} />}
+                        label={t('mask.hist.resetSec', { section: sec.title })}
+                        onPress={() => {
+                          sec.reset();
+                          onCommit(t('mask.hist.resetSec', { section: sec.title }));
+                        }}
+                      />
+                    )}
+                    <button type="button" className="panel-chevron-btn" tabIndex={-1} aria-hidden onClick={() => toggleExtra(sec.key)}>
+                      <ChevronRight size={13} className={`panel-chevron ${openExtra[sec.key] ? 'is-open' : ''}`} />
+                    </button>
+                  </div>
                 </div>
                 {openExtra[sec.key] && <div className="mask-extra-body">{sec.body}</div>}
               </div>

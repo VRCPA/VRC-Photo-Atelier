@@ -6,6 +6,8 @@ import {
   getFrameDefinition,
   listAvailablePhotoMeta,
   readFrameFieldInput,
+  resolveFrameParam,
+  resolveFrameToggle,
   resolveGlassOpacity,
   type FrameFieldSchema,
 } from '../engine/frames';
@@ -35,7 +37,7 @@ export function FrameCustomizer({
   const metaItems = useMemo(() => listAvailablePhotoMeta(photo), [photo]);
   const config = layer.frameConfig;
 
-  if (!def.glass && !def.focus && !def.fields?.length) return null;
+  if (!def.glass && !def.focus && !def.toggles?.length && !def.params?.length && !def.fields?.length) return null;
 
   const updateConfig = (patch: Partial<FrameConfig>, commit = false) => {
     onChangeConfig({ ...config, ...patch }, commit);
@@ -45,6 +47,26 @@ export function FrameCustomizer({
     const prevFields = config?.fields ?? {};
     const prev = prevFields[id] ?? {};
     updateConfig({ fields: { ...prevFields, [id]: { ...prev, ...patch } } }, commit);
+  };
+
+  const updateToggle = (id: string, value: boolean) => {
+    const prevToggles = config?.toggles ?? {};
+    updateConfig({ toggles: { ...prevToggles, [id]: value } }, true);
+  };
+
+  const updateParam = (id: string, value: number) => {
+    const prevParams = config?.params ?? {};
+    updateConfig({ params: { ...prevParams, [id]: value } }, false);
+  };
+
+  const handleResetToggles = () => {
+    if (!config?.toggles) return;
+    updateConfig({ toggles: undefined }, true);
+  };
+
+  const handleResetParams = () => {
+    if (!config?.params) return;
+    updateConfig({ params: undefined }, true);
   };
 
   const resetField = (id: string) => {
@@ -74,9 +96,31 @@ export function FrameCustomizer({
   };
 
   const hasCustomFocus = config?.focusX !== undefined || config?.focusY !== undefined;
+  const hasCustomToggles = Boolean(config?.toggles && Object.keys(config.toggles).length > 0);
+  const hasCustomParams = Boolean(config?.params && Object.keys(config.params).length > 0);
   const hasCustomFields = Boolean(config?.fields && Object.keys(config.fields).length > 0);
   const focusEnabled = def.focus ? (config?.showFocus ?? (def.focus.defaultVisible ?? true)) : false;
   const canFillMeta = Boolean(def.fields?.length && buildPhotoMetaFields(def.fields, photo));
+
+  const visibleParams = (def.params ?? []).filter((schema) => {
+    if (schema.dependsOnToggle) {
+      const toggleDef = def.toggles?.find((item) => item.id === schema.dependsOnToggle);
+      if (!resolveFrameToggle(layer, schema.dependsOnToggle, toggleDef?.defaultValue ?? true)) {
+        return false;
+      }
+    }
+    if (schema.dependsOnField) {
+      const fieldDef = def.fields?.find((item) => item.id === schema.dependsOnField);
+      if (fieldDef && !readFrameFieldInput(layer, fieldDef).enabled) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const hasTopSection = Boolean(def.glass || def.focus);
+  const hasToggleSection = Boolean(def.toggles && def.toggles.length > 0);
+  const hasParamSection = visibleParams.length > 0;
 
   return (
     <div className="frame-customizer">
@@ -89,6 +133,7 @@ export function FrameCustomizer({
           step={1}
           unit="%"
           defaultValue={def.glass.defaultOpacity}
+          disabled={isDisabled}
           onChange={(v) => updateConfig({ glassOpacity: Math.round(v) })}
           onCommit={onCommit}
         />
@@ -124,9 +169,80 @@ export function FrameCustomizer({
         </div>
       )}
 
+      {hasToggleSection && def.toggles && (
+        <>
+          {hasTopSection && <Separator className="frame-customizer-sep" />}
+          <div className="frame-fields-header">
+            <span className="frame-sub-label">{t('layers.frameModules')}</span>
+            {hasCustomToggles && (
+              <IconButton
+                icon={<RotateCcw size={13} />}
+                label={t('layers.frameResetModules')}
+                isDisabled={isDisabled}
+                onPress={handleResetToggles}
+                className="frame-mini-icon-btn"
+              />
+            )}
+          </div>
+          <div className="frame-toggle-list">
+            {def.toggles.map((schema) => {
+              const checked = resolveFrameToggle(layer, schema.id, schema.defaultValue);
+              const label = t(schema.labelKey);
+              return (
+                <div key={schema.id} className={`frame-toggle-row ${checked ? '' : 'is-off'}`}>
+                  <span className="frame-field-name">{label}</span>
+                  <Toggle
+                    isSelected={checked}
+                    onChange={(v) => updateToggle(schema.id, v)}
+                    ariaLabel={label}
+                    isDisabled={isDisabled}
+                    size="sm"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {hasParamSection && (
+        <>
+          {(hasTopSection || hasToggleSection) && <Separator className="frame-customizer-sep" />}
+          <div className="frame-fields-header">
+            <span className="frame-sub-label">{t('layers.frameControls')}</span>
+            {hasCustomParams && (
+              <IconButton
+                icon={<RotateCcw size={13} />}
+                label={t('layers.frameResetControls')}
+                isDisabled={isDisabled}
+                onPress={handleResetParams}
+                className="frame-mini-icon-btn"
+              />
+            )}
+          </div>
+          <div className="frame-param-list">
+            {visibleParams.map((schema) => (
+              <ProSlider
+                key={schema.id}
+                label={t(schema.labelKey)}
+                value={resolveFrameParam(layer, schema.id, schema.defaultValue, schema.min, schema.max)}
+                min={schema.min}
+                max={schema.max}
+                step={schema.step ?? 1}
+                unit={schema.unit ?? ''}
+                defaultValue={schema.defaultValue}
+                disabled={isDisabled}
+                onChange={(v) => updateParam(schema.id, v)}
+                onCommit={onCommit}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
       {def.fields && def.fields.length > 0 && (
         <>
-          {(def.glass || def.focus) && <Separator className="frame-customizer-sep" />}
+          {(hasTopSection || hasToggleSection || hasParamSection) && <Separator className="frame-customizer-sep" />}
           <div className="frame-fields-header">
             <span className="frame-sub-label">{t('layers.frameElements')}</span>
             <div className="frame-fields-actions">

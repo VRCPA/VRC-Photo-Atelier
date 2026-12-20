@@ -73,6 +73,11 @@ export function hexLuminance(hex: string): number {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+/** Converts a 0..100 glass opacity slider percentage into a translucent Canvas alpha. */
+export function hudAlpha(pct: number, max = 0.86): number {
+  return (Math.max(0, Math.min(100, pct)) / 100) * max;
+}
+
 export interface GlassPanelOptions {
   /** Base translucent tint color (hex). Defaults to smoked dark glass or light frost. */
   tint?: string;
@@ -204,12 +209,16 @@ export function drawAudioBars(
   h: number,
   ink: string,
   accent: string,
+  levelPct = 70,
 ): void {
   const segs = 7;
   const gap = Math.max(1.2, w * 0.045);
   const segW = (w - gap * (segs - 1)) / segs;
   const barH = (h - gap * 0.8) / 2;
-  const levels = [5, 4];
+  const norm = Math.max(0, Math.min(100, levelPct)) / 100;
+  const chL = Math.round(norm * segs);
+  const chR = Math.max(0, Math.round(norm * segs) - (norm > 0.15 && norm < 0.98 ? 1 : 0));
+  const levels = [chL, chR];
   ctx.save();
   for (let row = 0; row < 2; row++) {
     const ry = y + row * (barH + gap * 0.8);
@@ -588,4 +597,584 @@ export function drawRoundBox(
   ctx.roundRect(x, y, w, h, r);
   if (fill) ctx.fill();
   ctx.stroke();
+}
+
+/** Four symmetrical rounded corner brackets for arbitrary rectangular viewport regions. */
+export function drawRoundedBrackets(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  arm: number,
+  radius: number,
+  lineWidth: number,
+  color: string,
+  alpha = 0.84,
+): void {
+  if (w <= 0 || h <= 0) return;
+  const r = Math.min(radius, arm * 0.8, w / 4, h / 4);
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(color, alpha);
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [cx, cy, sx, sy] of [
+    [x, y, 1, 1],
+    [x + w, y, -1, 1],
+    [x, y + h, 1, -1],
+    [x + w, y + h, -1, -1],
+  ] as const) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + sy * arm);
+    if (r > 0.5) {
+      ctx.lineTo(cx, cy + sy * r);
+      ctx.quadraticCurveTo(cx, cy, cx + sx * r, cy);
+    } else {
+      ctx.lineTo(cx, cy);
+    }
+    ctx.lineTo(cx + sx * arm, cy);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Compact stepped wireless / GPS / telemetry signal bars. */
+export function drawSignalBars(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  bars: number,
+  activeBars: number,
+  ink: string,
+  accent?: string,
+): void {
+  const count = Math.max(2, bars);
+  const gap = Math.max(1, w * 0.12);
+  const bw = (w - gap * (count - 1)) / count;
+  ctx.save();
+  for (let i = 0; i < count; i++) {
+    const frac = (i + 1) / count;
+    const bh = Math.max(2, h * (0.28 + 0.72 * frac));
+    const bx = x + i * (bw + gap);
+    const by = y + h - bh;
+    const isOn = i < activeBars;
+    ctx.fillStyle = isOn
+      ? hexToRgba(accent && i === activeBars - 1 ? accent : ink, 0.9)
+      : hexToRgba(ink, 0.22);
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, Math.min(bw, bh) * 0.35);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Minimalist notched microSD / storage card icon for action and POV cameras. */
+export function drawSdCardIcon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  lineWidth: number,
+  alpha = 0.85,
+): void {
+  const cut = Math.min(w, h) * 0.34;
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(color, alpha);
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + cut, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x, y + cut);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Contact pins inside card top
+  ctx.strokeStyle = hexToRgba(color, alpha * 0.65);
+  ctx.lineWidth = Math.max(0.7, lineWidth * 0.75);
+  const pinY0 = y + h * 0.22;
+  const pinY1 = y + h * 0.44;
+  for (let i = 0; i < 3; i++) {
+    const px = x + w * (0.42 + i * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(px, pinY0);
+    ctx.lineTo(px, pinY1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Frosted-glass compass / yaw heading tape with top center accent caret. */
+export function drawCompassTape(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  labels: readonly string[],
+  ink: string,
+  accent: string,
+  lineWidth: number,
+  glassA: number,
+): void {
+  drawGlassPill(ctx, x, y, w, h, {
+    tint: '#0b1018',
+    alpha: glassA,
+    rimColor: ink,
+    rimAlpha: 0.36,
+    sheen: 0.14,
+    borderWidth: lineWidth * 0.85,
+  });
+
+  const padX = h * 0.55;
+  const innerW = Math.max(8, w - padX * 2);
+  const tickY = y + h * 0.78;
+  const ticks = 12;
+
+  ctx.save();
+  for (let i = 0; i <= ticks; i++) {
+    const tx = x + padX + (innerW * i) / ticks;
+    const major = i % 3 === 0;
+    const th = major ? h * 0.16 : h * 0.09;
+    ctx.strokeStyle = hexToRgba(ink, major ? 0.78 : 0.36);
+    ctx.lineWidth = major ? lineWidth * 0.9 : lineWidth * 0.65;
+    ctx.beginPath();
+    ctx.moveTo(tx, tickY - th);
+    ctx.lineTo(tx, tickY);
+    ctx.stroke();
+  }
+
+  // Center active heading triangle pointer
+  const cx = x + w / 2;
+  const tri = h * 0.17;
+  ctx.fillStyle = hexToRgba(accent, 0.96);
+  ctx.beginPath();
+  ctx.moveTo(cx, y + h * 0.96);
+  ctx.lineTo(cx - tri * 0.85, y + h * 0.96 - tri);
+  ctx.lineTo(cx + tri * 0.85, y + h * 0.96 - tri);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  const fs = Math.max(6, h * 0.32);
+  const count = labels.length;
+  labels.forEach((lbl, idx) => {
+    const lx = count === 1 ? x + w / 2 : x + padX + (innerW * idx) / (count - 1);
+    const isCenter = idx === Math.floor(count / 2);
+    drawGlassText(ctx, lbl, lx, y + h * 0.33, {
+      font: `${isCenter ? 700 : 500} ${fs}px ${MONO_FONT}`,
+      color: isCenter ? accent : ink,
+      alpha: isCenter ? 0.96 : 0.7,
+      align: 'center',
+      shadowBlur: 2,
+    });
+  });
+}
+
+/**
+ * Scrolling frosted-glass compass / yaw heading tape driven by headingDeg.
+ * - 'cardinal': 0..360° wrapping compass (N, NE, E, SE, S, SW, W, NW)
+ * - 'yaw': -180..+180° azimuth tape (-180°, -90°, 0°, +90°, +180°)
+ */
+export function drawDynamicCompassTape(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  headingDeg: number,
+  mode: 'cardinal' | 'yaw',
+  ink: string,
+  accent: string,
+  lineWidth: number,
+  glassA: number,
+): void {
+  drawGlassPill(ctx, x, y, w, h, {
+    tint: '#0b1018',
+    alpha: glassA,
+    rimColor: ink,
+    rimAlpha: 0.36,
+    sheen: 0.14,
+    borderWidth: lineWidth * 0.85,
+  });
+
+  const cx = x + w / 2;
+  const padX = h * 0.42;
+  const innerW = Math.max(12, w - padX * 2);
+  const tickY = y + h * 0.78;
+  const halfSpanDeg = mode === 'cardinal' ? 56 : 112;
+  const stepDeg = mode === 'cardinal' ? 15 : 30;
+  const majorDeg = mode === 'cardinal' ? 45 : 90;
+  const cardinals = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x + padX * 0.35, y, w - padX * 0.7, h, h / 2);
+  ctx.clip();
+
+  const firstTick = Math.floor((headingDeg - halfSpanDeg) / stepDeg) * stepDeg;
+  const lastTick = Math.ceil((headingDeg + halfSpanDeg) / stepDeg) * stepDeg;
+  const fs = Math.max(6, h * 0.32);
+
+  for (let deg = firstTick; deg <= lastTick; deg += stepDeg) {
+    const delta = deg - headingDeg;
+    const tx = cx + (delta / halfSpanDeg) * (innerW / 2);
+    const edgeFade = Math.max(0, Math.min(1, 1 - Math.abs(delta) / (halfSpanDeg * 1.04)));
+    const major = ((deg % majorDeg) + majorDeg) % majorDeg === 0;
+    const isNearCenter = Math.abs(delta) < stepDeg * 0.6;
+    const th = major ? h * 0.16 : h * 0.09;
+
+    ctx.strokeStyle = hexToRgba(isNearCenter && major ? accent : ink, (major ? 0.82 : 0.38) * edgeFade);
+    ctx.lineWidth = major ? lineWidth * 0.9 : lineWidth * 0.65;
+    ctx.beginPath();
+    ctx.moveTo(tx, tickY - th);
+    ctx.lineTo(tx, tickY);
+    ctx.stroke();
+
+    if (major) {
+      let label: string;
+      if (mode === 'cardinal') {
+        const idx = (((Math.round(deg / 45) % 8) + 8) % 8);
+        label = cardinals[idx];
+      } else {
+        let wrapped = ((deg + 180) % 360 + 360) % 360 - 180;
+        if (wrapped === -180 && deg > 0) wrapped = 180;
+        label = wrapped === 0 ? '0°' : wrapped > 0 ? `+${wrapped}°` : `${wrapped}°`;
+      }
+      drawGlassText(ctx, label, tx, y + h * 0.33, {
+        font: `${isNearCenter ? 700 : 500} ${fs}px ${MONO_FONT}`,
+        color: isNearCenter ? accent : ink,
+        alpha: (isNearCenter ? 0.96 : 0.72) * edgeFade,
+        align: 'center',
+        shadowBlur: 2,
+      });
+    }
+  }
+  ctx.restore();
+
+  // Stationary center heading caret triangle
+  ctx.save();
+  const tri = h * 0.17;
+  ctx.fillStyle = hexToRgba(accent, 0.96);
+  ctx.beginPath();
+  ctx.moveTo(cx, y + h * 0.96);
+  ctx.lineTo(cx - tri * 0.85, y + h * 0.96 - tri);
+  ctx.lineTo(cx + tri * 0.85, y + h * 0.96 - tri);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Translucent frosted-glass circular telemetry dial (speedometer / altimeter / RPM)
+ * with swept luminous progress arc and smart numeric/unit splitting.
+ */
+export function drawCircularGauge(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  rawText: string,
+  ink: string,
+  accent: string,
+  lineWidth: number,
+  glassA: number,
+  overrideProgress?: number,
+): void {
+  drawGlassPanel(ctx, cx - radius, cy - radius, radius * 2, radius * 2, radius, {
+    tint: '#0a0f17',
+    alpha: Math.min(0.86, glassA * 1.12),
+    rimColor: ink,
+    rimAlpha: 0.42,
+    sheen: 0.16,
+    borderWidth: lineWidth * 0.9,
+  });
+
+  const startA = Math.PI * 0.76;
+  const sweep = Math.PI * 1.48;
+  const arcR = radius * 0.78;
+  const numMatch = rawText.trim().match(/^(-?\d+(?:\.\d+)?)\s*(.*)$/);
+  const numVal = numMatch ? Math.abs(parseFloat(numMatch[1])) : NaN;
+  const autoProgress = Number.isFinite(numVal)
+    ? Math.max(0.08, Math.min(0.96, numVal / (numVal > 120 ? 240 : 80)))
+    : 0.64;
+  const progress =
+    overrideProgress !== undefined
+      ? Math.max(0.04, Math.min(1, overrideProgress))
+      : autoProgress;
+
+  ctx.save();
+  // Background track arc
+  ctx.strokeStyle = hexToRgba(ink, 0.2);
+  ctx.lineWidth = Math.max(1.8, radius * 0.11);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, arcR, startA, startA + sweep);
+  ctx.stroke();
+
+  // Radial scale ticks
+  const tickCount = 12;
+  for (let i = 0; i <= tickCount; i++) {
+    const a = startA + (sweep * i) / tickCount;
+    const major = i % 3 === 0;
+    const r0 = arcR - radius * (major ? 0.18 : 0.12);
+    const r1 = arcR - radius * 0.06;
+    ctx.strokeStyle = hexToRgba(ink, major ? 0.65 : 0.3);
+    ctx.lineWidth = Math.max(0.7, lineWidth * (major ? 0.85 : 0.6));
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+
+  // Luminous accent progress arc + soft halo
+  const endA = startA + sweep * progress;
+  ctx.strokeStyle = hexToRgba(accent, 0.28);
+  ctx.lineWidth = Math.max(3, radius * 0.19);
+  ctx.beginPath();
+  ctx.arc(cx, cy, arcR, startA, endA);
+  ctx.stroke();
+
+  ctx.strokeStyle = hexToRgba(accent, 0.96);
+  ctx.lineWidth = Math.max(1.8, radius * 0.11);
+  ctx.beginPath();
+  ctx.arc(cx, cy, arcR, startA, endA);
+  ctx.stroke();
+
+  // Bright tip dot
+  ctx.fillStyle = hexToRgba('#ffffff', 0.95);
+  ctx.beginPath();
+  ctx.arc(cx + Math.cos(endA) * arcR, cy + Math.sin(endA) * arcR, Math.max(1.2, radius * 0.055), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (numMatch) {
+    const valStr = numMatch[1];
+    const unitStr = numMatch[2].trim();
+    const valFs = Math.max(8, radius * (valStr.length > 3 ? 0.42 : 0.52));
+    drawGlassText(ctx, valStr, cx, cy - (unitStr ? radius * 0.08 : 0), {
+      font: `700 ${valFs}px ${MONO_FONT}`,
+      color: ink,
+      alpha: 0.96,
+      align: 'center',
+      shadowBlur: 3,
+      maxWidth: radius * 1.25,
+    });
+    if (unitStr) {
+      drawGlassText(ctx, unitStr, cx, cy + radius * 0.36, {
+        font: `600 ${Math.max(5.5, radius * 0.21)}px ${UI_FONT}`,
+        color: accent,
+        alpha: 0.92,
+        align: 'center',
+        shadowBlur: 2,
+        maxWidth: radius * 1.15,
+      });
+    }
+  } else {
+    drawGlassText(ctx, rawText, cx, cy + radius * 0.04, {
+      font: `600 ${Math.max(6.5, radius * 0.28)}px ${UI_FONT}`,
+      color: ink,
+      alpha: 0.94,
+      align: 'center',
+      shadowBlur: 2,
+      maxWidth: radius * 1.28,
+    });
+  }
+}
+
+/** Translucent frosted-glass concentric G-Force / pitch-roll mini radar. */
+export function drawGForceMeter(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  labelText: string,
+  ink: string,
+  accent: string,
+  lineWidth: number,
+  glassA: number,
+  angleDeg = -37,
+): void {
+  drawGlassPanel(ctx, cx - radius, cy - radius, radius * 2, radius * 2, radius, {
+    tint: '#0a0f17',
+    alpha: Math.min(0.86, glassA * 1.12),
+    rimColor: ink,
+    rimAlpha: 0.4,
+    sheen: 0.16,
+    borderWidth: lineWidth * 0.85,
+  });
+
+  const hasLabel = labelText.trim().length > 0;
+  const radarCy = hasLabel ? cy - radius * 0.14 : cy;
+  const radarR = hasLabel ? radius * 0.54 : radius * 0.76;
+
+  ctx.save();
+  // Concentric reference rings + crosshairs kept clear of the bottom numeric readout
+  ctx.strokeStyle = hexToRgba(ink, 0.28);
+  ctx.lineWidth = Math.max(0.7, lineWidth * 0.7);
+  for (const frac of [0.5, 0.95]) {
+    ctx.beginPath();
+    ctx.arc(cx, radarCy, radarR * frac, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(cx - radarR, radarCy);
+  ctx.lineTo(cx + radarR, radarCy);
+  ctx.moveTo(cx, radarCy - radarR);
+  ctx.lineTo(cx, radarCy + radarR);
+  ctx.stroke();
+
+  // Dynamic vector offset parsed from numeric G reading (e.g. "1.4 G") and user angle
+  const m = labelText.trim().match(/(-?\d+(?:\.\d+)?)/);
+  const gVal = m ? Math.min(2.5, Math.abs(parseFloat(m[1]))) : 1.2;
+  const mag = (gVal / 2.5) * radarR * 0.82;
+  const rad = (angleDeg * Math.PI) / 180;
+  const dx = mag * Math.cos(rad);
+  const dy = mag * Math.sin(rad);
+
+  ctx.strokeStyle = hexToRgba(accent, 0.65);
+  ctx.lineWidth = Math.max(1, lineWidth * 0.95);
+  ctx.beginPath();
+  ctx.moveTo(cx, radarCy);
+  ctx.lineTo(cx + dx, radarCy + dy);
+  ctx.stroke();
+
+  ctx.fillStyle = hexToRgba(accent, 0.34);
+  ctx.beginPath();
+  ctx.arc(cx + dx, radarCy + dy, radius * 0.17, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = hexToRgba(accent, 0.98);
+  ctx.beginPath();
+  ctx.arc(cx + dx, radarCy + dy, radius * 0.09, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (hasLabel) {
+    drawGlassText(ctx, labelText, cx, cy + radius * 0.64, {
+      font: `600 ${Math.max(5.5, radius * 0.23)}px ${MONO_FONT}`,
+      color: ink,
+      alpha: 0.94,
+      align: 'center',
+      shadowBlur: 2,
+      maxWidth: radius * 1.26,
+    });
+  }
+}
+
+/**
+ * Split optical artificial horizon / electronic spirit level.
+ * Always leaves a wide hollow gap around (cx, cy) so center pixels stay 100% transparent.
+ */
+export function drawHorizonLevel(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  halfSpan: number,
+  centerGap: number,
+  tiltRad: number,
+  ink: string,
+  accent: string,
+  lineWidth: number,
+  alpha = 0.65,
+): void {
+  const gap = Math.max(centerGap, 4);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(tiltRad);
+  ctx.strokeStyle = hexToRgba(ink, alpha);
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  const drop = Math.max(2.5, (halfSpan - gap) * 0.16);
+
+  // Left & right horizon wings with subtle downward turn at inner gap
+  ctx.beginPath();
+  ctx.moveTo(-halfSpan, 0);
+  ctx.lineTo(-gap, 0);
+  ctx.lineTo(-gap, drop);
+  ctx.moveTo(halfSpan, 0);
+  ctx.lineTo(gap, 0);
+  ctx.lineTo(gap, drop);
+  ctx.stroke();
+
+  // Tiny accent end-pips
+  ctx.fillStyle = hexToRgba(accent, Math.min(0.95, alpha + 0.22));
+  ctx.beginPath();
+  ctx.arc(-halfSpan, 0, Math.max(1, lineWidth * 0.9), 0, Math.PI * 2);
+  ctx.arc(halfSpan, 0, Math.max(1, lineWidth * 0.9), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Hollow circular optical focus ring (split-prism ground glass or segmented 360° tracker).
+ * Strictly leaves the interior & center pixel transparent.
+ */
+export function drawCircularFocusRing(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  ink: string,
+  accent: string,
+  lineWidth: number,
+  variant: 'prism' | 'track',
+): void {
+  ctx.save();
+  if (variant === 'prism') {
+    // Classic optical microprism collar + subtle split-image ring (center open)
+    ctx.strokeStyle = hexToRgba(ink, 0.54);
+    ctx.lineWidth = lineWidth * 0.95;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = hexToRgba(accent, 0.42);
+    ctx.lineWidth = lineWidth * 0.75;
+    ctx.setLineDash([radius * 0.16, radius * 0.12]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Split horizontal hairlines outside the inner split ring (never crossing center!)
+    ctx.strokeStyle = hexToRgba(ink, 0.48);
+    ctx.lineWidth = lineWidth * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(cx - radius * 1.24, cy);
+    ctx.lineTo(cx - radius * 0.74, cy);
+    ctx.moveTo(cx + radius * 0.74, cy);
+    ctx.lineTo(cx + radius * 1.24, cy);
+    ctx.stroke();
+  } else {
+    // 4-arc active tracking ring with cardinal accent ticks
+    ctx.strokeStyle = hexToRgba(ink, 0.76);
+    ctx.lineWidth = lineWidth * 1.1;
+    ctx.lineCap = 'round';
+    const gap = 0.26;
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * (Math.PI / 2) + gap;
+      const a1 = (i + 1) * (Math.PI / 2) - gap;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, a0, a1);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = hexToRgba(accent, 0.9);
+    ctx.lineWidth = lineWidth * 1.05;
+    const tick = radius * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - radius - tick * 0.4); ctx.lineTo(cx, cy - radius + tick * 0.6);
+    ctx.moveTo(cx, cy + radius - tick * 0.6); ctx.lineTo(cx, cy + radius + tick * 0.4);
+    ctx.moveTo(cx - radius - tick * 0.4, cy); ctx.lineTo(cx - radius + tick * 0.6, cy);
+    ctx.moveTo(cx + radius - tick * 0.6, cy); ctx.lineTo(cx + radius + tick * 0.4, cy);
+    ctx.stroke();
+  }
+  ctx.restore();
 }

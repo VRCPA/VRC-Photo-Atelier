@@ -31,6 +31,7 @@ const NODE_TESTS = [
   'indexer-queue',
   'indexer-read',
   'ipc-channels',
+  'last-photo',
   'licenses',
   'light-params',
   'light-plan',
