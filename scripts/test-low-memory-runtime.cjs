@@ -37,6 +37,7 @@ function hydrationFixture(lowMemoryMode, gate) {
     '../../settings/settings': { getSettings: () => settings },
     '../../settings/memoryProfile': { getMemoryProfile }, '../../state/photoStore': {},
     '../../platform/bridge': { vrcpa: null }, '../../workspace/metaPatches': {},
+    '../../workspace/lastPhoto': {},
     '../../workspace/workspace': { createPhotoHydrator: () => ({ ensureHydrated: async (id, background) => {
       calls.push({ id, background: Boolean(background) });
       if (id === 'selected' && gate) await gate.promise;
