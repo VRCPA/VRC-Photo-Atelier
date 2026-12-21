@@ -369,6 +369,7 @@ export function sanitizeParams(input: any): DevelopParams {
   p.crop.flipV = typeof p.crop.flipV === 'boolean' ? p.crop.flipV : base.crop.flipV;
   p.crop.xSplit = sanitizeXSplit(p.crop.xSplit);
   if (!p.crop.xSplit && p.crop.aspectRatio === 'x') p.crop.aspectRatio = 'free';
+  if (p.crop.space !== 'canvas') delete p.crop.space;
   const masks: any[] = Array.isArray(input?.masks) ? input.masks : [];
   p.overlays = sanitizeOverlays(input?.overlays);
   p.masks = masks

@@ -1381,6 +1381,8 @@ input[type="range"].pro-range-input:focus-visible {
   justify-content: center;
   overflow: hidden;
   padding: 20px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .canvas-viewport.cursor-eyedropper {
   cursor: crosshair;
@@ -1471,6 +1473,9 @@ input[type="range"].pro-range-input:focus-visible {
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
   outline: 1px solid rgba(255, 255, 255, 0.9);
   cursor: move;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
   z-index: 15;
 }
 .crop-box .third-line {
@@ -1510,6 +1515,9 @@ input[type="range"].pro-range-input:focus-visible {
   border-radius: 3px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   transform: translate(-50%, -50%) scale(var(--handle-scale, 1));
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
   z-index: 16;
 }
 .crop-nw {
@@ -1630,6 +1638,8 @@ input[type="range"].pro-range-input:focus-visible {
   color: var(--fg-2);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
   z-index: 30;
 }
 .hud-badge {

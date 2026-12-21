@@ -3,10 +3,10 @@ import type { toast } from '@heroui/react';
 import type { BrushSettings } from '../../components/MaskingPanel';
 import { X_PANEL_RATIOS } from '../../constants/defaults';
 import type { CropHandle, DragMode, MaskHandle } from '../../develop/dragMode';
-import { dragAngle, dragCropRect, straightenFromDrag } from '../../develop/cropDrag';
+import { dragAngle, dragCropRect, fitCropToRotatedBounds, maxCenteredCropRect, straightenFromDrag, toCanvasCropRect } from '../../develop/cropDrag';
 import { dragMaskShape, extendBrushStroke } from '../../develop/maskDrag';
 import { neutralWhiteBalance } from '../../engine/autoTone';
-import { computeGeometry, outputToSource, sourceToOutput } from '../../engine/geometry';
+import { computeGeometry, effectiveCropScale, outputToSource, sourceToOutput } from '../../engine/geometry';
 import type { WebGLPhotoEngine } from '../../engine/WebGLEngine';
 import { snapSplitPosition } from '../../export/compareExport';
 import { t } from '../../i18n';
@@ -113,11 +113,11 @@ export function useCanvasInteraction({
 
   /* ------------------------------ 裁剪 ------------------------------ */
 
-  const orientedAspect = useMemo(() => {
-    if (!workSize.w) return 1.5;
-    const g = computeGeometry(workSize.w, workSize.h, params.crop);
-    return g.orientedW / g.orientedH;
-  }, [workSize, params.crop]);
+  const cropGeo = useMemo(
+    () => (workSize.w ? computeGeometry(workSize.w, workSize.h, params.crop) : null),
+    [workSize, params.crop],
+  );
+  const orientedAspect = cropGeo ? cropGeo.orientedW / cropGeo.orientedH : 1.5;
 
   const handleApplyAspect = (ratio: CropSettings['aspectRatio']) => {
     const c = params.crop;
@@ -129,14 +129,17 @@ export function useCanvasInteraction({
     }
     let target = ratio === 'original' ? orientedAspect : ASPECTS[ratio];
     if (ratio !== 'original' && orientedAspect < 1 && target > 1) target = 1 / target;
-    // 在定向 UV 中：w/h (uv) = target / orientedAspect
-    const r = target / orientedAspect;
-    let w = 1;
-    let h = 1;
-    if (r > 1) h = 1 / r;
-    else w = r;
+    const orientedW = cropGeo?.orientedW ?? orientedAspect;
+    const orientedH = cropGeo?.orientedH ?? 1;
+    const rect = maxCenteredCropRect(target, { orientedW, orientedH, straighten: c.straighten });
     const keepSplit = c.aspectRatio === 'x' && c.xSplit?.ratio === 'auto';
-    const next = { ...c, aspectRatio: keepSplit ? ('x' as const) : ratio, x: (1 - w) / 2, y: (1 - h) / 2, w, h };
+    const useCanvasSpace = c.space === 'canvas' || Math.abs(c.straighten) > 1e-9;
+    const next: CropSettings = {
+      ...c,
+      ...rect,
+      aspectRatio: keepSplit ? ('x' as const) : ratio,
+      ...(useCanvasSpace ? { space: 'canvas' as const } : {}),
+    };
     handleUpdateParams({ crop: next });
     handleCommitHistory(t('hist.aspect', { ratio: ratio === 'original' ? t('crop.original') : ratio }), { ...params, crop: next });
   };
@@ -150,31 +153,48 @@ export function useCanvasInteraction({
       handleCommitHistory(t('hist.xSplitOff'), { ...params, crop: next });
       return;
     }
+    const orientedW = cropGeo?.orientedW ?? orientedAspect;
+    const orientedH = cropGeo?.orientedH ?? 1;
+    const ctx = { orientedW, orientedH, straighten: c.straighten };
+    const useCanvasSpace = c.space === 'canvas' || Math.abs(c.straighten) > 1e-9;
     if (xs.ratio === 'auto') {
       // 保持高度，只按宽度等分。从固定比例切换过来时恢复完整画面（固定比例会把裁剪框压扁）
       const fromFixed = c.aspectRatio === 'x' && c.xSplit && c.xSplit.ratio !== 'auto';
-      const rect = fromFixed ? { x: 0, y: 0, w: 1, h: 1 } : { x: c.x, y: c.y, w: c.w, h: c.h };
-      const next = { ...c, ...rect, aspectRatio: 'x' as const, xSplit: xs };
+      const rect = fromFixed
+        ? maxCenteredCropRect(orientedAspect, ctx)
+        : (useCanvasSpace ? toCanvasCropRect(c, orientedW, orientedH) : { x: c.x, y: c.y, w: c.w, h: c.h });
+      const next: CropSettings = {
+        ...c,
+        ...rect,
+        aspectRatio: 'x' as const,
+        xSplit: xs,
+        ...(useCanvasSpace ? { space: 'canvas' as const } : {}),
+      };
       handleUpdateParams({ crop: next });
       handleCommitHistory(t('hist.xSplit', { n: xs.count }), { ...params, crop: next });
       return;
     }
     const target = xs.count * X_PANEL_RATIOS[xs.ratio];
-    const r = target / orientedAspect;
-    let w = 1;
-    let h = 1;
-    if (r > 1) h = 1 / r;
-    else w = r;
-    const cx = c.x + c.w / 2;
-    const cy = c.y + c.h / 2;
-    const x = Math.max(0, Math.min(1 - w, cx - w / 2));
-    const y = Math.max(0, Math.min(1 - h, cy - h / 2));
-    const next = { ...c, aspectRatio: 'x' as const, xSplit: xs, x, y, w, h };
+    const maxRect = maxCenteredCropRect(target, ctx);
+    const cur = useCanvasSpace ? toCanvasCropRect(c, orientedW, orientedH) : c;
+    const cx = cur.x + cur.w / 2;
+    const cy = cur.y + cur.h / 2;
+    const fitted = fitCropToRotatedBounds(
+      { x: cx - maxRect.w / 2, y: cy - maxRect.h / 2, w: maxRect.w, h: maxRect.h },
+      ctx,
+    );
+    const next: CropSettings = {
+      ...c,
+      ...fitted,
+      aspectRatio: 'x' as const,
+      xSplit: xs,
+      ...(useCanvasSpace ? { space: 'canvas' as const } : {}),
+    };
     handleUpdateParams({ crop: next });
     handleCommitHistory(t('hist.xSplit', { n: xs.count }), { ...params, crop: next });
   };
 
-  const cropK = workSize.w ? computeGeometry(workSize.w, workSize.h, params.crop).straightenScale : 1;
+  const cropK = cropGeo ? effectiveCropScale(cropGeo, params.crop) : 1;
   const toSrc = (u: number, v: number) => outputToSource({ x: u, y: v }, workSize.w || 1, workSize.h || 1, params.crop, cropMode);
   const toOut = (x: number, y: number) => sourceToOutput({ x, y }, workSize.w || 1, workSize.h || 1, params.crop, cropMode);
 
@@ -210,7 +230,9 @@ export function useCanvasInteraction({
     handleUpdateParams((live) => {
       if (!Object.keys(patch).some((key) => patch[key as keyof CropSettings] !== live.crop[key as keyof CropSettings])) return null;
       didMutateRef.current = true;
-      return { crop: { ...live.crop, ...patch } };
+      const nextCrop: CropSettings = { ...live.crop, ...patch };
+      if (nextCrop.space !== 'canvas') delete nextCrop.space;
+      return { crop: nextCrop };
     });
   };
 
@@ -252,6 +274,7 @@ export function useCanvasInteraction({
     }
 
     if (cropMode && e.button === 0) {
+      e.preventDefault();
       didMutateRef.current = false;
       e.currentTarget.setPointerCapture(e.pointerId);
       dragStartRef.current = {
@@ -266,6 +289,7 @@ export function useCanvasInteraction({
 
     if (brushOn) {
       if (e.button !== 0) return;
+      e.preventDefault();
       didMutateRef.current = false;
       e.currentTarget.setPointerCapture(e.pointerId);
       setDragMode(isLightMask && (brush.straight || e.shiftKey) ? 'brush-line' : 'brush');
@@ -281,6 +305,7 @@ export function useCanvasInteraction({
     }
 
     if (zoom > 1 && e.button === 0) {
+      e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       setIsPanning(true);
       panStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
@@ -289,6 +314,7 @@ export function useCanvasInteraction({
 
   const startHandleDrag = (mode: DragMode) => (e: PointerEvent) => {
     if (!e.isPrimary || e.button !== 0 || spaceDownRef.current) return;
+    e.preventDefault();
     e.stopPropagation();
     didMutateRef.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
@@ -317,18 +343,46 @@ export function useCanvasInteraction({
       const st = dragStartRef.current;
       if (st?.crop) {
         const next = straightenFromDrag(st.crop.straighten, st.angle ?? 0, dragAngle(u, v, cssW, cssH));
-        updateDraggedCrop({ straighten: next });
+        if (st.crop.space === 'canvas') {
+          const g = computeGeometry(workSize.w || 1, workSize.h || 1, { ...st.crop, straighten: next });
+          const fitted = fitCropToRotatedBounds(
+            { x: st.crop.x, y: st.crop.y, w: st.crop.w, h: st.crop.h },
+            { orientedW: g.orientedW, orientedH: g.orientedH, straighten: next },
+          );
+          updateDraggedCrop({ ...fitted, straighten: next });
+        } else {
+          updateDraggedCrop({ straighten: next });
+        }
       }
     } else if (dragMode.startsWith('crop')) {
       const st = dragStartRef.current;
       if (st?.crop) {
-        // 裁剪参数在“拉直放大后的定向 UV”空间；裁剪视图未放大，故屏幕位移 × k
-        const du = (u - st.u) * cropK;
-        const dv = (v - st.v) * cropK;
+        const g = workSize.w ? computeGeometry(workSize.w, workSize.h, st.crop) : null;
+        const orientedW = g?.orientedW ?? 1;
+        const orientedH = g?.orientedH ?? 1;
+        const baseRect = toCanvasCropRect(st.crop, orientedW, orientedH);
+        const du = u - st.u;
+        const dv = v - st.v;
+        const baseCrop: CropSettings = { ...st.crop, ...baseRect };
         const rect = du === 0 && dv === 0
-          ? { x: st.crop.x, y: st.crop.y, w: st.crop.w, h: st.crop.h }
-          : dragCropRect(dragMode as CropHandle, st.crop, du, dv);
-        if (rect) updateDraggedCrop(rect);
+          ? baseRect
+          : dragCropRect(dragMode as CropHandle, baseCrop, du, dv, {
+              orientedW,
+              orientedH,
+              straighten: st.crop.straighten,
+            });
+        if (rect) {
+          const changed = Math.abs(rect.x - baseRect.x) > 1e-12
+            || Math.abs(rect.y - baseRect.y) > 1e-12
+            || Math.abs(rect.w - baseRect.w) > 1e-12
+            || Math.abs(rect.h - baseRect.h) > 1e-12;
+          if (changed) {
+            const useCanvasSpace = st.crop.space === 'canvas' || Math.abs(st.crop.straighten) > 1e-9;
+            updateDraggedCrop(useCanvasSpace ? { ...rect, space: 'canvas' } : rect);
+          } else if (didMutateRef.current) {
+            updateDraggedCrop({ x: st.crop.x, y: st.crop.y, w: st.crop.w, h: st.crop.h, space: st.crop.space });
+          }
+        }
       }
     } else {
       const st = dragStartRef.current;
@@ -432,8 +486,8 @@ export function useCanvasInteraction({
     const g = computeGeometry(workSize.w, workSize.h, params.crop);
     const longEdge = Math.max(workSize.w, workSize.h);
     const outPxW = outDims.w;
-    return ((brush.radius * longEdge * g.straightenScale) / outPxW) * cssW * 2;
-  }, [brush.radius, workSize, params.crop, outDims.w, cssW]);
+    return ((brush.radius * longEdge * effectiveCropScale(g, params.crop, cropMode)) / outPxW) * cssW * 2;
+  }, [brush.radius, workSize, params.crop, cropMode, outDims.w, cssW]);
 
 
   return {

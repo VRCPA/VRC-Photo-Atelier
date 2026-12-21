@@ -4,7 +4,8 @@ const { test } = require('node:test');
 const { createDefaultParams, createDefaultLocalAdjustments, cloneParams, sanitizeParams } = require('../src/constants/defaults.ts');
 const { GLOBAL_RANGES, LOCAL_RANGES, CURVE_CHANNELS } = require('../src/constants/paramRanges.ts');
 const { buildCurveLUT } = require('../src/engine/colorMath.ts');
-const { dragAngle, dragCropRect, straightenFromDrag } = require('../src/develop/cropDrag.ts');
+const { dragAngle, dragCropRect, fitCropToRotatedBounds, maxCenteredCropRect, straightenFromDrag, toCanvasCropRect } = require('../src/develop/cropDrag.ts');
+const { outputToSource } = require('../src/engine/geometry.ts');
 const { commitHistory, HISTORY_LIMIT, jumpHistory, newHistoryStamp } = require('../src/develop/history.ts');
 const { dragMaskShape, extendBrushStroke } = require('../src/develop/maskDrag.ts');
 const { mergePresetParams } = require('../src/develop/presets.ts');
@@ -123,9 +124,10 @@ test('sanitizeParams repairs curve controls and yields finite curve LUTs for dam
 
 test('sanitizeParams cleans crop numbers and keeps existing rotation and X split semantics', () => {
   const clean = sanitizeParams({ crop: {
-    x: -2, y: 2, w: '0.5', h: Infinity, straighten: -999, rotate90: '90', flipH: 1, flipV: 'true', aspectRatio: 'bad',
+    x: -2, y: 2, w: '0.5', h: Infinity, straighten: -999, rotate90: '90', flipH: 1, flipV: 'true', aspectRatio: 'bad', space: 'invalid',
   } }).crop;
   assert.deepEqual(clean, { ...createDefaultParams().crop, x: 0, y: 1, straighten: -45, xSplit: undefined });
+  assert.equal(sanitizeParams({ crop: { space: 'canvas' } }).crop.space, 'canvas');
   for (const rotate90 of [0, 90, 180, 270]) assert.equal(sanitizeParams({ crop: { rotate90 } }).crop.rotate90, rotate90);
   for (const rotate90 of [NaN, Infinity, 45]) assert.equal(sanitizeParams({ crop: { rotate90 } }).crop.rotate90, 0);
   const precise = { x: 0.123456789, y: 0.234567891, w: 0.7654321, h: 0.654321, straighten: 1.23456789 };
@@ -208,51 +210,6 @@ test('sanitizeParams preserves extension keys and leaves frozen source objects u
   assert.deepEqual(sanitizeParams(clean), clean, 'cleaning is idempotent');
 });
 
-// 独立的裁剪行为基线；调整实现时保持该参照不变，以检出行为变化。
-function referenceCrop(dragMode, c0, du, dv) {
-  let { x, y, w, h } = c0;
-  const lockAspect = c0.aspectRatio !== 'free' && !(c0.aspectRatio === 'x' && c0.xSplit?.ratio === 'auto');
-  const ar = (c0.w / c0.h) || 1;
-  const minS = 0.05;
-  if (dragMode === 'crop-move') {
-    x = Math.max(0, Math.min(1 - w, x + du));
-    y = Math.max(0, Math.min(1 - h, y + dv));
-  } else {
-    let l = x,
-      t = y,
-      r = x + w,
-      b = y + h;
-    if (dragMode.includes('w')) l = Math.max(0, Math.min(r - minS, l + du));
-    if (dragMode.includes('e')) r = Math.min(1, Math.max(l + minS, r + du));
-    if (dragMode === 'crop-n' || dragMode === 'crop-nw' || dragMode === 'crop-ne') t = Math.max(0, Math.min(b - minS, t + dv));
-    if (dragMode === 'crop-s' || dragMode === 'crop-sw' || dragMode === 'crop-se') b = Math.min(1, Math.max(t + minS, b + dv));
-    if (lockAspect) {
-      if (dragMode === 'crop-n' || dragMode === 'crop-s') {
-        const nw = (b - t) * ar;
-        const cxm = (l + r) / 2;
-        l = cxm - nw / 2;
-        r = cxm + nw / 2;
-      } else {
-        const nh = (r - l) / ar;
-        if (dragMode.includes('n')) t = b - nh;
-        else if (dragMode.includes('s') || dragMode === 'crop-e' || dragMode === 'crop-w') {
-          if (dragMode === 'crop-e' || dragMode === 'crop-w') {
-            const cym = (t + b) / 2;
-            t = cym - nh / 2;
-            b = cym + nh / 2;
-          } else b = t + nh;
-        }
-      }
-      if (l < 0 || t < 0 || r > 1 || b > 1) return null;
-    }
-    x = l;
-    y = t;
-    w = r - l;
-    h = b - t;
-  }
-  return { x, y, w, h };
-}
-
 function referenceStraighten(st, a1) {
   let d = ((a1 - (st.angle ?? 0)) * 180) / Math.PI;
   if (d > 180) d -= 360;
@@ -280,28 +237,107 @@ function rng(seed) {
   return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-test('crop move and all eight resize handles match the original drag code and clamp locked aspect to bounds', () => {
+function assertNoBlackCorners(rect, orientedW, orientedH, straighten, msg) {
+  assert.ok(rect.x >= -1e-9 && rect.y >= -1e-9 && rect.x + rect.w <= 1 + 1e-9 && rect.y + rect.h <= 1 + 1e-9, `${msg}: canvas bounds`);
+  const crop = {
+    aspectRatio: 'free', rotate90: 0, flipH: false, flipV: false,
+    straighten, space: 'canvas', ...rect,
+  };
+  for (const [px, py] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const src = outputToSource({ x: px, y: py }, orientedW, orientedH, crop, false);
+    assert.ok(src.x >= -1e-6 && src.x <= 1 + 1e-6 && src.y >= -1e-6 && src.y <= 1 + 1e-6,
+      `${msg}: corner (${px},${py}) -> (${src.x.toFixed(6)}, ${src.y.toFixed(6)}) outside source`);
+  }
+}
+
+test('crop move and all eight resize handles keep rotated corners inside valid image and preserve locked aspect', () => {
   const random = rng(41);
   const modes = ['crop-move', 'crop-nw', 'crop-ne', 'crop-sw', 'crop-se', 'crop-n', 'crop-s', 'crop-e', 'crop-w'];
   const aspects = [['free'], ['1:1'], ['16:9'], ['x', 'auto'], ['x', '4:5']];
-  for (const mode of modes) {
-    for (const [aspectRatio, ratio] of aspects) {
-      for (let i = 0; i < 200; i++) {
-        const crop = { x: random() * 0.5, y: random() * 0.5, w: 0.05 + random() * 0.45, h: 0.05 + random() * 0.45, aspectRatio };
-        if (ratio) crop.xSplit = { ratio, count: 2 };
-        const du = random() * 1.2 - 0.6;
-        const dv = random() * 1.2 - 0.6;
-        const actual = dragCropRect(mode, crop, du, dv);
-        const expected = referenceCrop(mode, crop, du, dv);
-        if (expected !== null) {
-          assert.deepEqual(actual, expected, `${mode} ${aspectRatio} ${ratio ?? ''}`);
-        } else if (actual !== null) {
-          assert.ok(actual.x >= 0 && actual.y >= 0 && actual.x + actual.w <= 1 + 1e-9 && actual.y + actual.h <= 1 + 1e-9, 'clamped inside [0,1]');
-          assert.ok(Math.abs(actual.w / actual.h - crop.w / crop.h) < 1e-6, 'preserves aspect ratio when clamped');
+  const configs = [
+    { orientedW: 1000, orientedH: 1000, straighten: 0 },
+    { orientedW: 4320, orientedH: 7680, straighten: 18.4 },
+    { orientedW: 7680, orientedH: 4320, straighten: -30 },
+    { orientedW: 4320, orientedH: 7680, straighten: 45 },
+  ];
+  for (const ctx of configs) {
+    for (const mode of modes) {
+      for (const [aspectRatio, ratio] of aspects) {
+        const lockAspect = aspectRatio !== 'free' && ratio !== 'auto';
+        for (let i = 0; i < 40; i++) {
+          const raw = { x: random() * 0.5, y: random() * 0.5, w: 0.08 + random() * 0.35, h: 0.08 + random() * 0.35 };
+          const fitted = fitCropToRotatedBounds(raw, ctx);
+          const crop = { ...fitted, aspectRatio, rotate90: 0, flipH: false, flipV: false, straighten: ctx.straighten, space: 'canvas' };
+          if (ratio) crop.xSplit = { ratio, count: 2 };
+          const du = random() * 1.2 - 0.6;
+          const dv = random() * 1.2 - 0.6;
+          const actual = dragCropRect(mode, crop, du, dv, ctx);
+          assert.ok(actual !== null, `${mode} ${aspectRatio} ${ctx.straighten}`);
+          assertNoBlackCorners(actual, ctx.orientedW, ctx.orientedH, ctx.straighten, `${mode} ${aspectRatio} ${ctx.straighten}`);
+          if (lockAspect) {
+            assert.ok(Math.abs(actual.w / actual.h - crop.w / crop.h) < 1e-6, `${mode} preserves locked aspect`);
+          }
+          if (mode === 'crop-move') {
+            assert.ok(Math.abs(actual.w - crop.w) < 1e-9 && Math.abs(actual.h - crop.h) < 1e-9, 'move keeps size');
+          }
         }
       }
     }
   }
+});
+
+test('rotated small crop box can move freely across the full tilted portrait without getting trapped in 1/k', () => {
+  const ctx = { orientedW: 4320, orientedH: 7680, straighten: 18.4 };
+  // Old 1/k cage trapped y inside [0.169, 0.831].
+  const start = {
+    aspectRatio: 'original', rotate90: 0, flipH: false, flipV: false,
+    straighten: 18.4, space: 'canvas', x: 0.35, y: 0.35, w: 0.25, h: 0.25,
+  };
+  const movedUp = dragCropRect('crop-move', start, -0.25, -0.45, ctx);
+  assertNoBlackCorners(movedUp, ctx.orientedW, ctx.orientedH, ctx.straighten, 'movedUp');
+  assert.ok(movedUp.y < 0.08, `expected crop box to reach top valid region, got y=${movedUp.y}`);
+
+  const movedDown = dragCropRect('crop-move', start, 0.25, 0.45, ctx);
+  assertNoBlackCorners(movedDown, ctx.orientedW, ctx.orientedH, ctx.straighten, 'movedDown');
+  assert.ok(movedDown.y + movedDown.h > 0.92, `expected crop box to reach bottom valid region, got bottom=${movedDown.y + movedDown.h}`);
+});
+
+test('locked-aspect corner handles follow vertical, horizontal and diagonal drags and side handles slide along edges', () => {
+  const ctx = { orientedW: 4320, orientedH: 7680, straighten: 0 };
+  const c0 = {
+    aspectRatio: 'original', rotate90: 0, flipH: false, flipV: false,
+    straighten: 0, x: 0.2, y: 0.2, w: 0.3, h: 0.3,
+  };
+  // Pure vertical drag on SE corner must enlarge the box (previously ignored dv completely).
+  const vertGrow = dragCropRect('crop-se', c0, 0, 0.2, ctx);
+  assert.ok(vertGrow.w > c0.w + 0.05 && vertGrow.h > c0.h + 0.05, 'SE responds to pure vertical drag');
+  assert.ok(Math.abs(vertGrow.w / vertGrow.h - 1) < 1e-9);
+
+  // Diagonal drag along the exact aspect ray tracks 1:1.
+  const diag = dragCropRect('crop-se', c0, 0.2, 0.2, ctx);
+  assert.ok(Math.abs(diag.w - 0.5) < 1e-9 && Math.abs(diag.h - 0.5) < 1e-9, 'SE tracks diagonal 1:1');
+
+  // Side handle touching top edge (y=0) must slide downward to keep growing instead of freezing.
+  const topTouching = { ...c0, x: 0.1, y: 0, w: 0.3, h: 0.3 };
+  const grownRight = dragCropRect('crop-e', topTouching, 0.2, 0, ctx);
+  assert.ok(Math.abs(grownRight.w - 0.5) < 1e-9 && Math.abs(grownRight.h - 0.5) < 1e-9 && Math.abs(grownRight.y) < 1e-9);
+});
+
+test('toCanvasCropRect preserves exact source mapping and maxCenteredCropRect fits without black corners', () => {
+  const legacy = {
+    aspectRatio: 'original', rotate90: 90, flipH: false, flipV: false,
+    straighten: 18.4, x: 0.15, y: 0.2, w: 0.6, h: 0.5,
+  };
+  const canvasRect = toCanvasCropRect(legacy, 4320, 7680);
+  const migrated = { ...legacy, ...canvasRect, space: 'canvas' };
+  for (const p of [{ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, { x: 1, y: 1 }]) {
+    const a = outputToSource(p, 7680, 4320, legacy, false);
+    const b = outputToSource(p, 7680, 4320, migrated, false);
+    assert.ok(Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9, 'zero visual jump on space migration');
+  }
+  const maxSquare = maxCenteredCropRect(1, { orientedW: 4320, orientedH: 7680, straighten: 18.4 });
+  assertNoBlackCorners(maxSquare, 4320, 7680, 18.4, 'maxSquare');
+  assert.ok(Math.abs((maxSquare.w * 4320) / (maxSquare.h * 7680) - 1) < 1e-9);
 });
 
 test('straightening and angle wraparound match the original drag code', () => {

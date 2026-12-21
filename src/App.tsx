@@ -888,11 +888,13 @@ export const App: React.FC = () => {
       className={`vrcpa-shell is-${moduleMode}`}
       onDragOver={(e) => {
         if (moduleMode === 'more' || moduleMode === 'livecam') return;
+        if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
         if (document.querySelector('.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])')) return;
         e.preventDefault();
       }}
       onDrop={(e) => {
         if (moduleMode === 'more' || moduleMode === 'livecam') return;
+        if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return;
         if (document.querySelector('.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])')) return;
         e.preventDefault();
         handleDrop(e.dataTransfer.files);
@@ -1085,6 +1087,7 @@ export const App: React.FC = () => {
               onPointerUp={handleCanvasPointerUp}
               onPointerCancel={handleCanvasPointerUp}
               onLostPointerCapture={handleCanvasPointerUp}
+              onDragStart={(e) => e.preventDefault()}
               onPointerLeave={() => {
                 setCursorUv(null);
                 setCursorRgb(null);
@@ -1163,6 +1166,7 @@ export const App: React.FC = () => {
                 {cropMode && (
                   <div
                     className="crop-box"
+                    draggable={false}
                     style={{
                       left: `${(0.5 + (params.crop.x - 0.5) / cropK) * 100}%`,
                       top: `${(0.5 + (params.crop.y - 0.5) / cropK) * 100}%`,
@@ -1182,7 +1186,7 @@ export const App: React.FC = () => {
                       </>
                     )}
                     {(['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w'] as const).map((h) => (
-                      <div key={h} className={`crop-handle crop-${h}`} onPointerDown={startHandleDrag(`crop-${h}` as DragMode)} />
+                      <div key={h} className={`crop-handle crop-${h}`} draggable={false} onPointerDown={startHandleDrag(`crop-${h}` as DragMode)} />
                     ))}
                   </div>
                 )}

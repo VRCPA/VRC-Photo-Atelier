@@ -143,6 +143,27 @@ test('moving a crop back to its start restores the exact initial rectangle', () 
   assert.equal(h.commits.length, 1); // The history reducer deduplicates the final restored state.
 });
 
+test('crop pointer interactions prevent default browser drag and move rotated crops past the old 1/k cage', () => {
+  const params = createDefaultParams();
+  params.crop = { ...params.crop, rotate90: 90, straighten: 18.4, x: 0.25, y: 0.25, w: 0.4, h: 0.4 };
+  const h = setup({ params, cropMode: true, workSize: { w: 7680, h: 4320 }, outDims: { w: 4320, h: 7680 }, cssW: 90, cssH: 160 });
+  let handlePrevented = 0;
+  h.render().startHandleDrag('crop-move')(h.event(0.5, 0.5, { type: 'pointerdown', preventDefault() { handlePrevented++; } }));
+  assert.equal(handlePrevented, 1);
+  h.move(0.25, 0.05);
+  h.up(0.25, 0.05);
+  assert.equal(h.params.crop.space, 'canvas');
+  assert.ok(h.params.crop.y < 0.1, `expected rotated small crop to move above 0.169 cage, got y=${h.params.crop.y}`);
+  assert.equal(h.render().cropK, 1);
+
+  let rotatePrevented = 0;
+  h.render().handleCanvasPointerDown(h.event(0.8, 0.5, { type: 'pointerdown', preventDefault() { rotatePrevented++; } }));
+  assert.equal(rotatePrevented, 1);
+  h.move(0.8, 0.7);
+  h.up(0.8, 0.7);
+  assert.notEqual(h.params.crop.straighten, 18.4);
+});
+
 test('mask handle clicks and identical patches do not update or commit; changed shapes do', () => {
   const h = maskSetup({ type: 'linear', x1: 0.25, y1: 0.25, x2: 0.75, y2: 0.75 });
   h.start('linear-p1', 0.25, 0.25);

@@ -233,6 +233,8 @@ export interface CropSettings {
   y: number; // 0 to 1
   w: number; // 0 to 1
   h: number; // 0 to 1
+  /** 'canvas' 表示 x/y/w/h 直接处于旋转画布 UV 空间（u_kStraight = 1）；缺省为旧版 straightenScale 空间以向后兼容。 */
+  space?: 'canvas';
 }
 
 export interface LutRef {

@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { CropSettings, DevelopParams, PhotoItem, XPanelRatio, XSplitSettings } from '../types/editor';
 import { createDefaultHSL, createDefaultParams, QUALITY_FIX_PRESET } from '../constants/defaults';
+import { fitCropToRotatedBounds } from '../develop/cropDrag';
+import { computeGeometry } from '../engine/geometry';
 import { Histogram } from './Histogram';
 import { ProSlider } from './ProSlider';
 import { ToneCurveEditor } from './ToneCurveEditor';
@@ -183,8 +185,17 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
   const xs = crop.aspectRatio === 'x' ? crop.xSplit ?? null : null;
   const setXs = (patch: Partial<XSplitSettings>) =>
     onApplyXSplit?.({ count: xs?.count ?? 3, ratio: xs?.ratio ?? 'auto', ...patch });
+  const fitCanvasCrop = (next: CropSettings): CropSettings => {
+    if (next.space !== 'canvas') return next;
+    const g = computeGeometry(photo?.width || 1, photo?.height || 1, next);
+    const fitted = fitCropToRotatedBounds(
+      { x: next.x, y: next.y, w: next.w, h: next.h },
+      { orientedW: g.orientedW, orientedH: g.orientedH, straighten: next.straighten },
+    );
+    return { ...next, ...fitted };
+  };
   const setCrop = (patch: Partial<CropSettings>, label: DictKey) => {
-    onUpdateParams({ crop: { ...crop, ...patch } });
+    onUpdateParams({ crop: fitCanvasCrop({ ...crop, ...patch }) });
     onCommit(t(label));
   };
 
@@ -414,7 +425,7 @@ export const RightDevelopDock: React.FC<RightDevelopDockProps> = ({
                 step={0.2}
                 defaultValue={0}
                 unit="°"
-                onChange={(v) => onUpdateParams({ crop: { ...crop, straighten: v } })}
+                onChange={(v) => onUpdateParams({ crop: fitCanvasCrop({ ...crop, straighten: v }) })}
                 onCommit={onCommit}
               />
             </div>

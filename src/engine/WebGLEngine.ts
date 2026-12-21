@@ -21,7 +21,7 @@ import {
   linearToOklab,
   srgbToLinear,
 } from './colorMath';
-import { applyLensDistortion, computeGeometry, outputSize, outputToSource, sourceToOutput } from './geometry';
+import { applyLensDistortion, computeGeometry, effectiveCropScale, outputSize, outputToSource, sourceToOutput } from './geometry';
 import {
   FS_BLUR1,
   FS_BLUR2,
@@ -1972,8 +1972,8 @@ export class WebGLPhotoEngine {
     gl.uniform4f(p.loc('u_crop'), crop.x, crop.y, crop.w, crop.h);
     gl.uniform2f(p.loc('u_orientSize'), geo.orientedW, geo.orientedH);
     gl.uniform1f(p.loc('u_theta'), geo.theta);
-    // 裁剪模式：显示完整旋转后的画面（不自动放大），由裁剪框表示最终范围
-    gl.uniform1f(p.loc('u_kStraight'), options.ignoreCrop ? 1 : geo.straightenScale);
+    // 裁剪模式与 canvas 空间裁剪均不额外放大，直接以裁剪框表示最终范围
+    gl.uniform1f(p.loc('u_kStraight'), effectiveCropScale(geo, P.crop, options.ignoreCrop));
     gl.uniform1i(p.loc('u_rot90'), P.crop.rotate90);
     gl.uniform2f(p.loc('u_flip'), P.crop.flipH ? 1 : 0, P.crop.flipV ? 1 : 0);
     gl.uniform1f(p.loc('u_lensK'), (P.lensDistortion / 100) * 0.3);

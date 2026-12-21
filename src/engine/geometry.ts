@@ -27,6 +27,10 @@ export function computeGeometry(srcW: number, srcH: number, crop: CropSettings):
   return { srcW, srcH, orientedW: oW, orientedH: oH, straightenScale: k, theta };
 }
 
+export function effectiveCropScale(g: GeometryInfo, crop: CropSettings, ignoreCrop = false): number {
+  return ignoreCrop || crop.space === 'canvas' ? 1 : g.straightenScale;
+}
+
 export function outputSize(
   srcW: number,
   srcH: number,
@@ -99,7 +103,7 @@ export function outputToSource(
   const Py = (oy - 0.5) * g.orientedH;
   const c = Math.cos(g.theta);
   const s = Math.sin(g.theta);
-  const k = ignoreCrop ? 1 : g.straightenScale;
+  const k = effectiveCropScale(g, crop, ignoreCrop);
   const Rx = (c * Px - s * Py) / k;
   const Ry = (s * Px + c * Py) / k;
   const o = { x: Rx / g.orientedW + 0.5, y: Ry / g.orientedH + 0.5 };
@@ -116,7 +120,7 @@ export function sourceToOutput(
 ): { x: number; y: number } {
   const g = computeGeometry(srcW, srcH, crop);
   const o = sourceToOriented(sp, crop);
-  const k = ignoreCrop ? 1 : g.straightenScale;
+  const k = effectiveCropScale(g, crop, ignoreCrop);
   const Rx = (o.x - 0.5) * g.orientedW * k;
   const Ry = (o.y - 0.5) * g.orientedH * k;
   const c = Math.cos(g.theta);
