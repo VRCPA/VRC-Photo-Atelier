@@ -261,10 +261,57 @@ export function createMask(component: MaskComponent, index: number, name?: strin
   };
 }
 
-function sanitizeComponent(c: any): MaskComponent {
-  const out: MaskComponent = { ...createMaskComponent(c.type), ...c };
-  if (out.type === 'group') out.children = Array.isArray(c.children) ? c.children.filter(isRecord).map(sanitizeComponent) : [];
-  else delete out.children;
+const VALID_MASK_COMPONENT_TYPES = new Set<MaskComponentType>(['ai', 'linear', 'radial', 'brush', 'colorRange', 'lumRange', 'group']);
+const VALID_MASK_MODES = new Set(['add', 'subtract', 'intersect']);
+
+function sanitizeComponent(c: any): MaskComponent | null {
+  if (!isRecord(c) || !VALID_MASK_COMPONENT_TYPES.has(c.type)) return null;
+  const base = createMaskComponent(c.type);
+  const out: MaskComponent = { ...base, ...c };
+  out.id = typeof c.id === 'string' && c.id ? c.id : base.id;
+  out.mode = VALID_MASK_MODES.has(c.mode) ? c.mode : 'add';
+  out.inverted = typeof c.inverted === 'boolean' ? c.inverted : false;
+  out.feather = sanitizeNumber(c.feather, base.feather);
+  out.x1 = sanitizeNumber(c.x1, base.x1);
+  out.y1 = sanitizeNumber(c.y1, base.y1);
+  out.x2 = sanitizeNumber(c.x2, base.x2);
+  out.y2 = sanitizeNumber(c.y2, base.y2);
+  out.cx = sanitizeNumber(c.cx, base.cx);
+  out.cy = sanitizeNumber(c.cy, base.cy);
+  out.rx = sanitizeNumber(c.rx, base.rx);
+  out.ry = sanitizeNumber(c.ry, base.ry);
+  out.angle = sanitizeNumber(c.angle, base.angle);
+  out.refine = sanitizeNumber(c.refine, base.refine ?? 40);
+  out.lumMin = sanitizeNumber(c.lumMin, base.lumMin ?? 0.6);
+  out.lumMax = sanitizeNumber(c.lumMax, base.lumMax ?? 1);
+  out.lumFeather = sanitizeNumber(c.lumFeather, base.lumFeather ?? 0.15);
+  out.samples = Array.isArray(c.samples)
+    ? c.samples
+        .filter((s: unknown): s is { r: number; g: number; b: number } =>
+          isRecord(s) && finiteNumber(s.r) && finiteNumber(s.g) && finiteNumber(s.b))
+        .map((s) => ({ r: s.r, g: s.g, b: s.b }))
+    : [];
+  out.strokes = Array.isArray(c.strokes)
+    ? c.strokes
+        .filter((s: unknown): s is Record<string, any> => isRecord(s) && Array.isArray(s.points))
+        .map((s) => ({
+          points: s.points
+            .filter((pt: unknown): pt is { x: number; y: number } => isRecord(pt) && finiteNumber(pt.x) && finiteNumber(pt.y))
+            .map((pt: { x: number; y: number }) => ({ x: pt.x, y: pt.y })),
+          radius: sanitizeNumber(s.radius, 0.05),
+          feather: sanitizeNumber(s.feather, 0.5),
+          flow: sanitizeNumber(s.flow, 1),
+          erase: Boolean(s.erase),
+        }))
+        .filter((s) => s.points.length > 0)
+    : [];
+  if (out.type === 'group') {
+    out.children = Array.isArray(c.children)
+      ? c.children.map(sanitizeComponent).filter((child): child is MaskComponent => child !== null)
+      : [];
+  } else {
+    delete out.children;
+  }
   return out;
 }
 
@@ -384,7 +431,7 @@ export function sanitizeParams(input: any): DevelopParams {
           lightBrightness: m.effect === 'holyLight' || m.lightBrightness !== undefined ? effectPercent(m.lightBrightness, 100) : undefined,
           lightOpacity: m.effect === 'holyLight' || m.lightOpacity !== undefined ? effectPercent(m.lightOpacity, 100) : undefined,
           adjustments: sanitizeLocalAdjustments(m.adjustments, base),
-          components: m.components.filter(isRecord).map(sanitizeComponent),
+          components: m.components.map(sanitizeComponent).filter((comp): comp is MaskComponent => comp !== null),
         } as MaskLayer;
       }
       // 旧结构：type/x1.../strokes 在蒙版本身

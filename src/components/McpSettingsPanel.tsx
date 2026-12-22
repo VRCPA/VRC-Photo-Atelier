@@ -277,6 +277,7 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
   const [info, setInfo] = useState<McpInfo | null>(null);
   const [showToken, setShowToken] = useState(false);
   const [portText, setPortText] = useState(String(s.mcp.port));
+  const [portError, setPortError] = useState(false);
 
   const refresh = useCallback(() => {
     vrcpa?.mcpInfo?.().then(setInfo).catch(() => setInfo(null));
@@ -376,8 +377,6 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
     null,
     2
   );
-
-  const [portError, setPortError] = useState(false);
 
   const applyPort = () => {
     const n = Math.round(Number(portText));

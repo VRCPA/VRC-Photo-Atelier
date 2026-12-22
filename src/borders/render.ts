@@ -7,7 +7,7 @@ import { hashSeed } from './draw/shapes';
 import { ensureBorderFonts } from './fonts';
 import { applyCanvasRatio, aspectClass, borderUnit, computeOutputScale, outputPixels, validateLayout } from './layout';
 import { resolveStyleOptions } from './options';
-import { resolveSlotTexts, resolveTemplate } from './template';
+import { isSlotHidden, resolveSlotTexts, resolveTemplate } from './template';
 import type {
   AspectClass, BorderLayout, BorderOptionValue, BorderRenderRequest, BorderRenderResult, MeasureFn, Rect, StampDrawer,
 } from './types';
@@ -26,6 +26,7 @@ export interface BorderComposition {
   u: number;
   aspect: AspectClass;
   texts: Record<string, string>;
+  hiddenSlots: Record<string, boolean>;
   options: Record<string, BorderOptionValue>;
   natural: BorderLayout;
   layout: BorderLayout;
@@ -40,11 +41,13 @@ export function composeBorder(req: ComposeInput, measure: MeasureFn = createCanv
   const u = borderUnit(photoW, photoH);
   const aspect = aspectClass(photoW, photoH);
   const texts = resolveSlotTexts(style, req.state, req.meta);
+  const hiddenSlots: Record<string, boolean> = {};
+  for (const slot of style.slots) hiddenSlots[slot.id] = isSlotHidden(slot, req.state);
   const options = resolveStyleOptions(style, req.state);
-  const natural = style.layout({ photoW, photoH, u, aspect, texts, options, measure });
+  const natural = style.layout({ photoW, photoH, u, aspect, texts, hiddenSlots, options, measure });
   const issues = validateLayout(natural, photoW, photoH);
   const { canvas, layout } = applyCanvasRatio(natural, req.ratio);
-  return { u, aspect, texts, options, natural, layout, canvas, measure, issues };
+  return { u, aspect, texts, hiddenSlots, options, natural, layout, canvas, measure, issues };
 }
 
 /** 原始尺寸（scale 1，超限时已钳制）的输出像素与钳制标记 */
@@ -73,7 +76,7 @@ export async function renderBorder(req: BorderRenderRequest, target?: HTMLCanvas
   req.style.draw(ctx, {
     layout: c.layout, canvas: c.canvas,
     photo: req.photo, photoW: req.photoW, photoH: req.photoH,
-    texts: c.texts, options: c.options, meta: req.meta,
+    texts: c.texts, hiddenSlots: c.hiddenSlots, options: c.options, meta: req.meta,
     u: c.u, seed, quality: req.quality, measure: c.measure,
   });
   const enabled = req.stamp.enabled ?? req.style.stamp.defaultEnabled;

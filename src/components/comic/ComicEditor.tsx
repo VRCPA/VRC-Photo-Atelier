@@ -306,7 +306,16 @@ export function ComicEditor({ photos, active = true, onEditPhoto, getPhotos }: {
       show(next, true);
       if (selected !== undefined) { selectionRef.current = selected; setSelection(selected); if (selected) { setLayoutEditing(false); setSplitPath(null); } }
     },
-    create: acceptTemplate,
+    create: async (template, keep, name) => {
+      finishEditing();
+      const previous = suspendedRef.current ? null : projectRef.current;
+      if (previous) await saveCurrent().catch(() => {});
+      const fresh = projectFromTemplate(template, keep ? previous : null, keep);
+      if (name !== undefined) fresh.name = name.trim();
+      const timeline = startComicTimeline(fresh);
+      activateProject(fresh, timeline, true);
+      persist(fresh, true);
+    },
     select: selected => { selectionRef.current = selected; setSelection(selected); if (selected) { setLayoutEditing(false); setSplitPath(null); } },
     undo: () => { const before = historyRef.current, was = suspendedRef.current; undo(); return before !== historyRef.current || was !== suspendedRef.current; },
     redo: () => { const before = historyRef.current, was = suspendedRef.current; redo(); return before !== historyRef.current || was !== suspendedRef.current; },

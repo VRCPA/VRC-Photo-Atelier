@@ -174,9 +174,9 @@ export function createComicTools(setModule: (mode: ModuleMode) => void): Record<
       return { content: [text({ presets: ['gothic', 'mincho', 'rounded', 'heavy'], system_families: families.sort((a, b) => a.localeCompare(b)), note: 'System fonts are device-specific. Preset fallback stacks are kept. No browser permission is requested.' })] };
     },
     async comic_create_project(a) {
-      const item = template(a.template_id), name = a.name === undefined ? '' : str(a.name, 'name');
+      const item = template(a.template_id), name = a.name === undefined ? undefined : str(a.name, 'name');
       const keep = a.keep_images === undefined ? false : bool(a.keep_images, 'keep_images');
-      const c = await ready(true); c.create(item, keep, name); return done();
+      const c = await ready(true); await c.create(item, keep, name); return done();
     },
     async comic_set_template(a) {
       const item = template(a.template_id), keep = a.keep_images === undefined ? true : bool(a.keep_images, 'keep_images');

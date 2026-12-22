@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -67,9 +68,13 @@ function registerAppIpc(ipcMain, ctx) {
     if (path.extname(name).toLowerCase() !== ext) name += ext;
 
     const finish = async (dest) => {
-      const tmp = dest + '.tmp';
-      await fs.promises.writeFile(tmp, buf);
-      await fs.promises.rename(tmp, dest);
+      const tmp = `${dest}.${crypto.randomUUID()}.tmp`;
+      try {
+        await fs.promises.writeFile(tmp, buf);
+        await fs.promises.rename(tmp, dest);
+      } finally {
+        await fs.promises.unlink(tmp).catch(() => {});
+      }
       if (req.reveal) shell.showItemInFolder(dest);
       return { status: 'written', path: dest, name: path.basename(dest) };
     };

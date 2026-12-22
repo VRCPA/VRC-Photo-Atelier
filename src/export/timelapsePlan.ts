@@ -191,14 +191,16 @@ function isColorGradingModified(cg: DevelopParams['colorGrading']): boolean {
 
 function isMaskActive(m: MaskLayer): boolean {
   if (!m.enabled || !m.components.length) return false;
-  if (m.effect === 'holyLight') return (m.lightOpacity ?? 100) > 0.5;
+  if (m.effect === 'holyLight' && (m.lightOpacity ?? 100) > 0.5) return true;
   if (m.effect === 'mosaic') return true;
   if ((m.amount ?? 100) <= 0.5) return false;
   const a = m.adjustments;
   const scalarChanged = [
     a.exposure, a.contrast, a.highlights, a.shadows, a.whites, a.blacks,
     a.temp, a.tint, a.hue, a.saturation, a.texture, a.clarity, a.dehaze,
-    a.sharpness, a.noise, a.skinSmooth, a.colorSat, a.vibrance ?? 0, a.blur ?? 0,
+    a.sharpness, a.noise, a.noiseColor ?? 0, a.skinSmooth, a.skinUnify ?? 0,
+    a.skinWhiten ?? 0, a.skinRuddy ?? 0, a.colorSat, a.vibrance ?? 0,
+    a.blur ?? 0, a.glowSoft ?? 0, a.glowBloom ?? 0, a.grain ?? 0, a.rimAmount ?? 0,
   ].some((v) => Math.abs(v || 0) > EPS);
   if (scalarChanged) return true;
   if (a.toneCurve && isCurveModified(a.toneCurve)) return true;

@@ -90,7 +90,9 @@ port.on('message', ({ data: message }) => {
         const fs = require('node:fs/promises'), path = require('node:path');
         const { summarizeSidecar } = require('./sidecar-summary.cjs');
         const store = await cache.load(message.root), rel = message.rel, abs = path.resolve(message.root, rel);
-        if (!abs.startsWith(path.resolve(message.root) + path.sep)) return;
+        const resolvedRoot = path.resolve(message.root);
+        const rootPrefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
+        if (!abs.startsWith(rootPrefix)) return;
         const version = (store.revisions.get(rel) ?? store.retired?.get(rel) ?? 0) + 1;
         store.retired?.delete(rel);
         store.revisions.set(rel, version);

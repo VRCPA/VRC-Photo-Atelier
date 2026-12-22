@@ -106,7 +106,7 @@ function loadConfig() {
   } catch {
     /* 首次启动 */
   }
-  config.recent = (config.recent || []).filter((p) => typeof p === 'string');
+  config.recent = (Array.isArray(config.recent) ? config.recent : []).filter((p) => typeof p === 'string');
   config.vrcWarned = (Array.isArray(config.vrcWarned) ? config.vrcWarned : []).filter((p) => typeof p === 'string');
   if (!config.settings || typeof config.settings !== 'object') config.settings = null;
 }
@@ -204,20 +204,26 @@ function exportSubfolder() {
   return typeof sub === 'string' && sub.trim() ? safeName(sub, 'Export') : 'Export';
 }
 
-/** 只保留可用作 Windows 文件/文件夹名的字符 */
+/** 只保留可用作 Windows 文件/文件夹名的字符（含保留设备名防护） */
 function safeName(name, fallback) {
-  const s = String(name ?? '')
+  let s = String(name ?? '')
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
     .replace(/[. ]+$/, '')
     .trim()
     .slice(0, 180);
-  return s && !/^\.+$/.test(s) ? s : fallback;
+  if (!s || /^\.+$/.test(s)) return fallback;
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(s)) s = `_${s}`.slice(0, 180);
+  return s;
 }
 function saveConfig() {
+  const file = CONFIG_FILE();
+  const tmp = `${file}.${crypto.randomUUID()}.tmp`;
   try {
-    fs.mkdirSync(path.dirname(CONFIG_FILE()), { recursive: true });
-    fs.writeFileSync(CONFIG_FILE(), JSON.stringify(config, null, 2));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(tmp, JSON.stringify(config, null, 2));
+    fs.renameSync(tmp, file);
   } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
     console.error('save config failed', e);
   }
 }

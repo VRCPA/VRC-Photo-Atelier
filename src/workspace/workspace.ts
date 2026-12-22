@@ -96,7 +96,10 @@ function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
   registerLutAssets(sc?.lutAssets);
   const params = sc?.params ? sanitizeParams(resolveOverlayAssets(sc.params, sc.overlayAssets)) : createDefaultParams();
   let history = sanitizeHistory(sc?.history, params, sc?.overlayAssets);
-  let historyIndex = typeof sc?.historyIndex === 'number' ? sc.historyIndex : history.length - 1;
+  const rawHistoryIndex = typeof sc?.historyIndex === 'number' && Number.isFinite(sc.historyIndex)
+    ? Math.trunc(sc.historyIndex)
+    : history.length - 1;
+  let historyIndex = rawHistoryIndex;
   if (!history.length) {
     history = [
       {
@@ -109,8 +112,11 @@ function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
     historyIndex = 0;
   }
   historyIndex = Math.max(0, Math.min(history.length - 1, historyIndex));
+  const rating = typeof sc?.rating === 'number' && Number.isFinite(sc.rating)
+    ? Math.max(0, Math.min(5, Math.round(sc.rating)))
+    : 0;
   return {
-    rating: typeof sc?.rating === 'number' ? sc.rating : 0,
+    rating,
     flag: sc?.flag ?? 'none',
     colorLabel: sc?.colorLabel ?? 'none',
     tags: Array.isArray(sc?.tags) ? sc!.tags!.filter((x): x is string => typeof x === 'string') : [],
@@ -122,7 +128,9 @@ function restoreSidecar(sc: Partial<SidecarFile> | null, rel: string) {
     history,
     historyIndex,
     snapshots: Array.isArray(sc?.snapshots)
-      ? sc!.snapshots!.map((s: any) => ({ ...s, params: sanitizeParams(resolveOverlayAssets(s.params, sc?.overlayAssets)) }))
+      ? sc!.snapshots!
+          .filter((s: any): s is Record<string, any> => !!s && typeof s === 'object' && !Array.isArray(s))
+          .map((s: any) => ({ ...s, params: sanitizeParams(resolveOverlayAssets(s.params, sc?.overlayAssets)) }))
       : [],
     savedHistoryId: history[historyIndex].id,
     metaDirty: false,

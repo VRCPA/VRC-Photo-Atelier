@@ -58,6 +58,15 @@ function realToLens(a: Args, r: LiveLensRanges | null, notes: string[]): Partial
     if (x < 0 || x > 1) notes.push(`${name} clamped to ${min}–${max}`);
     return clamp(x, 0, 1);
   };
+  if (a.focal_mm !== undefined && (!num(a.focal_mm) || a.focal_mm <= 0)) {
+    throw new Error('focal_mm must be a positive number.');
+  }
+  if (a.f_number !== undefined && (!num(a.f_number) || a.f_number <= 0)) {
+    throw new Error('f_number must be a positive number.');
+  }
+  if (a.ev !== undefined && !num(a.ev)) {
+    throw new Error('ev must be a finite number.');
+  }
   if (num(a.focal_mm)) out.zoom = log(a.focal_mm, r!.zoomMin, r!.zoomMax, 'focal_mm');
   if (num(a.f_number)) out.aperture = 1 - log(a.f_number, r!.apertureMin, r!.apertureMax, 'f_number');
   if (num(a.ev)) {
@@ -83,6 +92,7 @@ function checkTarget(m: MetricPose) {
 function describeProblem(p: PathProblem): string {
   if (p.kind === 'range') return `The path leaves the allowed range at ${p.t} s (${p.axis === 'pitch' ? `pitch beyond ±${PITCH_RANGE_DEG}°` : `${p.axis} beyond ±${POS_RANGE_M} m`}). Nothing was played.`;
   if (p.kind === 'shots') return 'shots must lie inside the duration and be at least 1 s apart. Nothing was played.';
+  if (p.kind === 'keys') return 'At least 2 keyframes are required for a custom path. Nothing was played.';
   return 'duration must be between 0.5 and 120 seconds. Nothing was played.';
 }
 
@@ -95,11 +105,20 @@ export function createLiveCamTools(deps: LiveCamToolDeps): Record<string, (a: Ar
     if (!s.livecam.enabled) throw new Error('VirtualLens2 mode is off. Ask the user to turn it on in Settings > Extra features.');
     if (!s.mcp.livecam) throw new Error('The user has not allowed AI to control Live Cam.');
     let c = getLiveCamController();
+    const newlyOpened = !c;
     if (!c) {
       deps.setModuleMode('livecam');
       c = await waitForLiveCamController(5000);
     }
     if (!c) throw new Error('The Live Cam page did not open. Ask the user to switch to Live Cam.');
+    if (newlyOpened) {
+      const deadline = Date.now() + 1800;
+      while (Date.now() < deadline) {
+        const st = c.status();
+        if (st.osc === 'ok' || st.osc === 'fail' || st.vrchat === 'fail') break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
     markAiActivity(name);
     return c;
   }
@@ -434,13 +453,22 @@ export function createLiveCamTools(deps: LiveCamToolDeps): Record<string, (a: Ar
         c.setVl2(name, value);
       };
       const unsupported: string[] = [];
-      const idx = (list: readonly string[], value: unknown) => (typeof value === 'string' && list.includes(value) ? list.indexOf(value) : undefined);
-      set('resolution', idx(['FHD', 'QHD', '4K', '8K'], a.resolution), 'resolution', unsupported);
-      set('afSpeed', idx(SPEEDS, a.af_speed), 'af_speed', unsupported);
-      set('trackingSpeed', idx(SPEEDS, a.tracking_speed), 'tracking_speed', unsupported);
-      set('farPlane', idx(['default', 'x10', 'x100'], a.far_plane), 'far_plane', unsupported);
+      const idx = (list: readonly string[], value: unknown, label: string) => {
+        if (value === undefined) return undefined;
+        if (typeof value !== 'string' || !list.includes(value)) {
+          throw new Error(`Invalid ${label}: expected one of ${list.join(', ')}.`);
+        }
+        return list.indexOf(value);
+      };
+      if (a.depth_enabler !== undefined && typeof a.depth_enabler !== 'boolean') {
+        throw new Error('Invalid depth_enabler: expected boolean.');
+      }
+      set('resolution', idx(['FHD', 'QHD', '4K', '8K'], a.resolution, 'resolution'), 'resolution', unsupported);
+      set('afSpeed', idx(SPEEDS, a.af_speed, 'af_speed'), 'af_speed', unsupported);
+      set('trackingSpeed', idx(SPEEDS, a.tracking_speed, 'tracking_speed'), 'tracking_speed', unsupported);
+      set('farPlane', idx(['default', 'x10', 'x100'], a.far_plane, 'far_plane'), 'far_plane', unsupported);
       set('depthEnabler', typeof a.depth_enabler === 'boolean' ? a.depth_enabler : undefined, 'depth_enabler', unsupported);
-      set('depthCleaner', idx(['off', 'nearest', 'farthest'], a.depth_cleaner), 'depth_cleaner', unsupported);
+      set('depthCleaner', idx(['off', 'nearest', 'farthest'], a.depth_cleaner, 'depth_cleaner'), 'depth_cleaner', unsupported);
       return ok({ ok: unsupported.length === 0, unsupported, note: 'Restored to the original settings when the session ends. VRChat photo resolution must still be set in-game.' });
     },
   };

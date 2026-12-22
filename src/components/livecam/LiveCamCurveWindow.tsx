@@ -9,7 +9,7 @@ import {
   type LensCurveChannel, type LensKey, type PathPreset,
 } from '../../livecam/path';
 import {
-  DEFAULT_LENS_VALUES, clampLensTracksDuration, commitPathDraft, draftDuration,
+  DEFAULT_LENS_VALUES, clampLensTracksDuration, clampTimedTrackDuration, commitPathDraft, draftDuration,
   getPathDraft, redoPathDraft, setLensTrack, setPathDraft, undoPathDraft,
   usePathDraft, type DraftKey,
 } from '../../livecam/pathDraft';
@@ -135,9 +135,11 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
     setDurationText(String(Number(customDuration.toFixed(1))));
     if (Math.abs(customDuration - d.customDuration) < 1e-6) return;
     const current = getPathDraft();
+    const clampedPose = clampTimedTrackDuration(current.keys, current.spans, customDuration);
     commitPathDraft({
       customDuration,
-      keys: current.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
+      keys: clampedPose.keys,
+      spans: clampedPose.spans,
       lensTracks: clampLensTracksDuration(current.lensTracks, customDuration),
       shots: current.shots.filter((s) => s <= customDuration),
     });
@@ -220,7 +222,7 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
     const clean = monotoneCurve(next);
     if (!spanMode) {
       if (!presetId) return;
-      setPathDraft({ options: { ...d.options, [presetId]: { ...d.options[presetId], curve: clean } } });
+      commitPathDraft({ options: { ...d.options, [presetId]: { ...d.options[presetId], curve: clean } } });
       return;
     }
     if (!hasSpan) return;
@@ -242,21 +244,29 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
     const preset = easePreset(id);
     if (!spanMode) {
       if (!presetId || preset.hold) return;
-      setPathDraft({ options: { ...d.options, [presetId]: { ...d.options[presetId], curve: { out: preset.out, in: preset.in } } } });
+      commitPathDraft({ options: { ...d.options, [presetId]: { ...d.options[presetId], curve: { out: preset.out, in: preset.in } } } });
       return;
     }
     if (!hasSpan) return;
+    const curve = { out: preset.out, in: preset.in };
     if (isPose) {
-      commitPathDraft(applySpan(d.keys, d.spans, spanFrom, spanTo, id));
+      const applied = span
+        ? reapplySpan(d.keys, span, curve, id, d.spans)
+        : applySpan(d.keys, d.spans, spanFrom, spanTo, id);
+      commitPathDraft(applied);
       return;
     }
-    setLensTrack(lensChannel!, applySpan(lensTrack!.keys, lensTrack!.spans, spanFrom, spanTo, id), true);
+    const ch = lensChannel!;
+    const applied = span
+      ? reapplySpan(lensTrack!.keys, span, curve, id, lensTrack!.spans)
+      : applySpan(lensTrack!.keys, lensTrack!.spans, spanFrom, spanTo, id);
+    setLensTrack(ch, applied, true);
   };
 
   const resetCurve = () => {
     if (!spanMode) {
       if (!presetId) return;
-      setPathDraft({ options: { ...d.options, [presetId]: { ...d.options[presetId], curve: undefined } } });
+      commitPathDraft({ options: { ...d.options, [presetId]: { ...d.options[presetId], curve: undefined } } });
       return;
     }
     if (!span) return;
@@ -564,7 +574,7 @@ export function LiveCamCurveWindow(p: LiveCamCurveWindowProps) {
                 {!spanMode
                   ? t('livecam.curve.speedNote')
                   : hasSpan
-                    ? t('livecam.curve.applySpan', { a: spanFrom + 1, b: spanTo + 1 })
+                    ? t('livecam.curve.applySpan', { a: (span ? span.from : spanFrom) + 1, b: (span ? span.to : spanTo) + 1 })
                     : t('livecam.curve.needKeys')}
               </span>
               <Button

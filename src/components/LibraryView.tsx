@@ -250,7 +250,7 @@ const PhotoCard = React.memo(function PhotoCard({ photo: p, selected, isFirst, t
           </div>
         ) : null}
         <div className={`library-card-sub ${p.rating ? 'has-rating' : ''}`}>
-          {'★'.repeat(p.rating) || t('lib.unrated')}
+          {'★'.repeat(Number.isFinite(p.rating) ? Math.max(0, Math.min(5, Math.round(p.rating))) : 0) || t('lib.unrated')}
           {p.flag === 'picked' && <Check size={11} className="library-card-flag is-picked" />}
           {p.flag === 'rejected' && <XCircle size={11} className="library-card-flag is-rejected" />}
         </div>

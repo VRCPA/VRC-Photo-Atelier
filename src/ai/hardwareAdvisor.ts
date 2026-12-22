@@ -51,6 +51,14 @@ const INTEGRATED_GPU_HINTS = [
   'intel(r) hd graphics',
   'intel hd graphics',
   'intel(r) graphics',
+  'intel(r) arc(tm) graphics',
+  'intel arc graphics',
+  'intel(r) arc(tm) 130v',
+  'intel(r) arc(tm) 140v',
+  'intel arc 130v',
+  'intel arc 140v',
+  'intel(r) arc(tm) 130t',
+  'intel(r) arc(tm) 140t',
   'radeon(tm) graphics',
   'amd radeon graphics',
   'radeon vega 3',
@@ -104,8 +112,8 @@ function isDiscreteHint(nameLower: string): boolean {
 export function isDiscreteGpu(gpu: HardwareGpuInfo, _platform?: string): boolean {
   const nameLower = (gpu.name || '').trim().toLowerCase();
   if (nameLower && isSoftwareRenderer(nameLower)) return false;
-  if (nameLower && isDiscreteHint(nameLower)) return true;
   if (nameLower && isIntegratedHint(nameLower)) return false;
+  if (nameLower && isDiscreteHint(nameLower)) return true;
 
   // 名称缺失或不明确时，利用 PCI vendorId 辅助判断
   if (gpu.vendorId === PCI_VENDOR_NVIDIA) return true;

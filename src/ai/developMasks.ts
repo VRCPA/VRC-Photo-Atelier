@@ -33,7 +33,7 @@ export async function loadDevelopMask(cacheKey: string, source: HTMLCanvasElemen
   const faces = aiGroupOf(kind) === 'people' ? (await getPeople(cacheKey, source)).faces : null;
   if (raw) {
     let count = 0;
-    for (let i = 0; i < raw.data.length; i += 7) {
+    for (let i = 0; i < raw.data.length; i++) {
       if (raw.data[i] > 128 && ++count > 3) return { raw, faces };
     }
   }

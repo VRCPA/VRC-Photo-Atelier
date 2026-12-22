@@ -185,6 +185,7 @@ export function parseCube(text: string): CubeParseResult {
 
           if (upperKw === 'LUT_3D_SIZE') {
             if (size1D !== null) return fail('combinedUnsupported');
+            if (size3D !== null) return fail('badSize');
             if (parts.length !== 1 || !/^\d+$/.test(parts[0])) return fail('badSize');
             const n = Number(parts[0]);
             if (!Number.isInteger(n) || n < 2 || n > 129) return fail('badSize');
@@ -202,6 +203,7 @@ export function parseCube(text: string): CubeParseResult {
 
           if (upperKw === 'LUT_1D_SIZE') {
             if (size3D !== null) return fail('combinedUnsupported');
+            if (size1D !== null) return fail('badSize');
             if (parts.length !== 1 || !/^\d+$/.test(parts[0])) return fail('badSize');
             const n = Number(parts[0]);
             if (!Number.isInteger(n) || n < 2 || n > 65536) return fail('badSize');

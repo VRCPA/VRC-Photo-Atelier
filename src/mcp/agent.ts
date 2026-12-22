@@ -212,7 +212,8 @@ function colorAdjustmentsSummary(p: Pick<LocalAdjustments, 'hsl' | 'colorGrading
       const wheel = cg[w];
       if (wheel && (wheel.sat || wheel.lum)) cgOut[w] = wheel;
     });
-    if (Object.keys(cgOut).length) out.colorGrading = { ...cgOut, blending: cg.blending, balance: cg.balance };
+    const hasCgExtra = cg.blending !== 50 || cg.balance !== 0;
+    if (Object.keys(cgOut).length || hasCgExtra) out.colorGrading = { ...cgOut, blending: cg.blending, balance: cg.balance };
   }
   const tc = p.toneCurve;
   if (tc) {
@@ -268,7 +269,7 @@ function photoSummary(c: AgentContext, p: PhotoItem) {
     rating: p.rating,
     flag: p.flag,
     tags: (p.tags ?? []).map((id) => c.tags.find((t) => t.id === id)?.name).filter(Boolean),
-    edited: p.history.length > 1 || p.historyIndex > 0,
+    edited: p.sidecarState === 'summary' ? Boolean(p.savedEdits) : (p.history.length > 1 || p.historyIndex > 0),
     unsaved: isPhotoDirty(p),
     world: p.vrc?.world,
     taken_at: p.vrc?.takenAt,

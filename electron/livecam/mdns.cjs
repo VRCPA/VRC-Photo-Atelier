@@ -225,22 +225,21 @@ function queryMdns(opts = {}) {
   const graceMs = opts.graceMs ?? 150;
   return new Promise((resolve) => {
     const records = [];
+    let activeSock = null;
     let settled = false;
     let mainTimer = null;
     let graceTimer = null;
-    const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
 
     const finish = () => {
       if (settled) return;
       settled = true;
       if (mainTimer) clearTimeout(mainTimer);
       if (graceTimer) clearTimeout(graceTimer);
-      try { sock.close(); } catch { /* ignore */ }
+      try { activeSock?.close(); } catch { /* ignore */ }
       resolve(extractVrchatServices(records));
     };
 
-    sock.on('error', () => finish());
-    sock.on('message', (msg) => {
+    const onMessage = (msg) => {
       try {
         const parsed = decodeDnsPacket(msg);
         if (parsed.records.length) records.push(...parsed.records);
@@ -253,28 +252,48 @@ function queryMdns(opts = {}) {
       } catch {
         /* 忽略格式不合法的局域网报文 */
       }
-    });
+    };
 
-    const sendQueries = () => {
+    const sendQueries = (sock) => {
       const packet = encodeDnsQuery([SERVICE_OSCJSON, SERVICE_OSC], { unicastResponse: true });
       sock.send(packet, MDNS_PORT, MDNS_ADDR, () => {});
       mainTimer = setTimeout(finish, windowMs);
     };
 
-    // 优先绑定 5353 + 加入组播，同时兼容单播回复与组播回复；端口受限时退回临时端口
-    sock.once('listening', () => {
-      try { sock.addMembership(MDNS_ADDR); } catch { /* ignore */ }
-      sendQueries();
-    });
-    try {
-      sock.bind(MDNS_PORT);
-    } catch {
-      try {
-        sock.bind(0);
-      } catch {
+    // 优先绑定 5353 + 加入组播，同时兼容单播回复与组播回复；端口受限时异步退回临时端口
+    const bindSocket = (port, allowFallback) => {
+      if (settled) return;
+      const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      activeSock = sock;
+      let listening = false;
+      sock.on('error', () => {
+        if (!listening && allowFallback && !settled) {
+          try { sock.close(); } catch { /* ignore */ }
+          bindSocket(0, false);
+          return;
+        }
         finish();
+      });
+      sock.on('message', onMessage);
+      sock.once('listening', () => {
+        listening = true;
+        if (port === MDNS_PORT) {
+          try { sock.addMembership(MDNS_ADDR); } catch { /* ignore */ }
+        }
+        sendQueries(sock);
+      });
+      try {
+        sock.bind(port);
+      } catch {
+        if (allowFallback) {
+          try { sock.close(); } catch { /* ignore */ }
+          bindSocket(0, false);
+        } else {
+          finish();
+        }
       }
-    }
+    };
+    bindSocket(MDNS_PORT, true);
   });
 }
 

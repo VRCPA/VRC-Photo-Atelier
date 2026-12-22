@@ -94,8 +94,10 @@ export async function savePhotoEdits({
   let ok = 0;
   const saved: Record<string, { historyId: string | null; photo: PhotoItem }> = {};
   for (const p of targets) {
+    let hydratedOk = p.sidecarState !== 'summary';
     try {
       const hydrated = await ensureHydrated(p.id);
+      hydratedOk = true;
       if (!await savePhotoSidecar(hydrated, vrcpa)) continue;
       saved[p.id] = { historyId: currentHistoryId(hydrated), photo: hydrated };
       const latest = photoStore.find(p.id);
@@ -103,7 +105,7 @@ export async function savePhotoEdits({
           sameTags(latest.tags, hydrated.tags)) metadataEdits.current.delete(p.id);
       ok++;
     } catch (err) {
-      if (p.sidecarState === 'summary') continue; // Hydration already reports this failure once.
+      if (!hydratedOk) continue; // Hydration already reports this failure once.
       console.error('save failed', p.relPath, err);
       showToast(t('toast.saveFailed', { name: p.name, err: (err as Error).message }));
     }

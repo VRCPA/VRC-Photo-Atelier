@@ -38,6 +38,7 @@ interface ExportActionsOptions {
   params: DevelopParams;
   xSplit: XSplitSettings | null;
   workspace: string | null;
+  ensureHydrated?: (id: string) => Promise<PhotoItem>;
   showToast: (message: string, options?: Parameters<typeof toast>[1]) => void;
 }
 
@@ -130,7 +131,7 @@ async function writeExportBlob(
 }
 
 export function useExportActions({
-  engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, showToast,
+  engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, ensureHydrated, showToast,
 }: ExportActionsOptions): ExportActions {
   const runnerRef = useRef<ReturnType<typeof createExportTaskRunner> | null>(null);
   if (!runnerRef.current) runnerRef.current = createExportTaskRunner();
@@ -157,21 +158,33 @@ export function useExportActions({
     showToast(t('export.busy'));
     return true;
   };
+  const resolveExportPhoto = async (): Promise<PhotoItem | null> => {
+    if (currentPhoto.sidecarState !== 'summary') return currentPhoto;
+    if (!ensureHydrated) return null;
+    try {
+      return await ensureHydrated(currentPhoto.id);
+    } catch {
+      return null;
+    }
+  };
+
   /** 获取已就绪的引擎（修图页直接复用，图库页按需创建离屏全分辨率引擎并在使用后释放） */
   const withReadyEngine = async <T,>(
     maxWorkDim: number,
     fn: (engine: WebGLPhotoEngine) => Promise<T> | T,
+    targetPhoto: PhotoItem = currentPhoto,
+    targetParams: DevelopParams = targetPhoto.params,
   ): Promise<T> => {
     const live = engineRef.current;
-    if (live && loadedPhotoIdRef.current === currentPhoto.id) {
-      await loadOverlayAssets(params.overlays);
-      if (loadedPhotoIdRef.current !== currentPhoto.id || engineRef.current !== live) {
+    if (live && loadedPhotoIdRef.current === targetPhoto.id && targetPhoto.sidecarState !== 'summary') {
+      await loadOverlayAssets(targetParams.overlays);
+      if (loadedPhotoIdRef.current !== targetPhoto.id || engineRef.current !== live) {
         throw new Error(t('err.render'));
       }
-      ensureLutAssets(params, live);
+      ensureLutAssets(targetParams, live);
       return await fn(live);
     }
-    const offscreen = await prepareTimelapseEngine(currentPhoto, params, maxWorkDim);
+    const offscreen = await prepareTimelapseEngine(targetPhoto, targetParams, maxWorkDim);
     try {
       return await fn(offscreen);
     } finally {
@@ -185,10 +198,20 @@ export function useExportActions({
     compare?: { options: CompareExportOptions; texts: CompareLabelTexts },
   ): Promise<number> => {
     if (busy()) return 0;
-    const snapParams = structuredClone(params);
-    const photo = { ...currentPhoto, params: snapParams, vrc: currentPhoto.vrc ? { ...currentPhoto.vrc } : currentPhoto.vrc };
+    let readyPhoto = currentPhoto;
+    let readyParams = params;
+    let readyXSplit = xSplit;
+    if (currentPhoto.sidecarState === 'summary') {
+      const hydrated = await resolveExportPhoto();
+      if (!hydrated) return 0;
+      readyPhoto = hydrated;
+      readyParams = hydrated.params;
+      readyXSplit = readyParams.crop.aspectRatio === 'x' ? readyParams.crop.xSplit ?? null : null;
+    }
+    const snapParams = structuredClone(readyParams);
+    const photo = { ...readyPhoto, params: snapParams, vrc: readyPhoto.vrc ? { ...readyPhoto.vrc } : readyPhoto.vrc };
     const snapOpts = { ...opts };
-    const snapXSplit = xSplit ? { ...xSplit } : null;
+    const snapXSplit = readyXSplit ? { ...readyXSplit } : null;
     const snapCompare = compare ? structuredClone(compare) : null;
     const exportDate = new Date();
     let writtenCount = 0;
@@ -324,9 +347,17 @@ export function useExportActions({
     texts: CompareLabelTexts,
   ): Promise<boolean> => {
     if (busy()) return false;
+    let readyPhoto = currentPhoto;
+    let readyParams = params;
+    if (currentPhoto.sidecarState === 'summary') {
+      const hydrated = await resolveExportPhoto();
+      if (!hydrated) return false;
+      readyPhoto = hydrated;
+      readyParams = hydrated.params;
+    }
     try {
       const canvas = await withReadyEngine(4096, (eng) => {
-        const data = eng.renderPreview(params, 4096, undefined, { splitPos: compareOpts.splitPos });
+        const data = eng.renderPreview(readyParams, 4096, undefined, { splitPos: compareOpts.splitPos });
         const c = imageDataToCanvas(data);
         const ctx = c.getContext('2d');
         if (ctx) {
@@ -344,7 +375,7 @@ export function useExportActions({
           });
         }
         return c;
-      });
+      }, readyPhoto, readyParams);
       const blob = await encodeImageBlob(canvas, 'png');
       canvas.width = canvas.height = 0;
       const ok = await copyImageBlob(blob);
@@ -366,8 +397,16 @@ export function useExportActions({
     signal: AbortSignal,
   ): Promise<'written' | 'canceled' | 'failed'> => {
     if (busy()) return 'canceled';
-    const snapParams = structuredClone(params);
-    const photo = { ...currentPhoto, params: snapParams, vrc: currentPhoto.vrc ? { ...currentPhoto.vrc } : currentPhoto.vrc };
+    let readyPhoto = currentPhoto;
+    let readyParams = params;
+    if (currentPhoto.sidecarState === 'summary') {
+      const hydrated = await resolveExportPhoto();
+      if (!hydrated) return 'failed';
+      readyPhoto = hydrated;
+      readyParams = hydrated.params;
+    }
+    const snapParams = structuredClone(readyParams);
+    const photo = { ...readyPhoto, params: snapParams, vrc: readyPhoto.vrc ? { ...readyPhoto.vrc } : readyPhoto.vrc };
     const snapOpts = { ...opts };
     const snapTimelapse = structuredClone(timelapseOpts);
     const exportDate = new Date();
@@ -438,23 +477,31 @@ export function useExportActions({
   };
 
   const handleExportPresetJson = () => {
-    const blob = new Blob([serializePresetParams(params)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    const fname = `${currentPhoto.name.replace(/\.[^.]+$/, '')}.vrcpapreset.json`;
-    a.download = fname;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    showToast(t('toast.presetJson', { name: fname }));
+    void (async () => {
+      const readyPhoto = await resolveExportPhoto();
+      if (!readyPhoto) return;
+      const readyParams = readyPhoto.id === currentPhoto.id && currentPhoto.sidecarState !== 'summary' ? params : readyPhoto.params;
+      const blob = new Blob([serializePresetParams(readyParams)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const fname = `${readyPhoto.name.replace(/\.[^.]+$/, '')}.vrcpapreset.json`;
+      a.download = fname;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast(t('toast.presetJson', { name: fname }));
+    })();
   };
 
   const handleExportLut = async (opts: LutExportOptions): Promise<'written' | 'canceled' | 'failed'> => {
     try {
+      const readyPhoto = await resolveExportPhoto();
+      if (!readyPhoto) return 'failed';
+      const readyParams = readyPhoto.id === currentPhoto.id && currentPhoto.sidecarState !== 'summary' ? params : readyPhoto.params;
       const engine = engineRef.current;
       if (!engine) throw new Error(t('err.render'));
-      ensureLutAssets(params, engine);
-      const { fileName, bytes, mime } = await buildLutExport(engine, params, opts);
+      ensureLutAssets(readyParams, engine);
+      const { fileName, bytes, mime } = await buildLutExport(engine, readyParams, opts);
       const status = await saveLutExportFile(fileName, bytes, mime);
       if (status === 'written') showToast(t('toast.lutExported', { name: fileName }));
       return status;

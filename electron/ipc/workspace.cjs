@@ -356,6 +356,13 @@ function registerWorkspaceIpc(ipcMain, ctx) {
   });
 
   const sidecarWrites = new Map();
+  const enqueuePhotoOp = (abs, fn) => {
+    const task = (sidecarWrites.get(abs) ?? Promise.resolve()).catch(() => {}).then(fn);
+    sidecarWrites.set(abs, task);
+    const cleanup = () => { if (sidecarWrites.get(abs) === task) sidecarWrites.delete(abs); };
+    task.then(cleanup, cleanup);
+    return task;
+  };
   ipcMain.handle('ws:saveSidecar', async (_e, rel, text) => {
     const root = ctx.getWorkspace();
     const abs = ctx.resolveInWorkspace(rel);
@@ -363,16 +370,14 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     if (typeof text !== 'string' || Buffer.byteLength(text, 'utf8') > MAX_SIDECAR_BYTES) throw new Error(ctx.tr('badData'));
     const dest = ctx.resolveInWorkspace(rel + ctx.getSidecarExt());
     if (!dest) throw new Error(ctx.tr('badPath'));
-    const write = (sidecarWrites.get(abs) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    await enqueuePhotoOp(abs, async () => {
       if (ctx.getWorkspace() !== root || ctx.resolveInWorkspace(rel + ctx.getSidecarExt()) !== dest) throw new Error(ctx.tr('badPath'));
+      if (!await pathExists(abs)) throw new Error(ctx.tr('badPath'));
       const tmp = dest + '.' + crypto.randomUUID() + '.tmp';
       try { await fs.promises.writeFile(tmp, text, 'utf8'); await fs.promises.rename(tmp, dest); }
       finally { await fs.promises.unlink(tmp).catch(() => {}); }
       await ctx.getIndexer().updateSidecar?.(root, rel);
     });
-    sidecarWrites.set(abs, write);
-    try { await write; }
-    finally { if (sidecarWrites.get(abs) === write) sidecarWrites.delete(abs); }
     return path.basename(dest);
   });
 
@@ -382,10 +387,13 @@ function registerWorkspaceIpc(ipcMain, ctx) {
     const abs = typeof rel === 'string' && rel ? ctx.resolveInWorkspace(rel) : null;
     if (!abs || !ctx.isPhoto(abs)) return { ok: false, error: 'badPath' };
     try {
-      const side = ctx.resolveInWorkspace(rel + ctx.getSidecarExt());
-      await shell.trashItem(abs);
-      if (side && await pathExists(side)) await shell.trashItem(side).catch(() => {});
-      await ctx.getIndexer().remove?.(root, rel);
+      await enqueuePhotoOp(abs, async () => {
+        if (ctx.getWorkspace() !== root) throw new Error('badPath');
+        const side = ctx.resolveInWorkspace(rel + ctx.getSidecarExt());
+        await shell.trashItem(abs);
+        if (side && await pathExists(side)) await shell.trashItem(side).catch(() => {});
+        await ctx.getIndexer().remove?.(root, rel);
+      });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: String((err && err.message) || err).slice(0, 200) };

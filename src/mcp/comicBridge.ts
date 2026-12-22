@@ -17,7 +17,7 @@ export interface ComicController {
   snapshot: () => ComicSnapshot;
   finishEditing: () => void;
   apply: (project: ComicProject, selection?: ComicSelection) => void;
-  create: (template: ComicTemplate, keepImages: boolean, name?: string) => void;
+  create: (template: ComicTemplate, keepImages: boolean, name?: string) => void | Promise<void>;
   select: (selection: ComicSelection) => void;
   undo: () => boolean;
   redo: () => boolean;

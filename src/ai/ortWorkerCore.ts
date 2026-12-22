@@ -81,13 +81,19 @@ export function startOrtWorker(ort: typeof Ort, options: OrtWorkerOptions) {
         [session.inputNames[0]]: new ort.Tensor('float32', input, dims),
       };
       const out = await session.run(feeds);
-      const t = out[session.outputNames[0]];
-      if (t.type !== 'float32') throw new Error(`Expected float32 output, got ${t.type}`);
-      const data = (t.data as Float32Array).slice();
-      for (const tensor of Object.values(out)) tensor.dispose();
+      let data: Float32Array;
+      let outDims: readonly number[];
+      try {
+        const t = out[session.outputNames[0]];
+        if (t.type !== 'float32') throw new Error(`Expected float32 output, got ${t.type}`);
+        data = (t.data as Float32Array).slice();
+        outDims = t.dims;
+      } finally {
+        for (const tensor of Object.values(out)) tensor.dispose();
+      }
       // 耗时回报给主线程写日志，用于对比 CPU / GPU 加速
       const ms = { load: t1 - t0, run: performance.now() - t1 };
-      (self as unknown as Worker).postMessage({ id, data, dims: t.dims, ms }, [data.buffer]);
+      (self as unknown as Worker).postMessage({ id, data, dims: outDims, ms }, [data.buffer]);
     } catch (err) {
       const msg = String((err as Error)?.message ?? err);
       // 模型加载失败时清掉缓存的 session，下次可重新加载

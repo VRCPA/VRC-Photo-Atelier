@@ -6,8 +6,14 @@ export const FORMAT_EXT = { jpeg: 'jpg', png: 'png', webp: 'webp' } as const;
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 
-/** 去掉 Windows 文件名中不允许的字符 */
-export const cleanFilePart = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+const WIN_RESERVED_NAME_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+
+/** 去掉 Windows 文件名中不允许的字符，并规避保留设备名（CON/NUL/COM1 等） */
+export const cleanFilePart = (s: string) => {
+  const cleaned = s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim();
+  if (!cleaned || /^\.+$/.test(cleaned)) return '';
+  return WIN_RESERVED_NAME_RE.test(cleaned) ? `_${cleaned}` : cleaned;
+};
 
 /** 按命名规则生成导出文件名（含扩展名；extOverride 用于视频等非图像导出） */
 export function buildExportName(s: ExportSettings, photoName: string, date = new Date(), extOverride?: string): string {
@@ -56,13 +62,12 @@ export function splitName(name: string, index: number, count: number): string {
   return dot > 0 ? name.slice(0, dot) + tag + name.slice(dot) : name + tag;
 }
 
-/** 水印文字中的 {world} {author} {date} */
+/** 水印文字中的 {world} {author} {date}（用函数替换避免 $& / $$ 被 JS 正则解释） */
 export function fillWatermark(text: string, vars: { world?: string; author?: string; date?: string }): string {
   return text
-    .replace(/\{world\}/g, vars.world ?? '')
-    .replace(/\{author\}/g, vars.author ?? '')
-    .replace(/\{date\}/g, vars.date ?? '')
-    .replace(/\s{2,}/g, ' ')
+    .replace(/\{world\}/g, () => vars.world ?? '')
+    .replace(/\{author\}/g, () => vars.author ?? '')
+    .replace(/\{date\}/g, () => vars.date ?? '')
     .trim();
 }
 

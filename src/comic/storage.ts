@@ -201,8 +201,12 @@ export async function listComicProjects(): Promise<ComicProject[]> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('projects', 'readonly'), request = tx.objectStore('projects').getAll();
     tx.oncomplete = () => {
-      try { resolve(request.result.map(migrateComicProject).sort((a, b) => b.updatedAt - a.updatedAt)); }
-      catch (error) { reject(error); }
+      const list: ComicProject[] = [];
+      for (const raw of request.result) {
+        try { list.push(migrateComicProject(raw)); }
+        catch { /* 跳过损坏或未来版本的单个项目记录，避免阻断整个列表 */ }
+      }
+      resolve(list.sort((a, b) => b.updatedAt - a.updatedAt));
     };
     tx.onabort = () => reject(tx.error ?? new Error('Cannot list comic projects'));
   });

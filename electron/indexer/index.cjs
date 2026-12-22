@@ -43,11 +43,16 @@ function createIndexer({ onPatches, beforeEnqueue, cacheDirectory }) {
       errors: [...ctx.done.values()].filter(p => p.status === 'error').length } });
     if (ctx.outgoing.size) schedule(ctx);
   }
-  function accept(ctx, patches) {
+  function accept(ctx, patches, fromCache = false) {
     if (ctx !== context) return;
     for (const patch of patches) {
       const entry = ctx.entries.get(patch.rel);
-      if (!entry || patch.mtime < entry.mtime || (patch.mtime === entry.mtime && patch.size !== entry.size)) continue;
+      if (!entry) continue;
+      if (fromCache && (patch.mtime < entry.mtime || (patch.mtime === entry.mtime && patch.size !== entry.size))) continue;
+      if (!fromCache && typeof patch.mtime === 'number' && typeof patch.size === 'number') {
+        entry.mtime = patch.mtime;
+        entry.size = patch.size;
+      }
       ctx.done.set(patch.rel, patch); ctx.outgoing.set(patch.rel, patch);
     }
     schedule(ctx);
@@ -112,7 +117,7 @@ function createIndexer({ onPatches, beforeEnqueue, cacheDirectory }) {
       Promise.resolve(beforeEnqueue ? beforeEnqueue(fresh) : cacheDirectory ? request('cache:check', { root, entries: fresh })
         .catch(() => ({ hits: [], misses: fresh })) : { hits: [], misses: fresh }).then(({ hits, misses }) => {
         if (ctx !== context) return;
-        if (hits.length) accept(ctx, hits);
+        if (hits.length) accept(ctx, hits, true);
         if (ctx.failed) {
           accept(ctx, misses.map(e => ({ rel: e.rel, size: e.size, mtime: e.mtime, status: 'error', vrc: summarizeVrc(null, e.name), sidecar: null, error: 'Metadata worker stopped' })));
         } else if (misses.length) {

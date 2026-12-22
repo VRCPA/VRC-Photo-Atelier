@@ -26,6 +26,44 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** Walk a single JPEG stream starting at `start` (FF D8) and return exclusive end index after its matching EOI (FF D9), or -1 if invalid. */
+function findJpegStreamEnd(bytes: Uint8Array, start: number, maxEnd: number): number {
+  let j = start + 2;
+  while (j + 1 < maxEnd) {
+    if (bytes[j] !== 0xff) return -1;
+    while (j < maxEnd && bytes[j] === 0xff) j++;
+    if (j >= maxEnd) return -1;
+    const marker = bytes[j++];
+    if (marker === 0xd9) return j; // EOI
+    if (marker === 0x00 || marker === 0xd8) return -1;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (j + 1 >= maxEnd) return -1;
+    const segLen = (bytes[j] << 8) | bytes[j + 1];
+    if (segLen < 2 || j + segLen > maxEnd) return -1;
+    j += segLen;
+    if (marker === 0xda) {
+      // Entropy-coded scan data: FF 00 is stuffed literal; FF D0..D7 are restart markers; any other FF xx ends the scan.
+      while (j + 1 < maxEnd) {
+        if (bytes[j] !== 0xff) {
+          j++;
+          continue;
+        }
+        let k = j + 1;
+        while (k < maxEnd && bytes[k] === 0xff) k++;
+        if (k >= maxEnd) return -1;
+        const next = bytes[k];
+        if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+          j = k + 1;
+          continue;
+        }
+        j = k - 1; // Position on final 0xFF so outer marker loop handles next marker (EOI or next SOS/DHT)
+        break;
+      }
+    }
+  }
+  return -1;
+}
+
 /**
  * Extracts the largest embedded JPEG stream (FF D8 FF ... FF D9) from a Camera RAW binary buffer
  */
@@ -38,38 +76,31 @@ function extractLargestJpegFromRawBuffer(buffer: ArrayBuffer): Blob | null {
 
   let i = 0;
   while (i < len - 4) {
-    // Look for JPEG SOI marker: FF D8 FF (followed by E0, E1, DB, C0, etc.)
+    // Look for JPEG SOI marker: FF D8 FF (followed by E0..EF, DB, C0..C4, FE, DA)
     if (
       bytes[i] === 0xff &&
       bytes[i + 1] === 0xd8 &&
       bytes[i + 2] === 0xff &&
-      (bytes[i + 3] === 0xe0 ||
-        bytes[i + 3] === 0xe1 ||
+      ((bytes[i + 3] >= 0xe0 && bytes[i + 3] <= 0xef) ||
         bytes[i + 3] === 0xdb ||
-        bytes[i + 3] === 0xc0 ||
-        bytes[i + 3] === 0xfe)
+        (bytes[i + 3] >= 0xc0 && bytes[i + 3] <= 0xc4) ||
+        bytes[i + 3] === 0xfe ||
+        bytes[i + 3] === 0xda)
     ) {
       const start = i;
-      // Search forward for EOI marker (FF D9) that gives a substantial JPEG (> 32KB)
-      let j = start + 4;
-      let lastEoi = -1;
-      // Limit scan per candidate to 25MB
-      const maxEnd = Math.min(len - 1, start + 25 * 1024 * 1024);
-      while (j < maxEnd) {
-        if (bytes[j] === 0xff && bytes[j + 1] === 0xd9) {
-          lastEoi = j + 2;
-          if (lastEoi - start > 150 * 1024) {
-            break;
-          }
+      const maxEnd = Math.min(len, start + 25 * 1024 * 1024);
+      const end = findJpegStreamEnd(bytes, start, maxEnd);
+      if (end !== -1) {
+        const size = end - start;
+        if (size > bestLen) {
+          bestStart = start;
+          bestEnd = end;
+          bestLen = size;
         }
-        j++;
+        i = end;
+      } else {
+        i += 2;
       }
-      if (lastEoi !== -1 && lastEoi - start > bestLen) {
-        bestStart = start;
-        bestEnd = lastEoi;
-        bestLen = lastEoi - start;
-      }
-      i = lastEoi !== -1 ? lastEoi : i + 4096;
     } else {
       i++;
     }

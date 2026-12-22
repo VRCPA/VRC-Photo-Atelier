@@ -17,6 +17,12 @@ async function run() {
     tags: restored.tags, tagDefs: restored.tagDefs, width: restored.width, height: restored.height,
     hasEdits: restored.history.length > 1 || restored.snapshots.length > 0 });
   for (const invalid of ['{broken', 'null', '[]', '5']) assert.equal(summarizeSidecar(invalid), null);
+  assert.equal(summarizeSidecar(JSON.stringify({ rating: -3 })).rating, 0);
+  assert.equal(summarizeSidecar(JSON.stringify({ rating: 99 })).rating, 5);
+  const corruptRestored = photoFromEntry({ rel: 'corrupt.png', name: 'corrupt.png', mtime: 1, size: 100, hasSidecar: true,
+    sidecar: { rating: -5, historyIndex: NaN, snapshots: [null, 'bad', { id: 'ok', name: 'ok', params }] } }, 'fixture');
+  assert.equal(corruptRestored.rating, 0);
+  assert.equal(corruptRestored.snapshots.length, 1);
   const huge = { ...sc, overlayAssets: { large: 'x'.repeat(1024 * 1024) } };
   assert.ok(JSON.stringify(summarizeSidecar(JSON.stringify(huge))).length < 1000);
   const discovered = photoFromDiscovery({ rel: 'saved.png', name: 'saved.png', mtime: 1, size: 100, hasSidecar: true }, 'fixture');

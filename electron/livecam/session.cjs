@@ -581,6 +581,7 @@ function createSession(deps = {}) {
 
         camera = 'on';
         onChange();
+        if (error) return { ok: false, error };
         return warning ? { ok: true, warning } : { ok: true };
       });
     }
@@ -625,7 +626,7 @@ function createSession(deps = {}) {
     if (typeof on !== 'boolean') return { ok: false, error: 'oscUnavailable' };
     printMode = on;
     onChange();
-    if (camera !== 'on') return { ok: true };
+    if (camera !== 'on' && camera !== 'opening') return { ok: true };
     return runSerial(async () => {
       if (camera !== 'on') return { ok: true };
       const fresh = await readFresh();
@@ -813,7 +814,9 @@ function createSession(deps = {}) {
       const v = next[axis];
       if (Math.abs(v - prev?.[axis]) < POSE_EPS) continue;
       nextSent[axis] = v;
-      void sendOne(key, [float(v)]);
+      void sendOne(key, [float(v)]).then((sent) => {
+        if (!sent && sentPose && sentPose[axis] === v) delete sentPose[axis];
+      });
     }
     sentPose = nextSent;
     if (hasMarkerPose()) {
@@ -823,7 +826,9 @@ function createSession(deps = {}) {
         const u = encodeMarkerAxis(next[axis]);
         if (prevM?.[axis] !== undefined && Math.abs(u - prevM[axis]) < MARKER_POSE_EPS) continue;
         nextM[axis] = u;
-        void sendOne(key, [float(u)]);
+        void sendOne(key, [float(u)]).then((sent) => {
+          if (!sent && sentMarkerPose && sentMarkerPose[axis] === u) delete sentMarkerPose[axis];
+        });
       }
       sentMarkerPose = nextM;
     }
@@ -841,7 +846,9 @@ function createSession(deps = {}) {
       if (sentLens[field] !== undefined && Math.abs(clamped - sentLens[field]) < EPS) continue;
       sentLens[field] = clamped;
       sentAny = true;
-      void sendOne(key, [float(clamped)]);
+      void sendOne(key, [float(clamped)]).then((sent) => {
+        if (!sent && sentLens[field] === clamped) delete sentLens[field];
+      });
     }
     return sentAny;
   }
@@ -896,12 +903,13 @@ function createSession(deps = {}) {
         await sendOne('vl2TouchOverride', [typedArg('vl2TouchOverride', false, 'bool')]);
       }
     }
-    const entries = [...vl2Originals];
-    vl2Originals.clear();
     if (pollState.osc !== 'ok') return;
+    const entries = [...vl2Originals];
     for (const [name, value] of entries) {
       const spec = VL2_SETTINGS[name];
-      if (pollState.addresses?.[spec.key]) await sendOne(spec.key, [typedArg(spec.key, value, spec.type)]);
+      if (!pollState.addresses?.[spec.key] || (await sendOne(spec.key, [typedArg(spec.key, value, spec.type)]))) {
+        vl2Originals.delete(name);
+      }
     }
   }
 

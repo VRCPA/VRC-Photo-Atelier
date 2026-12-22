@@ -116,10 +116,13 @@ function layout(p: LayoutParams): BorderLayout {
 
   // 底部 44 字符两行机读码
   const mrzTop = bodyBottom + K.mrzGap * u;
-  boxes.mrz = { x: pad, y: mrzTop, w: pageInnerW, h: K.mrzH * u };
+  const mrzHidden = Boolean(p.hiddenSlots?.mrz);
+  if (!mrzHidden) {
+    boxes.mrz = { x: pad, y: mrzTop, w: pageInnerW, h: K.mrzH * u };
+  }
 
   const width = Math.round(pageInnerW + pad * 2);
-  const height = Math.round(mrzTop + K.mrzH * u + pad);
+  const height = Math.round((mrzHidden ? mrzTop - K.mrzGap * u : mrzTop + K.mrzH * u) + pad);
   return { width, height, photo, boxes, photoRadius: 0, stampAnchorRect: photo, tone: 'light' };
 }
 
@@ -201,11 +204,14 @@ function buildMrzLines(d: DrawContext): [string, string] {
     const joined = raw[0];
     return [fitMrzLine(joined.slice(0, 44)), fitMrzLine(joined.slice(44))];
   }
-  const wClean = mrzClean(d.texts.world || d.meta.world || 'MEMORY') || 'MEMORY';
-  const vClean = mrzClean(d.texts.visitor || d.meta.author || '');
+  const rawWorld = d.hiddenSlots?.world ? '' : (d.texts.world || d.meta.world || 'MEMORY');
+  const wClean = mrzClean(rawWorld) || (d.hiddenSlots?.world ? '' : 'MEMORY');
+  const rawVisitor = d.hiddenSlots?.visitor ? '' : (d.texts.visitor || d.meta.author || '');
+  const vClean = mrzClean(rawVisitor);
   const line1 = fitMrzLine(`P<VPA${wClean}${vClean ? `<<${vClean}` : ''}`);
   const serial = formatSerial(d.seed);
-  const yymmdd = extractYYMMDD(d.texts.date || d.meta.date || '');
+  const rawDate = d.hiddenSlots?.date ? '' : (d.texts.date || d.meta.date || '');
+  const yymmdd = extractYYMMDD(rawDate);
   const check = String((d.seed >>> 4) % 10);
   const line2 = fitMrzLine(`VPA${serial}<<${yymmdd}${check}<<MEM`);
   return [line1, line2];
@@ -289,7 +295,7 @@ function draw(ctx: CanvasRenderingContext2D, d: DrawContext): void {
   }
 
   // 5. 底部两行 44 字符机读码（字号自适应铺满可用宽度）
-  if (boxes.mrz) {
+  if (boxes.mrz && !d.hiddenSlots?.mrz) {
     const mb = boxes.mrz;
     const [line1, line2] = buildMrzLines(d);
 

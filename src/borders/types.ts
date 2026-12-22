@@ -56,6 +56,7 @@ export interface LayoutParams {
   aspect: AspectClass;
   /** 已解析的文字；'' = 隐藏 */
   texts: Readonly<Record<string, string>>;
+  hiddenSlots?: Readonly<Record<string, boolean>>;
   options: Readonly<Record<string, BorderOptionValue>>;
   measure: MeasureFn;
 }
@@ -82,6 +83,7 @@ export interface DrawContext {
   canvas: Rect;
   photo: CanvasImageSource; photoW: number; photoH: number;
   texts: Readonly<Record<string, string>>;
+  hiddenSlots?: Readonly<Record<string, boolean>>;
   options: Readonly<Record<string, BorderOptionValue>>;
   meta: BorderMetaValues;
   u: number;

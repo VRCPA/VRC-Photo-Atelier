@@ -16,6 +16,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
   const t = useT();
   const [card, setCard] = useState<PersonalCard>(DEFAULT_CARD);
   const [ready, setReady] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,12 +71,12 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
   useEffect(() => revokeSourceObjectUrl, [revokeSourceObjectUrl]);
   useEffect(() => {
     let canceled = false;
-    loadPersonalCard().then(value => { if (!canceled) { setCard(value); setReady(true); } })
-      .catch(() => { if (!canceled) { setReady(true); setError(t('card.storageError')); } });
+    loadPersonalCard().then(value => { if (!canceled) { setCard(value); setLoadFailed(false); setReady(true); } })
+      .catch(() => { if (!canceled) { setLoadFailed(true); setSaveState('error'); setError(t('card.storageError')); } });
     return () => { canceled = true; };
   }, []);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || loadFailed) return;
     let current = true;
     setSaveState('saving');
     // Serialize writes so a slow image save cannot overwrite a newer text edit.
@@ -89,9 +90,9 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
         }
       });
     return () => { current = false; };
-  }, [card, ready]);
+  }, [card, ready, loadFailed]);
   useEffect(() => {
-    if (!active || !ready || cropping) return;
+    if (!active || (!ready && !loadFailed) || cropping) return;
     let current = true;
     renderPersonalCard(card).then(canvas => {
       if (!current || !preview.current) return;
@@ -99,7 +100,7 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
       preview.current.getContext('2d')!.drawImage(canvas, 0, 0);
     }).catch(() => { if (current) setError(t('card.imageError')); });
     return () => { current = false; };
-  }, [card, active, ready, cropping]);
+  }, [card, active, ready, loadFailed, cropping]);
   useEffect(() => {
     if (!source || !crop.current) return;
     const canvas = crop.current;
@@ -107,9 +108,12 @@ export function PersonalCardPanel({ photos, active = true }: { photos: PhotoItem
     drawCardCrop(canvas.getContext('2d')!, source, canvas.width, canvas.height, ratio, zoom, position.x, position.y, rotation);
   }, [source, ratio, zoom, position, rotation]);
   useEffect(() => {
-    if (!active) setPickerOpen(false);
-  }, [active]);
-  const change = <K extends keyof PersonalCard>(key: K, value: PersonalCard[K]) => setCard(old => ({ ...old, [key]: value }));
+    if (!active) endCrop();
+  }, [active, endCrop]);
+  const change = <K extends keyof PersonalCard>(key: K, value: PersonalCard[K]) => {
+    if (loadFailed) { setLoadFailed(false); setReady(true); }
+    setCard(old => ({ ...old, [key]: value }));
+  };
   const loadSource = async (loader: () => Promise<HTMLImageElement>, opts?: { objectUrl?: string; photoId?: string | null }) => {
     const id = ++loadId.current;
     setLoading(true); setPickerError(null); setError('');

@@ -7,6 +7,7 @@ import type { PhotoStore } from '../../state/photoStore';
 import { createPhotoActions, type LocateLight, type ParamsPatch, type PhotoMetaPatch } from '../../state/photoActions';
 import { commitHistory, jumpHistory, newHistoryStamp } from '../../develop/history';
 import { mergePresetParams } from '../../develop/presets';
+import { flushComicSaves } from '../../comic/storage';
 import { cloneParams, createDefaultParams, DEFAULT_LIGHT_POS, presetName } from '../../constants/defaults';
 import { ensureLutAssets } from '../../lut/lutStore';
 import { vrcpa } from '../../platform/bridge';
@@ -43,6 +44,7 @@ export function useStudioController(options: StudioControllerOptions) {
   const savePhotos = useStableCallback((ids: string[], quiet: boolean = false) =>
     savePhotoEdits({ ids, quiet, photoStore, ensureHydrated, metadataEdits, showToast }));
   const resolveUnsaved = useStableCallback(async () => {
+    await flushComicSaves().catch(() => {});
     const ids = photoStore.get().filter(isPhotoDirty).map(p => p.id);
     if (!ids.length || !vrcpa) return true;
     const choice = await vrcpa.askUnsaved(ids.length);

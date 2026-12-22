@@ -523,15 +523,19 @@ export function useWorkspaceSession({
   useEffect(() => {
     const restoreTags = (photos: readonly PhotoItem[]) => {
       const settings = getSettings();
+      if (settings.tags.length >= 40) return;
       const known = new Set(settings.tags.map((tag) => tag.id));
       const found: TagDef[] = [];
-      photos.forEach((photo) => {
-        (photo.tags ?? []).forEach((id) => {
-          if (known.has(id)) return;
+      for (const photo of photos) {
+        for (const id of photo.tags ?? []) {
+          if (settings.tags.length + found.length >= 40) break;
+          if (known.has(id)) continue;
           const def = photo.tagDefs?.find((tag) => tag.id === id);
-          if (def) { found.push(def); known.add(id); }
-        });
-      });
+          const name = typeof def?.name === 'string' ? def.name.trim().slice(0, 24) : '';
+          if (def && name) { found.push({ ...def, name }); known.add(id); }
+        }
+        if (settings.tags.length + found.length >= 40) break;
+      }
       if (found.length) updateSettings({ tags: [...settings.tags, ...found] });
     };
     // Initial/settings changes inspect the catalog; slider ticks inspect only

@@ -294,8 +294,8 @@
     "extra.remove": "Delete and disable",
     "extra.removing": "Deleting…",
     "extra.skip": "Skip for now",
-    "extra.laterHint": "You can download or remove models anytime in Settings → Extra features.",
-    "extra.unavailable": "This feature requires an optional model. Open Settings → Extra features to review the terms and download it.",
+    "extra.laterHint": "You can download or remove models anytime in Settings → Extra Features.",
+    "extra.unavailable": "This feature requires an optional model. Open Settings → Extra Features to review the terms and download it.",
     "extra.verify": "Verify integrity",
     "extra.verifying": "Verifying…",
     "extra.verifyOk": "Verified {count} model(s). All files are intact.",
@@ -1529,7 +1529,7 @@
     "mcp.acceptEnable": "Accept and enable",
     "mcp.terms.9": "When Shadowban check is on, VRC Photo Atelier sends the edited preview of the current photo (JPEG, 1024 px on the long edge) directly to the AI provider you choose (Anthropic, OpenAI, Google, or the endpoint you enter) for analysis. You pay any charges under that provider’s pricing. The result is only an AI estimate based on what is in the image and does not reflect how X will actually treat the post. X can also limit reach for reasons outside the image, such as account behavior or the post text. API keys are encrypted by the operating system and stored only on this computer.",
     "sb.title": "Shadowban check",
-    "sb.desc": "When you open a photo, the AI you choose estimates how likely X is to limit the reach of a post with this image (marking it as sensitive media, leaving it out of search, not recommending it, and so on). The result appears in the Image info card at the top right of the canvas. Only the edited preview image is sent, never file names or player names.",
+    "sb.desc": "When you open a photo, the AI you choose estimates how likely X is to limit the reach of a post with this image (marking it as sensitive media, leaving it out of search, not recommending it, and so on). The result appears in the Photo Info card at the top right of the canvas. Only the edited preview image is sent, never file names or player names.",
     "sb.enable": "Enable Shadowban check",
     "sb.enableDesc": "Each photo is checked once automatically per app session. Use Re-check to update it.",
     "sb.provider": "AI provider",
@@ -1874,7 +1874,7 @@
     "mcp.tools.livecamDesc": "VirtualLens2 camera, moves, focus and shutter",
     "mcp.livecam.allow": "Allow AI to control Live Cam",
     "mcp.livecam.allowDesc": "AI can open the in-game camera, move it, change the lens and focus, and take photos. Any input from you stops an AI camera move.",
-    "mcp.livecam.needMode": "Turn on VirtualLens2 mode in Settings → Extra features first. Until then these tools are hidden.",
+    "mcp.livecam.needMode": "Turn on VirtualLens2 mode in Settings → Extra Features first. Until then these tools are hidden.",
     "mcp.livecam.confirmTitle": "Let AI control the VRChat camera?",
     "mcp.livecam.confirm1": "AI changes the in-game camera and VirtualLens2 in real time. Settings it changes are restored when the session ends.",
     "mcp.livecam.confirm2": "Photos it takes are saved like any VRChat photo.",
@@ -3217,7 +3217,7 @@
           "Press `O` to toggle \"Show Overlay (O)\" and inspect the selected area."
         ],
         "tips": [
-          "Basic people parts are built in; Subject/Background, Sky/Landscape, and brow/eye/lip/tooth masks need optional models from \"Settings → Extra features\".",
+          "Basic people parts are built in; Subject/Background, Sky/Landscape, and brow/eye/lip/tooth masks need optional models from \"Settings → Extra Features\".",
           "Up to 12 masks per photo. With the brush active, hold `Alt` to erase and use `[` / `]` to resize."
         ],
         "steps": {
@@ -3550,10 +3550,10 @@
         }
       },
       "more-card": {
-        "title": "Personal card",
+        "title": "Personal Card",
         "summary": "Build and export a 1500 px wide PNG profile card from your photos and bio; drafts auto-save locally.",
         "howTo": [
-          "Open \"More → Personal card\".",
+          "Open \"More → Personal Card\".",
           "Pick a template style and accent color.",
           "Choose Library photos or local images for the Banner (3:1) and Avatar, then drag and zoom to frame.",
           "Fill in your name, bio, and detail fields, check the preview, and click \"Export PNG\"."
@@ -3563,8 +3563,8 @@
         ],
         "steps": {
           "nav": {
-            "title": "Personal card tab",
-            "body": "Switch to \"Personal card\" on the left of More to design a shareable profile card."
+            "title": "Personal Card tab",
+            "body": "Switch to \"Personal Card\" on the left of More to design a shareable profile card."
           },
           "template": {
             "title": "Template & accent color",
@@ -3589,10 +3589,10 @@
         }
       },
       "more-border": {
-        "title": "Memory borders",
+        "title": "Memory Borders",
         "summary": "Add a metadata border around your photo without cropping it, then export or copy to the clipboard.",
         "howTo": [
-          "Open \"More → Memory borders\" or right-click a photo and choose \"Make memory border\".",
+          "Open \"More → Memory Borders\" or right-click a photo and choose \"Make memory border\".",
           "Pick a style on the left; thumbnails preview how each style looks on your photo.",
           "Edit text templates, insert metadata tokens, or enable the world stamp on the right.",
           "Check the preview and click \"Copy\" or \"Export\" in the top bar."
@@ -3602,8 +3602,8 @@
         ],
         "steps": {
           "nav": {
-            "title": "Memory borders tab",
-            "body": "Find Memory borders here. Add world name, photographer, and date around your photo while keeping the full image intact."
+            "title": "Memory Borders tab",
+            "body": "Find Memory Borders here. Add world name, photographer, and date around your photo while keeping the full image intact."
           },
           "gallery": {
             "title": "Pick a style",
@@ -3646,10 +3646,10 @@
         "steps": {}
       },
       "settings-extra": {
-        "title": "Extra features (optional AI)",
+        "title": "Extra Features (optional AI)",
         "summary": "People and facial-feature masks are built in. Scene segmentation offers Lite and High quality from the hardware suggestion. Privacy cover is optional. Download a listed face model only after reviewing its license.",
         "howTo": [
-          "Open \"Settings → Extra features\" for the hardware summary and the subject, scene, face, and privacy cards.",
+          "Open \"Settings → Extra Features\" for the hardware summary and the subject, scene, face, and privacy cards.",
           "On the scene card, choose Lite or High quality. The badge marks the tier that fits this hardware.",
           "Switching tiers clears the license checkbox. Read the upstream terms, then agree and download.",
           "When both scene tiers are installed, switch the active one or delete either tier."

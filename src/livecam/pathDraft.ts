@@ -33,9 +33,11 @@ export function emptyLensTracks(): LensTracksDraft {
   };
 }
 
+type PathOptionsMap = Record<Exclude<PathPreset, 'custom'>, PathOptions>;
+
 export interface PathDraft {
   preset: PathPreset;
-  options: Record<Exclude<PathPreset, 'custom'>, PathOptions>;
+  options: PathOptionsMap;
   customDuration: number;
   keys: DraftKey[];
   spans: EaseSpan[];
@@ -47,6 +49,8 @@ export interface PathDraft {
 export type PathDraftState = PathDraft & { canUndo: boolean; canRedo: boolean };
 
 interface DraftSnapshot {
+  preset: PathPreset;
+  options: PathOptionsMap;
   keys: DraftKey[];
   spans: EaseSpan[];
   lensTracks: LensTracksDraft;
@@ -96,8 +100,19 @@ function cloneLensTracks(tracks: LensTracksDraft): LensTracksDraft {
   };
 }
 
+function cloneOptions(options: PathOptionsMap): PathOptionsMap {
+  return {
+    orbit: { ...options.orbit, ...(options.orbit.curve ? { curve: { out: [...options.orbit.curve.out], in: [...options.orbit.curve.in] } } : {}) },
+    pan: { ...options.pan, ...(options.pan.curve ? { curve: { out: [...options.pan.curve.out], in: [...options.pan.curve.in] } } : {}) },
+    dolly: { ...options.dolly, ...(options.dolly.curve ? { curve: { out: [...options.dolly.curve.out], in: [...options.dolly.curve.in] } } : {}) },
+    crane: { ...options.crane, ...(options.crane.curve ? { curve: { out: [...options.crane.curve.out], in: [...options.crane.curve.in] } } : {}) },
+  };
+}
+
 function takeSnapshot(d: PathDraft): DraftSnapshot {
   return {
+    preset: d.preset,
+    options: cloneOptions(d.options),
     keys: d.keys.map(cloneKey),
     spans: d.spans.map(cloneSpan),
     lensTracks: cloneLensTracks(d.lensTracks),
@@ -107,7 +122,8 @@ function takeSnapshot(d: PathDraft): DraftSnapshot {
 }
 
 function snapshotChanged(a: DraftSnapshot, b: DraftSnapshot): boolean {
-  return a.customDuration !== b.customDuration
+  return a.preset !== b.preset
+    || a.customDuration !== b.customDuration
     || a.shots.length !== b.shots.length
     || a.keys.length !== b.keys.length
     || a.spans.length !== b.spans.length
@@ -181,21 +197,35 @@ export function sortDraftKeys(keys: DraftKey[], spans: EaseSpan[]): { keys: Draf
   return sortTimedKeys(keys, spans);
 }
 
-/** 总时长缩短时，把镜头轨道关键帧时间夹紧到 [0, duration] */
-export function clampLensTracksDuration(tracks: LensTracksDraft, duration: number): LensTracksDraft {
+/** 总时长缩短时，等比缩放关键帧与 span.base 到 [0, duration]，避免多帧压叠在同一时间戳或遗留越界 base */
+export function clampTimedTrackDuration<K extends { t: number }>(
+  keys: K[],
+  spans: EaseSpan[],
+  duration: number,
+): { keys: K[]; spans: EaseSpan[] } {
   const limit = Math.max(0, Number.isFinite(duration) ? duration : 0);
-  const clampTrack = (track: LensTrackDraft): LensTrackDraft => {
-    const changed = track.keys.some((k) => k.t > limit);
-    if (!changed) return track;
-    return {
-      keys: track.keys.map((k) => (k.t > limit ? { ...k, t: roundTime(limit) } : k)),
-      spans: track.spans.map((s) => ({ ...s, base: s.base.map((b) => Math.min(b, limit)) })),
-    };
-  };
+  let maxT = 0;
+  for (const k of keys) if (k.t > maxT) maxT = k.t;
+  let maxBase = 0;
+  for (const s of spans) {
+    for (const b of s.base) if (b > maxBase) maxBase = b;
+  }
+  if (maxT <= limit + 1e-9 && maxBase <= limit + 1e-9) return { keys, spans };
+  const scale = maxT > limit && maxT > 1e-9 ? limit / maxT : 1;
+  const scaledKeys = keys.map((k) => ({ ...k, t: roundTime(Math.min(limit, k.t * scale)) }));
+  const scaledSpans = spans.map((s) => ({
+    ...s,
+    base: s.base.map((b) => roundTime(Math.min(limit, b * scale))),
+  }));
+  return { keys: scaledKeys, spans: scaledSpans };
+}
+
+/** 总时长缩短时，把镜头轨道关键帧时间与 span.base 缩放到 [0, duration] */
+export function clampLensTracksDuration(tracks: LensTracksDraft, duration: number): LensTracksDraft {
   return {
-    aperture: clampTrack(tracks.aperture),
-    exposure: clampTrack(tracks.exposure),
-    zoom: clampTrack(tracks.zoom),
+    aperture: clampTimedTrackDuration(tracks.aperture.keys, tracks.aperture.spans, duration),
+    exposure: clampTimedTrackDuration(tracks.exposure.keys, tracks.exposure.spans, duration),
+    zoom: clampTimedTrackDuration(tracks.zoom.keys, tracks.zoom.spans, duration),
   };
 }
 
@@ -255,6 +285,8 @@ export function undoPathDraft(): boolean {
   if (future.length > MAX_HISTORY) future.shift();
   draft = {
     ...draft,
+    preset: prev.preset,
+    options: cloneOptions(prev.options),
     keys: prev.keys.map(cloneKey),
     spans: prev.spans.map(cloneSpan),
     lensTracks: cloneLensTracks(prev.lensTracks),
@@ -274,6 +306,8 @@ export function redoPathDraft(): boolean {
   if (past.length > MAX_HISTORY) past.shift();
   draft = {
     ...draft,
+    preset: next.preset,
+    options: cloneOptions(next.options),
     keys: next.keys.map(cloneKey),
     spans: next.spans.map(cloneSpan),
     lensTracks: cloneLensTracks(next.lensTracks),

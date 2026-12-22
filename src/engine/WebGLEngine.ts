@@ -1317,7 +1317,7 @@ export class WebGLPhotoEngine {
     const subject = this.aiRefined.get('subject');
     if (!subject) return false;
     const shapedOn = highlights > 0.005;
-    const orientKey = shapedOn && shape === 'heart' && crop
+    const orientKey = shapedOn && shape !== 'circle' && crop
       ? `${crop.rotate90}|${crop.flipH ? 1 : 0}|${crop.flipV ? 1 : 0}|${crop.straighten.toFixed(1)}|${ignoreCrop ? 1 : 0}` : '';
     const key = `${amount.toFixed(3)}|${this.aiVersion.get('subject') ?? 0}` + (shapedOn ? `|${shape}|${highlights.toFixed(3)}|${orientKey}` : '');
     if (this.bokehTex && this.bokehKey === key) return true;
@@ -1724,6 +1724,7 @@ export class WebGLPhotoEngine {
       const h = halos[li];
       const sig = `${h ? `${h.mode}:${h.spread.toFixed(3)}` : 'none'}|${this.maskSignature(m)}`;
       if (this.maskSigs[li] === sig) return;
+      if (this.bokehLayerKey.startsWith(`${li}|`)) this.bokehLayerKey = '';
       this.foldComponents(m.components, m.inverted, null, { tex: this.maskArr!, layer: li });
       if (h) this.writeMaskHalo(li, h.spread, this.maskArr!, h.mode);
       this.maskSigs[li] = sig;

@@ -20,7 +20,7 @@ const num = (description, min, max) => ({ type: 'number', minimum: min, maximum:
 const LOCAL_ADJ_SCHEMA = {
   type: 'object',
   description:
-    'Local adjustments applied inside the mask. exposure -4..4 (EV); contrast, highlights, shadows, whites, blacks, temp, tint, hue, saturation, vibrance, texture, clarity, dehaze, sharpness, noise -100..100; skinSmooth 0..100; colorHue 0..360 with colorSat 0..100 tints the area (colorSat 0 = no tint).',
+    'Local adjustments applied inside the mask. exposure -4..4 (EV); contrast, highlights, shadows, whites, blacks, temp, tint, hue, saturation, vibrance, texture, clarity, dehaze, sharpness, noise -100..100; noiseColor, skinSmooth, skinUnify, skinWhiten, blur, blurFeather, glowSoft, glowBloom, grain, rimAmount, rimWidth, rimFeather, rimSat 0..100; skinRuddy -50..50; rimAngle, rimHue, colorHue 0..360; colorSat 0..100 tints the area (colorSat 0 = no tint).',
   additionalProperties: { type: 'number' },
 };
 
@@ -85,7 +85,7 @@ const TOOLS = [
       'Keys: exposure -5..5 (EV); temp, tint, contrast, highlights, shadows, whites, blacks, texture, clarity, dehaze, vibrance, saturation -100..100;',
       'skinSmooth, skinUnify, skinWhiten, faceSlim, eyeBrighten, teethWhiten 0..100, skinRuddy -50..50;',
       'sharpenAmount 0..150, sharpenRadius 0.5..3, sharpenDetail, sharpenMasking, noiseLuminance, noiseLumDetail, noiseColor 0..100;',
-      'vignetteAmount -100..100, vignetteMidpoint, vignetteFeather, vignetteHighlights 0..100, vignetteRoundness -100..100; grainAmount, grainSize, grainRoughness 0..100;',
+      'vignetteAmount -100..100, vignetteMidpoint, vignetteFeather, vignetteHighlights 0..100, vignetteRoundness -100..100; grainAmount, grainSize, grainRoughness 0..100; lensDistortion, lensVignette, chromaticAberration -100..100;',
       'bgBlur (background blur behind the AI subject), glowSoft (soft diffuse glow), glowBloom (highlight bloom), glowSize 0..100; presetIntensity 0..150.',
       'Light effects (all 0 = off): flareAmount, flareRainbow, flareGhosts, flareSize, flareDust, leakAmount, raysAmount, raysLength, raysThreshold, starAmount, starLength, starRainbow, streakAmount, streakLength, glintThreshold, bokehHighlights, rimAmount, rimWidth, rimFeather, rimSat 0..100; leakHue, streakHue, rimHue, rimAngle 0..360 (rimAngle: direction the light comes from, 0 right, 90 top); starAngle 0..180; starPoints 4|6|8; bokehShape "circle"|"hexagon"|"heart" (needs bgBlur > 0); lightX, lightY -0.5..1.5 = light source position in the cropped frame (0..1 is inside).',
       'Clean-up: antialias (smooth jagged edges), deband (remove banding in skies/fog) 0..100.',
@@ -303,7 +303,12 @@ function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTo
   }
 
   function onHttp(req, res) {
-    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    let url;
+    try {
+      url = new URL(req.url || '/', 'http://127.0.0.1');
+    } catch {
+      return send(res, 400, { error: 'Bad request URL' });
+    }
     if (url.pathname !== '/mcp') return send(res, 404, { error: 'Not found' });
     // 只接受本机地址，防止 DNS 重绑定；浏览器发起的跨站请求一律拒绝
     const host = String(req.headers.host || '').replace(/:\d+$/, '');
@@ -343,11 +348,25 @@ function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTo
     });
   }
 
+  let lifecycle = Promise.resolve();
+  const stopNow = () => new Promise((resolve) => {
+    if (!server) {
+      state = { ...state, running: false };
+      return resolve();
+    }
+    const s = server;
+    server = null;
+    state = { ...state, running: false };
+    s.close(() => resolve());
+    s.closeAllConnections && s.closeAllConnections();
+  });
+
   return {
     start(port) {
-      return new Promise((resolve) => {
-        if (server && state.port === port && state.running) return resolve(state);
-        this.stop().then(() => {
+      const next = lifecycle.catch(() => {}).then(async () => {
+        if (server && state.port === port && state.running) return state;
+        await stopNow();
+        return await new Promise((resolve) => {
           const s = http.createServer(onHttp);
           s.requestTimeout = CALL_TIMEOUT + 10000;
           s.once('error', (err) => {
@@ -362,19 +381,13 @@ function createMcpServer({ getToken, callTool, onRequest, version, getDisabledTo
           });
         });
       });
+      lifecycle = next;
+      return next;
     },
     stop() {
-      return new Promise((resolve) => {
-        if (!server) {
-          state = { ...state, running: false };
-          return resolve();
-        }
-        const s = server;
-        server = null;
-        state = { ...state, running: false };
-        s.close(() => resolve());
-        s.closeAllConnections && s.closeAllConnections();
-      });
+      const next = lifecycle.catch(() => {}).then(() => stopNow());
+      lifecycle = next;
+      return next;
     },
     status: () => state,
   };

@@ -39,7 +39,9 @@ function imageDimensions(b) {
 }
 
 async function readEntry(root, entry, onRecord) {
-  const abs = path.resolve(root, entry.rel), prefix = path.resolve(root) + path.sep;
+  const resolvedRoot = path.resolve(root);
+  const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
+  const abs = path.resolve(root, entry.rel);
   const patch = { rel: entry.rel, size: entry.size, mtime: entry.mtime, status: 'ready',
     vrc: summarizeVrc(null, entry.name), sidecar: null };
   let fh, sideStat = null;

@@ -57,36 +57,49 @@ async function discover(opts = {}) {
  */
 function httpGetJson(url, timeoutMs = HTTP_TIMEOUT_MS, signal) {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) { reject(new Error('OSCQuery request aborted')); return; }
+    let settled = false;
+    const done = (err, val) => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', abort);
+      if (err) reject(err);
+      else resolve(val);
+    };
+    const abort = () => req.destroy(new Error('OSCQuery request aborted'));
+    if (signal?.aborted) { done(new Error('OSCQuery request aborted')); return; }
     const req = http.get(url, { timeout: timeoutMs }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
+      res.on('error', (err) => done(err));
+      res.on('aborted', () => done(new Error('OSCQuery response aborted')));
+      res.on('close', () => {
+        if (!settled && !res.complete) done(new Error('OSCQuery response closed prematurely'));
+      });
       res.on('end', () => {
         const status = res.statusCode ?? 0;
         const body = Buffer.concat(chunks).toString('utf8');
         if (status === 404) {
-          resolve({ status, json: null });
+          done(null, { status, json: null });
           return;
         }
         if (status < 200 || status >= 300) {
-          reject(new Error(`HTTP ${status}`));
+          done(new Error(`HTTP ${status}`));
           return;
         }
         try {
-          resolve({ status, json: JSON.parse(body) });
+          done(null, { status, json: JSON.parse(body) });
         } catch (err) {
-          reject(err);
+          done(err);
         }
       });
     });
     req.on('timeout', () => {
       req.destroy(new Error('OSCQuery HTTP timeout'));
     });
-    const abort = () => req.destroy(new Error('OSCQuery request aborted'));
     signal?.addEventListener('abort', abort, { once: true });
     req.once('close', () => signal?.removeEventListener('abort', abort));
     if (signal?.aborted) abort();
-    req.on('error', reject);
+    req.on('error', (err) => done(err));
   });
 }
 

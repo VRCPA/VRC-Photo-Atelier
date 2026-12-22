@@ -184,7 +184,12 @@ export const App: React.FC = () => {
   const [activeOverlayId, setActiveOverlayId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [lutExportOpen, setLutExportOpen] = useState(false);
-  const openExport = () => setExportOpen(true);
+  const openExport = () => {
+    if (hasPhoto && currentPhoto.sidecarState === 'summary') {
+      void ensureHydrated(currentPhoto.id).catch(() => {});
+    }
+    setExportOpen(true);
+  };
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** 打开设置时直接跳到的分页（如从 AI 接入指示器打开） */
   const [settingsTab, setSettingsTab] = useState<SettingsTabKey | undefined>(undefined);
@@ -343,7 +348,7 @@ export const App: React.FC = () => {
     handleExportCurrentImage, handleRunExport, handleExportCompareImage, handleCopyCompareImage,
     handleExportTimelapse, handleExportPresetJson, handleExportLut,
     exportTask, cancelExportTask, retryExportTask, dismissExportTask,
-  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, showToast });
+  } = useExportActions({ engineRef, loadedPhotoIdRef, currentPhoto, params, xSplit, workspace, ensureHydrated, showToast });
   const {
     keepEngineMounted, glCanvasRef, loadedPhotoId, histogramData,
     aiStatus, autoToneBusy, handleAutoTone, handleAiPortraitOneClick, requestAi, recomputeAi, sbOn, sbState, setSbState, runShadowban,

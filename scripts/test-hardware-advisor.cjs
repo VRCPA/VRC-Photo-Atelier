@@ -34,6 +34,9 @@ test('recommends hq for NVIDIA RTX, AMD RX, and Intel Arc discrete GPUs with Web
     assert.equal(res.isDiscreteGpu, true, name);
     assert.equal(res.gpuLabel, name);
   }
+  for (const igpu of ['Intel(R) Arc(TM) Graphics', 'Intel(R) Arc(TM) 140V GPU']) {
+    assert.equal(isDiscreteGpu({ name: igpu, vendorId: 0x8086, active: true }), false, igpu);
+  }
 });
 
 test('recommends hq for Apple Silicon with WebGPU enabled', () => {

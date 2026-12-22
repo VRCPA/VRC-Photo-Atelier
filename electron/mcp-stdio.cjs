@@ -28,27 +28,47 @@ async function forward(line) {
     return write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
   }
   const ids = (Array.isArray(msg) ? msg : [msg]).filter((m) => m && m.id !== undefined && m.id !== null).map((m) => m.id);
+  let res;
   try {
-    const res = await fetch(endpoint, {
+    res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` },
       body: line,
     });
-    if (res.status === 202) return;
-    if (res.status === 401) return ids.forEach((id) => fail(id, `${BRAND.name} rejected the token. Copy the configuration again from Settings → AI Access.`));
-    const text = await res.text();
-    if (!res.ok) return ids.forEach((id) => fail(id, `${BRAND.name} returned HTTP ${res.status}`));
-    const body = JSON.parse(text);
-    (Array.isArray(body) ? body : [body]).forEach(write);
   } catch {
     ids.forEach((id) =>
       fail(id, `${BRAND.name} is not running, or AI Access (MCP) is turned off. Open the app and enable it in Settings → AI Access.`)
     );
+    return;
   }
+  if (res.status === 202) return;
+  if (res.status === 401) {
+    return ids.forEach((id) =>
+      fail(id, `${BRAND.name} rejected the request (HTTP 401). Make sure AI Access is enabled and copy the latest token from Settings → AI Access.`)
+    );
+  }
+  let text;
+  try {
+    text = await res.text();
+  } catch {
+    return ids.forEach((id) => fail(id, `${BRAND.name} closed the connection while reading the response.`));
+  }
+  if (!res.ok) return ids.forEach((id) => fail(id, `${BRAND.name} returned HTTP ${res.status}`));
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return ids.forEach((id) => fail(id, `${BRAND.name} returned an invalid JSON response.`));
+  }
+  (Array.isArray(body) ? body : [body]).forEach(write);
 }
 
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   if (!line.trim()) return;
   chain = chain.then(() => forward(line));
 });
-process.stdin.on('end', () => chain.then(() => process.exit(0)));
+process.stdin.on('end', () => {
+  chain.finally(() => {
+    process.stdout.write('', () => process.exit(0));
+  });
+});

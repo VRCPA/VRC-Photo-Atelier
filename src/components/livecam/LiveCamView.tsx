@@ -18,7 +18,7 @@ import { getPathState, playPath, stopPath, usePathPlayer } from '../../livecam/p
 import { adoptRemotePose, getPose, resetPose, setPose } from '../../livecam/pose';
 import { ROLL_RANGE_DEG, sliderFromSpeed, speedFromSlider } from '../../livecam/poseMath';
 import { liveCamActions, useLiveCamStatus } from '../../livecam/session';
-import type { LiveShotResult } from '../../livecam/types';
+import type { LivePose, LiveShotResult } from '../../livecam/types';
 import { useLiveControls } from '../../livecam/useLiveControls';
 import { useLiveEngine } from '../../livecam/useLiveEngine';
 import { useLiveLens } from '../../livecam/useLiveLens';
@@ -631,7 +631,10 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
 
   const handlePlayPath = useCallback(async () => {
     const d = getPathDraft();
-    const start = getPose();
+    const start = d.preset !== 'custom' && scrubAnchorRef.current?.preset === d.preset
+      ? scrubAnchorRef.current.pose
+      : getPose();
+    scrubAnchorRef.current = null;
     const path = buildDraftPath(d, start);
     const shots = d.shots.filter((s) => s <= draftDuration(d));
     const problem = validatePath(path, shots);
@@ -655,6 +658,8 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     if (reason === 'done' && shots.length > 0) showToast(t('livecam.path.doneShots', { n: getPathState().shotsTaken }));
   }, [describeProblem, fireShutter, handleWorldLockChange, showToast, t]);
 
+  const scrubAnchorRef = useRef<{ preset: string; pose: LivePose } | null>(null);
+
   const handleScrub = useCallback((sec: number) => {
     if (getPathState().playing) stopPath('user');
     const s = statusRef.current;
@@ -662,7 +667,17 @@ export const LiveCamView: React.FC<LiveCamViewProps> = ({
     const d = getPathDraft();
     if (d.preset === 'custom' && d.keys.length < 2) return;
     try {
-      const path = buildDraftPath(d, getPose());
+      let anchor: LivePose;
+      if (d.preset === 'custom') {
+        scrubAnchorRef.current = null;
+        anchor = getPose();
+      } else {
+        if (!scrubAnchorRef.current || scrubAnchorRef.current.preset !== d.preset) {
+          scrubAnchorRef.current = { preset: d.preset, pose: getPose() };
+        }
+        anchor = scrubAnchorRef.current.pose;
+      }
+      const path = buildDraftPath(d, anchor);
       const { pose, lens: sampledLens } = samplePathAt(path, sec);
       setPose(pose, 'user', { immediate: true, quietUi: true });
       if (sampledLens && s.vl2 === 'ok') setLens(sampledLens);

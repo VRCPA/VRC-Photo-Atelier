@@ -9,7 +9,7 @@ import {
   DEFAULT_PATH_OPTIONS, PATH_LIMITS, PATH_PRESETS, type PathOptions, type PathPreset,
 } from '../../livecam/path';
 import {
-  clampLensTracksDuration, commitPathDraft, draftDuration, getPathDraft, hasAnyLensKeys, setPathDraft, usePathDraft,
+  clampLensTracksDuration, clampTimedTrackDuration, commitPathDraft, draftDuration, getPathDraft, hasAnyLensKeys, setPathDraft, usePathDraft,
 } from '../../livecam/pathDraft';
 import { usePathPlayer } from '../../livecam/pathPlayer';
 import { LIVECAM_MOTION_MODES, type LiveCamMotion } from '../../settings/settings';
@@ -161,19 +161,19 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
                 formatValue={fmtSec} onChange={(duration) => setOpt({ duration }, false)} onCommit={() => setOpt({ duration: getPathDraft().options[d.preset as Exclude<PathPreset, 'custom'>].duration }, true)} />
               {d.preset === 'orbit' && (
                 <ProSlider label={t('livecam.path.radius')} value={opts.radius} min={0.5} max={10} step={0.1} defaultValue={2.5}
-                  formatValue={(v) => `${v.toFixed(1)} m`} onChange={(radius) => setOpt({ radius })} />
+                  formatValue={(v) => `${v.toFixed(1)} m`} onChange={(radius) => setOpt({ radius })} onCommit={() => commitPathDraft({})} />
               )}
               {(d.preset === 'orbit' || d.preset === 'pan') && (
                 <ProSlider label={t('livecam.path.sweep')} value={opts.sweep} min={-360} max={360} step={5}
-                  defaultValue={DEFAULT_PATH_OPTIONS[d.preset].sweep} unit="°" onChange={(sweep) => setOpt({ sweep })} />
+                  defaultValue={DEFAULT_PATH_OPTIONS[d.preset].sweep} unit="°" onChange={(sweep) => setOpt({ sweep })} onCommit={() => commitPathDraft({})} />
               )}
               {d.preset === 'dolly' && (
                 <ProSlider label={t('livecam.path.distance')} value={opts.distance} min={-10} max={10} step={0.1} defaultValue={2}
-                  formatValue={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} m`} onChange={(distance) => setOpt({ distance })} />
+                  formatValue={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} m`} onChange={(distance) => setOpt({ distance })} onCommit={() => commitPathDraft({})} />
               )}
               {d.preset === 'crane' && (
                 <ProSlider label={t('livecam.path.height')} value={opts.height} min={-5} max={5} step={0.1} defaultValue={1.5}
-                  formatValue={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} m`} onChange={(height) => setOpt({ height })} />
+                  formatValue={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} m`} onChange={(height) => setOpt({ height })} onCommit={() => commitPathDraft({})} />
               )}
             </>
           )}
@@ -185,9 +185,11 @@ export function LiveCamShotsPanel(p: LiveCamShotsPanelProps) {
                 onCommit={() => {
                   const current = getPathDraft();
                   const customDuration = current.customDuration;
+                  const clampedPose = clampTimedTrackDuration(current.keys, current.spans, customDuration);
                   commitPathDraft({
                     customDuration,
-                    keys: current.keys.map((k) => ({ ...k, t: Math.min(k.t, customDuration) })),
+                    keys: clampedPose.keys,
+                    spans: clampedPose.spans,
                     lensTracks: clampLensTracksDuration(current.lensTracks, customDuration),
                     shots: current.shots.filter((s) => s <= customDuration),
                   });

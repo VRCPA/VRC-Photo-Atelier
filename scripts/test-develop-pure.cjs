@@ -210,6 +210,31 @@ test('sanitizeParams preserves extension keys and leaves frozen source objects u
   assert.deepEqual(sanitizeParams(clean), clean, 'cleaning is idempotent');
 });
 
+test('sanitizeParams strips malformed mask components, fillWatermark preserves $&, and cleanFilePart guards Windows reserved names', () => {
+  const { cleanFilePart, fillWatermark } = require('../src/export/exportUtils.ts');
+  const { parseCube } = require('../src/lut/cube.ts');
+  const dirty = sanitizeParams({
+    masks: [{
+      id: 'm1', name: 'bad', enabled: true, inverted: false, amount: 100,
+      components: [
+        { id: 'c1', type: 'colorRange', samples: {}, feather: NaN },
+        { id: 'c2', type: 'brush', strokes: [{ points: null, radius: 'bad' }] },
+        { id: 'c3', type: 'unknownType' },
+      ],
+      adjustments: {},
+    }],
+  });
+  assert.equal(dirty.masks[0].components.length, 2);
+  assert.deepEqual(dirty.masks[0].components[0].samples, []);
+  assert.deepEqual(dirty.masks[0].components[1].strokes, []);
+  assert.equal(fillWatermark('{world}  by  {author}', { world: 'Costs $& $$ more', author: 'A' }), 'Costs $& $$ more  by  A');
+  assert.equal(cleanFilePart('CON'), '_CON');
+  assert.equal(cleanFilePart('nul.png'), '_nul.png');
+  assert.equal(cleanFilePart('COM1'), '_COM1');
+  const dupCube = parseCube('LUT_3D_SIZE 2\nLUT_3D_SIZE 3\n' + '0 0 0\n'.repeat(27));
+  assert.equal(dupCube.ok, false);
+});
+
 function referenceStraighten(st, a1) {
   let d = ((a1 - (st.angle ?? 0)) * 180) / Math.PI;
   if (d > 180) d -= 360;
