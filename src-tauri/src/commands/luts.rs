@@ -18,10 +18,22 @@ pub async fn luts_save(
     id: String,
     payload: LutPayload,
 ) -> Result<(), String> {
-    state.luts.save(&id, payload).await
+    state.luts.save(&id, payload).await?;
+    if let Ok(list) = state.luts.list() {
+        state
+            .livecam_bridge
+            .notify_sync_async(serde_json::json!({ "luts": list }));
+    }
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn luts_remove(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.luts.remove(&id).await
+    state.luts.remove(&id).await?;
+    if let Ok(list) = state.luts.list() {
+        state
+            .livecam_bridge
+            .notify_sync_async(serde_json::json!({ "luts": list }));
+    }
+    Ok(())
 }

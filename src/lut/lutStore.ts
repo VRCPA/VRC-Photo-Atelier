@@ -109,6 +109,16 @@ export function listLuts(): Promise<LutRef[]> {
   });
 }
 
+/** 强制重新从宿主同步 LUT 列表（跨进程同步变更时调用） */
+export function reloadLuts(): Promise<LutRef[]> {
+  return enqueue(async () => {
+    loaded = false;
+    library.clear();
+    await loadLibrary();
+    return [...library.values()].sort((a, b) => b.importedAt - a.importedAt).map(({ ref }) => ref);
+  });
+}
+
 export function importLutFiles(files: File[]): Promise<LutImportSummary> {
   return enqueue(async () => {
     const summary: LutImportSummary = { imported: [], duplicates: [], failed: [] };

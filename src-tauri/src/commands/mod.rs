@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod app;
 pub mod extensions;
+pub mod livecam;
 pub mod luts;
 pub mod mcp;
 pub mod models;

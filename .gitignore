@@ -5,10 +5,12 @@ node_modules/
 # ── 构建产物 ──────────────────────────────────────────
 dist/
 dist-tauri/
+dist-livecam/
 dist-electron/
 src-tauri/target/
 src-tauri/gen/
 release/
+release-livecam/
 out/
 *.tsbuildinfo
 .vite/

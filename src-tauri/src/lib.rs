@@ -4,6 +4,7 @@ pub mod config;
 pub mod extensions;
 pub mod gallery;
 pub mod l10n;
+pub mod livecam_bridge;
 pub mod luts;
 pub mod mcp;
 pub mod mcp_stdio;
@@ -17,11 +18,12 @@ pub mod shadowban;
 pub mod updater;
 
 use config::{user_data_dir, AppConfig};
-use extensions::ExtensionManager;
+use extensions::{ExtensionManager, LIVECAM_PROTOCOL_VERSION};
 use gallery::indexer::{IndexerService, PromotePriority};
 use gallery::thumbnails::{ThumbnailMemoryPolicy, ThumbnailService};
 use gallery::vrc_import::VrcImportService;
 use gallery::{canonical_clean, path_key, same_path, WorkspaceEntry, VRC_IMPORT_DIR};
+use livecam_bridge::{merge_allowed_livecam_patch, BridgeCallbacks, LiveCamBridge};
 use luts::LutStore;
 use mcp::{DisabledTools, McpPolicySnapshot, McpService};
 use optional_models::OptionalModelStore;
@@ -73,6 +75,7 @@ pub struct AppState {
     pub(crate) mcp: McpService,
     pub(crate) models: OptionalModelStore,
     pub(crate) extensions: ExtensionManager,
+    pub(crate) livecam_bridge: LiveCamBridge,
     pub(crate) ort_model_dir_override: Option<PathBuf>,
     model_dir: PathBuf,
     pub(crate) ort_worker: OrtWorkerManager,
@@ -383,6 +386,11 @@ pub fn run() {
 
     let models = OptionalModelStore::new(&user_data, http_client.clone());
     let extensions = ExtensionManager::new(user_data.clone(), http_client.clone());
+    let loopback_client = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+    let livecam_bridge = LiveCamBridge::new(user_data.clone(), loopback_client);
 
     let app_state = AppState {
         user_data,
@@ -403,6 +411,7 @@ pub fn run() {
         mcp,
         models,
         extensions,
+        livecam_bridge,
         ort_model_dir_override: initial_ort_model_dir_override(),
         model_dir: initial_model_dir(),
         ort_worker: OrtWorkerManager::default(),
@@ -518,6 +527,11 @@ pub fn run() {
             commands::extensions::ext_livecam_check,
             commands::extensions::ext_livecam_install,
             commands::extensions::ext_livecam_remove,
+            // Stage 6: Windows LiveCam Helper cross-process bridge
+            commands::livecam::livecam_helper_status,
+            commands::livecam::livecam_helper_open,
+            commands::livecam::livecam_helper_close,
+            commands::livecam::livecam_helper_focus,
         ])
         .setup(move |app| {
             let state = app.state::<AppState>();
@@ -528,7 +542,7 @@ pub fn run() {
                     let _ = win_meta.emit("meta:patches", batch);
                 });
 
-                // Wire MCP renderer tool-call and status events
+                // Wire MCP renderer tool-call and status events, plus LiveCam Helper proxy
                 let win_mcp_call = win.clone();
                 let win_mcp_status = win.clone();
                 state.mcp.set_emitters(
@@ -539,6 +553,194 @@ pub fn run() {
                         let _ = win_mcp_status.emit("mcp:status", status);
                     },
                 );
+                let bridge_for_mcp = state.livecam_bridge.clone();
+                state.mcp.set_livecam_handler(Some(Arc::new(move |name, args| {
+                    let b = bridge_for_mcp.clone();
+                    Box::pin(async move { b.forward_mcp_call(name, args).await })
+                })));
+
+                // Wire Tauri ↔ LiveCam Helper bridge callbacks (single-writer config/LUT/import/ORT)
+                {
+                    let app_snap = app.handle().clone();
+                    let app_lut_read = app.handle().clone();
+                    let app_lut_save = app.handle().clone();
+                    let app_lut_rm = app.handle().clone();
+                    let app_patch = app.handle().clone();
+                    let app_vrc_res = app.handle().clone();
+                    let app_imp = app.handle().clone();
+                    let app_ort = app.handle().clone();
+                    let app_inst = app.handle().clone();
+                    let win_cap = win.clone();
+                    let win_hstat = win.clone();
+                    let win_hev = win.clone();
+
+                    state.livecam_bridge.set_callbacks(BridgeCallbacks {
+                        snapshot: Arc::new(move || {
+                            let st = app_snap.state::<AppState>();
+                            let ws = st
+                                .workspace
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .as_ref()
+                                .map(|w| w.path.to_string_lossy().into_owned());
+                            let settings = st
+                                .config
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .settings
+                                .clone();
+                            let luts = st.luts.list().unwrap_or_default();
+                            let vrc_import = st.vrc_import.state();
+                            let models = st.models.status();
+                            serde_json::json!({
+                                "protocolVersion": LIVECAM_PROTOCOL_VERSION,
+                                "workspace": ws,
+                                "settings": settings,
+                                "luts": luts,
+                                "vrcImport": vrc_import,
+                                "models": models,
+                            })
+                        }),
+                        lut_read: Arc::new(move |id| {
+                            let st = app_lut_read.state::<AppState>();
+                            st.luts.read(id)
+                        }),
+                        lut_save: Arc::new(move |id, payload| {
+                            let ah = app_lut_save.clone();
+                            Box::pin(async move {
+                                let st = ah.state::<AppState>();
+                                st.luts.save(&id, payload).await?;
+                                if let Some(w) = ah.get_webview_window("main") {
+                                    let _ = w.emit("luts:changed", ());
+                                }
+                                Ok(())
+                            })
+                        }),
+                        lut_remove: Arc::new(move |id| {
+                            let ah = app_lut_rm.clone();
+                            Box::pin(async move {
+                                let st = ah.state::<AppState>();
+                                st.luts.remove(&id).await?;
+                                if let Some(w) = ah.get_webview_window("main") {
+                                    let _ = w.emit("luts:changed", ());
+                                }
+                                Ok(())
+                            })
+                        }),
+                        patch_livecam_settings: Arc::new(move |patch| {
+                            let st = app_patch.state::<AppState>();
+                            let next = {
+                                let mut cfg = st.config.lock().unwrap_or_else(|e| e.into_inner());
+                                let merged = merge_allowed_livecam_patch(cfg.settings.clone(), &patch)?;
+                                cfg.settings = Some(merged.clone());
+                                cfg.save(&st.user_data)?;
+                                merged
+                            };
+                            if let Some(w) = app_patch.get_webview_window("main") {
+                                let _ = w.emit("settings:updated", &next);
+                            }
+                            Ok(next)
+                        }),
+                        vrc_import_resolve: Arc::new(move |workspace, file_path| {
+                            let ah = app_vrc_res.clone();
+                            Box::pin(async move {
+                                let st = ah.state::<AppState>();
+                                let svc = st.vrc_import.clone();
+                                for _ in 0..2 {
+                                    let _ = svc.sync(&workspace);
+                                    svc.when_idle(&workspace).await;
+                                    if let Some(rel) = svc.resolve_imported(&workspace, &file_path) {
+                                        return Some(rel);
+                                    }
+                                }
+                                None
+                            })
+                        }),
+                        import_paths: Arc::new(move |paths| {
+                            let ah = app_imp.clone();
+                            Box::pin(async move {
+                                let st = ah.state::<AppState>();
+                                let ws = st
+                                    .workspace
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .as_ref()
+                                    .map(|w| (w.path.clone(), w.real.clone()));
+                                let Some((root, real)) = ws else {
+                                    return Err("noWorkspace".into());
+                                };
+                                let root_c = root.clone();
+                                let (res, added) = tokio::task::spawn_blocking(move || {
+                                    commands::workspace::import_paths_sync(&root_c, &real, &paths)
+                                })
+                                .await
+                                .map_err(|e| e.to_string())?;
+                                if !added.is_empty() {
+                                    st.index_imported(&root, added);
+                                }
+                                Ok(res.entries)
+                            })
+                        }),
+                        on_capture_imported: Arc::new(move |payload, auto_edit| {
+                            let _ = win_cap.emit("livecam:captured", payload);
+                            if auto_edit {
+                                let _ = win_cap.unminimize();
+                                let _ = win_cap.set_focus();
+                            }
+                        }),
+                        run_privacy_ort: Arc::new(move |raw| {
+                            let ah = app_ort.clone();
+                            Box::pin(async move {
+                                let (hdr, payload) = commands::ai::parse_ort_request_frame(&raw)?;
+                                // Strictly allow only privacy check models (`censor` / `rating`) from LiveCam helper
+                                if hdr.model != "censor" && hdr.model != "rating" {
+                                    return Err("Model not permitted over LiveCam bridge".into());
+                                }
+                                let tensor_bytes = payload.to_vec();
+                                let st = ah.state::<AppState>();
+                                let model_path = OrtWorkerManager::resolve_model_for_user(
+                                    &st.user_data,
+                                    st.ort_model_dir_override.as_deref(),
+                                    &hdr.model,
+                                )?;
+                                let (resp, out_bytes) = st
+                                    .ort_worker
+                                    .run_async(
+                                        &hdr.model,
+                                        model_path,
+                                        hdr.dims,
+                                        tensor_bytes,
+                                        false,
+                                        hdr.threads,
+                                    )
+                                    .await?;
+                                commands::ai::pack_ort_response_frame(
+                                    &commands::ai::AiOrtRunOutHeader {
+                                        dims: resp.dims,
+                                        load_ms: resp.load_ms,
+                                        run_ms: resp.run_ms,
+                                        ep: resp.ep,
+                                        worker_pid: resp.worker_pid,
+                                    },
+                                    &out_bytes,
+                                )
+                            })
+                        }),
+                        on_helper_status: Arc::new(move |status| {
+                            let _ = win_hstat.emit("livecam:helperStatus", status);
+                        }),
+                        on_helper_event: Arc::new(move |ev| {
+                            let _ = win_hev.unminimize();
+                            let _ = win_hev.set_focus();
+                            let _ = win_hev.emit("livecam:helperEvent", ev);
+                        }),
+                        is_installed: Arc::new(move || {
+                            let st = app_inst.state::<AppState>();
+                            st.extensions.status().installed
+                        }),
+                    });
+                }
+
                 if !poc_mode {
                     state.sync_mcp();
                 }
@@ -591,6 +793,7 @@ pub fn run() {
                     }
                     WindowEvent::Destroyed => {
                         let state = app_for_events.state::<AppState>();
+                        state.livecam_bridge.shutdown_sync();
                         state.mcp.stop_now();
                         state.vrc_import.close();
                         state.indexer.flush_sync();

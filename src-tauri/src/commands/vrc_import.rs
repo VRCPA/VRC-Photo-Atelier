@@ -55,12 +55,16 @@ pub async fn vrc_import_activate(
     }
     let svc = state.vrc_import.clone();
     let user_data = state.user_data.clone();
-    tokio::task::spawn_blocking(move || {
+    let st = tokio::task::spawn_blocking(move || {
         let _ = std::fs::create_dir_all(&user_data);
         svc.activate(&workspace).unwrap_or_else(|_| svc.state())
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    state
+        .livecam_bridge
+        .notify_sync_async(serde_json::json!({ "vrcImport": &st }));
+    Ok(st)
 }
 
 #[tauri::command]
@@ -196,10 +200,15 @@ pub async fn vrc_import_configure(
     .await
     .map_err(|e| e.to_string())?;
     Ok(match res {
-        Ok(st) => VrcImportReply {
-            error: None,
-            state: Some(st),
-        },
+        Ok(st) => {
+            state
+                .livecam_bridge
+                .notify_sync_async(serde_json::json!({ "vrcImport": &st }));
+            VrcImportReply {
+                error: None,
+                state: Some(st),
+            }
+        }
         Err(err) => VrcImportReply {
             error: Some(err.code.into()),
             state: None,

@@ -391,6 +391,12 @@ export function updateSettings(patch: Partial<Omit<AppSettings, 'export'>> & { e
   listeners.forEach((l) => l());
 }
 
+/** 接收来自宿主进程推送的外部设置快照（不回写持久化，避免跨进程写循环） */
+export function applyExternalSettings(raw: unknown) {
+  current = sanitizeSettings(raw);
+  listeners.forEach((l) => l());
+}
+
 export function resetSettings() {
   updateSettings({ ...DEFAULT_SETTINGS, language: current.language });
 }

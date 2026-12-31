@@ -271,9 +271,34 @@ export interface AiOrtBridge {
   reset(slot?: 'gpu' | 'cpu' | 'all'): Promise<void>;
 }
 
+export interface LiveCamHelperSyncPayload {
+  workspace?: string | null;
+  settings?: unknown;
+  luts?: Array<{ id: string; name: string; size: number; importedAt: number }>;
+  models?: OptionalModelStatus[];
+}
+
+export interface LiveCamHelperBridge {
+  getWorkspace: () => Promise<string | null>;
+  commitShot: (payload: {
+    rel?: string;
+    entry?: WorkspaceEntry;
+    filePath?: string;
+    size?: { width: number; height: number } | null;
+    liveParams: Record<string, unknown>;
+    guide?: Record<string, unknown>;
+    autoEdit: boolean;
+  }) => Promise<{ ok: boolean; rel?: string; entry?: WorkspaceEntry; error?: string }>;
+  reportStatus: (status: { cameraOn: boolean; vcamRunning: boolean }) => void;
+  openMainSettings: (tab?: string) => void;
+  openMainManual: (topicId?: string) => void;
+  onSync: (cb: (payload: LiveCamHelperSyncPayload) => void) => () => void;
+}
+
 export interface VrcpaBridge {
   vrcImport?: VrcImportBridge;
   livecam?: LiveCamBridge;
+  livecamHelper?: LiveCamHelperBridge;
   mediaOrigin?: { ws: string; thumb: string; app?: string };
   onFileDrop?: (cb: (paths: string[]) => void) => () => void;
   aiOrt?: AiOrtBridge;

@@ -107,12 +107,17 @@ const EXPECTED_LISTENED = [
 
 const root = path.join(__dirname, '..', 'electron');
 const preloads = ['preload.cjs', 'thumbnail-preload.cjs'];
+const helperFiles = ['livecam-helper-main.cjs', 'livecam-helper-preload.cjs'];
 
 function mainFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) return mainFiles(file);
-    return entry.name.endsWith('.cjs') && !preloads.some(preload => file === path.join(root, preload)) ? [file] : [];
+    return entry.name.endsWith('.cjs')
+      && !preloads.some(preload => file === path.join(root, preload))
+      && !helperFiles.some(helper => file === path.join(root, helper))
+      ? [file]
+      : [];
   });
 }
 
@@ -170,3 +175,32 @@ for (const [name, expected, actual] of [
       '.\nIf this change is intentional, update ' + name + ' in scripts/test-ipc-channels.cjs.');
   });
 }
+
+test('LiveCam helper preload and main IPC channels stay strictly in sync', () => {
+  const helperRenderer = read([path.join(root, 'livecam-helper-preload.cjs')]);
+  const helperMain = read([
+    path.join(root, 'livecam-helper-main.cjs'),
+    path.join(root, 'ipc', 'livecam.cjs'),
+  ]);
+  const hInvoked = new Set(matches(helperRenderer, /ipcRenderer\.invoke\(\s*'([^']+)'/g));
+  const hSent = new Set(matches(helperRenderer, /ipcRenderer\.send\(\s*'([^']+)'/g));
+  const hListened = new Set(matches(helperRenderer, /(?:ipcRenderer\.on|\bsubscribe)\(\s*'([^']+)'/g));
+  const hRegs = matches(helperMain, /ipcMain\.handle\(\s*'([^']+)'/g);
+  const hHandled = new Set(hRegs);
+  const hOn = new Set(matches(helperMain, /ipcMain\.on\(\s*'([^']+)'/g));
+  const hLiterals = new Set([
+    ...matches(helperMain, /'([a-zA-Z]+:[a-zA-Z]+)'/g),
+    ...matches(read([
+      path.join(root, 'livecam', 'index.cjs'),
+      path.join(root, 'livecam', 'spout.cjs'),
+      path.join(root, 'livecam', 'vcam.cjs'),
+    ]), /'([a-zA-Z]+:[a-zA-Z]+)'/g),
+  ]);
+
+  assert.deepEqual(missing(hInvoked, hHandled), [], 'Missing helper ipcMain.handle');
+  assert.deepEqual(missing(hSent, hOn), [], 'Missing helper ipcMain.on');
+  assert.deepEqual(missing(hListened, hLiterals), [], 'Missing helper main channel literal');
+  assert.deepEqual([...missing(hHandled, hInvoked), ...missing(hOn, hSent)], [], 'Unused helper main registrations');
+  const hDupes = hRegs.filter((c, i) => hRegs.indexOf(c) !== i);
+  assert.deepEqual(hDupes, [], 'Duplicate helper ipcMain.handle registrations');
+});

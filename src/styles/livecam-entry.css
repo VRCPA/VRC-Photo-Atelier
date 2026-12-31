@@ -1,0 +1,56 @@
+/* VRC Photo Atelier · LiveCam Helper 精简样式入口（剥离漫画/边框/名片/中日可变字体全集） */
+@import "tailwindcss";
+@import "@heroui/styles";
+@import "./theme.css";
+@import "./studio.css";
+@import "./guide.css";
+
+/* 独立 LiveCam 扩展窗口布局：使用 Windows 系统字体并占满视口 */
+:root {
+  --font-ui: "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.livecam-helper-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+.livecam-helper-titlebar {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 140px 0 12px;
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  user-select: none;
+  gap: 8px;
+}
+
+.livecam-helper-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}

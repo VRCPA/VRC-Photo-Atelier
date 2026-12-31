@@ -290,6 +290,11 @@ pub async fn ws_commit(
         active.cancel.store(true, Ordering::Relaxed);
     }
 
+    state.livecam_bridge.notify_sync_async(serde_json::json!({
+        "workspace": abs_str,
+        "vrcImport": state.vrc_import.state(),
+    }));
+
     Ok(abs_str)
 }
 

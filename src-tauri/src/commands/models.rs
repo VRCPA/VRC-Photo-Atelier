@@ -18,7 +18,14 @@ pub async fn models_download(
     revision: String,
     accepted: bool,
 ) -> Result<(), String> {
-    state.models.download(&id, &revision, accepted).await
+    state.models.download(&id, &revision, accepted).await?;
+    let store = state.models.clone();
+    if let Ok(list) = tokio::task::spawn_blocking(move || store.status()).await {
+        state
+            .livecam_bridge
+            .notify_sync_async(serde_json::json!({ "models": list }));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -26,7 +33,14 @@ pub async fn models_remove(state: State<'_, AppState>, id: String) -> Result<(),
     let store = state.models.clone();
     tokio::task::spawn_blocking(move || store.remove(&id))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    let store2 = state.models.clone();
+    if let Ok(list) = tokio::task::spawn_blocking(move || store2.status()).await {
+        state
+            .livecam_bridge
+            .notify_sync_async(serde_json::json!({ "models": list }));
+    }
+    Ok(())
 }
 
 #[tauri::command]

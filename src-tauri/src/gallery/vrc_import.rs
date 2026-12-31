@@ -806,6 +806,68 @@ impl VrcImportService {
         Ok(self.state())
     }
 
+    /// Wait until any active sync job for `workspace` completes (bounded to 20s).
+    pub async fn when_idle(&self, workspace: &str) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let busy = {
+                let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+                inner
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.workspace == workspace && s.job.is_some())
+            };
+            if !busy || Instant::now() >= deadline {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+
+    /// Resolve a source file from the active VRChat album to its imported workspace relative path
+    /// (`VRC_Photos/...`), matching `electron/vrc-import.cjs`'s `resolveImported`.
+    pub fn resolve_imported(&self, workspace: &str, source_file: &Path) -> Option<String> {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let (ws_id, root, source_str) = {
+            let s = inner.session.as_ref()?;
+            if s.workspace != workspace || inner.closed {
+                return None;
+            }
+            let prof = s.profile.as_ref()?;
+            if prof.enabled != 1 {
+                return None;
+            }
+            (s.id.clone(), s.root.clone(), prof.source.clone())
+        };
+        let source_root = PathBuf::from(&source_str);
+        let real_src = canonical_clean(source_file).unwrap_or_else(|_| source_file.to_path_buf());
+        let rel = rel_posix(&source_root, &real_src)?;
+        let rel_key = if cfg!(windows) {
+            rel.to_lowercase()
+        } else {
+            rel
+        };
+        let source_id = path_key(&source_root);
+        let conn = inner.ensure_db(&self.db_path).ok()?;
+        let dest_key: String = conn
+            .query_row(
+                "SELECT dest_key FROM transfers
+                 WHERE workspace = ?1 AND source = ?2 AND rel = ?3 AND done = 1
+                 ORDER BY rowid DESC LIMIT 1",
+                params![&ws_id, &source_id, &rel_key],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()??;
+        let candidate_rel = format!("{VRC_IMPORT_DIR}/{dest_key}");
+        let abs = root.join(candidate_rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if fs::symlink_metadata(&abs).ok().is_some_and(|m| m.is_file()) {
+            Some(candidate_rel)
+        } else {
+            None
+        }
+    }
+
     pub fn resume(&self) {
         let should = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());

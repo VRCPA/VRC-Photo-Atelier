@@ -18,6 +18,7 @@ pub async fn ext_livecam_check(
 pub async fn ext_livecam_install(
     state: State<'_, AppState>,
 ) -> Result<LiveCamExtensionStatus, String> {
+    let _ = state.livecam_bridge.close_helper().await;
     state.extensions.install(None, false).await
 }
 
@@ -25,6 +26,7 @@ pub async fn ext_livecam_install(
 pub async fn ext_livecam_remove(
     state: State<'_, AppState>,
 ) -> Result<LiveCamExtensionStatus, String> {
+    let _ = state.livecam_bridge.close_helper().await;
     let mgr = state.extensions.clone();
     tokio::task::spawn_blocking(move || mgr.remove())
         .await

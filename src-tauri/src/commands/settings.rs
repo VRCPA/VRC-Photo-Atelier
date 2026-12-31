@@ -54,12 +54,28 @@ pub fn settings_set(state: State<'_, AppState>, settings: Value) -> Result<(), S
     if serialized.len() > MAX_SETTINGS_JSON_LEN {
         return Ok(());
     }
+    let livecam_enabled = settings
+        .get("livecam")
+        .and_then(|l| l.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let settings_for_sync = settings.clone();
     let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
     cfg.settings = Some(settings);
     cfg.save(&state.user_data)?;
     drop(cfg);
     state.sync_memory_mode();
     state.sync_mcp();
+    if !livecam_enabled {
+        let bridge = state.livecam_bridge.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = bridge.close_helper().await;
+        });
+    } else {
+        state
+            .livecam_bridge
+            .notify_sync_async(serde_json::json!({ "settings": settings_for_sync }));
+    }
     Ok(())
 }
 

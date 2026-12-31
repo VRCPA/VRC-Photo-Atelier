@@ -146,6 +146,7 @@ struct McpInner {
     call_emitter: Option<Arc<dyn Fn(McpCallEvent) + Send + Sync>>,
     status_emitter: Option<Arc<dyn Fn(McpStatus) + Send + Sync>>,
     custom_handler: Option<ToolHandler>,
+    livecam_handler: Option<ToolHandler>,
 }
 
 /// Rust Streamable HTTP MCP server (`127.0.0.1:<port>/mcp`) matching `electron/mcp.cjs`.
@@ -168,6 +169,7 @@ impl McpService {
                 call_emitter: None,
                 status_emitter: None,
                 custom_handler: None,
+                livecam_handler: None,
             })),
             lifecycle: Arc::new(AsyncMutex::new(())),
             next_id: Arc::new(AtomicU64::new(0)),
@@ -184,10 +186,17 @@ impl McpService {
         inner.status_emitter = Some(Arc::new(on_status));
     }
 
-    /// Optional tool handler override (used by unit tests and Stage 6 LiveCam Helper proxy).
+    /// Optional tool handler override (used by unit tests to intercept all tools).
     pub fn set_custom_handler(&self, handler: Option<ToolHandler>) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.custom_handler = handler;
+    }
+
+    /// Dedicated handler for `livecam_*` tools (routed to the standalone Windows LiveCam Helper).
+    /// Non-`livecam_*` tools continue routing to the main Tauri renderer window.
+    pub fn set_livecam_handler(&self, handler: Option<ToolHandler>) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.livecam_handler = handler;
     }
 
     pub fn status(&self) -> McpStatus {
@@ -323,9 +332,9 @@ impl McpService {
     }
 
     async fn call_renderer_tool(&self, name: String, args: Value) -> Result<Value, String> {
-        let custom = {
+        let (custom, livecam) = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            inner.custom_handler.clone()
+            (inner.custom_handler.clone(), inner.livecam_handler.clone())
         };
         if let Some(handler) = custom {
             return handler(name, args).await;
@@ -334,6 +343,12 @@ impl McpService {
         let snap = (self.policy)();
         if snap.token.is_none() {
             return Err(format!("AI Access is turned off in {}.", brand().name));
+        }
+
+        if name.starts_with("livecam_") {
+            if let Some(handler) = livecam {
+                return handler(name, args).await;
+            }
         }
 
         let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
@@ -917,5 +932,63 @@ mod tests {
 
         svc.stop().await;
         assert!(!svc.status().running);
+    }
+
+    #[tokio::test]
+    async fn routes_only_livecam_tools_to_livecam_handler() {
+        let svc = McpService::new(Arc::new(|| McpPolicySnapshot {
+            token: Some("tok-live".into()),
+            disabled_tools: DisabledTools::None,
+            livecam_available: true,
+        }));
+        let svc_reply = svc.clone();
+        svc.set_emitters(
+            move |ev| {
+                svc_reply.reply(
+                    ev.id,
+                    Some(json!({ "content": [{ "type": "text", "text": format!("main:{}", ev.name) }] })),
+                    None,
+                );
+            },
+            |_| {},
+        );
+        svc.set_livecam_handler(Some(Arc::new(|name, _args| {
+            Box::pin(async move {
+                Ok(json!({ "content": [{ "type": "text", "text": format!("helper:{name}") }] }))
+            })
+        })));
+
+        let st = svc.start(0).await;
+        let endpoint = format!("http://127.0.0.1:{}/mcp", st.port);
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+
+        let main_res: Value = client
+            .post(&endpoint)
+            .header("Authorization", "Bearer tok-live")
+            .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_photos" } }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(main_res["result"]["content"][0]["text"], "main:list_photos");
+
+        let helper_res: Value = client
+            .post(&endpoint)
+            .header("Authorization", "Bearer tok-live")
+            .json(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "livecam_get_state" } }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(
+            helper_res["result"]["content"][0]["text"],
+            "helper:livecam_get_state"
+        );
+
+        svc.stop().await;
     }
 }
