@@ -56,7 +56,10 @@ pub fn settings_set(state: State<'_, AppState>, settings: Value) -> Result<(), S
     }
     let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
     cfg.settings = Some(settings);
-    cfg.save(&state.user_data)
+    cfg.save(&state.user_data)?;
+    drop(cfg);
+    state.sync_memory_mode();
+    Ok(())
 }
 
 #[tauri::command]

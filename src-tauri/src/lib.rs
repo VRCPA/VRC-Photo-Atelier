@@ -1,6 +1,7 @@
 pub mod brand;
 pub mod commands;
 pub mod config;
+pub mod gallery;
 pub mod l10n;
 pub mod luts;
 pub mod ort_worker;
@@ -12,14 +13,21 @@ pub mod shadowban;
 pub mod updater;
 
 use config::{user_data_dir, AppConfig};
+use gallery::indexer::{IndexerService, PromotePriority};
+use gallery::thumbnails::{ThumbnailMemoryPolicy, ThumbnailService};
+use gallery::vrc_import::VrcImportService;
+use gallery::{canonical_clean, path_key, same_path, WorkspaceEntry, VRC_IMPORT_DIR};
 use luts::LutStore;
 use ort_worker::OrtWorkerManager;
 use platform::HardwareInfo;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{DragDropEvent, Emitter, Manager, State, WebviewUrl, WindowEvent};
+use tokio::sync::Mutex as AsyncMutex;
 
 const CLOSE_FALLBACK_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -34,17 +42,77 @@ pub(crate) struct CloseGuard {
     pub(crate) pending_close_at: Option<Instant>,
 }
 
+pub(crate) struct ActiveScan {
+    pub(crate) request_id: String,
+    pub(crate) cancel: Arc<AtomicBool>,
+}
+
 pub struct AppState {
     pub(crate) user_data: PathBuf,
-    pub(crate) config: Mutex<AppConfig>,
+    pub(crate) config: Arc<Mutex<AppConfig>>,
     pub(crate) luts: LutStore,
     pub(crate) http_client: reqwest::Client,
     pub(crate) fonts_cache: Mutex<Option<Vec<String>>>,
     pub(crate) hw_cache: Mutex<Option<HardwareInfo>>,
     pub(crate) close_guard: Mutex<CloseGuard>,
     pub(crate) workspace: Mutex<Option<WorkspaceRoot>>,
+    pub(crate) active_scan: Mutex<Option<ActiveScan>>,
+    pub(crate) visibility_generation: Mutex<Option<i64>>,
+    pub(crate) photo_locks: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
+    pub(crate) storage_cleanup_lock: AsyncMutex<()>,
+    pub(crate) indexer: IndexerService,
+    pub(crate) thumbnails: ThumbnailService,
+    pub(crate) vrc_import: VrcImportService,
     model_dir: PathBuf,
     ort_worker: OrtWorkerManager,
+}
+
+impl AppState {
+    pub(crate) fn sync_memory_mode(&self) {
+        let low_memory = {
+            let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
+            cfg.settings
+                .as_ref()
+                .and_then(|s| s.get("lowMemoryMode"))
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        };
+        self.thumbnails
+            .set_memory_policy(ThumbnailMemoryPolicy::for_low_memory(low_memory));
+    }
+
+    pub(crate) fn photo_lock(&self, abs: &Path) -> Arc<AsyncMutex<()>> {
+        let key = path_key(abs);
+        let mut map = self.photo_locks.lock().unwrap_or_else(|e| e.into_inner());
+        map.entry(key)
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone()
+    }
+
+    pub(crate) fn index_imported(&self, root: &Path, entries: Vec<WorkspaceEntry>) {
+        if entries.is_empty() {
+            return;
+        }
+        let still_same = self
+            .workspace
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|w| same_path(&w.path, root));
+        if !still_same {
+            return;
+        }
+        let scan_id = self
+            .active_scan
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|a| a.request_id.clone())
+            .unwrap_or_else(|| "imported".into());
+        let rels: Vec<String> = entries.iter().map(|e| e.rel.clone()).collect();
+        self.indexer.start(&scan_id, root, entries);
+        self.indexer.enqueue(&rels, PromotePriority::Visible);
+    }
 }
 
 #[derive(Serialize)]
@@ -186,7 +254,7 @@ fn poc_report_result(app: tauri::AppHandle, payload: serde_json::Value) -> Resul
 fn initial_workspace() -> Option<WorkspaceRoot> {
     let dir = std::env::var_os("VRCPA_POC_ROOT")?;
     let path = PathBuf::from(dir);
-    let real = std::fs::canonicalize(&path).ok()?;
+    let real = canonical_clean(&path).ok()?;
     if real.is_dir() {
         Some(WorkspaceRoot { path, real })
     } else {
@@ -210,11 +278,43 @@ pub fn run() {
     let poc_hidden = std::env::var_os("VRCPA_TEST_HIDDEN").is_some();
 
     let user_data = user_data_dir();
-    let initial_config = AppConfig::load(&user_data);
+    let config = Arc::new(Mutex::new(AppConfig::load(&user_data)));
     let luts = LutStore::new(&user_data);
     let http_client = reqwest::Client::builder()
         .build()
         .unwrap_or_else(|_| reqwest::Client::new());
+    let indexer = IndexerService::new(user_data.join("meta-cache").join("v1"));
+    let thumbnails = ThumbnailService::new(&user_data);
+
+    let cfg_for_vrc = Arc::clone(&config);
+    let vrc_import = VrcImportService::new(
+        &user_data,
+        Arc::new(move || {
+            let cfg = cfg_for_vrc.lock().unwrap_or_else(|e| e.into_inner());
+            cfg.export_subfolder().eq_ignore_ascii_case(VRC_IMPORT_DIR)
+        }),
+    );
+
+    let app_state = AppState {
+        user_data,
+        config,
+        luts,
+        http_client,
+        fonts_cache: Mutex::new(None),
+        hw_cache: Mutex::new(None),
+        close_guard: Mutex::new(CloseGuard::default()),
+        workspace: Mutex::new(initial_workspace()),
+        active_scan: Mutex::new(None),
+        visibility_generation: Mutex::new(None),
+        photo_locks: Mutex::new(HashMap::new()),
+        storage_cleanup_lock: AsyncMutex::new(()),
+        indexer,
+        thumbnails,
+        vrc_import,
+        model_dir: initial_model_dir(),
+        ort_worker: OrtWorkerManager::default(),
+    };
+    app_state.sync_memory_mode();
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -230,34 +330,26 @@ pub fn run() {
     }
 
     builder
-        .manage(AppState {
-            user_data,
-            config: Mutex::new(initial_config),
-            luts,
-            http_client,
-            fonts_cache: Mutex::new(None),
-            hw_cache: Mutex::new(None),
-            close_guard: Mutex::new(CloseGuard::default()),
-            workspace: Mutex::new(initial_workspace()),
-            model_dir: initial_model_dir(),
-            ort_worker: OrtWorkerManager::default(),
-        })
+        .manage(app_state)
         .register_asynchronous_uri_scheme_protocol("vrcpa", |ctx, request, responder| {
             let app_handle = ctx.app_handle().clone();
             let uri = request.uri().clone();
-            std::thread::spawn(move || {
+            tauri::async_runtime::spawn(async move {
                 let state = app_handle.state::<AppState>();
                 let workspace_paths = state
                     .workspace
                     .lock()
                     .ok()
                     .and_then(|g| g.as_ref().map(|w| (w.path.clone(), w.real.clone())));
+                let thumbs = state.thumbnails.clone();
                 let resp = protocol::handle_vrcpa_request(
                     &uri,
                     workspace_paths
                         .as_ref()
                         .map(|(p, r)| (p.as_path(), r.as_path())),
-                );
+                    &thumbs,
+                )
+                .await;
                 responder.respond(resp);
             });
         })
@@ -292,9 +384,56 @@ pub fn run() {
             commands::app::dialog_choose_dir,
             commands::app::clipboard_write_image,
             commands::app::export_write,
+            // Stage 3: Workspace / Gallery / Indexer / Thumbnails / Storage / VRC Auto-Import
+            commands::workspace::ws_get_state,
+            commands::workspace::ws_choose,
+            commands::workspace::ws_open,
+            commands::workspace::ws_commit,
+            commands::workspace::ws_forget,
+            commands::workspace::ws_scan,
+            commands::workspace::ws_scan_stream,
+            commands::workspace::ws_cancel_scan,
+            commands::workspace::ws_import_dialog,
+            commands::workspace::ws_import_paths,
+            commands::workspace::ws_read_sidecar,
+            commands::workspace::ws_save_sidecar,
+            commands::workspace::ws_delete_photo,
+            commands::workspace::ws_reveal,
+            commands::workspace::gallery_visible,
+            commands::workspace::meta_retry,
+            commands::storage::storage_usage,
+            commands::storage::storage_clear,
+            commands::vrc_import::vrc_import_activate,
+            commands::vrc_import::vrc_import_detect,
+            commands::vrc_import::vrc_import_choose,
+            commands::vrc_import::vrc_import_reveal,
+            commands::vrc_import::vrc_import_configure,
+            commands::vrc_import::vrc_import_sync,
         ])
         .setup(move |app| {
+            let state = app.state::<AppState>();
             if let Some(win) = app.get_webview_window("main") {
+                // Wire indexer meta:patches events
+                let win_meta = win.clone();
+                state.indexer.set_on_patches(move |batch| {
+                    let _ = win_meta.emit("meta:patches", batch);
+                });
+
+                // Wire VRC Auto-Import status + entries events (and feed newly imported entries to indexer)
+                let win_vrc_status = win.clone();
+                let win_vrc_entries = win.clone();
+                let app_vrc = app.handle().clone();
+                state.vrc_import.set_callbacks(
+                    move |status| {
+                        let _ = win_vrc_status.emit("vrcImport:status", status);
+                    },
+                    move |ev| {
+                        let _ = win_vrc_entries.emit("vrcImport:entries", &ev);
+                        let st = app_vrc.state::<AppState>();
+                        st.index_imported(Path::new(&ev.workspace), ev.entries);
+                    },
+                );
+
                 let win_for_events = win.clone();
                 let app_for_events = app.handle().clone();
                 win.on_window_event(move |event| match event {
@@ -325,6 +464,11 @@ pub fn run() {
                         guard.pending_close_at = Some(Instant::now());
                         drop(guard);
                         let _ = win_for_events.emit("app:requestClose", ());
+                    }
+                    WindowEvent::Destroyed => {
+                        let state = app_for_events.state::<AppState>();
+                        state.vrc_import.close();
+                        state.indexer.flush_sync();
                     }
                     _ => {}
                 });
