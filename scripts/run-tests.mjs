@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 /** Pure Node tests, in alphabetical order. */
 const NODE_TESTS = [
   'ai-mask-cache',
+  'ai-ort-bridge',
   'ai-privacy-data',
   'ai-privacy-pure',
   'ai-privacy-redact',
@@ -53,6 +54,7 @@ const NODE_TESTS = [
   'main-security',
   'mcp-agent',
   'mcp-tool-settings',
+  'mcp-tools-sync',
   'media-url',
   'memory-profile',
   'meta-cache-unit',

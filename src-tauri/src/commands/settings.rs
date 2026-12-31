@@ -59,6 +59,7 @@ pub fn settings_set(state: State<'_, AppState>, settings: Value) -> Result<(), S
     cfg.save(&state.user_data)?;
     drop(cfg);
     state.sync_memory_mode();
+    state.sync_mcp();
     Ok(())
 }
 

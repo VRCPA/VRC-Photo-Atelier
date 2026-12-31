@@ -1,0 +1,2279 @@
+{
+  "instructions": "VRC Photo Atelier is a non-destructive photo editor, mostly used for VRChat screenshots. Workflow: get_editor_state -> get_preview -> make changes (set_adjustments / apply_preset / add_mask) -> look at the returned preview -> refine. Photo edits are undoable and only affect the sidecar file; the original image is never modified. Photo edits are not saved until save_photo or the user saves. Comic workflow: comic_list_templates -> comic_create_project -> list_photos -> comic_set_panel_image -> comic_add_text -> comic_get_preview -> comic_export_png. comic_get_state reads the live document. Comic changes autosave; use comic_undo/comic_redo for their separate history. Use comic_* tools for comics. The existing get_preview, undo and redo tools always target photo adjustments and can switch to Develop. Comic coordinates are page pixels, with angles in degrees. Respect missing-image errors and close open UI dialogs before comic edits. Prefer small, deliberate changes and check the preview after each step. VRChat lighting is often emissive: protect highlights before raising exposure. The user can see every change live in the app window. livecam_* tools remote-control the VRChat camera through VirtualLens2 and appear only when the user allows it. Call livecam_get_state first; ask the user to open the in-game camera when it is closed. Any manual input by the user stops a camera move: do not fight it. Users can disable individual tools in Settings > AI Access. Only call tools currently advertised by tools/list; refresh the list after changing tool settings.",
+  "tools": [
+    {
+      "name": "comic_get_state",
+      "title": "Get comic state",
+      "description": "Reads the live comic document, selected item, page, panels in reading order, split paths, text styles/overflow, save and undo state. Does not switch modules. No image URLs or absolute filesystem paths are exposed. Coordinates use page pixels; rotation/skew use degrees.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_list_templates",
+      "title": "List comic templates",
+      "description": "Lists available collage and four-panel templates, stable template IDs, localized names, page sizes and layouts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_list_fonts",
+      "title": "List comic fonts",
+      "description": "Lists four font presets and detected installed system families. Does not request browser font permissions. Font availability varies by device.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_create_project",
+      "title": "Create comic project",
+      "description": "Opens More > Comic Panels and creates a project from a template. Replaces the current working comic in one undoable step; earlier saved projects are retained. Existing images are discarded unless keep_images=true. Starts a blank text layer list.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "keep_images": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_set_template",
+      "title": "Change comic template",
+      "description": "Changes the current layout. Preserves project name and text layers; keeps images in reading order by default, dropping extras. Each change is one undo step. Text positions stay in page pixels; adjust them if the page size changes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "keep_images": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "template_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_update_page",
+      "title": "Update comic page",
+      "description": "Changes project name and partial page settings. Unspecified fields remain unchanged; image offsets are clamped to the new panels. Each call is one undo step.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "width": {
+                "type": "number",
+                "minimum": 100,
+                "maximum": 8192
+              },
+              "height": {
+                "type": "number",
+                "minimum": 100,
+                "maximum": 8192
+              },
+              "margin": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 4000
+              },
+              "gutter": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "background": {
+                "type": "string",
+                "maxLength": 96,
+                "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+              },
+              "border": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "color": {
+                    "type": "string",
+                    "maxLength": 96,
+                    "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_set_panel_image",
+      "title": "Place or transform a panel image",
+      "description": "Uses photo_id from list_photos. Omit photo_id to transform the existing image, null to remove it. No arbitrary paths/URLs are accepted. Offset uses page pixels, rotation uses degrees, scale=1 covers the panel; offsets are clamped to avoid exposed edges. Also supports panel fill. One undo step.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "panel_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "photo_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "offset": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": -32768,
+                "maximum": 32768
+              },
+              "y": {
+                "type": "number",
+                "minimum": -32768,
+                "maximum": 32768
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "flip_x": {
+            "type": "boolean"
+          },
+          "fill": {
+            "type": "string",
+            "maxLength": 96,
+            "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+          }
+        },
+        "required": [
+          "panel_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_import_image",
+      "title": "Import an image into a comic panel",
+      "description": "Accepts raw base64 PNG/JPEG/WebP bytes, up to 3 MiB decoded and 64 megapixels. Stores the upload in IndexedDB under a durable key and places it in the panel in one undo step. No data URL prefix, external URL or filesystem path is accepted. Use the UI/library to import larger images.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "panel_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 4194304
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "panel_id",
+          "mime_type",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_swap_panel_images",
+      "title": "Swap two panel images",
+      "description": "Swaps image assignments/transforms between two panels and clamps offsets to their new shapes. Supports both library photos and uploaded assets, including swapping with an empty panel. One undo step.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "panel_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "target_panel_id": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "panel_id",
+          "target_panel_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_split_panel",
+      "title": "Split a comic panel",
+      "description": "Splits the specified panel in half, h=top/bottom or v=left/right. Read the returned new panel IDs and split paths. Existing image is kept in the first child. Use comic_update_split to tilt or resize the split.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "panel_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "h",
+              "v"
+            ]
+          }
+        },
+        "required": [
+          "panel_id",
+          "direction"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_merge_panel",
+      "title": "Merge a comic panel",
+      "description": "Removes the specified panel and expands its sibling into the parent area. Content in the removed panel is dropped; the operation is undoable. Cannot remove the only panel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "panel_id": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "panel_id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_update_split",
+      "title": "Adjust a panel divider",
+      "description": "Edits a divider identified by its path from comic_get_state.project.splits. [] is the root; 0/1 select children. Ratio is the split midpoint fraction; tilt is relative to current bounds. Geometry remains convex and cover offsets are clamped.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            },
+            "maxItems": 64
+          },
+          "ratio": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 0.95
+          },
+          "tilt": {
+            "type": "number",
+            "minimum": -0.5,
+            "maximum": 0.5
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_add_text",
+      "title": "Add comic bubble or SFX",
+      "description": "Inserts a speech bubble (oval/shout/thought/box/wavy/flash) or effect word (impact/pressure/burst/whisper), selects it and returns text_id. Default center is the page center. Properties are partial. Bubble-only fields: shape,size,padding,tail,move_tail. SFX-only: scale,skew_x,outer_stroke,shadow,jitter. Angles are degrees.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "oval",
+              "shout",
+              "thought",
+              "box",
+              "wavy",
+              "flash",
+              "impact",
+              "pressure",
+              "burst",
+              "whisper"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "properties": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "maxLength": 10000
+              },
+              "center": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -32768,
+                    "maximum": 32768
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -32768,
+                    "maximum": 32768
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "rotation": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360,
+                "description": "Degrees, clockwise"
+              },
+              "style": {
+                "type": "object",
+                "properties": {
+                  "font": {
+                    "type": "string",
+                    "enum": [
+                      "gothic",
+                      "mincho",
+                      "rounded",
+                      "heavy"
+                    ]
+                  },
+                  "family": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Installed system family; empty string restores the preset stack. Changing font clears a previous family unless family is also supplied."
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 2048
+                  },
+                  "color": {
+                    "type": "string",
+                    "maxLength": 96,
+                    "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+                  },
+                  "vertical": {
+                    "type": "boolean"
+                  },
+                  "lineHeight": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 4
+                  },
+                  "letterSpacing": {
+                    "type": "number",
+                    "minimum": -100,
+                    "maximum": 200
+                  },
+                  "align": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "center",
+                      "end"
+                    ]
+                  },
+                  "bold": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "fill": {
+                "type": "string",
+                "maxLength": 96,
+                "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+              },
+              "stroke_color": {
+                "type": "string",
+                "maxLength": 96,
+                "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+              },
+              "stroke_width": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 200
+              },
+              "shape": {
+                "type": "string",
+                "enum": [
+                  "oval",
+                  "shout",
+                  "thought",
+                  "box",
+                  "wavy",
+                  "flash"
+                ]
+              },
+              "size": {
+                "type": "object",
+                "properties": {
+                  "w": {
+                    "type": "number",
+                    "minimum": 16,
+                    "maximum": 16384
+                  },
+                  "h": {
+                    "type": "number",
+                    "minimum": 16,
+                    "maximum": 16384
+                  }
+                },
+                "required": [
+                  "w",
+                  "h"
+                ],
+                "additionalProperties": false
+              },
+              "padding": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "tail": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tip": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -32768,
+                            "maximum": 32768
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -32768,
+                            "maximum": 32768
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "base_width": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 2000
+                      }
+                    },
+                    "required": [
+                      "tip",
+                      "base_width"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "move_tail": {
+                "type": "boolean",
+                "description": "Bubble move: false keeps the tip anchored to the page; true moves it with the body."
+              },
+              "scale": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 20
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 20
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "skew_x": {
+                "type": "number",
+                "minimum": -75,
+                "maximum": 75,
+                "description": "SFX skew in degrees"
+              },
+              "outer_stroke": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "color": {
+                        "type": "string",
+                        "maxLength": 96,
+                        "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+                      },
+                      "width": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 200
+                      }
+                    },
+                    "required": [
+                      "color",
+                      "width"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shadow": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "color": {
+                        "type": "string",
+                        "maxLength": 96,
+                        "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+                      },
+                      "dx": {
+                        "type": "number",
+                        "minimum": -4096,
+                        "maximum": 4096
+                      },
+                      "dy": {
+                        "type": "number",
+                        "minimum": -4096,
+                        "maximum": 4096
+                      }
+                    },
+                    "required": [
+                      "color",
+                      "dx",
+                      "dy"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "jitter": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 200
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "preset",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_update_text",
+      "title": "Edit comic text",
+      "description": "Patches text content, typography, position, bubble tail or SFX appearance. Omitted properties stay unchanged. Bubble moves keep the tail tip fixed unless move_tail=true. Kind-specific fields follow comic_add_text; unsupported fields are rejected. One undo step.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "properties": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "maxLength": 10000
+              },
+              "center": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": -32768,
+                    "maximum": 32768
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": -32768,
+                    "maximum": 32768
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "rotation": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360,
+                "description": "Degrees, clockwise"
+              },
+              "style": {
+                "type": "object",
+                "properties": {
+                  "font": {
+                    "type": "string",
+                    "enum": [
+                      "gothic",
+                      "mincho",
+                      "rounded",
+                      "heavy"
+                    ]
+                  },
+                  "family": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Installed system family; empty string restores the preset stack. Changing font clears a previous family unless family is also supplied."
+                  },
+                  "size": {
+                    "type": "number",
+                    "minimum": 1,
+                    "maximum": 2048
+                  },
+                  "color": {
+                    "type": "string",
+                    "maxLength": 96,
+                    "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+                  },
+                  "vertical": {
+                    "type": "boolean"
+                  },
+                  "lineHeight": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 4
+                  },
+                  "letterSpacing": {
+                    "type": "number",
+                    "minimum": -100,
+                    "maximum": 200
+                  },
+                  "align": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "center",
+                      "end"
+                    ]
+                  },
+                  "bold": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "fill": {
+                "type": "string",
+                "maxLength": 96,
+                "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+              },
+              "stroke_color": {
+                "type": "string",
+                "maxLength": 96,
+                "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+              },
+              "stroke_width": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 200
+              },
+              "shape": {
+                "type": "string",
+                "enum": [
+                  "oval",
+                  "shout",
+                  "thought",
+                  "box",
+                  "wavy",
+                  "flash"
+                ]
+              },
+              "size": {
+                "type": "object",
+                "properties": {
+                  "w": {
+                    "type": "number",
+                    "minimum": 16,
+                    "maximum": 16384
+                  },
+                  "h": {
+                    "type": "number",
+                    "minimum": 16,
+                    "maximum": 16384
+                  }
+                },
+                "required": [
+                  "w",
+                  "h"
+                ],
+                "additionalProperties": false
+              },
+              "padding": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "tail": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tip": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -32768,
+                            "maximum": 32768
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -32768,
+                            "maximum": 32768
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "base_width": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 2000
+                      }
+                    },
+                    "required": [
+                      "tip",
+                      "base_width"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "move_tail": {
+                "type": "boolean",
+                "description": "Bubble move: false keeps the tip anchored to the page; true moves it with the body."
+              },
+              "scale": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 20
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0.05,
+                    "maximum": 20
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "skew_x": {
+                "type": "number",
+                "minimum": -75,
+                "maximum": 75,
+                "description": "SFX skew in degrees"
+              },
+              "outer_stroke": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "color": {
+                        "type": "string",
+                        "maxLength": 96,
+                        "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+                      },
+                      "width": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 200
+                      }
+                    },
+                    "required": [
+                      "color",
+                      "width"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shadow": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "color": {
+                        "type": "string",
+                        "maxLength": 96,
+                        "description": "Concrete CSS artwork color, e.g. #111111, #ffffff or transparent. No theme variables."
+                      },
+                      "dx": {
+                        "type": "number",
+                        "minimum": -4096,
+                        "maximum": 4096
+                      },
+                      "dy": {
+                        "type": "number",
+                        "minimum": -4096,
+                        "maximum": 4096
+                      }
+                    },
+                    "required": [
+                      "color",
+                      "dx",
+                      "dy"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "jitter": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 200
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "text_id",
+          "properties"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_text_layer",
+      "title": "Arrange comic text layers",
+      "description": "Moves, duplicates or deletes a text layer. up/down shift one layer; top/bottom set draw order. duplicate returns the new text_id. All operations are undoable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text_id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "top",
+              "bottom",
+              "duplicate",
+              "delete"
+            ]
+          }
+        },
+        "required": [
+          "text_id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_select",
+      "title": "Select comic item",
+      "description": "Opens the comic feature and selects a panel or text item in the UI. kind=none clears selection. Does not add history.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "panel",
+              "text",
+              "none"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_undo",
+      "title": "Undo comic edits",
+      "description": "Undoes comic operations only, using the same history as the comic UI. Does not touch photo adjustment history.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_redo",
+      "title": "Redo comic edits",
+      "description": "Redoes comic operations only, using the same history as the comic UI.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_save",
+      "title": "Save comic project",
+      "description": "Flushes pending comic edits and saves the project to local IndexedDB. Comic changes already autosave; this tool waits for persistence.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_get_preview",
+      "title": "Preview comic page",
+      "description": "Returns a PNG of the comic page through the same renderer as the UI and export, without handles/guides. Reports missing images. Does not switch modules or modify the document. Depending on the user’s privacy settings, areas may be blurred or covered, or the image may be replaced by colour statistics. Edit from what is visible and keep the user’s privacy settings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "max_size": {
+            "type": "number",
+            "minimum": 256,
+            "maximum": 2048,
+            "description": "Longest preview edge, default 1024"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "comic_export_png",
+      "title": "Export comic PNG",
+      "description": "Exports the current comic through the UI renderer. Default scale=2; size is capped to safe canvas limits. Default location=ask opens the app save dialog; workspace writes a new file in the current workspace with rename-on-conflict. Web builds download. Rejects missing images; no arbitrary directory is accepted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "scale": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "workspace"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "livecam_get_state",
+      "title": "Get Live Cam state",
+      "description": "Reads Live Cam: VRChat/OSC/camera connection, whether the avatar has VirtualLens2 and the VRCPA plugin, camera and takeover state, world lock, current pose (meters/degrees), lens (mm/F/EV and ranges), focus, who is visible, VL2 resolution, last photo size, and camera-move progress. Coordinates are meters relative to the avatar anchor (hips; fixed in the world while world lock is on). Zero pose = 1 m in front of the avatar viewpoint looking back at it. +x = the avatar’s right, +y = up, +z = in front of the avatar. yaw/pitch/roll are degrees; positive yaw turns right, positive pitch looks down. Position range is ±10 m per axis and pitch ±80°.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_session",
+      "title": "Open or close Live Cam",
+      "description": "Opens or closes the VRChat camera stream (camera) and whether VirtualLens2 follows the VRCPA pose (takeover). Opening requires the user to have opened the in-game camera first. Closing restores the original VRChat camera and VirtualLens2 settings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "camera": {
+            "type": "boolean",
+            "description": "true opens the stream; false closes it and restores settings."
+          },
+          "takeover": {
+            "type": "boolean",
+            "description": "VirtualLens2 follows the VRCPA pose."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_move",
+      "title": "Move the camera",
+      "description": "Moves relative to the current camera: forward/right in meters follow the camera view, up is vertical; turns by yaw/pitch/roll degrees. duration (s) animates the move; 0 jumps. Coordinates are meters relative to the avatar anchor (hips; fixed in the world while world lock is on). Zero pose = 1 m in front of the avatar viewpoint looking back at it. +x = the avatar’s right, +y = up, +z = in front of the avatar. yaw/pitch/roll are degrees; positive yaw turns right, positive pitch looks down. Position range is ±10 m per axis and pitch ±80°.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "forward": {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          },
+          "right": {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          },
+          "up": {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          },
+          "yaw": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "pitch": {
+            "type": "number",
+            "minimum": -160,
+            "maximum": 160
+          },
+          "roll": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_pose",
+      "title": "Set the camera pose",
+      "description": "Sets an absolute pose. Give look_at to aim the camera at a point instead of yaw/pitch. duration (s) animates the move. Coordinates are meters relative to the avatar anchor (hips; fixed in the world while world lock is on). Zero pose = 1 m in front of the avatar viewpoint looking back at it. +x = the avatar’s right, +y = up, +z = in front of the avatar. yaw/pitch/roll are degrees; positive yaw turns right, positive pitch looks down. Position range is ±10 m per axis and pitch ±80°.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 10
+          },
+          "y": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 10
+          },
+          "z": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 10
+          },
+          "yaw": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "pitch": {
+            "type": "number",
+            "minimum": -80,
+            "maximum": 80
+          },
+          "roll": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Ignored when the avatar plugin has no roll."
+          },
+          "look_at": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": -20,
+                "maximum": 20
+              },
+              "y": {
+                "type": "number",
+                "minimum": -20,
+                "maximum": 20
+              },
+              "z": {
+                "type": "number",
+                "minimum": -20,
+                "maximum": 20
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "additionalProperties": false
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_lens",
+      "title": "Set VirtualLens2 lens",
+      "description": "Sets VirtualLens2 focal length, aperture and exposure in real units. Values are clamped to the ranges configured on the avatar.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "focal_mm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2000,
+            "description": "Focal length in mm, clamped to the avatar VL2 range (see livecam_get_state)."
+          },
+          "f_number": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 128,
+            "description": "Aperture F-number, clamped to the avatar VL2 range."
+          },
+          "ev": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 10,
+            "description": "Exposure compensation in EV, clamped to the avatar VL2 range."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_focus",
+      "title": "Set VirtualLens2 focus",
+      "description": "Sets focus. mode point/face/selfie uses autofocus; manual uses distance (0..1 of the avatar focus range). point (image coordinates, 0..1 from the top-left) focuses on that spot or picks a face, like clicking the preview. lock freezes the focus plane.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "point",
+              "face",
+              "selfie",
+              "manual"
+            ]
+          },
+          "distance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "lock": {
+            "type": "boolean"
+          },
+          "point": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_world_lock",
+      "title": "World lock",
+      "description": "Locks the camera anchor in the world (true) so moves are not affected by the avatar moving, or makes it follow the avatar hips again (false). Needs a plugin version with world lock.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "locked"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_visibility",
+      "title": "Choose who appears",
+      "description": "Chooses what VirtualLens2 renders: the photographer (self), other players (others), UI and nameplates (ui), and items. Restored when the session ends.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "self": {
+            "type": "boolean"
+          },
+          "others": {
+            "type": "boolean"
+          },
+          "ui": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_grade",
+      "title": "Adjust the live grade",
+      "description": "Changes the real-time color grade on the Live Cam preview; photos taken with \"Open in Develop\" carry it. Only light adjustments are allowed: temp, tint, exposure, contrast, highlights, shadows, whites, blacks, texture, clarity, dehaze, vibrance, saturation, hsl, colorGrading, sharpenAmount, sharpenRadius, sharpenDetail, sharpenMasking, vignetteAmount, vignetteMidpoint, vignetteRoundness, vignetteFeather, vignetteHighlights, grainAmount, grainSize, grainRoughness, lensDistortion, lensVignette, chromaticAberration. Same units as set_adjustments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "adjustments": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Field → value, e.g. {\"exposure\": 0.3, \"vibrance\": 15}."
+          },
+          "reset_first": {
+            "type": "boolean",
+            "description": "Start from a neutral grade."
+          }
+        },
+        "required": [
+          "adjustments"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_play_path",
+      "title": "Play a camera move",
+      "description": "Plays a camera move and returns immediately; poll livecam_get_state for progress. Presets start from the current pose: orbit (circle around the point radius m in front, sweeping sweep degrees), dolly (move distance m along the view), crane (rise height m), pan (turn sweep degrees). custom plays keyframes (Catmull-Rom position, shortest-turn angles, optional lens per key). shots takes photos at those seconds (≥1 s apart). The whole path is checked first: if any moment leaves ±10 m or ±80° pitch it is rejected with the time and axis. Any user input stops the move. Coordinates are meters relative to the avatar anchor (hips; fixed in the world while world lock is on). Zero pose = 1 m in front of the avatar viewpoint looking back at it. +x = the avatar’s right, +y = up, +z = in front of the avatar. yaw/pitch/roll are degrees; positive yaw turns right, positive pitch looks down. Position range is ±10 m per axis and pitch ±80°.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "orbit",
+              "dolly",
+              "crane",
+              "pan",
+              "custom"
+            ]
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 120
+          },
+          "radius": {
+            "type": "number",
+            "minimum": 0.2,
+            "maximum": 10
+          },
+          "sweep": {
+            "type": "number",
+            "minimum": -720,
+            "maximum": 720
+          },
+          "distance": {
+            "type": "number",
+            "minimum": -20,
+            "maximum": 20
+          },
+          "height": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 10
+          },
+          "ease": {
+            "type": "string",
+            "enum": [
+              "smooth",
+              "linear"
+            ]
+          },
+          "keyframes": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 120,
+                  "description": "Seconds from the start."
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": -10,
+                  "maximum": 10
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -10,
+                  "maximum": 10
+                },
+                "z": {
+                  "type": "number",
+                  "minimum": -10,
+                  "maximum": 10
+                },
+                "yaw": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "pitch": {
+                  "type": "number",
+                  "minimum": -80,
+                  "maximum": 80
+                },
+                "roll": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180,
+                  "description": "Ignored when the avatar plugin has no roll."
+                },
+                "focal_mm": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 2000,
+                  "description": "Focal length in mm, clamped to the avatar VL2 range (see livecam_get_state)."
+                },
+                "f_number": {
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 128,
+                  "description": "Aperture F-number, clamped to the avatar VL2 range."
+                },
+                "ev": {
+                  "type": "number",
+                  "minimum": -10,
+                  "maximum": 10,
+                  "description": "Exposure compensation in EV, clamped to the avatar VL2 range."
+                }
+              },
+              "required": [
+                "t",
+                "x",
+                "y",
+                "z",
+                "yaw",
+                "pitch"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "shots": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 120
+            }
+          },
+          "lock_world": {
+            "type": "boolean",
+            "description": "Turn on world lock first (default true when supported)."
+          }
+        },
+        "required": [
+          "preset"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_stop_path",
+      "title": "Stop the camera move",
+      "description": "Stops the current camera move.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_capture",
+      "title": "Take a photo",
+      "description": "Presses the VRChat camera shutter (at most once per second). With \"Open in Develop\" on in the app, the new photo opens in Develop with the live grade.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_get_preview",
+      "title": "Preview the live view",
+      "description": "Returns the current graded Live Cam frame. Always runs the local privacy cover; if covering is unavailable the image is withheld. The frame may show other players. Off by default.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "max_size": {
+            "type": "number",
+            "minimum": 256,
+            "maximum": 1536,
+            "description": "Longest side in pixels (default 1024)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "livecam_set_advanced",
+      "title": "Advanced VirtualLens2 settings",
+      "description": "Sets VirtualLens2 internal resolution, focus/tracking speed and scene workarounds. Restored when the session ends. Off by default.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "FHD",
+              "QHD",
+              "4K",
+              "8K"
+            ]
+          },
+          "af_speed": {
+            "type": "string",
+            "enum": [
+              "instant",
+              "fast",
+              "medium",
+              "slow"
+            ]
+          },
+          "tracking_speed": {
+            "type": "string",
+            "enum": [
+              "instant",
+              "fast",
+              "medium",
+              "slow"
+            ]
+          },
+          "far_plane": {
+            "type": "string",
+            "enum": [
+              "default",
+              "x10",
+              "x100"
+            ]
+          },
+          "depth_enabler": {
+            "type": "boolean"
+          },
+          "depth_cleaner": {
+            "type": "string",
+            "enum": [
+              "off",
+              "nearest",
+              "farthest"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "get_editor_state",
+      "title": "Get editor state",
+      "description": "Returns the current photo, its non-default adjustments, masks, history position and whether there are unsaved changes. Call this first. Also returns optional-model capabilities: unavailable features require the user to review terms and download in Settings > Extra features. Never accept terms or download models for the user. current_photo.lut is {name, size, available} when a LUT is applied (available is false if that LUT is not loaded), otherwise null.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "list_photos",
+      "title": "List photos",
+      "description": "Lists photos in the open workspace with rating, flag, tags and VRChat world name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "select_photo",
+      "title": "Open a photo",
+      "description": "Opens a photo in the Develop module. Waits until it is loaded and ready to edit.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "photo_id": {
+            "type": "string",
+            "description": "photo_id from list_photos"
+          }
+        },
+        "required": [
+          "photo_id"
+        ]
+      }
+    },
+    {
+      "name": "get_preview",
+      "title": "Render preview",
+      "description": "Renders a JPEG preview of the current photo with all adjustments. Use view \"before\" to see the unedited photo, or \"both\" for before and after. Use region to inspect a detail (normalized 0..1 rectangle of the output frame). Depending on the user’s privacy settings, areas may be blurred or covered, or the image may be replaced by colour statistics. Edit from what is visible and keep the user’s privacy settings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "max_size": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 2048,
+            "default": 1024,
+            "description": "Long edge in pixels"
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "after",
+              "before",
+              "both"
+            ],
+            "default": "after"
+          },
+          "region": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              },
+              "w": {
+                "type": "number",
+                "minimum": 0.02,
+                "maximum": 1,
+                "description": ""
+              },
+              "h": {
+                "type": "number",
+                "minimum": 0.02,
+                "maximum": 1,
+                "description": ""
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "w",
+              "h"
+            ]
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "set_adjustments",
+      "title": "Set global adjustments",
+      "description": "Changes global adjustments of the current photo. Only the keys you pass change; everything else stays. Values are clamped to their ranges. Each call is one undo step. Keys: exposure -5..5 (EV); temp, tint, contrast, highlights, shadows, whites, blacks, texture, clarity, dehaze, vibrance, saturation -100..100; skinSmooth, skinUnify, skinWhiten, faceSlim, eyeBrighten, teethWhiten 0..100, skinRuddy -50..50; sharpenAmount 0..150, sharpenRadius 0.5..3, sharpenDetail, sharpenMasking, noiseLuminance, noiseLumDetail, noiseColor 0..100; vignetteAmount -100..100, vignetteMidpoint, vignetteFeather, vignetteHighlights 0..100, vignetteRoundness -100..100; grainAmount, grainSize, grainRoughness 0..100; lensDistortion, lensVignette, chromaticAberration -100..100; bgBlur (background blur behind the AI subject), glowSoft (soft diffuse glow), glowBloom (highlight bloom), glowSize 0..100; presetIntensity 0..150. Light effects (all 0 = off): flareAmount, flareRainbow, flareGhosts, flareSize, flareDust, leakAmount, raysAmount, raysLength, raysThreshold, starAmount, starLength, starRainbow, streakAmount, streakLength, glintThreshold, bokehHighlights, rimAmount, rimWidth, rimFeather, rimSat 0..100; leakHue, streakHue, rimHue, rimAngle 0..360 (rimAngle: direction the light comes from, 0 right, 90 top); starAngle 0..180; starPoints 4|6|8; bokehShape \"circle\"|\"hexagon\"|\"heart\" (needs bgBlur > 0); lightX, lightY -0.5..1.5 = light source position in the cropped frame (0..1 is inside). Clean-up: antialias (smooth jagged edges), deband (remove banding in skies/fog) 0..100. hsl: { red|orange|yellow|green|aqua|blue|purple|magenta: { hue, sat, lum -100..100 } }. colorGrading: { shadows|midtones|highlights|global: { hue 0..360, sat 0..100, lum -100..100 }, blending 0..100, balance -100..100 }. toneCurve: { parametricHighlights|parametricLights|parametricDarks|parametricShadows -100..100, rgb|r|g|b: [{x,y} 0..1, 2-16 points, x ascending] }. lut cannot be set here and is ignored with a note (use apply_preset). reset_first clears the applied LUT together with the other global adjustments; masks and crop stay.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "adjustments": {
+            "type": "object",
+            "description": "Partial adjustments, e.g. {\"exposure\":0.3,\"highlights\":-40,\"hsl\":{\"blue\":{\"sat\":-20}}}"
+          },
+          "reset_first": {
+            "type": "boolean",
+            "default": false,
+            "description": "Reset all global adjustments before applying. This also clears an applied LUT. Masks and crop stay."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Short history label describing the change"
+          },
+          "return_preview": {
+            "type": "boolean",
+            "default": true,
+            "description": "Also return a 768px preview of the result"
+          }
+        },
+        "required": [
+          "adjustments"
+        ]
+      }
+    },
+    {
+      "name": "list_presets",
+      "title": "List presets",
+      "description": "Lists built-in, user and imported LUT presets with their descriptions. category \"lut\" = imported 3D LUT; applying it resets other global adjustments like any preset; preset intensity scales the LUT.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "apply_preset",
+      "title": "Apply preset",
+      "description": "Applies a preset to the current photo (replaces global adjustments, keeps masks and crop). An imported LUT preset is uploaded before the returned preview, so that preview includes the LUT.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset_id": {
+            "type": "string"
+          },
+          "return_preview": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "preset_id"
+        ]
+      }
+    },
+    {
+      "name": "auto_tone",
+      "title": "Auto tone",
+      "description": "Runs the app's automatic correction (VRChat style by default: meters on the avatar, protects emissive highlights).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "return_preview": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "add_mask",
+      "title": "Add local mask",
+      "description": "Adds a local adjustment mask. AI kinds are detected automatically (may take several seconds the first time): subject, background, sky, person, faceSkin, bodySkin, hair, eyebrows, sclera, iris, lips, teeth, clothes, vegetation, water, mountain, architecture, ground. Geometric kinds: radial (ellipse) and linear (gradient from full effect at x1,y1 to none at x2,y2). Coordinates are normalized 0..1 on the uncropped photo.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "adjustments": {
+            "type": "object",
+            "description": "Local adjustments applied inside the mask. exposure -4..4 (EV); contrast, highlights, shadows, whites, blacks, temp, tint, hue, saturation, vibrance, texture, clarity, dehaze, sharpness, noise -100..100; noiseColor, skinSmooth, skinUnify, skinWhiten, blur, blurFeather, glowSoft, glowBloom, grain, rimAmount, rimWidth, rimFeather, rimSat 0..100; skinRuddy -50..50; rimAngle, rimHue, colorHue 0..360; colorSat 0..100 tints the area (colorSat 0 = no tint).",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "inverted": {
+            "type": "boolean",
+            "default": false
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mask strength"
+          },
+          "radial": {
+            "type": "object",
+            "properties": {
+              "cx": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              },
+              "cy": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              },
+              "rx": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 1,
+                "description": "Radius relative to width"
+              },
+              "ry": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 1,
+                "description": "Radius relative to height"
+              },
+              "angle": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180,
+                "description": "Degrees"
+              },
+              "feather": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": ""
+              }
+            }
+          },
+          "linear": {
+            "type": "object",
+            "properties": {
+              "x1": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              },
+              "y1": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              },
+              "x2": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              },
+              "y2": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": ""
+              }
+            }
+          },
+          "return_preview": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "kind",
+          "adjustments"
+        ]
+      }
+    },
+    {
+      "name": "update_mask",
+      "title": "Update mask",
+      "description": "Changes a mask's adjustments (merged), strength, visibility, inversion or name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mask_id": {
+            "type": "string"
+          },
+          "adjustments": {
+            "type": "object",
+            "description": "Local adjustments applied inside the mask. exposure -4..4 (EV); contrast, highlights, shadows, whites, blacks, temp, tint, hue, saturation, vibrance, texture, clarity, dehaze, sharpness, noise -100..100; noiseColor, skinSmooth, skinUnify, skinWhiten, blur, blurFeather, glowSoft, glowBloom, grain, rimAmount, rimWidth, rimFeather, rimSat 0..100; skinRuddy -50..50; rimAngle, rimHue, colorHue 0..360; colorSat 0..100 tints the area (colorSat 0 = no tint).",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": ""
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "inverted": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "return_preview": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "mask_id"
+        ]
+      }
+    },
+    {
+      "name": "delete_mask",
+      "title": "Delete mask",
+      "description": "Removes a mask from the current photo.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mask_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mask_id"
+        ]
+      },
+      "annotations": {
+        "destructiveHint": true
+      }
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "description": "Undoes the last edit on the current photo.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "redo",
+      "title": "Redo",
+      "description": "Redoes an undone edit on the current photo.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "set_photo_marks",
+      "title": "Rate, flag or tag a photo",
+      "description": "Sets rating (0-5), flag (picked / rejected / none) and adds or removes tags by name. Unknown tag names are created.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "photo_id": {
+            "type": "string",
+            "description": "Defaults to the current photo"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "flag": {
+            "type": "string",
+            "enum": [
+              "picked",
+              "rejected",
+              "none"
+            ]
+          },
+          "add_tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 24
+            },
+            "maxItems": 10
+          },
+          "remove_tags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 24
+            },
+            "maxItems": 10
+          }
+        }
+      }
+    },
+    {
+      "name": "save_photo",
+      "title": "Save edits",
+      "description": "Saves the edits of the current photo to its sidecar file next to the original. The original image is never modified.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  ]
+}

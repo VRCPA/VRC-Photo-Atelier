@@ -1,9 +1,13 @@
 pub mod brand;
 pub mod commands;
 pub mod config;
+pub mod extensions;
 pub mod gallery;
 pub mod l10n;
 pub mod luts;
+pub mod mcp;
+pub mod mcp_stdio;
+pub mod optional_models;
 pub mod ort_worker;
 pub mod path_boundary;
 pub mod platform;
@@ -13,12 +17,15 @@ pub mod shadowban;
 pub mod updater;
 
 use config::{user_data_dir, AppConfig};
+use extensions::ExtensionManager;
 use gallery::indexer::{IndexerService, PromotePriority};
 use gallery::thumbnails::{ThumbnailMemoryPolicy, ThumbnailService};
 use gallery::vrc_import::VrcImportService;
 use gallery::{canonical_clean, path_key, same_path, WorkspaceEntry, VRC_IMPORT_DIR};
 use luts::LutStore;
-use ort_worker::OrtWorkerManager;
+use mcp::{DisabledTools, McpPolicySnapshot, McpService};
+use optional_models::OptionalModelStore;
+use ort_worker::{OrtPolicy, OrtWorkerManager};
 use platform::HardwareInfo;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -63,22 +70,55 @@ pub struct AppState {
     pub(crate) indexer: IndexerService,
     pub(crate) thumbnails: ThumbnailService,
     pub(crate) vrc_import: VrcImportService,
+    pub(crate) mcp: McpService,
+    pub(crate) models: OptionalModelStore,
+    pub(crate) extensions: ExtensionManager,
+    pub(crate) ort_model_dir_override: Option<PathBuf>,
     model_dir: PathBuf,
-    ort_worker: OrtWorkerManager,
+    pub(crate) ort_worker: OrtWorkerManager,
 }
 
 impl AppState {
+    pub(crate) fn sync_mcp(&self) {
+        let (allowed, port) = {
+            let mut cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
+            let allowed = cfg.mcp_allowed();
+            if allowed {
+                let _ = cfg.ensure_mcp_token(&self.user_data);
+            }
+            (allowed, cfg.mcp_port())
+        };
+        let mcp = self.mcp.clone();
+        tauri::async_runtime::spawn(async move {
+            if allowed {
+                let _ = mcp.start(port).await;
+            } else {
+                mcp.stop().await;
+            }
+        });
+    }
+
     pub(crate) fn sync_memory_mode(&self) {
-        let low_memory = {
+        let (low_memory, ai_gpu) = {
             let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner());
-            cfg.settings
+            let low = cfg
+                .settings
                 .as_ref()
                 .and_then(|s| s.get("lowMemoryMode"))
                 .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
+                .unwrap_or(false);
+            let gpu = cfg
+                .settings
+                .as_ref()
+                .and_then(|s| s.get("aiGpu"))
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true);
+            (low, gpu)
         };
         self.thumbnails
             .set_memory_policy(ThumbnailMemoryPolicy::for_low_memory(low_memory));
+        self.ort_worker
+            .set_policy(OrtPolicy::from_settings(low_memory, ai_gpu));
     }
 
     pub(crate) fn photo_lock(&self, abs: &Path) -> Arc<AsyncMutex<()>> {
@@ -262,9 +302,16 @@ fn initial_workspace() -> Option<WorkspaceRoot> {
     }
 }
 
+fn initial_ort_model_dir_override() -> Option<PathBuf> {
+    std::env::var_os("VRCPA_ORT_MODEL_DIR")
+        .or_else(|| std::env::var_os("VRCPA_POC_MODEL_DIR"))
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
 fn initial_model_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("VRCPA_POC_MODEL_DIR") {
-        return PathBuf::from(dir);
+    if let Some(dir) = initial_ort_model_dir_override() {
+        return dir;
     }
     std::env::current_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
@@ -295,6 +342,48 @@ pub fn run() {
         }),
     );
 
+    let cfg_for_mcp = Arc::clone(&config);
+    let ud_for_mcp = user_data.clone();
+    let mcp = McpService::new(Arc::new(move || {
+        let mut cfg = cfg_for_mcp.lock().unwrap_or_else(|e| e.into_inner());
+        let token = if cfg.mcp_allowed() {
+            cfg.ensure_mcp_token(&ud_for_mcp).ok()
+        } else {
+            None
+        };
+        let mcp_obj = cfg.settings.as_ref().and_then(|s| s.get("mcp"));
+        let disabled_tools = match mcp_obj.and_then(|m| m.get("disabledTools")) {
+            None => DisabledTools::None,
+            Some(serde_json::Value::Array(arr)) => DisabledTools::List(
+                arr.iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .collect(),
+            ),
+            Some(_) => DisabledTools::Invalid,
+        };
+        let livecam_enabled = cfg
+            .settings
+            .as_ref()
+            .and_then(|s| s.get("livecam"))
+            .and_then(|l| l.get("enabled"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let mcp_livecam = mcp_obj
+            .and_then(|m| m.get("livecam"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let livecam_available = cfg!(target_os = "windows") && livecam_enabled && mcp_livecam;
+        McpPolicySnapshot {
+            token,
+            disabled_tools,
+            livecam_available,
+        }
+    }));
+
+    let models = OptionalModelStore::new(&user_data, http_client.clone());
+    let extensions = ExtensionManager::new(user_data.clone(), http_client.clone());
+
     let app_state = AppState {
         user_data,
         config,
@@ -311,6 +400,10 @@ pub fn run() {
         indexer,
         thumbnails,
         vrc_import,
+        mcp,
+        models,
+        extensions,
+        ort_model_dir_override: initial_ort_model_dir_override(),
         model_dir: initial_model_dir(),
         ort_worker: OrtWorkerManager::default(),
     };
@@ -409,6 +502,22 @@ pub fn run() {
             commands::vrc_import::vrc_import_reveal,
             commands::vrc_import::vrc_import_configure,
             commands::vrc_import::vrc_import_sync,
+            // Stage 4: Rust native ORT isolated inference service
+            commands::ai::ai_ort_run,
+            commands::ai::ai_ort_reset,
+            commands::ai::ai_ort_stats,
+            // Stage 5: Rust MCP server, optional model store, and LiveCam extension manager
+            commands::mcp::mcp_info,
+            commands::mcp::mcp_reply,
+            commands::models::models_status,
+            commands::models::models_download,
+            commands::models::models_remove,
+            commands::models::models_license,
+            commands::models::models_verify,
+            commands::extensions::ext_livecam_status,
+            commands::extensions::ext_livecam_check,
+            commands::extensions::ext_livecam_install,
+            commands::extensions::ext_livecam_remove,
         ])
         .setup(move |app| {
             let state = app.state::<AppState>();
@@ -418,6 +527,21 @@ pub fn run() {
                 state.indexer.set_on_patches(move |batch| {
                     let _ = win_meta.emit("meta:patches", batch);
                 });
+
+                // Wire MCP renderer tool-call and status events
+                let win_mcp_call = win.clone();
+                let win_mcp_status = win.clone();
+                state.mcp.set_emitters(
+                    move |call_ev| {
+                        let _ = win_mcp_call.emit("mcp:call", call_ev);
+                    },
+                    move |status| {
+                        let _ = win_mcp_status.emit("mcp:status", status);
+                    },
+                );
+                if !poc_mode {
+                    state.sync_mcp();
+                }
 
                 // Wire VRC Auto-Import status + entries events (and feed newly imported entries to indexer)
                 let win_vrc_status = win.clone();
@@ -467,8 +591,10 @@ pub fn run() {
                     }
                     WindowEvent::Destroyed => {
                         let state = app_for_events.state::<AppState>();
+                        state.mcp.stop_now();
                         state.vrc_import.close();
                         state.indexer.flush_sync();
+                        state.ort_worker.shutdown_all();
                     }
                     _ => {}
                 });

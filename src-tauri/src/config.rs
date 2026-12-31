@@ -132,6 +132,17 @@ impl AppConfig {
         enabled && self.mcp_consent_version() >= mcp_protocol().terms_version as u64
     }
 
+    pub fn mcp_port(&self) -> u16 {
+        self.settings
+            .as_ref()
+            .and_then(|s| s.get("mcp"))
+            .and_then(|m| m.get("port"))
+            .and_then(Value::as_u64)
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|&p| p >= 1024)
+            .unwrap_or_else(|| mcp_protocol().default_port)
+    }
+
     pub fn ensure_mcp_token(&mut self, user_data: &Path) -> Result<String, String> {
         if let Some(tok) = &self.mcp_token {
             if tok.len() >= 32 {

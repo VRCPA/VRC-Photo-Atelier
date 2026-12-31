@@ -1,5 +1,9 @@
+pub mod ai;
 pub mod app;
+pub mod extensions;
 pub mod luts;
+pub mod mcp;
+pub mod models;
 pub mod settings;
 pub mod storage;
 pub mod vrc_import;

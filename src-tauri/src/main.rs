@@ -9,5 +9,13 @@ fn main() {
         return;
     }
 
+    if std::env::args_os().any(|arg| arg == "--mcp-stdio") {
+        if let Err(err) = vrcpa_lib::mcp_stdio::run_stdio_bridge() {
+            eprintln!("[mcp-stdio] fatal: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     vrcpa_lib::run();
 }

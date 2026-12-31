@@ -268,7 +268,7 @@ export interface AiOrtRunResult {
 
 export interface AiOrtBridge {
   run(req: AiOrtRunRequest): Promise<AiOrtRunResult>;
-  reset(): Promise<void>;
+  reset(slot?: 'gpu' | 'cpu' | 'all'): Promise<void>;
 }
 
 export interface VrcpaBridge {

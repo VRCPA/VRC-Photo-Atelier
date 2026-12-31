@@ -13,6 +13,7 @@ let probe: Promise<boolean> | null = null;
 let hwProbe: Promise<HardwareInfo | null> | null = null;
 
 export function webGpuAvailable(): Promise<boolean> {
+  if (vrcpa?.aiOrt) return Promise.resolve(true);
   probe ??= (async () => {
     try {
       const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu;

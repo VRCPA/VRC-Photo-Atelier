@@ -104,6 +104,7 @@ subscribeSettings(() => {
   } else {
     // 关闭：空闲的 GPU worker 立即结束；正在推理的完成后结束
     releaseIfIdle(slots.gpu);
+    void vrcpa?.aiOrt?.reset('gpu').catch(() => {});
   }
 });
 
@@ -174,7 +175,51 @@ function getWorker(slot: WorkerSlot, threads: boolean): Worker {
   return w;
 }
 
+const NATIVE_CRASH_RE = /worker-crash:|worker (closed|crashed|stopped|pipe|broken)/i;
+const MODEL_LOAD_RE = /not installed|fetch|404|Failed to load|model-load/i;
+
+async function sendViaNativeOrt(
+  ort: NonNullable<NonNullable<typeof vrcpa>['aiOrt']>,
+  model: string,
+  input: Float32Array,
+  dims: number[],
+  retries: number,
+  backend: Backend,
+): Promise<{ data: Float32Array; dims: number[] }> {
+  const threads = crashCount === 0 && !memoryProfile().aiForceSingleThread;
+  try {
+    const res = await ort.run({ model, input, dims, preferGpu: backend === 'gpu', threads });
+    if (res.ms) {
+      const load = res.ms.load >= 1 ? ` (load ${Math.round(res.ms.load)}ms)` : '';
+      console.info(`[AI] ${model} · NATIVE-${backend.toUpperCase()} · ${Math.round(res.ms.run)}ms${load}`);
+    }
+    return { data: res.data, dims: res.dims };
+  } catch (err) {
+    const msg = String((err as Error)?.message ?? err);
+    const isCrash = NATIVE_CRASH_RE.test(msg);
+    if (backend === 'gpu') {
+      if (isCrash) {
+        gpuBroken = true;
+        console.warn('[AI] 原生 GPU 推理子进程异常退出，改用 CPU', msg);
+      } else {
+        gpuFailed.add(model);
+        console.warn(`[AI] 原生 GPU 加速失败，改用 CPU 重试：${model}`, msg);
+      }
+      return sendViaNativeOrt(ort, model, input, dims, retries, 'cpu');
+    }
+    if (isCrash && retries < 1) {
+      crashCount++;
+      console.warn(`原生 AI 子进程崩溃，改用单线程 CPU 重试 ${model}`);
+      return sendViaNativeOrt(ort, model, input, dims, retries + 1, 'cpu');
+    }
+    throw new Error(MODEL_LOAD_RE.test(msg) ? t('err.modelLoad', { model, msg }) : msg);
+  }
+}
+
 function send(model: string, input: Float32Array, dims: number[], retries: number, backend: Backend): Promise<{ data: Float32Array; dims: number[] }> {
+  if (vrcpa?.aiOrt) {
+    return sendViaNativeOrt(vrcpa.aiOrt, model, input, dims, retries, backend);
+  }
   const slot = slots[backend];
   const threads = crashCount === 0 && !memoryProfile().aiForceSingleThread;
   if (backend === 'cpu' && slot.worker && slot.threads !== threads) {
@@ -929,6 +974,7 @@ export function clearAiCache(target?: string) {
   cache.clear(target);
   if (target === undefined) {
     for (const slot of Object.values(slots)) slot.worker?.postMessage({ action: 'reset' });
+    void vrcpa?.aiOrt?.reset('all').catch(() => {});
     releaseMediapipeIfIdle();
   }
 }
@@ -955,6 +1001,7 @@ function invalidateModelCaches() {
       people: changedPeople,
     });
     for (const slot of Object.values(slots)) slot.worker?.postMessage({ action: 'reset' });
+    void vrcpa?.aiOrt?.reset('all').catch(() => {});
   }
   sceneSignature = nextScene;
   faceSignature = nextFace;
