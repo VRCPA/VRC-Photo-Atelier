@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "VRC Photo Atelier",
+  "version": "1.0.4",
+  "identifier": "io.github.sukiromu52.vrcphotoatelier",
+  "mainBinaryName": "VRCPA",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../dist-tauri"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "VRC Photo Atelier",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 1200,
+        "minHeight": 720,
+        "resizable": true,
+        "visible": false,
+        "backgroundColor": "#0d0d0f",
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": null,
+      "headers": {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "dmg"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "public.app-category.photography",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "compression": "lzma"
+      }
+    }
+  }
+}
