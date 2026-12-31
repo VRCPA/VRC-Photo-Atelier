@@ -17,7 +17,6 @@ const FALLBACK: Record<string, string> = {
   '@mediapipe/tasks-vision': 'licenses/Apache-2.0.txt',
   '@napolab/texture-bridge': 'licenses/texture-bridge-LICENSE.txt',
   'client-only@0.0.1': 'licenses/client-only-0.0.1-MIT.txt',
-  'standardwebhooks@1.1.1': 'licenses/standardwebhooks-1.1.1-MIT.txt',
 };
 /** 通过复制 wasm 进入产物、不一定出现在模块图里的包 */
 const ALWAYS = ['onnxruntime-web', '@mediapipe/tasks-vision'];
@@ -57,7 +56,7 @@ function collect(ids: Iterable<string>) {
   }
 }
 
-/** 主进程直接 require 的生产依赖（如 @anthropic-ai/sdk）及其依赖：随 node_modules 一起打进安装包 */
+/** 主进程直接 require 的生产依赖（如 @napolab/texture-bridge）及其依赖：随 node_modules 一起打进安装包 */
 function productionDeps(): string[] {
   const out: string[] = [];
   const visit = (name: string, from: string) => {
@@ -158,7 +157,6 @@ const RUNTIME_GRAPH_ROOTS = [
   'mp4-muxer',
   'onnxruntime-web',
   '@napolab/texture-bridge',
-  '@anthropic-ai/sdk',
 ];
 const SINGLE_RUNTIME_PKGS = ['electron', 'tailwindcss'];
 

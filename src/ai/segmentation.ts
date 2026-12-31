@@ -197,7 +197,10 @@ function send(model: string, input: Float32Array, dims: number[], retries: numbe
     try {
       // 传副本给 worker（原数组保留用于崩溃重试）
       const copy = input.slice();
-      getWorker(slot, threads).postMessage({ id, model, desktop: !!vrcpa, input: copy, dims, threads }, [copy.buffer]);
+      getWorker(slot, threads).postMessage(
+        { id, model, desktop: !!vrcpa, appOrigin: vrcpa?.mediaOrigin?.app, input: copy, dims, threads },
+        [copy.buffer],
+      );
     } catch (error) {
       // A failed construction/transfer must not leave a phantom active request
       // that would block a later thread-policy transition forever.

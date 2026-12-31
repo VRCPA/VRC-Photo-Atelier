@@ -2991,8 +2991,8 @@ input[type="range"].pro-range-input:focus-visible {
 /* 系统按钮可能在左侧（macOS）或右侧（Windows）；网页版两侧均为 0。
    WCO 环境变量会随窗口大小与全屏状态更新。 */
 :root {
-  --caption-left: env(titlebar-area-x, 0px);
-  --caption-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  --caption-left: var(--host-caption-left, env(titlebar-area-x, 0px));
+  --caption-w: var(--host-caption-w, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
 }
 .topbar {
   app-region: drag;

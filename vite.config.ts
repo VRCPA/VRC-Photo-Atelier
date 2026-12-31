@@ -54,6 +54,11 @@ function serveOrtRaw(): Plugin {
 export default defineConfig({
   publicDir: false,
   plugins: [serveOrtRaw(), react(), tailwindcss(), mitPackagesVirtual(), thirdPartyNotices(), bundledRuntimeAssets()],
+  resolve: {
+    // 使用 onnxruntime-web 官方外置 WASM 入口（ort.webgpu.min.mjs），避免 bundle 版把
+    // 20.86 MB 的 jsep.wasm 通过 new URL(..., import.meta.url) 重复发射到 dist/assets/
+    conditions: ['onnxruntime-web-use-extern-wasm'],
+  },
   server: {
     port: 5173,
     host: true,

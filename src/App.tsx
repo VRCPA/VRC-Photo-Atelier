@@ -820,6 +820,22 @@ export const App: React.FC = () => {
     };
   }, [studioVisible, moduleMode]);
 
+  const importDroppedPaths = useStableCallback(async (paths: string[]) => {
+    if (!vrcpa || !workspace || !paths.length) return;
+    try {
+      addEntries(await vrcpa.importPaths(paths));
+    } catch (err) {
+      showToast(t('toast.importFailed', { err: (err as Error).message }));
+    }
+  });
+
+  useEffect(() => {
+    if (!vrcpa?.onFileDrop) return;
+    return vrcpa.onFileDrop((paths) => {
+      void importDroppedPaths(paths);
+    });
+  }, [importDroppedPaths]);
+
   const handleDrop = async (files: FileList) => {
     if (!vrcpa) {
       handleFilesSelected(files);
@@ -829,12 +845,7 @@ export const App: React.FC = () => {
     const paths = Array.from(files)
       .map((f) => vrcpa!.pathForFile(f))
       .filter((p): p is string => !!p);
-    if (!paths.length) return;
-    try {
-      addEntries(await vrcpa.importPaths(paths));
-    } catch (err) {
-      showToast(t('toast.importFailed', { err: (err as Error).message }));
-    }
+    await importDroppedPaths(paths);
   };
 
   const stableOpenExport = useStableCallback(openExport);

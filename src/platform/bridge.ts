@@ -250,9 +250,31 @@ export interface LiveCamBridge {
   awaitShot(shotId: string): Promise<LiveAwaitResult>;
 }
 
+export interface AiOrtRunRequest {
+  model: string;
+  input: Float32Array;
+  dims: number[];
+  preferGpu: boolean;
+  threads: boolean;
+}
+
+export interface AiOrtRunResult {
+  data: Float32Array;
+  dims: number[];
+  ms: { load: number; run: number };
+}
+
+export interface AiOrtBridge {
+  run(req: AiOrtRunRequest): Promise<AiOrtRunResult>;
+  reset(): Promise<void>;
+}
+
 export interface VrcpaBridge {
   vrcImport?: VrcImportBridge;
   livecam?: LiveCamBridge;
+  mediaOrigin?: { ws: string; thumb: string; app?: string };
+  onFileDrop?: (cb: (paths: string[]) => void) => () => void;
+  aiOrt?: AiOrtBridge;
   lutList?: () => Promise<Array<{ id: string; name: string; size: number; importedAt: number }>>;
   lutRead?: (id: string) => Promise<(LutAssetPayload & { importedAt: number }) | null>;
   lutSave?: (req: { id: string; payload: LutAssetPayload }) => Promise<void>;

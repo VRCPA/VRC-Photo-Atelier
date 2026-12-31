@@ -4,16 +4,13 @@ import { getSettings } from '../settings/settings';
 import { parseVrcMeta } from '../vrchat/metadata';
 import { cloneParams, createDefaultParams, sanitizeParams } from '../constants/defaults';
 import { collectLutAssets, registerLutAssets } from '../lut/lutStore';
-import { APP_NAME, MEDIA_SCHEME } from '../constants/brand';
+import { APP_NAME } from '../constants/brand';
 import type { VrcpaBridge } from '../platform/bridge';
+import { wsFileUrl, wsThumbUrl } from '../platform/mediaUrl';
 
 export { SIDECAR_EXT } from '../constants/brand';
+export { wsFileUrl, wsThumbUrl };
 const RAW_EXTS = ['ARW', 'CR2', 'CR3', 'NEF', 'DNG', 'ORF', 'RW2', 'PEF', 'RAF', 'SRW'];
-
-const enc = (rel: string) => rel.split('/').map(encodeURIComponent).join('/');
-export const wsFileUrl = (rel: string, mtime = 0) => `${MEDIA_SCHEME}://ws/${enc(rel)}?v=${mtime}`;
-export const wsThumbUrl = (rel: string, mtime = 0, fileSize?: number) =>
-  `${MEDIA_SCHEME}://thumb/${enc(rel)}?s=360${fileSize == null ? '' : `&fs=${fileSize}`}&v=${mtime}`;
 
 export const isRawName = (name: string) => RAW_EXTS.includes((name.split('.').pop() || '').toUpperCase());
 

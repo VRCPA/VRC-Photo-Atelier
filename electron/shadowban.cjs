@@ -3,7 +3,6 @@
  * 所有服务商共用同一段提示词；只是请求格式不同。返回 { probability, reason }。
  * 请求在主进程发出，API Key 不进入页面。
  */
-const Anthropic = require('@anthropic-ai/sdk');
 
 const PROVIDERS = ['anthropic', 'openai', 'gemini', 'compat'];
 const DEFAULT_MODELS = {
@@ -87,9 +86,10 @@ async function postJson(url, headers, body) {
 }
 
 async function askAnthropic(apiKey, model, image, text) {
-  const client = new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 1 });
-  try {
-    const msg = await client.messages.create({
+  const msg = await postJson(
+    'https://api.anthropic.com/v1/messages',
+    { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+    {
       model,
       max_tokens: 4000,
       messages: [
@@ -101,19 +101,12 @@ async function askAnthropic(apiKey, model, image, text) {
           ],
         },
       ],
-    });
-    if (msg.stop_reason === 'refusal') throw new DetectError('refusal');
-    return msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  } catch (err) {
-    if (err instanceof DetectError) throw err;
-    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) throw new DetectError('auth', err.message);
-    if (err instanceof Anthropic.RateLimitError) throw new DetectError('rate', err.message);
-    if (err instanceof Anthropic.NotFoundError) throw new DetectError('model', err.message);
-    if (err instanceof Anthropic.APIConnectionTimeoutError) throw new DetectError('timeout', err.message);
-    if (err instanceof Anthropic.APIConnectionError) throw new DetectError('network', err.message);
-    if (err instanceof Anthropic.APIError) throw new DetectError('http', err.message);
-    throw err;
-  }
+    },
+  );
+  if (msg.stop_reason === 'refusal') throw new DetectError('refusal');
+  return Array.isArray(msg.content)
+    ? msg.content.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('')
+    : '';
 }
 
 /** OpenAI 官方与兼容接口（Ollama、LM Studio、OpenRouter 等） */

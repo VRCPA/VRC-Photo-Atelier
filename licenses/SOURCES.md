@@ -1,12 +1,5 @@
 # License provenance
 
-## standardwebhooks 1.1.1
-
-The npm registry's `gitHead` is `b4d2c14fc5b4ccff3ff271e3b087dff812254c59`.
-`standardwebhooks-1.1.1-MIT.txt` is an unchanged copy of
-<https://raw.githubusercontent.com/standard-webhooks/standard-webhooks/b4d2c14fc5b4ccff3ff271e3b087dff812254c59/libraries/LICENSE>.
-The libraries use MIT; the repository root's specification license is separate.
-
 ## client-only 0.0.1
 
 <https://registry.npmjs.org/client-only/0.0.1> declares MIT. The published tarball
@@ -21,7 +14,7 @@ attribution uncertainty; a package's maintainer is not necessarily its copyright
 ## Package-supplied notices
 
 The build preserves all matching license and notice files from installed
-packages, including `@anthropic-ai/sdk`'s `LICENSE` and `LICENSE-MIT`.
+packages, including both `LICENSE` and `LICENSE-MIT` when present.
 Missing documents for collected packages fail the build. Exact-version
 fallbacks must be reviewed when upgrading a package.
 

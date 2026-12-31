@@ -5,6 +5,7 @@
  * 放在 Worker 中运行，推理期间不会卡住界面。
  */
 import type * as Ort from 'onnxruntime-web/wasm';
+import { resolveAppAssetUrl } from '../platform/mediaUrl';
 
 const MODELS: Record<string, string> = {
   // 主体：RMBG-1.4 FP32（比 INT8 量化版边缘更干净）
@@ -42,11 +43,11 @@ export function startOrtWorker(ort: typeof Ort, options: OrtWorkerOptions) {
 
   const sessions = new Map<string, Promise<Ort.InferenceSession>>();
 
-  function getSession(name: string, desktop: boolean) {
+  function getSession(name: string, desktop: boolean, appOrigin?: string) {
     if (!MODELS[name]) throw new Error(`Unknown model: ${name}`);
     let s = sessions.get(name);
     if (!s) {
-      s = ort.InferenceSession.create(desktop ? 'app://local' + MODELS[name] : MODELS[name], {
+      s = ort.InferenceSession.create(resolveAppAssetUrl(MODELS[name], desktop, appOrigin), {
         executionProviders: options.executionProviders,
         graphOptimizationLevel: 'all',
       });
@@ -64,18 +65,19 @@ export function startOrtWorker(ort: typeof Ort, options: OrtWorkerOptions) {
       sessions.clear();
       return;
     }
-    const { id, model, input, dims, threads, desktop } = e.data as {
+    const { id, model, input, dims, threads, desktop, appOrigin } = e.data as {
       id: number;
       model: string;
       input: Float32Array;
       dims: number[];
       threads?: boolean;
       desktop?: boolean;
+      appOrigin?: string;
     };
     configure(threads !== false);
     try {
       const t0 = performance.now();
-      const session = await getSession(model, !!desktop);
+      const session = await getSession(model, !!desktop, appOrigin);
       const t1 = performance.now();
       const feeds: Record<string, Ort.Tensor> = {
         [session.inputNames[0]]: new ort.Tensor('float32', input, dims),

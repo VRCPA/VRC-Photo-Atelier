@@ -27,13 +27,12 @@ test('preserves all licenses, historical terms, third party notices and license 
 });
 
 test('MIT fallbacks are version specific and do not silently license upgrades', t => {
-  const correct = fixture(t, {}, '1.1.1');
-  assert.match(licenseText(correct, 'standardwebhooks'), /Copyright \(c\) 2023 Svix/);
-  assert.equal(licenseText(fixture(t, {}, '99.0.0'), 'standardwebhooks'), null);
+  const correct = fixture(t, {}, '0.0.1');
+  assert.match(licenseText(correct, 'client-only'), /Permission is hereby granted/);
   assert.equal(licenseText(fixture(t, {}, '99.0.0'), 'client-only'), null);
 });
 
-test('About menu has complete offline terms for missing MIT packages and historical SDK contributions', () => {
+test('About menu has complete offline terms for missing MIT packages and runtime libraries', () => {
   const list = collectMitPackages();
   for (const pkg of list) {
     assert.ok(pkg.text.includes('Permission is hereby granted'), `${pkg.name} MIT text`);
@@ -43,11 +42,9 @@ test('About menu has complete offline terms for missing MIT packages and histori
   assert.ok(marker);
   assert.equal(marker.copyright, null, 'do not invent a copyright holder');
   assert.match(marker.text, /not a recovered upstream notice/);
-  assert.match(list.find(p => p.name === 'standardwebhooks').text, /2023 Svix/);
-  const sdk = list.find(p => p.name === '@anthropic-ai/sdk');
-  assert.match(sdk.license, /Apache-2.0/);
-  assert.match(sdk.text, /\[LICENSE-MIT\]/);
-  assert.match(sdk.text, /\[LICENSE\]/);
+  assert.equal(list.find(p => p.name === '@anthropic-ai/sdk'), undefined);
+  assert.equal(list.find(p => p.name === 'standardwebhooks'), undefined);
+  assert.ok(list.some(p => p.name === 'react'));
   assert.ok(list.some(p => p.name === 'onnxruntime-common'));
   if (process.platform === 'win32') assert.ok(list.some(p => p.name === '@napolab/texture-bridge-win32-x64-msvc'));
 });

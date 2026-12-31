@@ -1,4 +1,4 @@
-import { MEDIA_SCHEME } from '../constants/brand';
+import { parseWorkspaceMediaRel } from '../platform/mediaUrl';
 import type { PhotoItem } from '../types/editor';
 import type { PanelImage } from './types';
 
@@ -14,11 +14,10 @@ export const isComicFileName = (name: unknown): name is string =>
 export function comicFileReferenceName(image: PanelImage, photo?: PhotoItem): string | undefined {
   if (isComicFileName(photo?.name)) return photo.name;
   if (isComicFileName(image.fileName)) return image.fileName;
-  if (!image.src.startsWith(`${MEDIA_SCHEME}://ws/`)) return undefined;
-  try {
-    const name = decodeURIComponent(new URL(image.src).pathname.split('/').at(-1) ?? '');
-    return isComicFileName(name) ? name : undefined;
-  } catch { return undefined; }
+  const rel = parseWorkspaceMediaRel(image.src);
+  if (!rel) return undefined;
+  const name = rel.split('/').at(-1);
+  return isComicFileName(name) ? name : undefined;
 }
 
 const nameKey = (name: string) => name.normalize('NFC').toLowerCase();

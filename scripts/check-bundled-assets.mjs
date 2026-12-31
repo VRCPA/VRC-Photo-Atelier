@@ -13,4 +13,9 @@ for (const model of optional) {
     if (fs.existsSync(path.join(root, 'dist', 'models', file.name))) throw new Error(`Optional model must not be bundled: ${file.name}`);
   }
 }
-console.log('Bundled runtime assets present; optional models excluded.');
+const assetsDir = path.join(root, 'dist', 'assets');
+if (fs.existsSync(assetsDir)) {
+  const duplicateWasm = fs.readdirSync(assetsDir).filter(name => name.endsWith('.wasm'));
+  if (duplicateWasm.length) throw new Error(`Duplicate WASM emitted into dist/assets: ${duplicateWasm.join(', ')}`);
+}
+console.log('Bundled runtime assets present; optional models and duplicate WASM excluded.');
