@@ -189,7 +189,49 @@ export function useViewport({ moduleMode, photoId, params, cropMode, workSize, b
       setPan(nextPan);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    // WebKit (macOS WKWebView) emits non-standard gesture* events for trackpad pinch zoom.
+    let gestureScale = 1;
+    type WebKitGestureEvent = UIEvent & { scale: number; clientX: number; clientY: number };
+    const onGestureStart = (raw: Event) => {
+      const e = raw as WebKitGestureEvent;
+      e.preventDefault();
+      gestureScale = typeof e.scale === 'number' && e.scale > 0 ? e.scale : 1;
+    };
+    const onGestureChange = (raw: Event) => {
+      const e = raw as WebKitGestureEvent;
+      e.preventDefault();
+      const nextScale = typeof e.scale === 'number' && e.scale > 0 ? e.scale : 1;
+      const factor = nextScale / gestureScale;
+      gestureScale = nextScale;
+      if (!Number.isFinite(factor) || Math.abs(factor - 1) < 1e-4) return;
+      const st = wheelStateRef.current;
+      const rect = el.getBoundingClientRect();
+      const px = (Number.isFinite(e.clientX) ? e.clientX : rect.left + rect.width / 2) - rect.left - rect.width / 2;
+      const py = (Number.isFinite(e.clientY) ? e.clientY : rect.top + rect.height / 2) - rect.top - rect.height / 2;
+      const z0 = st.zoom;
+      const z1 = Math.max(0.5, Math.min(st.maxZoom, z0 * factor));
+      const nextPan = zoomAroundPoint({ x: px, y: py }, z0, z1, st.pan, st.cssW, st.cssH, st.viewportSize);
+      wheelStateRef.current = { ...st, zoom: z1, pan: nextPan };
+      setZoom(z1);
+      setPan(nextPan);
+    };
+    const onGestureEnd = (raw: Event) => {
+      raw.preventDefault();
+      gestureScale = 1;
+    };
+    if (isMac) {
+      el.addEventListener('gesturestart', onGestureStart, { passive: false });
+      el.addEventListener('gesturechange', onGestureChange, { passive: false });
+      el.addEventListener('gestureend', onGestureEnd, { passive: false });
+    }
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      if (isMac) {
+        el.removeEventListener('gesturestart', onGestureStart);
+        el.removeEventListener('gesturechange', onGestureChange);
+        el.removeEventListener('gestureend', onGestureEnd);
+      }
+    };
   }, [viewportElement, setBrush]);
   wheelStateRef.current = { zoom, pan, maxZoom, brushOn, cssW, cssH, viewportSize };
 

@@ -68,6 +68,8 @@ const ShadowbanSettingsGroup: React.FC = () => {
   const set = (patch: Partial<typeof sb>) => updateSettings({ shadowban: { ...sb, ...patch } });
   const hasKey = !!status?.keys[sb.provider];
   const needsKey = sb.provider !== 'compat';
+  const legacyProviders = status?.legacyKeysNeedReentry ?? [];
+  const legacyNames = legacyProviders.map((p) => t(PROVIDER_LABEL[p])).join(', ');
   const [keyBusy, setKeyBusy] = useState(false);
   const saveKey = async (value: string | null) => {
     if (!vrcpa?.aiSetKey || keyBusy) return;
@@ -86,6 +88,12 @@ const ShadowbanSettingsGroup: React.FC = () => {
   return (
     <>
       <p className="settings-group-hint">{t('sb.desc')}</p>
+      {legacyProviders.length > 0 && (
+        <div className="sb-legacy-banner" role="alert">
+          <ShieldAlert size={15} />
+          <span>{t('sb.legacyReentryBanner', { providers: legacyNames })}</span>
+        </div>
+      )}
       <div className="settings-group">
         <SettingRow label={t('sb.enable')} description={t('sb.enableDesc')}>
           <Toggle ariaLabel={t('sb.enable')} isSelected={sb.enabled} onChange={(enabled) => set({ enabled })} />
@@ -364,14 +372,21 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
     null,
     2
   );
+  const isNativeStdio = info?.bridgePath === '--mcp-stdio';
   const stdioJson = JSON.stringify(
     {
       mcpServers: {
-        [MCP_SERVER_ID]: {
-          command: info?.exePath ?? `${APP_SHORT_NAME}.exe`,
-          args: [info?.bridgePath ?? 'mcp-stdio.cjs'],
-          env: { ELECTRON_RUN_AS_NODE: '1', VRCPA_MCP_PORT: String(port), VRCPA_MCP_TOKEN: token },
-        },
+        [MCP_SERVER_ID]: isNativeStdio
+          ? {
+              command: info?.exePath ?? `${APP_SHORT_NAME}.exe`,
+              args: ['--mcp-stdio'],
+              env: { VRCPA_MCP_PORT: String(port), VRCPA_MCP_TOKEN: token },
+            }
+          : {
+              command: info?.exePath ?? `${APP_SHORT_NAME}.exe`,
+              args: [info?.bridgePath ?? 'mcp-stdio.cjs'],
+              env: { ELECTRON_RUN_AS_NODE: '1', VRCPA_MCP_PORT: String(port), VRCPA_MCP_TOKEN: token },
+            },
       },
     },
     null,
@@ -451,7 +466,13 @@ export const McpSettingsPanel: React.FC<{ isDesktop: boolean; onOpenExtra?: () =
             <div className="mcp-codes">
               <CopyBlock title="Claude Code" code={claudeCode} secret={token} reveal={showToken} />
               <CopyBlock title={t('mcp.httpClients')} hint={t('mcp.httpHint')} code={httpJson} secret={token} reveal={showToken} />
-              <CopyBlock title={t('mcp.stdioClients')} hint={t('mcp.stdioHint')} code={stdioJson} secret={token} reveal={showToken} />
+              <CopyBlock
+                title={t('mcp.stdioClients')}
+                hint={t(isNativeStdio ? 'mcp.stdioNativeHint' : 'mcp.stdioHint')}
+                code={stdioJson}
+                secret={token}
+                reveal={showToken}
+              />
             </div>
           </McpSection>
         )}

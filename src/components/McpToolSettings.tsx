@@ -99,7 +99,7 @@ function LiveCamAccess() {
   const t = useT();
   const s = useSettings();
   const [confirm, setConfirm] = useState(false);
-  const supported = !!vrcpa?.livecam;
+  const supported = !!vrcpa?.livecam || !!vrcpa?.livecamExtension?.supported;
   const enable = () => {
     const mcp = getSettings().mcp;
     const disabledTools = mcp.livecamInit ? mcp.disabledTools : [...new Set([...mcp.disabledTools, ...LIVECAM_DEFAULT_OFF])];

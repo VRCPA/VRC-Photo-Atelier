@@ -116,7 +116,41 @@ export function ComicCanvas({ project: savedProject, photos, active = true, onCh
       else if (current.layoutEditing || !current.panelEdit.zoomAt(current.view.screenToPage(client), factor)) current.view.setView(previous => ({ ...previous, pan: { x: previous.pan.x - event.deltaX, y: previous.pan.y - event.deltaY } }));
     };
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+    // WebKit (macOS WKWebView) trackpad pinch gesture support
+    let gestureScale = 1;
+    type WebKitGestureEvent = UIEvent & { scale: number; clientX: number; clientY: number };
+    const onGestureStart = (raw: Event) => {
+      const e = raw as WebKitGestureEvent;
+      e.preventDefault();
+      gestureScale = typeof e.scale === 'number' && e.scale > 0 ? e.scale : 1;
+    };
+    const onGestureChange = (raw: Event) => {
+      const e = raw as WebKitGestureEvent;
+      e.preventDefault();
+      const nextScale = typeof e.scale === 'number' && e.scale > 0 ? e.scale : 1;
+      const factor = nextScale / gestureScale;
+      gestureScale = nextScale;
+      if (!Number.isFinite(factor) || Math.abs(factor - 1) < 1e-4) return;
+      const rect = el.getBoundingClientRect();
+      const client = {
+        x: Number.isFinite(e.clientX) ? e.clientX : rect.left + rect.width / 2,
+        y: Number.isFinite(e.clientY) ? e.clientY : rect.top + rect.height / 2,
+      };
+      latest.current.view.zoomAt(client, factor);
+    };
+    const onGestureEnd = (raw: Event) => {
+      raw.preventDefault();
+      gestureScale = 1;
+    };
+    el.addEventListener('gesturestart', onGestureStart, { passive: false });
+    el.addEventListener('gesturechange', onGestureChange, { passive: false });
+    el.addEventListener('gestureend', onGestureEnd, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('gesturestart', onGestureStart);
+      el.removeEventListener('gesturechange', onGestureChange);
+      el.removeEventListener('gestureend', onGestureEnd);
+    };
   }, [active]);
   useEffect(() => {
     if (!active) return;

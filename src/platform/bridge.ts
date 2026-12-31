@@ -1,4 +1,4 @@
-import type { PhotoMetaPatch, WorkspaceEntry } from '../types/editor';
+import type { DevelopParams, PhotoMetaPatch, WorkspaceEntry } from '../types/editor';
 import type { LutAssetPayload } from '../lut/types';
 import type {
   LiveAwaitResult,
@@ -11,6 +11,7 @@ import type {
   LiveShotResult,
   Vl2SettingName,
 } from '../livecam/types';
+import { installTauriBridge, isTauriRuntime } from './tauriBridge';
 
 export interface ImportPathsResult {
   entries: WorkspaceEntry[];
@@ -295,10 +296,82 @@ export interface LiveCamHelperBridge {
   onSync: (cb: (payload: LiveCamHelperSyncPayload) => void) => () => void;
 }
 
+export interface LiveCamExtensionManifest {
+  protocolVersion: number;
+  version: string;
+  minAppVersion: string;
+  assetName: string;
+  downloadUrl: string;
+  size: number;
+  sha256: string;
+  releaseUrl?: string | null;
+}
+
+export interface LiveCamExtensionStatus {
+  supported: boolean;
+  protocolVersion: number;
+  installed: boolean;
+  version: string | null;
+  installDir: string;
+  downloading: boolean;
+  downloaded: number;
+  totalBytes: number;
+  error: string | null;
+  latest: LiveCamExtensionManifest | null;
+}
+
+export interface LiveCamHelperStatus {
+  supported: boolean;
+  protocolVersion: number;
+  installed: boolean;
+  running: boolean;
+  connected: boolean;
+  pid: number | null;
+  bridgePort: number;
+  helperPort: number | null;
+  cameraOn: boolean;
+  vcamRunning: boolean;
+  error: string | null;
+}
+
+export interface LiveCamCapturedEvent {
+  workspace?: string | null;
+  rel?: string | null;
+  entry?: WorkspaceEntry | null;
+  size?: { width: number; height: number } | null;
+  liveParams?: Partial<DevelopParams> | null;
+  guide?: { aspect?: string; cropOnEdit?: boolean } | null;
+  autoEdit?: boolean;
+}
+
+export interface LiveCamHelperEvent {
+  type: 'openSettings' | 'openManual' | 'status';
+  tab?: string;
+  topicId?: string;
+}
+
+export interface LiveCamExtensionBridge {
+  supported: boolean;
+  status(): Promise<LiveCamExtensionStatus>;
+  check(): Promise<LiveCamExtensionManifest | null>;
+  install(): Promise<LiveCamExtensionStatus>;
+  remove(): Promise<LiveCamExtensionStatus>;
+  helperStatus(): Promise<LiveCamHelperStatus>;
+  openHelper(): Promise<LiveCamHelperStatus>;
+  closeHelper(): Promise<LiveCamHelperStatus>;
+  focusHelper(): Promise<boolean>;
+  onHelperStatus(cb: (status: LiveCamHelperStatus) => void): () => void;
+  onCaptured(cb: (event: LiveCamCapturedEvent) => void): () => void;
+  onHelperEvent(cb: (event: LiveCamHelperEvent) => void): () => void;
+}
+
 export interface VrcpaBridge {
   vrcImport?: VrcImportBridge;
   livecam?: LiveCamBridge;
   livecamHelper?: LiveCamHelperBridge;
+  livecamExtension?: LiveCamExtensionBridge;
+  onSettingsUpdated?: (cb: (settings: unknown) => void) => () => void;
+  onLutsChanged?: (cb: () => void) => () => void;
   mediaOrigin?: { ws: string; thumb: string; app?: string };
   onFileDrop?: (cb: (paths: string[]) => void) => () => void;
   aiOrt?: AiOrtBridge;
@@ -364,4 +437,8 @@ export interface VrcpaBridge {
   hardwareInfo?: () => Promise<HardwareInfo>;
 }
 
-export const vrcpa: VrcpaBridge | null = (window as any).vrcpa ?? null;
+const existingBridge: VrcpaBridge | null =
+  (typeof window !== 'undefined' ? (window as { vrcpa?: VrcpaBridge }).vrcpa : null) ?? null;
+
+export const vrcpa: VrcpaBridge | null =
+  existingBridge ?? (isTauriRuntime() ? installTauriBridge() : null);

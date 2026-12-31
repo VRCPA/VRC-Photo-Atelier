@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, Chip, Label, ProgressBar, toast } from '@heroui/react';
-import { Check, Download, ExternalLink, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
-import { vrcpa, type OptionalModelSlot, type OptionalModelStatus, type OptionalModelTier } from '../platform/bridge';
+import { Check, Download, ExternalLink, Loader2, RefreshCw, ShieldCheck, Square, Trash2, Video } from 'lucide-react';
+import {
+  vrcpa,
+  type LiveCamExtensionStatus,
+  type LiveCamHelperStatus,
+  type OptionalModelSlot,
+  type OptionalModelStatus,
+  type OptionalModelTier,
+} from '../platform/bridge';
 import { activeSceneModel, refreshModels, slotOfModel, useModels } from '../ai/optionalModels';
 import { useHardwareAdvice, useWebGpuAvailable } from '../ai/gpuSupport';
 import type { HardwareAdvice, SceneRecommendationReason } from '../ai/hardwareAdvisor';
@@ -76,7 +83,9 @@ function groupModels(models: OptionalModelStatus[]) {
 export function ExtraFeaturesPanel() {
   const t = useT();
   const s = useSettings();
-  const liveSupported = !!vrcpa?.livecam;
+  const hasInlineLiveCam = !!vrcpa?.livecam;
+  const hasLiveCamExt = !!vrcpa?.livecamExtension?.supported;
+  const liveSupported = hasInlineLiveCam || hasLiveCamExt;
   const gpuOk = useWebGpuAvailable();
   const advice = useHardwareAdvice(s.aiGpu);
   const models = useModels();
@@ -138,7 +147,8 @@ export function ExtraFeaturesPanel() {
             onChange={(enabled) => updateSettings({ livecam: { ...s.livecam, enabled } })}
           />
         </SettingRow>
-        {liveSupported && s.livecam.enabled && <VcamDriverSettingRow />}
+        {hasInlineLiveCam && s.livecam.enabled && <VcamDriverSettingRow />}
+        {!hasInlineLiveCam && hasLiveCamExt && s.livecam.enabled && <LiveCamExtensionSettingRow />}
       </section>
       <section className="settings-group extra-gpu">
         <SettingRow
@@ -235,6 +245,219 @@ function VcamDriverSettingRow() {
         {t(installed ? 'livecam.vcam.uninstall' : state === 'mismatch' ? 'livecam.vcam.reinstall' : 'livecam.vcam.install')}
       </Button>
     </SettingRow>
+  );
+}
+
+/** Tauri Windows: on-demand standalone Electron LiveCam extension lifecycle (DG-5). */
+function LiveCamExtensionSettingRow() {
+  const t = useT();
+  const ext = vrcpa?.livecamExtension;
+  const [extStatus, setExtStatus] = useState<LiveCamExtensionStatus | null>(null);
+  const [helperStatus, setHelperStatus] = useState<LiveCamHelperStatus | null>(null);
+  const [busy, setBusy] = useState<'idle' | 'checking' | 'installing' | 'removing' | 'launching'>('idle');
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    if (!ext) return;
+    try {
+      const [s, h] = await Promise.all([ext.status(), ext.helperStatus()]);
+      setExtStatus(s);
+      setHelperStatus(h);
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    }
+  }, [ext]);
+
+  useEffect(() => {
+    void refresh();
+    if (!ext) return;
+    return ext.onHelperStatus((next) => setHelperStatus(next));
+  }, [ext, refresh]);
+
+  useEffect(() => {
+    if (!ext || (!extStatus?.downloading && busy !== 'installing')) return;
+    const timer = window.setInterval(() => {
+      void ext.status().then(setExtStatus).catch(() => {});
+    }, 300);
+    return () => window.clearInterval(timer);
+  }, [ext, extStatus?.downloading, busy]);
+
+  if (!ext) return null;
+
+  const installed = !!extStatus?.installed;
+  const downloading = !!extStatus?.downloading || busy === 'installing';
+  const running = !!helperStatus?.running;
+  const hasUpdate = installed && !!extStatus?.latest && extStatus.latest.version !== extStatus.version;
+  const totalBytes = extStatus?.totalBytes ?? 0;
+  const downloaded = extStatus?.downloaded ?? 0;
+  const pct = totalBytes > 0 ? Math.min(100, Math.round((downloaded / totalBytes) * 100)) : 0;
+
+  const handleCheck = async () => {
+    if (busy !== 'idle' || downloading) return;
+    setError('');
+    setBusy('checking');
+    try {
+      const manifest = await ext.check();
+      await refresh();
+      if (!manifest) toast(t('livecam.ext.noRelease'), { timeout: 3200 });
+      else if (extStatus?.installed && manifest.version === extStatus.version) {
+        toast(t('livecam.ext.upToDate'), { timeout: 2800 });
+      }
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy('idle');
+    }
+  };
+
+  const handleInstall = async () => {
+    if (busy !== 'idle' || downloading) return;
+    setError('');
+    setBusy('installing');
+    try {
+      const next = await ext.install();
+      setExtStatus(next);
+      await refresh();
+      toast(t('livecam.ext.installedToast'), { timeout: 3000 });
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy('idle');
+    }
+  };
+
+  const handleRemove = async () => {
+    if (busy !== 'idle' || downloading) return;
+    setError('');
+    setBusy('removing');
+    try {
+      const next = await ext.remove();
+      setExtStatus(next);
+      await refresh();
+      toast(t('livecam.ext.removedToast'), { timeout: 2800 });
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy('idle');
+    }
+  };
+
+  const handleOpenOrFocus = async () => {
+    if (busy !== 'idle' || downloading) return;
+    setError('');
+    setBusy('launching');
+    try {
+      if (running) await ext.focusHelper();
+      else await ext.openHelper();
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy('idle');
+    }
+  };
+
+  const handleClose = async () => {
+    if (busy !== 'idle') return;
+    setError('');
+    setBusy('launching');
+    try {
+      await ext.closeHelper();
+      await refresh();
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+    } finally {
+      setBusy('idle');
+    }
+  };
+
+  const statusLabel = downloading
+    ? t('extra.downloading')
+    : running
+      ? t('livecam.ext.statusRunning')
+      : installed
+        ? t('livecam.ext.statusInstalled', { version: extStatus?.version ?? '' })
+        : t('livecam.ext.statusMissing');
+
+  return (
+    <>
+      <SettingRow
+        label={t('livecam.ext.title')}
+        description={t('livecam.ext.desc')}
+      >
+        <div className="extra-livecam-ext-actions">
+          <Chip size="sm" variant="soft" color={running ? 'accent' : installed ? 'success' : 'warning'}>
+            {statusLabel}
+          </Chip>
+          {installed ? (
+            <>
+              <Button size="sm" variant="primary" isDisabled={busy !== 'idle' || downloading} onPress={() => void handleOpenOrFocus()}>
+                {busy === 'launching' ? <Loader2 size={13} className="spin" /> : <Video size={13} />}
+                {t(running ? 'livecam.ext.focus' : 'livecam.ext.open')}
+              </Button>
+              {running && (
+                <Button size="sm" variant="secondary" isDisabled={busy !== 'idle'} onPress={() => void handleClose()}>
+                  <Square size={12} /> {t('livecam.ext.close')}
+                </Button>
+              )}
+              {hasUpdate ? (
+                <Button size="sm" variant="secondary" isDisabled={busy !== 'idle' || downloading} onPress={() => void handleInstall()}>
+                  <Download size={13} /> {t('livecam.ext.update', { version: extStatus!.latest!.version })}
+                </Button>
+              ) : (
+                <Button size="sm" variant="ghost" isDisabled={busy !== 'idle' || downloading} onPress={() => void handleCheck()}>
+                  {busy === 'checking' ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
+                  {t('livecam.ext.check')}
+                </Button>
+              )}
+              <ConfirmButton
+                size="sm"
+                variant="ghost"
+                className="danger-hover"
+                confirmLabel={t('common.confirmAgain')}
+                isDisabled={busy !== 'idle' || downloading}
+                onConfirm={() => void handleRemove()}
+              >
+                <Trash2 size={13} /> {busy === 'removing' ? t('extra.removing') : t('extra.remove')}
+              </ConfirmButton>
+            </>
+          ) : (
+            <Button size="sm" variant="primary" isDisabled={busy !== 'idle' || downloading} onPress={() => void handleInstall()}>
+              {downloading ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
+              {t('livecam.ext.install')}
+            </Button>
+          )}
+        </div>
+      </SettingRow>
+      {downloading && (
+        <div className="extra-livecam-ext-progress">
+          <ProgressBar
+            color="accent"
+            size="sm"
+            minValue={0}
+            maxValue={Math.max(1, totalBytes)}
+            value={Math.min(totalBytes, downloaded)}
+            isIndeterminate={downloaded <= 0}
+            className="extra-model-progress"
+          >
+            <Label>{t('extra.downloading')}</Label>
+            <ProgressBar.Output className="mono">
+              {totalBytes > 0
+                ? `${(downloaded / 1048576).toFixed(1)} / ${(totalBytes / 1048576).toFixed(1)} MB · ${pct}%`
+                : undefined}
+            </ProgressBar.Output>
+            <ProgressBar.Track>
+              <ProgressBar.Fill />
+            </ProgressBar.Track>
+          </ProgressBar>
+        </div>
+      )}
+      {(error || extStatus?.error) && (
+        <p role="alert" className="extra-model-error">
+          {error || extStatus?.error}
+        </p>
+      )}
+    </>
   );
 }
 

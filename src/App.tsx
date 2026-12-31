@@ -24,11 +24,14 @@ import {
   cloneParams,
   createDefaultParams,
 } from './constants/defaults';
-import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams,
+import { deleteLut, ensureLutAssets, getLut, importLutFiles, listLuts, parsePresetParams, reloadLuts,
   type LutImportSummary } from './lut/lutStore';
 import { decodeUserImageFile } from './engine/imageLoader';
 import type { WebGLPhotoEngine } from './engine/WebGLEngine';
-import { vrcpa } from './platform/bridge';
+import { vrcpa, type LiveCamHelperStatus } from './platform/bridge';
+import { commitHistory, newHistoryStamp } from './develop/history';
+import { cropToAspect, mergeLiveGrade } from './livecam/capture';
+import { setLastShotSize } from './livecam/lastShot';
 import { isPhotoDirty } from './workspace/workspace';
 import { clearLastWorkspacePhoto } from './workspace/lastPhoto';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -47,7 +50,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { AmbientBackdrop } from './components/ui';
 import type { BrushSettings } from './components/MaskingPanel';
 import { t, timeString, useT } from './i18n';
-import { MCP_TERMS_VERSION, updateSettings, useSettings } from './settings/settings';
+import { applyExternalSettings, getSettings, LIVE_GUIDE_ASPECTS, MCP_TERMS_VERSION, updateSettings, useSettings, type LiveGuideAspect } from './settings/settings';
 import { getMemoryProfile } from './settings/memoryProfile';
 import { VrcInfoCard } from './components/VrcInfoCard';
 import { CanvasToolbar } from './components/CanvasToolbar';
@@ -225,9 +228,55 @@ export const App: React.FC = () => {
     lastToast.current = toast(msg, { timeout: 2800, ...opts });
   }, []);
 
-  const liveCamEnabled = settings.livecam.enabled && !!vrcpa?.livecam;
+  const hasInlineLiveCam = !!vrcpa?.livecam;
+  const liveCamSupported = hasInlineLiveCam || !!vrcpa?.livecamExtension?.supported;
+  const liveCamEnabled = settings.livecam.enabled && liveCamSupported;
   const { hasUpdate } = useAutoUpdateCheck({ enabled: settings.autoCheckUpdate, showToast });
-  const { liveCamOn, vcamRunning } = useLiveCamFeatureGuard({ enabled: liveCamEnabled, moduleMode, setModuleMode, showToast });
+  const { liveCamOn: inlineLiveCamOn, vcamRunning } = useLiveCamFeatureGuard({
+    enabled: settings.livecam.enabled && hasInlineLiveCam,
+    moduleMode,
+    setModuleMode,
+    showToast,
+  });
+  const [helperLiveCamStatus, setHelperLiveCamStatus] = useState<LiveCamHelperStatus | null>(null);
+  useEffect(() => {
+    const ext = vrcpa?.livecamExtension;
+    if (!ext?.supported) return;
+    void ext.helperStatus().then(setHelperLiveCamStatus).catch(() => {});
+    return ext.onHelperStatus(setHelperLiveCamStatus);
+  }, []);
+  const liveCamOn = inlineLiveCamOn || (helperLiveCamStatus?.cameraOn ?? false) || (helperLiveCamStatus?.running ?? false);
+
+  const openLiveCamExtension = useCallback(async () => {
+    const ext = vrcpa?.livecamExtension;
+    if (!ext) return;
+    try {
+      await ext.openHelper();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === 'not_installed' || msg.includes('not_installed')) {
+        showToast(t('livecam.ext.notInstalledToast'), { timeout: 4500 });
+        setSettingsTab('extra');
+        setSettingsOpen(true);
+      } else {
+        showToast(t('toast.actionFailed', { err: msg }), { timeout: 4000 });
+      }
+    }
+  }, [showToast]);
+
+  const handleSelectModuleMode = useCallback<React.Dispatch<React.SetStateAction<ModuleMode>>>(
+    (next) => {
+      if (!hasInlineLiveCam && vrcpa?.livecamExtension?.supported) {
+        const resolved = typeof next === 'function' ? next(moduleMode) : next;
+        if (resolved === 'livecam') {
+          void openLiveCamExtension();
+          return;
+        }
+      }
+      setModuleMode(next);
+    },
+    [hasInlineLiveCam, moduleMode, openLiveCamExtension],
+  );
 
   const { metadataEdits, hydrationError, ensureHydrated } = useWorkspaceHydration({ photoStore, currentPhoto, hasPhoto, showToast });
 
@@ -266,7 +315,7 @@ export const App: React.FC = () => {
   };
 
   const { onboardingOpen, handleWorkspaceOpened, completeOnboarding, dismissOnboarding, replayOnboarding, cancelPendingTour } = useWorkspaceOnboarding({
-    isDesktop: !!vrcpa, liveCamSupported: !!vrcpa?.livecam, setModuleMode, setSettingsOpen, setManualOpen, cancelGuideStart,
+    isDesktop: !!vrcpa, liveCamSupported, setModuleMode: handleSelectModuleMode, setSettingsOpen, setManualOpen, cancelGuideStart,
   });
   const cancelWorkspaceGuideStart = useCallback(() => { cancelGuideStart(); cancelPendingTour(); }, [cancelGuideStart, cancelPendingTour]);
 
@@ -566,9 +615,9 @@ export const App: React.FC = () => {
     run(action) {
       switch (action.type) {
         case 'enterLiveCam':
-          if (vrcpa?.livecam) {
+          if (liveCamSupported) {
             updateSettings({ livecam: { ...settings.livecam, enabled: true } });
-            setModuleMode('livecam');
+            handleSelectModuleMode('livecam');
           }
           break;
         case 'module':
@@ -829,12 +878,99 @@ export const App: React.FC = () => {
     }
   });
 
+  // Sync settings/LUT changes, captured shots, and UI requests from standalone Windows LiveCam Helper (Tauri)
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    if (vrcpa?.onSettingsUpdated) {
+      unsubs.push(vrcpa.onSettingsUpdated((next) => applyExternalSettings(next)));
+    }
+    if (vrcpa?.onLutsChanged) {
+      unsubs.push(
+        vrcpa.onLutsChanged(() => {
+          void reloadLuts().then((refs) => setLutPresets(refs.map(lutPreset))).catch(() => {});
+        }),
+      );
+    }
+    const ext = vrcpa?.livecamExtension;
+    if (ext) {
+      unsubs.push(
+        ext.onHelperEvent((ev) => {
+          if (ev.type === 'openSettings') {
+            setSettingsTab((ev.tab as SettingsTabKey | undefined) ?? 'extra');
+            setSettingsOpen(true);
+          } else if (ev.type === 'openManual') {
+            openManual(ev.topicId ?? 'settings-livecam');
+          }
+        }),
+      );
+      unsubs.push(
+        ext.onCaptured((ev) => {
+          const root = workspace;
+          const rel = ev.rel;
+          const entry = ev.entry;
+          if (!root || !rel || !entry) return;
+          if (ev.size) setLastShotSize(ev.size);
+          const id = `${root}|${rel}`;
+          if (!photoStore.find(id)) addEntriesToGallery(root, [entry]);
+          void ensureHydrated(id)
+            .then(() => {
+              if (!photoStore.find(id)) return;
+              const stamp = newHistoryStamp(timeString());
+              const rawGuide = ev.guide ?? getSettings().livecam.guide;
+              const aspect = LIVE_GUIDE_ASPECTS.includes(rawGuide?.aspect as LiveGuideAspect)
+                ? (rawGuide!.aspect as LiveGuideAspect)
+                : 'original';
+              photoStore.update(id, (photo) => {
+                let nextParams = ev.liveParams
+                  ? mergeLiveGrade(photo.params, { ...createDefaultParams(), ...ev.liveParams })
+                  : photo.params;
+                const w = ev.size?.width ?? photo.width;
+                const h = ev.size?.height ?? photo.height;
+                if (rawGuide?.cropOnEdit && aspect !== 'original') {
+                  nextParams = cropToAspect(nextParams, w, h, aspect);
+                }
+                return commitHistory({ ...photo, params: nextParams, pendingEdit: true }, t('livecam.history.grade'), undefined, stamp);
+              });
+              const name = entry.rel.split('/').at(-1) ?? entry.rel;
+              if (ev.autoEdit) {
+                stableOpenPhotoInDevelop(id);
+                showToast(t('livecam.toast.opened', { name }));
+              } else {
+                showToast(t('livecam.toast.graded', { name }));
+              }
+            })
+            .catch(() => {});
+        }),
+      );
+    }
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [workspace, photoStore, addEntriesToGallery, ensureHydrated, stableOpenPhotoInDevelop, showToast]);
+
+  // DG-4: notify once on startup when legacy Electron `enc:` API keys require one-time re-entry
+  const legacyKeyNotifiedRef = useRef(false);
+  useEffect(() => {
+    if (legacyKeyNotifiedRef.current || !vrcpa?.aiKeyStatus) return;
+    legacyKeyNotifiedRef.current = true;
+    void vrcpa
+      .aiKeyStatus()
+      .then((status) => {
+        if (status.legacyKeysNeedReentry && status.legacyKeysNeedReentry.length > 0) {
+          showToast(t('sb.legacyReentryToast'), { timeout: 6000 });
+        }
+      })
+      .catch(() => {});
+  }, [showToast]);
+
   useEffect(() => {
     if (!vrcpa?.onFileDrop) return;
     return vrcpa.onFileDrop((paths) => {
+      if (moduleMode === 'more' || moduleMode === 'livecam') return;
+      if (document.querySelector('.modal__backdrop:not([data-exiting="true"]) :is([role="dialog"], [role="alertdialog"])')) return;
       void importDroppedPaths(paths);
     });
-  }, [importDroppedPaths]);
+  }, [importDroppedPaths, moduleMode]);
 
   const handleDrop = async (files: FileList) => {
     if (!vrcpa) {
@@ -941,7 +1077,7 @@ export const App: React.FC = () => {
         manualTrigger={manualTrigger}
         openManual={stableOpenManual}
         moduleMode={moduleMode}
-        setModuleMode={setModuleMode}
+        setModuleMode={handleSelectModuleMode}
         liveCamEnabled={liveCamEnabled}
         liveCamOn={liveCamOn}
         lastAutoSave={lastAutoSave}
@@ -963,7 +1099,7 @@ export const App: React.FC = () => {
 
       <MoreFeaturesView photos={photos} active={moduleMode === 'more'} onEditPhoto={stableOpenPhotoInDevelop} getPhotos={photoStore.get} />
 
-      {liveCamEnabled && (moduleMode === 'livecam' || vcamRunning) && (
+      {hasInlineLiveCam && liveCamEnabled && (moduleMode === 'livecam' || vcamRunning) && (
         <div className="livecam-bg-host" hidden={moduleMode !== 'livecam'}>
         <LiveCamView
           pageActive={moduleMode === 'livecam'}
@@ -1435,7 +1571,7 @@ export const App: React.FC = () => {
       />
       <WorkspaceOnboardingModal open={onboardingOpen} workspace={workspace}
         vrcImportState={vrcImportState?.workspace === workspace ? vrcImportState : null}
-        liveCamSupported={!!vrcpa?.livecam} liveCamEnabled={settings.livecam.enabled}
+        liveCamSupported={liveCamSupported} liveCamEnabled={settings.livecam.enabled}
         onClose={dismissOnboarding} onComplete={completeOnboarding} />
       <GuideRunner />
       <VrcWorkspaceDialog ask={vrcAsk} onConfirm={() => answerVrcFolder(true)} onCancel={() => answerVrcFolder(false)} />

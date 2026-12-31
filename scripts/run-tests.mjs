@@ -67,6 +67,7 @@ const NODE_TESTS = [
   'shadowban',
   'shortcuts',
   'sidecar-summary',
+  'tauri-bridge',
   'thumbnail-scheduler',
   'ts-loader',
   'updater',

@@ -18,6 +18,21 @@ const smoothstep = (t: number) => {
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/**
+ * WebKit / Safari / macOS WKWebView drops `backdrop-filter: url("#...")` at paint time.
+ * Fall back cleanly to pure CSS frosted blur highlight on non-Chromium WebKit engines (DG-3).
+ */
+export function supportsSvgBackdropFilter(
+  ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+  cssSupports: ((prop: string, val: string) => boolean) | undefined =
+    typeof CSS !== 'undefined' && typeof CSS.supports === 'function' ? CSS.supports.bind(CSS) : undefined,
+): boolean {
+  const isWebKitOnly = /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg\//i.test(ua);
+  if (isWebKitOnly) return false;
+  if (!cssSupports) return false;
+  return cssSupports('backdrop-filter', 'url("#test")');
+}
+
 /** Own pointer gestures only; HeroUI retains keyboard and accessibility semantics. */
 export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean, commit: (mode: ModuleMode) => void) {
   const ref = useRef<HTMLDivElement>(null);
@@ -69,6 +84,12 @@ export function useModuleTabGlass(selected: ModuleMode, liveCamEnabled: boolean,
     };
 
     const prepareRefraction = (width: number, height: number) => {
+      if (!supportsSvgBackdropFilter()) {
+        root.dataset.glassFallback = 'css';
+        root.style.setProperty('--module-glass-refraction', 'blur(18px)');
+        return;
+      }
+      delete root.dataset.glassFallback;
       const w = Math.ceil(width + GLASS_PAD_X * 2);
       const h = Math.ceil(height + GLASS_PAD_Y * 2);
       const key = `${w}x${h}`;
