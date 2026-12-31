@@ -76,6 +76,89 @@ pub fn resolve_workspace_path(root: &Path, root_real: &Path, rel: &str) -> Optio
     }
 }
 
+/// Resolve `rel` against an ordered list of static distribution root directories,
+/// rejecting traversal, null bytes, symlink escapes, and non-files (mirrors `electron/path-boundary.cjs`).
+pub fn resolve_dist_file(roots: &[&Path], rel: &str) -> Option<PathBuf> {
+    if rel.is_empty() || rel.contains('\0') {
+        return None;
+    }
+    let rel_path = Path::new(rel);
+    if rel_path.is_absolute() {
+        return None;
+    }
+    let mut clean = PathBuf::new();
+    let mut has_normal = false;
+    for comp in rel_path.components() {
+        match comp {
+            Component::Normal(seg) => {
+                has_normal = true;
+                clean.push(seg);
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    if !has_normal {
+        return None;
+    }
+    for root in roots {
+        let candidate = root.join(&clean);
+        if !is_inside_dir(root, &candidate) {
+            continue;
+        }
+        let Ok(root_real) = std::fs::canonicalize(root) else {
+            continue;
+        };
+        let Ok(file_real) = std::fs::canonicalize(&candidate) else {
+            continue;
+        };
+        if is_inside_dir(&root_real, &file_real) && file_real.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Sanitize a single filename or subfolder name for Windows/macOS safety
+/// (matches `electron/main.cjs`'s `safeName`, including Windows reserved device names).
+pub fn safe_name(name: &str, fallback: &str) -> String {
+    let replaced: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) <= 0x1f {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut s: String = replaced
+        .trim_end_matches(['.', ' '])
+        .trim()
+        .chars()
+        .take(180)
+        .collect();
+    if s.is_empty() || s.chars().all(|c| c == '.') {
+        return fallback.to_string();
+    }
+    if is_windows_reserved_device_name(&s) {
+        s = format!("_{s}").chars().take(180).collect();
+    }
+    s
+}
+
+fn is_windows_reserved_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("");
+    let lower = stem.to_ascii_lowercase();
+    if matches!(lower.as_str(), "con" | "prn" | "aux" | "nul") {
+        return true;
+    }
+    if let Some(rest) = lower.strip_prefix("com").or_else(|| lower.strip_prefix("lpt")) {
+        return rest.len() == 1 && matches!(rest.as_bytes()[0], b'1'..=b'9');
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,6 +183,48 @@ mod tests {
         assert!(resolve_workspace_path(&base, &root_real, "album/../../escape.png").is_none());
         assert!(resolve_workspace_path(&base, &root_real, "album/a\0b.png").is_none());
         assert!(resolve_workspace_path(&base, &root_real, "/etc/passwd").is_none());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn safe_name_guards_illegal_chars_and_windows_device_names() {
+        assert_eq!(safe_name("photo:01/2*.png  ..", "export.png"), "photo_01_2_.png");
+        assert_eq!(safe_name("...", "Export"), "Export");
+        assert_eq!(safe_name("   ", "Export"), "Export");
+        assert_eq!(safe_name("CON", "Export"), "_CON");
+        assert_eq!(safe_name("nul.png", "export.png"), "_nul.png");
+        assert_eq!(safe_name("COM9.jpg", "export.jpg"), "_COM9.jpg");
+        assert_eq!(safe_name("LPT1", "Export"), "_LPT1");
+        assert_eq!(safe_name("COM0", "Export"), "COM0");
+        assert_eq!(safe_name(&"a".repeat(220), "Export").len(), 180);
+    }
+
+    #[test]
+    fn resolve_dist_file_falls_back_across_roots_and_blocks_escapes() {
+        let base = std::env::temp_dir().join(format!("vrcpa-dist-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let r1 = base.join("dist-unpacked");
+        let r2 = base.join("dist");
+        fs::create_dir_all(r1.join("models")).unwrap();
+        fs::create_dir_all(r2.join("assets")).unwrap();
+        fs::write(r1.join("models/a.task"), b"bin").unwrap();
+        fs::write(r2.join("assets/app.js"), b"js").unwrap();
+        fs::write(base.join("secret.txt"), b"no").unwrap();
+
+        let roots = [r1.as_path(), r2.as_path()];
+        assert_eq!(
+            resolve_dist_file(&roots, "models/a.task"),
+            Some(r1.join("models/a.task"))
+        );
+        assert_eq!(
+            resolve_dist_file(&roots, "assets/app.js"),
+            Some(r2.join("assets/app.js"))
+        );
+        assert!(resolve_dist_file(&roots, "models").is_none());
+        assert!(resolve_dist_file(&roots, "../secret.txt").is_none());
+        assert!(resolve_dist_file(&roots, "assets/missing.js").is_none());
+        assert!(resolve_dist_file(&roots, "assets/\0bad.js").is_none());
 
         let _ = fs::remove_dir_all(&base);
     }

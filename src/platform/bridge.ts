@@ -187,6 +187,8 @@ export interface AiKeyStatus {
   encrypted: boolean;
   defaults: Record<AiProviderId, string>;
   compatUrl: string;
+  /** 检测到旧版 Electron safeStorage 密文（无法跨宿主解密）的服务商，需提示用户重新填写 */
+  legacyKeysNeedReentry?: AiProviderId[];
 }
 export interface ShadowbanResult {
   /** 0–100 */

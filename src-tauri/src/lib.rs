@@ -1,20 +1,48 @@
+pub mod brand;
+pub mod commands;
+pub mod config;
+pub mod l10n;
+pub mod luts;
 pub mod ort_worker;
 pub mod path_boundary;
+pub mod platform;
 pub mod protocol;
+pub mod secrets;
+pub mod shadowban;
+pub mod updater;
 
+use config::{user_data_dir, AppConfig};
+use luts::LutStore;
 use ort_worker::OrtWorkerManager;
+use platform::HardwareInfo;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{DragDropEvent, Emitter, Manager, State, WebviewUrl, WindowEvent};
 
-struct WorkspaceRoot {
-    path: PathBuf,
-    real: PathBuf,
+const CLOSE_FALLBACK_TIMEOUT: Duration = Duration::from_secs(3);
+
+pub(crate) struct WorkspaceRoot {
+    pub(crate) path: PathBuf,
+    pub(crate) real: PathBuf,
 }
 
-struct AppState {
-    workspace: Mutex<Option<WorkspaceRoot>>,
+#[derive(Default)]
+pub(crate) struct CloseGuard {
+    pub(crate) allow_close: bool,
+    pub(crate) pending_close_at: Option<Instant>,
+}
+
+pub struct AppState {
+    pub(crate) user_data: PathBuf,
+    pub(crate) config: Mutex<AppConfig>,
+    pub(crate) luts: LutStore,
+    pub(crate) http_client: reqwest::Client,
+    pub(crate) fonts_cache: Mutex<Option<Vec<String>>>,
+    pub(crate) hw_cache: Mutex<Option<HardwareInfo>>,
+    pub(crate) close_guard: Mutex<CloseGuard>,
+    pub(crate) workspace: Mutex<Option<WorkspaceRoot>>,
     model_dir: PathBuf,
     ort_worker: OrtWorkerManager,
 }
@@ -181,7 +209,16 @@ pub fn run() {
     let poc_mode = std::env::var_os("VRCPA_POC_MODE").is_some();
     let poc_hidden = std::env::var_os("VRCPA_TEST_HIDDEN").is_some();
 
-    let mut builder = tauri::Builder::default();
+    let user_data = user_data_dir();
+    let initial_config = AppConfig::load(&user_data);
+    let luts = LutStore::new(&user_data);
+    let http_client = reqwest::Client::builder()
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init());
 
     if !poc_mode {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -194,6 +231,13 @@ pub fn run() {
 
     builder
         .manage(AppState {
+            user_data,
+            config: Mutex::new(initial_config),
+            luts,
+            http_client,
+            fonts_cache: Mutex::new(None),
+            hw_cache: Mutex::new(None),
+            close_guard: Mutex::new(CloseGuard::default()),
             workspace: Mutex::new(initial_workspace()),
             model_dir: initial_model_dir(),
             ort_worker: OrtWorkerManager::default(),
@@ -218,23 +262,71 @@ pub fn run() {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            // Stage 1 PoC commands (kept until Stage 6 cleanup)
             poc_info,
             poc_raw_echo,
             poc_ort_infer,
             poc_ort_shutdown,
             poc_report_result,
+            // Stage 2: Settings & Secrets
+            commands::settings::settings_get,
+            commands::settings::settings_set,
+            commands::settings::mcp_regen_token,
+            commands::settings::ai_key_status,
+            commands::settings::ai_set_key,
+            commands::settings::ai_shadowban,
+            // Stage 2: LUTs
+            commands::luts::luts_list,
+            commands::luts::luts_read,
+            commands::luts::luts_save,
+            commands::luts::luts_remove,
+            // Stage 2: App / Window / Export / System
+            commands::app::fonts_list,
+            commands::app::app_hardware_info,
+            commands::app::app_check_update,
+            commands::app::app_open_x_compose,
+            commands::app::win_set_theme,
+            commands::app::app_confirm_close,
+            commands::app::app_cancel_close,
+            commands::app::ui_unsaved,
+            commands::app::dialog_choose_dir,
+            commands::app::clipboard_write_image,
+            commands::app::export_write,
         ])
         .setup(move |app| {
             if let Some(win) = app.get_webview_window("main") {
                 let win_for_events = win.clone();
-                win.on_window_event(move |event| {
-                    if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                let app_for_events = app.handle().clone();
+                win.on_window_event(move |event| match event {
+                    WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
                         let list: Vec<String> = paths
                             .iter()
                             .map(|p| p.to_string_lossy().into_owned())
                             .collect();
                         let _ = win_for_events.emit("vrcpa:file-drop", list);
                     }
+                    WindowEvent::CloseRequested { api, .. } if !poc_mode => {
+                        let state = app_for_events.state::<AppState>();
+                        let mut guard = state
+                            .close_guard
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner());
+                        if guard.allow_close {
+                            return;
+                        }
+                        if let Some(since) = guard.pending_close_at {
+                            if since.elapsed() > CLOSE_FALLBACK_TIMEOUT {
+                                return;
+                            }
+                            api.prevent_close();
+                            return;
+                        }
+                        api.prevent_close();
+                        guard.pending_close_at = Some(Instant::now());
+                        drop(guard);
+                        let _ = win_for_events.emit("app:requestClose", ());
+                    }
+                    _ => {}
                 });
 
                 if let Ok(poc_url) = std::env::var("VRCPA_POC_URL") {
@@ -242,7 +334,12 @@ pub fn run() {
                         let _ = win.navigate(parsed);
                     }
                 } else if poc_mode {
-                    let _ = win.navigate(WebviewUrl::App("index.html".into()).to_string().parse().unwrap());
+                    let _ = win.navigate(
+                        WebviewUrl::App("index.html".into())
+                            .to_string()
+                            .parse()
+                            .unwrap(),
+                    );
                 }
 
                 if !poc_hidden {
